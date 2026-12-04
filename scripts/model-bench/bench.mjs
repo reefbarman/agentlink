@@ -584,6 +584,13 @@ async function runLiveEval(args, suite) {
         AGENTLINK_EVAL_LABEL: entry.label,
         AGENTLINK_EVAL_REPORT_DIR: reportDir,
         AGENTLINK_EVAL_RUNS: String(args.runs ?? entry.runs ?? 2),
+        ...((args.concurrency ?? entry.concurrency)
+          ? {
+              AGENTLINK_EVAL_CONCURRENCY: String(
+                args.concurrency ?? entry.concurrency,
+              ),
+            }
+          : {}),
         // Scores are compared in the report; never fail the run on them.
         AGENTLINK_EVAL_PASS_RATE: "0",
         ...(apiKey ? { AGENTLINK_EVAL_API_KEY: apiKey } : {}),

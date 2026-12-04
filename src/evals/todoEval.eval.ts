@@ -9,10 +9,12 @@
  * follow-up turn here: spending a request on bookkeeping alone is one of the
  * behaviours this eval measures.
  */
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   evalConfig,
   evalPromptProfile,
+  runWithConcurrency,
   startEvalConversation,
   writeEvalReport,
 } from "./evalModelClient.js";
@@ -35,11 +37,39 @@ interface RunResult extends TodoProbeGrade {
   error?: string;
 }
 
+/**
+ * Scripted probes share fixed tool-call IDs. Give every run its own, because
+ * some bridges (Meridian's Antigravity backend) reject a tool result whose ID
+ * they have already consumed.
+ */
+function withUniqueToolIds(
+  messages: TodoProbe["messages"],
+): TodoProbe["messages"] {
+  const suffix = randomUUID().slice(0, 8);
+  return messages.map((message) =>
+    Array.isArray(message.content)
+      ? ({
+          ...message,
+          content: message.content.map((block) =>
+            block.type === "tool_use"
+              ? { ...block, id: `${block.id}_${suffix}` }
+              : block.type === "tool_result"
+                ? { ...block, tool_use_id: `${block.tool_use_id}_${suffix}` }
+                : block,
+          ),
+        } as typeof message)
+      : message,
+  );
+}
+
 async function runProbe(probe: TodoProbe, run: number): Promise<RunResult> {
   const startedAt = Date.now();
   const base = { taskId: probe.id, run, text: "", calls: [] };
   try {
-    const reply = await startEvalConversation(probe.mode, probe.messages);
+    const reply = await startEvalConversation(
+      probe.mode,
+      withUniqueToolIds(probe.messages),
+    );
     return {
       ...base,
       ...gradeTodoProbe(probe, reply.calls),
@@ -68,9 +98,12 @@ describe.skipIf(!configured)("TODO decision-point eval", () => {
       const probes = TODO_PROBES.filter(
         (probe) => !selectedIds || selectedIds.includes(probe.id),
       );
-      const results = await Promise.all(
+      const results = await runWithConcurrency(
         probes.flatMap((probe) =>
-          Array.from({ length: runs }, (_, run) => runProbe(probe, run + 1)),
+          Array.from(
+            { length: runs },
+            (_, run) => () => runProbe(probe, run + 1),
+          ),
         ),
       );
 

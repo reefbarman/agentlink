@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import {
   evalConfig,
   evalPromptProfile,
+  runWithConcurrency,
   startEvalConversation,
   writeEvalReport,
 } from "./evalModelClient.js";
@@ -91,9 +92,12 @@ describe.skipIf(!configured)("first-turn routing eval", () => {
       const tasks = GOLDEN_TASKS.filter(
         (task) => !selectedIds || selectedIds.includes(task.id),
       );
-      const results = await Promise.all(
+      const results = await runWithConcurrency(
         tasks.flatMap((task) =>
-          Array.from({ length: runs }, (_, run) => runTask(task, run + 1)),
+          Array.from(
+            { length: runs },
+            (_, run) => () => runTask(task, run + 1),
+          ),
         ),
       );
 

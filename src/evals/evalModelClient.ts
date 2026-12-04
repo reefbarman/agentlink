@@ -26,6 +26,10 @@
  * - AGENTLINK_EVAL_CODEX_ACCOUNT_ID ChatGPT account ID header for codex
  * - AGENTLINK_EVAL_REASONING_EFFORT Reasoning effort for codex (default: the
  *                            model's AgentLink default)
+ * - AGENTLINK_EVAL_CONCURRENCY Maximum requests in flight at once (default:
+ *                            unlimited). Use for endpoints with a small
+ *                            concurrency cap, such as Meridian's Antigravity
+ *                            backend.
  */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -75,10 +79,33 @@ export const evalConfig = {
       ? Boolean(env.AGENTLINK_EVAL_API_KEY)
       : Boolean(baseUrl)),
   runs: Math.max(1, Number(env.AGENTLINK_EVAL_RUNS ?? 2) || 2),
+  concurrency: Math.max(
+    1,
+    Number(env.AGENTLINK_EVAL_CONCURRENCY) || Number.POSITIVE_INFINITY,
+  ),
   minPassRate: Number(env.AGENTLINK_EVAL_PASS_RATE ?? 0.8),
   selectedIds: env.AGENTLINK_EVAL_TASKS?.split(",").map((id) => id.trim()),
   label: env.AGENTLINK_EVAL_LABEL || model,
 };
+
+/** Runs the jobs with at most `limit` in flight, preserving result order. */
+export async function runWithConcurrency<T>(
+  jobs: ReadonlyArray<() => Promise<T>>,
+  limit: number = evalConfig.concurrency,
+): Promise<T[]> {
+  const results: T[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const index = next++;
+      results[index] = await jobs[index]!();
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, jobs.length) }, worker),
+  );
+  return results;
+}
 
 // Vitest runs from the repository root; the root tsconfig emits CommonJS, so
 // import.meta is unavailable here.

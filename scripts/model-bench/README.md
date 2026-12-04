@@ -272,6 +272,7 @@ Each `attempt.json` stores these per-request stats under `requests`, so folders 
 | `apiKeyEnv`       | Environment variable holding a bearer token for the endpoint                                               |
 | `promptProfile`   | Force `compatibility` or `reasoning`; omit for AgentLink's own choice                                      |
 | `runs`            | Repeats per probe (default 2)                                                                              |
+| `concurrency`     | Maximum routing/TODO requests in flight (default unlimited). Use 3 for Meridian's Antigravity backend      |
 
 Point `--models <file>` or `MODEL_BENCH_MODELS` at a private copy for endpoints you don't want in Git.
 

@@ -26,6 +26,16 @@
       "family": "openai",
       "promptProfile": "reasoning",
       "reasoningEffort": "medium"
+    },
+    {
+      "label": "gemini-4-neon",
+      "model": "gemini-4-neon-medium",
+      "vscodeModel": "antigravity-gemini-4-neon",
+      "baseUrl": "http://127.0.0.1:3456/antigravity/v1",
+      "family": "openai",
+      "promptProfile": "reasoning",
+      "reasoningEffort": "medium",
+      "concurrency": 3
     }
   ]
 }
