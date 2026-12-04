@@ -4041,6 +4041,76 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     await waitFor(() => expect(screen.queryByText("Queued (1)")).toBeNull());
   });
 
+  it("shows an Ask Agent send during a running turn in the queue before the helper answers", async () => {
+    const askSnapshot = createAskAgentSessionResponse().snapshot;
+    askSnapshot.session.foreground.status = "streaming";
+    askSnapshot.session.foreground.streaming = true;
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    let releaseSend: (() => void) | undefined;
+    const sendGate = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    let sendSeen = false;
+    fetchMock.mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input).split("?")[0];
+        if (url === "/api/instances") {
+          return jsonResponse({ currentInstanceId: "", instances: [] });
+        }
+        if (url === "/api/ask-agent/session") {
+          return jsonResponse(createAskAgentSessionResponse(askSnapshot));
+        }
+        if (url === "/api/ask-agent/send") {
+          const request = JSON.parse(String(init?.body ?? "{}")) as {
+            id?: string;
+          };
+          sendSeen = true;
+          await sendGate;
+          const responseSnapshot = structuredClone(askSnapshot);
+          responseSnapshot.session.foreground.messageQueue = [
+            { id: request.id ?? "", text: "Ship it", source: "browser" },
+          ];
+          return jsonResponse({
+            ok: true,
+            queued: true,
+            snapshot: responseSnapshot,
+          });
+        }
+        if (url === "/api/ask-agent/sessions")
+          return jsonResponse({ sessions: [] });
+        if (url === "/api/ask-agent/models")
+          return jsonResponse({ models: [] });
+        if (url === "/api/ask-agent/slash-commands") {
+          return jsonResponse({ commands: [] });
+        }
+        if (url === "/api/ask-agent/log") return jsonResponse({ ok: true });
+        return jsonResponse({ error: "not_found" }, 404);
+      },
+    );
+
+    render(
+      h(BrowserGatewayApp, {
+        authToken: "test-token",
+        currentInstanceId: "",
+        workspaceName: "Workspace",
+        routeByInstance: true,
+        askAgentOnly: true,
+      }),
+    );
+
+    await screen.findByRole("heading", { name: "What can I help you with?" });
+    fireEvent.click(screen.getByTestId("trigger-send"));
+    await waitFor(() => expect(sendSeen).toBe(true));
+    // While the send is in flight it sits in the queue, not the transcript.
+    expect(screen.getByText("Queued (1)")).toBeTruthy();
+    expect(screen.getAllByText("Ship it")).toHaveLength(1);
+
+    releaseSend?.();
+    expect(await screen.findByText("Queued.")).toBeTruthy();
+    expect(screen.getByText("Queued (1)")).toBeTruthy();
+    expect(screen.getAllByText("Ship it")).toHaveLength(1);
+  });
+
   it("interjects helper-owned Ask Agent queued messages and keeps them through stale updates", async () => {
     const askSnapshot = createAskAgentSessionResponse().snapshot;
     askSnapshot.session.foreground.status = "streaming";

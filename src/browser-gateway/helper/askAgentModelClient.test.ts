@@ -1357,6 +1357,7 @@ describe("BrowserGatewayAskAgentModelClient", () => {
     let capturedHeaders = new Headers();
     let capturedBody: Record<string, unknown> = {};
     const onDelta = vi.fn();
+    const onThinking = vi.fn();
     const client = new BrowserGatewayAskAgentModelClient({
       sessionId: "session-1",
       webFetch: async (input, init) => {
@@ -1368,6 +1369,8 @@ describe("BrowserGatewayAskAgentModelClient", () => {
         >;
         return new Response(
           [
+            'data: {"id":"response-1","choices":[{"index":0,"delta":{"reasoning_content":"Weighing options"},"finish_reason":null}]}',
+            "",
             'data: {"id":"response-1","choices":[{"index":0,"delta":{"content":"Need "},"finish_reason":null}]}',
             "",
             'data: {"id":"response-1","choices":[{"index":0,"delta":{"content":"input","tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"ask_user","arguments":"{\\\"question\\\":\\\"Continue?\\\"}"}}]},"finish_reason":"tool_calls"}]}',
@@ -1424,8 +1427,18 @@ describe("BrowserGatewayAskAgentModelClient", () => {
         },
       ],
       onDelta,
+      onThinking,
     });
 
+    expect(onThinking.mock.calls.map(([event]) => event)).toEqual([
+      { type: "thinking_start", thinkingId: expect.any(String) },
+      {
+        type: "thinking_delta",
+        thinkingId: expect.any(String),
+        text: "Weighing options",
+      },
+      { type: "thinking_end", thinkingId: expect.any(String) },
+    ]);
     expect(capturedUrl).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(capturedHeaders.get("authorization")).toBe("Bearer token");
     expect(capturedHeaders.get("http-referer")).toBe(

@@ -167,6 +167,58 @@ describe("BrowserGatewayAskAgentSessionStore", () => {
     });
   });
 
+  it("records reasoning as Thinking blocks in stream order without touching model history", () => {
+    const store = createStore();
+    store.appendUserMessage({ text: "explain", now: 100 });
+    const reply = store.startAssistantMessage({ now: 110 });
+
+    store.startAssistantThinking({ messageId: reply.id, thinkingId: "t-1" });
+    store.appendAssistantThinkingDelta({
+      messageId: reply.id,
+      thinkingId: "t-1",
+      text: "Checking ",
+    });
+    store.appendAssistantThinkingDelta({
+      messageId: reply.id,
+      thinkingId: "t-1",
+      text: "the docs",
+    });
+    store.finishAssistantThinking({ messageId: reply.id, thinkingId: "t-1" });
+    store.startAssistantToolCall({
+      messageId: reply.id,
+      toolCallId: "call-1",
+      toolName: "read_file",
+      input: { path: "a.md" },
+    });
+    // A delta whose start was missed still creates its block.
+    store.appendAssistantThinkingDelta({
+      messageId: reply.id,
+      thinkingId: "t-2",
+      text: "Next step",
+    });
+    // Empty reasoning is dropped once settled.
+    store.startAssistantThinking({ messageId: reply.id, thinkingId: "t-3" });
+    store.appendAssistantDelta(reply.id, "Answer");
+    store.finishAssistantMessage(reply.id);
+
+    const message = store.getTranscriptMessages().at(-1);
+    expect(message?.blocks).toEqual([
+      {
+        type: "thinking",
+        id: "t-1",
+        text: "Checking the docs",
+        complete: true,
+      },
+      expect.objectContaining({ type: "tool_call", id: "call-1" }),
+      { type: "thinking", id: "t-2", text: "Next step", complete: true },
+      { type: "text", text: "Answer" },
+    ]);
+    expect(message?.content).toBe("Answer");
+    expect(JSON.stringify(store.getModelTranscriptMessages())).not.toContain(
+      "Checking the docs",
+    );
+  });
+
   it("keeps the open chat streaming when a reply in another chat finishes", () => {
     const store = createStore();
     const streaming = () =>

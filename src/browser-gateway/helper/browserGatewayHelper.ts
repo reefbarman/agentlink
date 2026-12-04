@@ -328,6 +328,7 @@ import {
   BrowserGatewayAskAgentModelClient,
   findAskAgentMemoryAnchor,
   parseAskAgentDeferredNativeToolInput,
+  type AskAgentThinkingEvent,
   type BrowserGatewayAskAgentToolCall,
 } from "./askAgentModelClient.js";
 import {
@@ -6882,6 +6883,10 @@ export class BrowserGatewayHelper {
           iterationMessages: modelTranscriptMessages,
           codexUseWebSocket: preparedWebAccess.codexUseWebSocket,
           signal: params.signal,
+          onThinking: (event) => {
+            this.applyAskAgentThinkingEvent(params.assistantMessageId, event);
+            scheduleTurnSnapshot();
+          },
           onDelta: (delta) => {
             if (this.streamingMetrics.enabled) {
               this.streamingMetrics.record({
@@ -7040,6 +7045,10 @@ export class BrowserGatewayHelper {
                 currentAssistantMessageId,
                 "\n\n[Response interrupted. Retrying.]\n\n",
               );
+              scheduleTurnSnapshot();
+            },
+            onThinking: (event) => {
+              this.applyAskAgentThinkingEvent(currentAssistantMessageId, event);
               scheduleTurnSnapshot();
             },
             onDelta: (delta) => {
@@ -11796,6 +11805,32 @@ export class BrowserGatewayHelper {
       kind: "semantic",
       chars: 0,
     });
+  }
+
+  /** Mirror a reasoning stream event into the reply's Thinking blocks. */
+  private applyAskAgentThinkingEvent(
+    messageId: string,
+    event: AskAgentThinkingEvent,
+  ): void {
+    if (event.type === "thinking_start") {
+      this.recordAskAgentSemanticDelta();
+      this.askAgentController.startAssistantThinking({
+        messageId,
+        thinkingId: event.thinkingId,
+      });
+    } else if (event.type === "thinking_delta") {
+      this.askAgentController.appendAssistantThinkingDelta({
+        messageId,
+        thinkingId: event.thinkingId,
+        text: event.text,
+      });
+    } else {
+      this.recordAskAgentSemanticDelta();
+      this.askAgentController.finishAssistantThinking({
+        messageId,
+        thinkingId: event.thinkingId,
+      });
+    }
   }
 
   private recordAskAgentClientCount(clientCount: number): void {

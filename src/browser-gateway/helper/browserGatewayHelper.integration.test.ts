@@ -5185,6 +5185,99 @@ describe("BrowserGatewayHelper proxy routing", () => {
     });
   });
 
+  it("projects model reasoning into Ask Agent Thinking blocks", async () => {
+    let calls = 0;
+    const modelClient = makeAskAgentToolLoopClient(
+      async ({ onDelta, onThinking }) => {
+        calls += 1;
+        if (calls === 1) {
+          onThinking?.({ type: "thinking_start", thinkingId: "reason-1" });
+          onThinking?.({
+            type: "thinking_delta",
+            thinkingId: "reason-1",
+            text: "DISTINCT_REASONING_STEP",
+          });
+          onThinking?.({ type: "thinking_end", thinkingId: "reason-1" });
+          return {
+            text: "",
+            toolCalls: [
+              {
+                id: "todo-call",
+                name: "todo_write",
+                input: {
+                  todos: [
+                    {
+                      id: "one",
+                      content: "Look",
+                      activeForm: "Looking",
+                      status: "in_progress",
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+        }
+        onThinking?.({
+          type: "thinking_delta",
+          thinkingId: "reason-2",
+          text: "Second step",
+        });
+        onDelta?.("Final answer");
+        return { text: "Final answer", toolCalls: [] };
+      },
+    );
+    const harness = await makeAskAgentToolLoopTestHarness({ modelClient });
+    helper = harness.helper;
+    servers.push(harness.helperServer);
+
+    const send = await fetch(`${harness.helperBase}/api/ask-agent/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: harness.cookie },
+      body: JSON.stringify({ text: "Think out loud" }),
+    });
+    expect(send.ok).toBe(true);
+
+    await waitForExpectation(async () => {
+      const session = await fetch(
+        `${harness.helperBase}/api/ask-agent/session`,
+        { headers: { Cookie: harness.cookie } },
+      );
+      const body = (await session.json()) as {
+        snapshot: {
+          session: {
+            foreground: {
+              streaming: boolean;
+              projectedMessages: ChatMessage[];
+            };
+          };
+        };
+      };
+      const { foreground } = body.snapshot.session;
+      expect(foreground.streaming).toBe(false);
+      const reply = foreground.projectedMessages.at(-1);
+      expect(reply?.content).toBe("Final answer");
+      expect(
+        reply?.blocks.filter((block) => block.type !== "text" || block.text),
+      ).toEqual([
+        {
+          type: "thinking",
+          id: "reason-1",
+          text: "DISTINCT_REASONING_STEP",
+          complete: true,
+        },
+        expect.objectContaining({ type: "tool_call", id: "todo-call" }),
+        {
+          type: "thinking",
+          id: "reason-2",
+          text: "Second step",
+          complete: true,
+        },
+        { type: "text", text: "Final answer" },
+      ]);
+    });
+  });
+
   it("stops an in-flight helper-owned Ask Agent model turn", async () => {
     const extensionRootPath = await makeExtensionRoot();
     const helperPort = 47214;

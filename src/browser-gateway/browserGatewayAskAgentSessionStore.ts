@@ -435,6 +435,23 @@ function getAskAgentCapabilities(
 
 const MAX_QUEUED_ASK_AGENT_MESSAGES = 16;
 
+/**
+ * Mark matching Thinking blocks complete and drop any that never received
+ * text, matching VS Code's handling of finished reasoning.
+ */
+function settleThinkingBlocks(
+  blocks: ChatMessage["blocks"],
+  matches: (
+    block: Extract<ChatMessage["blocks"][number], { type: "thinking" }>,
+  ) => boolean,
+): ChatMessage["blocks"] {
+  return blocks.flatMap((block) => {
+    if (block.type !== "thinking" || !matches(block)) return [block];
+    if (!block.text.trim()) return [];
+    return block.complete ? [block] : [{ ...block, complete: true }];
+  });
+}
+
 export class BrowserGatewayAskAgentSessionStore {
   private sessions: BrowserGatewayAskAgentPersistedSession[] = [];
   private activeSessionId: string | undefined;
@@ -1488,6 +1505,65 @@ export class BrowserGatewayAskAgentSessionStore {
     this.appendAssistantTextBlock(message, delta);
   }
 
+  /**
+   * Reasoning steps render as Thinking blocks, in stream order between text
+   * and tool calls, so the transcript can fold completed runs into Activity
+   * like VS Code. They are display-only: model history uses `content`.
+   */
+  startAssistantThinking(params: {
+    messageId: string;
+    thinkingId: string;
+  }): void {
+    const message = this.getAssistantMessage(params.messageId);
+    if (!message || this.findThinkingBlock(message, params.thinkingId)) return;
+    this.dropEmptyLeadingTextBlock(message);
+    message.blocks.push({
+      type: "thinking",
+      id: params.thinkingId,
+      text: "",
+      complete: false,
+    });
+  }
+
+  appendAssistantThinkingDelta(params: {
+    messageId: string;
+    thinkingId: string;
+    text: string;
+  }): void {
+    if (!params.text) return;
+    const message = this.getAssistantMessage(params.messageId);
+    if (!message) return;
+    const index = message.blocks.findIndex(
+      (block) => block.type === "thinking" && block.id === params.thinkingId,
+    );
+    if (index < 0) {
+      // A delta whose start was missed still shows, like VS Code's reducer.
+      this.dropEmptyLeadingTextBlock(message);
+      message.blocks.push({
+        type: "thinking",
+        id: params.thinkingId,
+        text: params.text,
+        complete: false,
+      });
+      return;
+    }
+    const block = message.blocks[index];
+    if (block.type !== "thinking") return;
+    message.blocks[index] = { ...block, text: block.text + params.text };
+  }
+
+  finishAssistantThinking(params: {
+    messageId: string;
+    thinkingId: string;
+  }): void {
+    const message = this.getAssistantMessage(params.messageId);
+    if (!message) return;
+    message.blocks = settleThinkingBlocks(
+      message.blocks,
+      (block) => block.id === params.thinkingId,
+    );
+  }
+
   startAssistantToolCall(params: {
     messageId: string;
     toolCallId: string;
@@ -1594,6 +1670,7 @@ export class BrowserGatewayAskAgentSessionStore {
     memoryDisclosure?: ChatMessage["memoryDisclosure"],
   ): void {
     const message = this.findMessage(messageId);
+    if (message) this.settleOpenThinking(message);
     if (message && memoryDisclosure) {
       message.memoryDisclosure = memoryDisclosure;
     }
@@ -1619,6 +1696,7 @@ export class BrowserGatewayAskAgentSessionStore {
   }): void {
     const message = this.findMessage(params.messageId);
     if (message) {
+      this.settleOpenThinking(message);
       const preservedBlocks = params.preserveCompletedAskUserBlocks
         ? message.blocks.filter(
             (block) =>
@@ -1814,6 +1892,34 @@ export class BrowserGatewayAskAgentSessionStore {
         modelsVersion: 0,
       },
     };
+  }
+
+  private findThinkingBlock(message: ChatMessage, thinkingId: string): boolean {
+    return message.blocks.some(
+      (block) => block.type === "thinking" && block.id === thinkingId,
+    );
+  }
+
+  /** Close any Thinking block a stopped or finished reply left open. */
+  private settleOpenThinking(message: ChatMessage): void {
+    if (message.role !== "assistant") return;
+    message.blocks = settleThinkingBlocks(message.blocks, () => true);
+  }
+
+  /**
+   * A reply starts with an empty text placeholder. Once reasoning or a tool
+   * call comes first, drop it so the rows render in stream order.
+   */
+  private dropEmptyLeadingTextBlock(message: ChatMessage): void {
+    const first = message.blocks[0];
+    if (
+      message.blocks.length === 1 &&
+      first?.type === "text" &&
+      !first.text &&
+      !message.content
+    ) {
+      message.blocks = [];
+    }
   }
 
   private appendAssistantTextBlock(message: ChatMessage, text: string): void {

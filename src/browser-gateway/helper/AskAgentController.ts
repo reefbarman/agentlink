@@ -329,6 +329,30 @@ export class AskAgentController {
     this.sessionStore.appendAssistantDelta(...args);
   }
 
+  startAssistantThinking(
+    ...args: Parameters<
+      BrowserGatewayAskAgentSessionStore["startAssistantThinking"]
+    >
+  ): void {
+    this.sessionStore.startAssistantThinking(...args);
+  }
+
+  appendAssistantThinkingDelta(
+    ...args: Parameters<
+      BrowserGatewayAskAgentSessionStore["appendAssistantThinkingDelta"]
+    >
+  ): void {
+    this.sessionStore.appendAssistantThinkingDelta(...args);
+  }
+
+  finishAssistantThinking(
+    ...args: Parameters<
+      BrowserGatewayAskAgentSessionStore["finishAssistantThinking"]
+    >
+  ): void {
+    this.sessionStore.finishAssistantThinking(...args);
+  }
+
   startAssistantToolCall(
     ...args: Parameters<
       BrowserGatewayAskAgentSessionStore["startAssistantToolCall"]

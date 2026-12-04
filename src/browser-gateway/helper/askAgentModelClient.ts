@@ -11,9 +11,26 @@ import type {
   CoreModelContentBlock,
   CoreModelMessage,
   CoreModelStopReason,
+  CoreModelStreamEvent,
   CoreModelToolDefinition,
   CoreModelUsage,
 } from "@agentlink/core/model-runtime";
+
+/** A reasoning (thinking) stream event the Ask Agent transcript can show. */
+export type AskAgentThinkingEvent = Extract<
+  CoreModelStreamEvent,
+  { type: "thinking_start" | "thinking_delta" | "thinking_end" }
+>;
+
+function isAskAgentThinkingEvent(
+  event: CoreModelStreamEvent,
+): event is AskAgentThinkingEvent {
+  return (
+    event.type === "thinking_start" ||
+    event.type === "thinking_delta" ||
+    event.type === "thinking_end"
+  );
+}
 
 import type {
   CoreHostedToolDefinition,
@@ -234,6 +251,8 @@ export type BrowserGatewayAskAgentCompletionParams = {
   tools?: readonly CoreModelToolDefinition[];
   hostedTools?: readonly CoreHostedToolDefinition[];
   onDelta?: (delta: string) => void;
+  /** Reasoning progress, shown as Thinking blocks like VS Code's chat. */
+  onThinking?: (event: AskAgentThinkingEvent) => void;
   onResponseRetry?: () => void;
   onWebActivity?: (activity: CoreWebActivity) => void;
   onWebCitations?: (citations: CoreWebCitation[]) => void;
@@ -702,6 +721,7 @@ export class BrowserGatewayAskAgentModelClient {
       const observedEvents = async function* () {
         for await (const event of events) {
           if (event.type === "text_delta") params.onDelta?.(event.text);
+          else if (isAskAgentThinkingEvent(event)) params.onThinking?.(event);
           yield event;
         }
       };
@@ -894,6 +914,8 @@ export class BrowserGatewayAskAgentModelClient {
             params.onResponseRetry?.();
           } else if (event.type === "transport_fallback") {
             params.onTransportFallback?.(event.message);
+          } else if (isAskAgentThinkingEvent(event)) {
+            params.onThinking?.(event);
           } else if (event.type === "web_activity") {
             params.onWebActivity?.(event.activity);
           } else if (event.type === "content_blocks") {

@@ -5906,7 +5906,13 @@ export function BrowserGatewayApp({
       // Interjections belong in the queue until the agent accepts them. Their
       // eventual transcript turn receives a different id, so an optimistic
       // transcript row cannot reconcile and would remain duplicated at the end.
-      if (interject) addOptimisticQueuedMessage(true);
+      // An Ask Agent send during a running turn is queued by the helper too,
+      // so show it in the queue straight away like VS Code. Drawing it in the
+      // transcript first put it below still-running tools, then it vanished
+      // into the queue and reappeared when the turn took it in.
+      const queueFirst =
+        interject || (isAskAgentSelected && Boolean(sendForeground.streaming));
+      if (queueFirst) addOptimisticQueuedMessage(interject);
       else addOptimisticUserMessage();
       setSendStatus("Sending…");
       setSendDeliveryError((current) =>
@@ -6057,10 +6063,10 @@ export function BrowserGatewayApp({
         addOptimisticQueuedMessage(Boolean(body.interjected));
       } else {
         removeOptimisticQueuedMessage();
-        // The turn may have ended while an interjection request was in flight.
-        // In that case the server committed a normal turn using this id, so a
-        // late optimistic transcript row is safe to reconcile with it.
-        if (interject) addOptimisticUserMessage();
+        // The turn may have ended while a queued send was in flight. In that
+        // case the server committed a normal turn using this id, so a late
+        // optimistic transcript row is safe to reconcile with it.
+        if (queueFirst) addOptimisticUserMessage();
       }
       if (body.ok && detachedSendTarget) {
         refreshDetachedSelection(detachedSendTarget);

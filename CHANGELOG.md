@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Ask Agent in AgentLink Desktop and the browser now shows the model's reasoning as **Thinking** blocks, like VS Code chat. Before, reasoning was dropped, so completed thinking and tool runs never folded into **Activity** groups either. Reasoning is display-only and is not sent back to the model.
+- A message sent to Ask Agent while it is working now goes straight into the queue. Before, it was drawn in the transcript below the still-running tool, then vanished into the queue and reappeared later when the turn took it in.
+
 ## 1.111.3
 
 - Updates the VSIX packaging tool @vscode/vsce from 4.1.0 to 4.1.1, a build-time dependency bump for the VS Code extension package.
