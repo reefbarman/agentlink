@@ -48,8 +48,18 @@ describe("registerIndexCommands", () => {
       "agentlink.cancelIndex",
       "agentlink.resumeIndex",
       "agentlink.maintainIndex",
+      "agentlink.embedMissingChunks",
     ]);
-    expect(disposables).toHaveLength(4);
+    expect(disposables).toHaveLength(5);
+  });
+
+  it("embeds missing chunks with a non-forced run", async () => {
+    const target = createTarget();
+    registerIndexCommands(() => target);
+
+    await invoke("agentlink.embedMissingChunks");
+
+    expect(target.startIndexing).toHaveBeenCalledExactlyOnceWith(false, true);
   });
 
   it("reports reclaimed space after maintenance", async () => {

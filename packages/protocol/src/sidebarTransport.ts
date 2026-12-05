@@ -152,6 +152,7 @@ type SimpleWebviewCommand =
   | "cancelIndex"
   | "resumeIndex"
   | "maintainIndex"
+  | "embedMissingChunks"
   | "setOpenaiApiKey"
   | "enableSemanticEmbeddings"
   | "disableSemanticEmbeddings"

@@ -42,6 +42,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | `agentlink.continueToolCallInBackground`   | AgentLink: Continue Tool Call in Background                |
 | `agentlink.disableSemanticEmbeddings`      | AgentLink: Turn Off Semantic Search Embeddings             |
 | `agentlink.dockChatTab`                    | AgentLink: Dock Chat Tab                                   |
+| `agentlink.embedMissingChunks`             | AgentLink: Embed Missing Codebase Index Chunks             |
 | `agentlink.enableSemanticEmbeddings`       | AgentLink: Turn On Semantic Search Embeddings              |
 | `agentlink.explainWithAgent`               | Explain with AgentLink                                     |
 | `agentlink.fixWithAgent`                   | Fix with AgentLink                                         |

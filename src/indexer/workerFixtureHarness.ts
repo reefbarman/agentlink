@@ -157,6 +157,7 @@ export function startMessage(
     files: string[];
     bearerToken?: string | null;
     force?: boolean;
+    embedMissing?: boolean;
   },
 ): ExtensionToWorkerMessage {
   return {
@@ -170,6 +171,7 @@ export function startMessage(
         : (options.bearerToken ?? "success"),
     cachePath: workspace.cachePath,
     force: options.force ?? true,
+    ...(options.embedMissing ? { embedMissing: true } : {}),
     granularity: "standard",
   };
 }

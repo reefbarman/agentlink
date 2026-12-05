@@ -23,6 +23,11 @@ export interface StartIndexMessage {
   cachePath: string;
   /** If true, delete collection and re-index from scratch */
   force: boolean;
+  /**
+   * Also re-index unchanged files whose chunks have no vector (or were never
+   * measured), so a non-forced run fills embedding gaps without a reset.
+   */
+  embedMissing?: boolean;
   /** Chunk granularity level */
   granularity: ChunkGranularity;
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The **Codebase Index** sidebar now offers **Embed Missing Chunks** (also **AgentLink: Embed Missing Codebase Index Chunks**) when some indexed code has no embedding. It keeps the index and re-embeds only the files with missing vectors, plus any changed files. Before, the only fix was **Rebuild to Embed**, which wiped the index and re-embedded the whole workspace.
 - Ask Agent in AgentLink Desktop and the browser now shows the model's reasoning as **Thinking** blocks, like VS Code chat. Before, reasoning was dropped, so completed thinking and tool runs never folded into **Activity** groups either. Reasoning is display-only and is not sent back to the model.
 - A message sent to Ask Agent while it is working now goes straight into the queue. Before, it was drawn in the transcript below the still-running tool, then vanished into the queue and reappeared later when the turn took it in.
 

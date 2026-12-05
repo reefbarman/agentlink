@@ -438,6 +438,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         case "maintainIndex":
           vscode.commands.executeCommand("agentlink.maintainIndex");
           break;
+        case "embedMissingChunks":
+          vscode.commands.executeCommand("agentlink.embedMissingChunks");
+          break;
         case "setOpenaiApiKey":
           vscode.commands.executeCommand("agentlink.setOpenaiApiKey");
           break;

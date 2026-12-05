@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import type { IndexMaintenanceResult } from "./IndexerManager.js";
 
 export interface IndexCommandTarget {
-  startIndexing(force?: boolean): void | Promise<void>;
+  startIndexing(force?: boolean, embedMissing?: boolean): void | Promise<void>;
   cancelIndexing(): void;
   maintainIndex(): Promise<IndexMaintenanceResult>;
 }
@@ -53,5 +53,8 @@ export function registerIndexCommands(
       const target = getIndexerManager();
       if (target) await maintainIndex(target);
     }),
+    vscode.commands.registerCommand("agentlink.embedMissingChunks", () =>
+      getIndexerManager()?.startIndexing(false, true),
+    ),
   ];
 }

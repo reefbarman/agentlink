@@ -267,7 +267,7 @@ export function projectEmbeddingHealth(
       ...counts,
       status: embeddedChunkCount > 0 ? "degraded" : "unavailable",
       reason:
-        "Some indexed code has no embedding. Rebuild the index to embed it.",
+        "Some indexed code has no embedding. Embed the missing chunks to finish coverage.",
     };
   }
   if (unmeasured > 0) {
@@ -275,7 +275,7 @@ export function projectEmbeddingHealth(
       ...counts,
       status: "not_measured",
       reason:
-        "Some files were indexed by an older version. Rebuild the index to embed and measure them.",
+        "Some files were indexed by an older version. Embed the missing chunks to embed and measure them.",
     };
   }
   return { ...counts, status: "ready" };

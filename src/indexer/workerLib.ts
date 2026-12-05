@@ -674,6 +674,8 @@ export interface ReadFilesBatchOptions {
   metrics?: IndexWorkerMetrics;
   isCancelled?: () => boolean;
   onCacheMetadataChanged?: () => void;
+  /** Paths to return even when their content matches the cache. */
+  reindexRelPaths?: ReadonlySet<string>;
 }
 
 interface ReadOutcome {
@@ -735,7 +737,7 @@ export async function readFilesBatch(
 
         const hash = hashContent(read.content);
         const cached = options.cache?.files[relPath];
-        if (cached?.hash === hash) {
+        if (cached?.hash === hash && !options.reindexRelPaths?.has(relPath)) {
           const cacheMetadataChanged =
             cached.mtimeMs !== read.stat.mtimeMs ||
             cached.size !== read.stat.size;

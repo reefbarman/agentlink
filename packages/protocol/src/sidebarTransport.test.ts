@@ -74,6 +74,7 @@ it("pins webview-to-extension command discriminants", () => {
     | "cancelIndex"
     | "resumeIndex"
     | "maintainIndex"
+    | "embedMissingChunks"
     | "setOpenaiApiKey"
     | "enableSemanticEmbeddings"
     | "disableSemanticEmbeddings"

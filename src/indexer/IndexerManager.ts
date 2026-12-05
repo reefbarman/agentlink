@@ -133,7 +133,12 @@ export class IndexerManager implements vscode.Disposable {
 
   // --- Public API ---
 
-  async startIndexing(force = false): Promise<void> {
+  /**
+   * @param force Reset the index and re-index every file.
+   * @param embedMissing Also re-index unchanged files whose chunks have no
+   *   embedding, without resetting the index. Ignored when `force` is set.
+   */
+  async startIndexing(force = false, embedMissing = false): Promise<void> {
     if (
       this.status.state === "indexing" ||
       this.status.state === "discovering"
@@ -250,6 +255,11 @@ export class IndexerManager implements vscode.Disposable {
         try {
           const embeddingBearerToken =
             await this.getEmbeddingBearerToken(workspaceRoot);
+          if (embedMissing && !force && !embeddingBearerToken) {
+            aggregateStats.errors.push(
+              `${label}: semantic search is off or no OpenAI API key is set, so missing embeddings were not created`,
+            );
+          }
           const stats = await this.runWorkerJob(
             {
               type: "start",
@@ -264,6 +274,7 @@ export class IndexerManager implements vscode.Disposable {
               embeddingBearerToken,
               cachePath,
               force,
+              embedMissing: embedMissing && !force,
               granularity,
             },
             {

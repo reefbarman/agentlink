@@ -1225,6 +1225,8 @@ interface BatchConfig {
    * advances between batch commits.
    */
   onActivity?: (detail: string, completedInBatch?: number) => void;
+  /** Unchanged files to re-index anyway, to fill missing embeddings. */
+  reindexRelPaths?: ReadonlySet<string>;
 }
 
 interface BatchResult {
@@ -1496,6 +1498,7 @@ async function processFilePaths(
           metrics,
           isCancelled: () => aborted,
           onCacheMetadataChanged: () => config.checkpoints.scheduleVector(),
+          reindexRelPaths: config.reindexRelPaths,
         }),
       );
       return {
@@ -1762,7 +1765,7 @@ async function handleStart(msg: StartIndexMessage): Promise<void> {
     const {
       toIndexPaths,
       removedRelPaths,
-      alreadyCurrentFiles,
+      alreadyCurrentFiles: scannedCurrentFiles,
       cacheMetadataChanged,
       errors: scanErrors,
     } = await measureIndexWorkerPhase(metrics, "scan", () =>
@@ -1856,6 +1859,17 @@ async function handleStart(msg: StartIndexMessage): Promise<void> {
       }
     }
 
+    // Unchanged files with chunks that have no vector are re-indexed only
+    // when asked, and only when embeddings can actually be created.
+    const embedMissingRelPaths =
+      msg.embedMissing && !rebuildRequested && msg.embeddingBearerToken
+        ? queueFilesMissingEmbeddings(msg, cache, toIndexPaths)
+        : new Set<string>();
+    const alreadyCurrentFiles = Math.max(
+      0,
+      scannedCurrentFiles - embedMissingRelPaths.size,
+    );
+
     if (aborted || toIndexPaths.length === 0) {
       scheduleCacheMetadataCheckpoint({
         cache,
@@ -1922,6 +1936,7 @@ async function handleStart(msg: StartIndexMessage): Promise<void> {
             msg.files.length,
             detail,
           ),
+        reindexRelPaths: embedMissingRelPaths,
       },
       cache,
       structuralCache,
@@ -1990,6 +2005,41 @@ async function handleStart(msg: StartIndexMessage): Promise<void> {
     await closeRetrievalRepository(repository);
     terminalMessage?.();
   }
+}
+
+function hasMissingEmbeddings(entry: IndexCache["files"][string]): boolean {
+  return entry.embeddedRecords === undefined
+    ? entry.recordIds.length > 0
+    : entry.embeddedRecords < entry.recordIds.length;
+}
+
+/**
+ * Appends current, unchanged files whose cached chunks lack vectors to
+ * `toIndexPaths` and returns their relative paths.
+ */
+function queueFilesMissingEmbeddings(
+  msg: StartIndexMessage,
+  cache: IndexCache,
+  toIndexPaths: Array<{ absPath: string; relPath: string }>,
+): Set<string> {
+  const queued = new Set(toIndexPaths.map((file) => file.relPath));
+  const added = new Set<string>();
+  for (const candidate of msg.files) {
+    const identity = resolveContainedCodeIndexPath(
+      msg.workspaceRoot,
+      candidate,
+    );
+    if (!identity || queued.has(identity.relativePath)) continue;
+    const entry = cache.files[identity.relativePath];
+    if (!entry || !hasMissingEmbeddings(entry)) continue;
+    queued.add(identity.relativePath);
+    added.add(identity.relativePath);
+    toIndexPaths.push({
+      absPath: identity.absolutePath,
+      relPath: identity.relativePath,
+    });
+  }
+  return added;
 }
 
 // --- Incremental update ---

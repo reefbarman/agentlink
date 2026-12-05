@@ -215,10 +215,10 @@ function EmbeddingStatus({ state, postCommand }: Props) {
         {needsRebuild && !isIndexing && (
           <button
             class="btn btn-secondary"
-            title="Rebuild the index and create embeddings for all indexed code"
-            onClick={() => postCommand("rebuildIndex")}
+            title="Create embeddings only for indexed files that are missing them, without rebuilding the whole index"
+            onClick={() => postCommand("embedMissingChunks")}
           >
-            Rebuild to Embed
+            Embed Missing Chunks
           </button>
         )}
         {embeddings.enabled && (

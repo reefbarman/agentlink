@@ -37,18 +37,20 @@ To set it by hand, add this to settings, store a key with **AgentLink: Set OpenA
 
 In VS Code, **Context health** in the sidebar has an **Embeddings** section, and **Codebase Index** shows the same state with actions. The browser remote does not show it.
 
-| Status           | Meaning                                                              | What to do                              |
-| ---------------- | -------------------------------------------------------------------- | --------------------------------------- |
-| Disabled         | Semantic search is off                                               | Nothing, or turn it on                  |
-| Ready            | Every indexed chunk has an embedding                                 | Nothing                                 |
-| Working          | Indexing is running                                                  | Wait                                    |
-| Degraded         | Some chunks have no embedding                                        | **Rebuild to Embed**                    |
-| Unavailable      | No API key, or nothing is embedded                                   | **Set API Key** or **Rebuild to Embed** |
-| Not yet measured | Indexing has not finished, or files were indexed by an older version | Wait, then rebuild if it stays          |
+| Status           | Meaning                                                              | What to do                                      |
+| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------- |
+| Disabled         | Semantic search is off                                               | Nothing, or turn it on                          |
+| Ready            | Every indexed chunk has an embedding                                 | Nothing                                         |
+| Working          | Indexing is running                                                  | Wait                                            |
+| Degraded         | Some chunks have no embedding                                        | **Embed Missing Chunks**                        |
+| Unavailable      | No API key, or nothing is embedded                                   | **Set API Key** or **Embed Missing Chunks**     |
+| Not yet measured | Indexing has not finished, or files were indexed by an older version | Wait, then **Embed Missing Chunks** if it stays |
 
 Coverage is counted as files are indexed and updates when a run finishes. In a workspace with several folders it reflects the latest indexing run.
 
-If embedding requests fail, files are still indexed for text search and the failure is listed in the AgentLink output channel. Query results also report the ranking used: `embeddings_disabled` means semantic search is off, and `embedding_auth_missing` means it is on without a key.
+**Embed Missing Chunks** (also **AgentLink: Embed Missing Codebase Index Chunks**) keeps the existing index and re-indexes only files that have at least one chunk without an embedding, plus any changed files. Each such file is embedded again in full, so it costs far less than a full rebuild when most of the workspace is already embedded. It needs semantic search on and a working API key.
+
+If embedding requests fail, files are still indexed for text search and the failure is listed in the AgentLink output channel. Fix the key or quota, then use **Embed Missing Chunks** to fill the gaps. Query results also report the ranking used: `embeddings_disabled` means semantic search is off, and `embedding_auth_missing` means it is on without a key.
 
 ## Turn it off
 

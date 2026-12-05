@@ -207,6 +207,10 @@
         "title": "AgentLink: Rebuild Codebase Index"
       },
       {
+        "command": "agentlink.embedMissingChunks",
+        "title": "AgentLink: Embed Missing Codebase Index Chunks"
+      },
+      {
         "command": "agentlink.manageIndexStorage",
         "title": "AgentLink: Manage Index Storage"
       },

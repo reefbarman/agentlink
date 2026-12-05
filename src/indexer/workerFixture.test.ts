@@ -757,6 +757,29 @@ describe("indexer worker fixture", () => {
         }),
       );
       expect(unchanged).toMatchObject({ filesIndexed: 0, ...coverage });
+      // Filling the gap re-indexes the unchanged file without a reset.
+      const filled = await fixture.complete(
+        startMessage(workspace, {
+          files: [source],
+          force: false,
+          embedMissing: true,
+        }),
+      );
+      expect(filled).toMatchObject({
+        filesIndexed: 1,
+        totalChunksInIndex: coverage.totalChunksInIndex,
+        embeddedChunksInIndex: coverage.totalChunksInIndex,
+        unmeasuredChunksInIndex: 0,
+        errors: [],
+      });
+      const settled = await fixture.complete(
+        startMessage(workspace, {
+          files: [source],
+          force: false,
+          embedMissing: true,
+        }),
+      );
+      expect(settled).toMatchObject({ filesIndexed: 0 });
       await withRepository(workspace.retrievalStoreRoot, async (repository) => {
         const result = await repository.query({
           text: "FAIL_PARTIAL_EMBEDDING",
@@ -776,7 +799,8 @@ describe("indexer worker fixture", () => {
             expect.objectContaining({
               chunk: expect.objectContaining({
                 content: expect.stringContaining("FAIL_PARTIAL_EMBEDDING"),
-                embedding: null,
+                // Filled in by the embed-missing run above.
+                embedding: expect.anything(),
               }),
             }),
           ]),

@@ -7,8 +7,8 @@ import type {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 
-import { INITIAL_CONTEXT_HEALTH } from "@agentlink/protocol/context-health";
 import type { ContextHealthSnapshot } from "@agentlink/protocol/context-health";
+import { INITIAL_CONTEXT_HEALTH } from "@agentlink/protocol/context-health";
 import { IndexStatus } from "./IndexStatus.js";
 
 afterEach(cleanup);
@@ -52,10 +52,10 @@ describe("IndexStatus semantic search", () => {
     });
     fireEvent.click(screen.getByText("Set API Key"));
     expect(postCommand).toHaveBeenCalledWith("setOpenaiApiKey");
-    expect(screen.queryByText("Rebuild to Embed")).toBeNull();
+    expect(screen.queryByText("Embed Missing Chunks")).toBeNull();
   });
 
-  it("offers a rebuild for partial coverage", () => {
+  it("offers to embed only the missing chunks for partial coverage", () => {
     const postCommand = renderStatus({
       status: "degraded",
       enabled: true,
@@ -64,10 +64,10 @@ describe("IndexStatus semantic search", () => {
       reason: "Some indexed code has no embedding.",
     });
     expect(screen.getByText(/4 of 10 chunks embedded/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Rebuild to Embed"));
+    fireEvent.click(screen.getByText("Embed Missing Chunks"));
     fireEvent.click(screen.getByText("Turn Off"));
     expect(postCommand.mock.calls).toEqual([
-      ["rebuildIndex"],
+      ["embedMissingChunks"],
       ["disableSemanticEmbeddings"],
     ]);
   });
@@ -99,7 +99,7 @@ describe("IndexStatus semantic search", () => {
       embeddedChunkCount: 10,
       chunkCount: 10,
     });
-    expect(screen.queryByText("Rebuild to Embed")).toBeNull();
+    expect(screen.queryByText("Embed Missing Chunks")).toBeNull();
     cleanup();
     renderStatus(undefined);
     expect(screen.queryByText("Learn More")).toBeNull();

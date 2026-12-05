@@ -560,6 +560,7 @@ describe("SidebarProvider retained activity behavior", () => {
     ["cancelIndex", ["agentlink.cancelIndex"]],
     ["resumeIndex", ["agentlink.resumeIndex"]],
     ["maintainIndex", ["agentlink.maintainIndex"]],
+    ["embedMissingChunks", ["agentlink.embedMissingChunks"]],
     ["setOpenaiApiKey", ["agentlink.setOpenaiApiKey"]],
     ["enableSemanticEmbeddings", ["agentlink.enableSemanticEmbeddings"]],
     ["disableSemanticEmbeddings", ["agentlink.disableSemanticEmbeddings"]],
