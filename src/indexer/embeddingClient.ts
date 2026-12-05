@@ -51,7 +51,7 @@ export class EmbeddingRequestError extends Error {
 /**
  * Errors that will fail every later request with the same credentials, so
  * retrying or sending more batches only wastes time: a rejected key, a key
- * without access to the model, or an account with no remaining quota.
+ * without access to the model, or an account that cannot be billed.
  */
 export function isFatalEmbeddingError(
   error: unknown,
@@ -60,7 +60,7 @@ export function isFatalEmbeddingError(
   if (error.status === 401 || error.status === 403 || error.status === 404) {
     return true;
   }
-  return error.status === 429 && isQuotaExhaustedCode(error.code);
+  return error.status === 429 && isAccountBlockedCode(error.code);
 }
 
 /** A short, user-facing explanation of a fatal embedding error. */
@@ -73,14 +73,23 @@ export function describeEmbeddingError(error: EmbeddingRequestError): string {
         : error.status === 404
           ? "the embedding model was not found for this API key"
           : error.status === 429
-            ? "the OpenAI account has no remaining quota"
+            ? error.code === "billing_not_active"
+              ? "billing is not active on the OpenAI account"
+              : "the OpenAI account has no remaining quota"
             : "the request was rejected";
   const detail = error.apiMessage ? ` ${truncate(error.apiMessage, 240)}` : "";
   return `OpenAI embeddings failed with HTTP ${error.status}: ${cause}.${detail}`;
 }
 
-function isQuotaExhaustedCode(code: string | undefined): boolean {
-  return code === "insufficient_quota" || code === "billing_hard_limit_reached";
+/**
+ * OpenAI uses 429 both for rate limits, which clear after a wait, and for
+ * account problems such as `insufficient_quota` or `billing_not_active`,
+ * which do not. Any error code other than a rate limit is treated as an
+ * account problem; a 429 without a parseable code is still retried.
+ */
+function isAccountBlockedCode(code: string | undefined): boolean {
+  if (!code) return false;
+  return !/rate_limit|^(requests|tokens)$/.test(code);
 }
 
 function parseOpenAiErrorBody(body: string): {
@@ -159,10 +168,10 @@ export async function requestEmbeddings(
       options.shouldRetryStatus?.(response.status)
     ) {
       if (response.status === 429) {
-        // Exhausted quota also returns 429, but waiting will not fix it.
+        // Account problems also return 429, but waiting will not fix them.
         const body = await response.text();
         const error = new EmbeddingRequestError(response.status, body);
-        if (isQuotaExhaustedCode(error.code)) throw error;
+        if (isAccountBlockedCode(error.code)) throw error;
       }
       const retryAfterMs = response.headers
         ? parseRetryAfterMs(response.headers, options.now?.() ?? Date.now())

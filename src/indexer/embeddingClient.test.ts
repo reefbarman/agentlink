@@ -534,11 +534,41 @@ describe("requestEmbeddings", () => {
     [403, "", true],
     [404, "", true],
     [429, JSON.stringify({ error: { code: "rate_limit_exceeded" } }), false],
+    [429, JSON.stringify({ error: { type: "tokens" } }), false],
+    [429, "retry later", false],
+    [
+      429,
+      JSON.stringify({
+        error: {
+          message:
+            "Your account is not active, please check your billing details on our website.",
+          type: "billing_not_active",
+          param: null,
+          code: "billing_not_active",
+        },
+      }),
+      true,
+    ],
     [400, "", false],
     [500, "", false],
   ])("classifies HTTP %i %s as fatal: %s", (status, body, fatal) => {
     expect(isFatalEmbeddingError(new EmbeddingRequestError(status, body))).toBe(
       fatal,
+    );
+  });
+
+  it("explains an inactive billing account", () => {
+    const error = new EmbeddingRequestError(
+      429,
+      JSON.stringify({
+        error: {
+          message: "Your account is not active.",
+          code: "billing_not_active",
+        },
+      }),
+    );
+    expect(describeEmbeddingError(error)).toBe(
+      "OpenAI embeddings failed with HTTP 429: billing is not active on the OpenAI account. Your account is not active.",
     );
   });
 
