@@ -34,6 +34,8 @@ export interface IndexStatusInfo {
     totalChunksInIndex: number;
     embeddedChunksInIndex?: number;
     unmeasuredChunksInIndex?: number;
+    /** Why embedding stopped early, such as a rejected API key. */
+    embeddingError?: string;
     durationMs: number;
     errorCount?: number;
     cancelled?: boolean;

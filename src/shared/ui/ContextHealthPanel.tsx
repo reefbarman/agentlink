@@ -176,6 +176,9 @@ export function ContextHealthPanel({ health }: ContextHealthPanelProps) {
                 value={`${health.embeddings.embeddedChunkCount}/${health.embeddings.chunkCount ?? "?"}`}
               />
             )}
+            {health.embeddings.error && (
+              <Metric label="Last error" value={health.embeddings.error} />
+            )}
           </HealthSection>
         )}
       </div>

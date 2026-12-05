@@ -71,6 +71,36 @@ describe("context health protocol", () => {
     },
   );
 
+  it("reports the API error that stopped embedding while coverage is missing", () => {
+    const configuration = { enabled: true, credentials: "available" } as const;
+    const lastCompleted = {
+      totalFilesInIndex: 1,
+      totalChunksInIndex: 10,
+      embeddedChunksInIndex: 0,
+      unmeasuredChunksInIndex: 0,
+      embeddingError: "OpenAI embeddings failed with HTTP 401",
+    };
+    expect(
+      projectEmbeddingHealth(configuration, { state: "idle", lastCompleted }),
+    ).toMatchObject({
+      status: "unavailable",
+      error: "OpenAI embeddings failed with HTTP 401",
+      reason: expect.stringContaining("OpenAI rejected the request"),
+    });
+    // Once coverage is complete, an old error is no longer relevant.
+    expect(
+      projectEmbeddingHealth(configuration, {
+        state: "idle",
+        lastCompleted: { ...lastCompleted, embeddedChunksInIndex: 10 },
+      }),
+    ).toEqual({
+      status: "ready",
+      enabled: true,
+      embeddedChunkCount: 10,
+      chunkCount: 10,
+    });
+  });
+
   it("does not show the previous run's embedding counts while indexing", () => {
     expect(
       projectEmbeddingHealth(

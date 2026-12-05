@@ -72,6 +72,29 @@ describe("IndexStatus semantic search", () => {
     ]);
   });
 
+  it("shows the API error that stopped embedding, with ways to fix it", () => {
+    const postCommand = renderStatus({
+      status: "unavailable",
+      enabled: true,
+      embeddedChunkCount: 0,
+      chunkCount: 10,
+      reason: "Embedding stopped because OpenAI rejected the request.",
+      error:
+        "OpenAI embeddings failed with HTTP 429: the OpenAI account has no remaining quota.",
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "no remaining quota",
+    );
+    fireEvent.click(screen.getByText("Set API Key"));
+    fireEvent.click(screen.getByText("Embed Missing Chunks"));
+    fireEvent.click(screen.getByText("Open Output"));
+    expect(postCommand.mock.calls).toEqual([
+      ["setOpenaiApiKey"],
+      ["embedMissingChunks"],
+      ["openOutput"],
+    ]);
+  });
+
   it.each([
     ["working", "indexing"],
     ["disabled", "off"],

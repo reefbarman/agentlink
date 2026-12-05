@@ -109,7 +109,11 @@ import {
   withCodeIndexWriterFence,
 } from "./codeIndexWriterLease.js";
 import { EMBEDDING_DIM } from "./embeddingConfig.js";
-import { requestEmbeddings } from "./embeddingClient.js";
+import {
+  describeEmbeddingError,
+  isFatalEmbeddingError,
+  requestEmbeddings,
+} from "./embeddingClient.js";
 import {
   CODE_INDEX_REBUILD_REQUIRED_ERROR,
   createCodeIndexFingerprint,
@@ -157,6 +161,11 @@ const STARTUP_HEARTBEAT_INTERVAL_MS = 5_000;
 // --- State ---
 
 let aborted = false;
+/**
+ * Set when the embeddings API rejects the credentials or account outright.
+ * The rest of the job stops sending embedding requests and indexes lexically.
+ */
+let embeddingFatalError: string | undefined;
 let metrics = createIndexWorkerMetrics();
 const pendingEmbeddingAuthRefreshRequests = new Map<
   string,
@@ -340,7 +349,13 @@ function completeMessage(stats: IndexStats, jobMetrics = metrics): unknown {
   jobMetrics.sampleHeapUsed(process.memoryUsage().heapUsed);
   return {
     type: "complete",
-    stats: { ...stats, metrics: jobMetrics.snapshot() },
+    stats: {
+      ...stats,
+      ...(embeddingFatalError && !stats.embeddingError
+        ? { embeddingError: embeddingFatalError }
+        : {}),
+      metrics: jobMetrics.snapshot(),
+    },
   };
 }
 
@@ -1086,6 +1101,7 @@ process.on("message", (msg: ExtensionToWorkerMessage) => {
   switch (msg.type) {
     case "start":
       aborted = false;
+      embeddingFatalError = undefined;
       metrics = createIndexWorkerMetrics();
       sampleHeapUsed();
       handleStart(msg).catch((err) => {
@@ -1110,6 +1126,7 @@ process.on("message", (msg: ExtensionToWorkerMessage) => {
     }
     case "maintain":
       aborted = false;
+      embeddingFatalError = undefined;
       metrics = createIndexWorkerMetrics();
       handleMaintain(msg).catch((err) => {
         sendError(String(err), false);
@@ -1117,6 +1134,7 @@ process.on("message", (msg: ExtensionToWorkerMessage) => {
       break;
     case "incrementalUpdate":
       aborted = false;
+      embeddingFatalError = undefined;
       metrics = createIndexWorkerMetrics();
       sampleHeapUsed();
       handleIncrementalUpdate(msg).catch((err) => {
@@ -1360,6 +1378,20 @@ async function processFileBatch(
   const pathResolver = createTsconfigPathResolver(config.workspaceRoot);
   for (const [fileIndex, chunks] of publicationChunks) {
     const file = files[fileIndex];
+    const embeddedRecords = chunks.filter(
+      ({ embedding }) => embedding !== null,
+    ).length;
+    const priorEntry = priorEntries[fileIndex];
+    if (
+      config.reindexRelPaths?.has(file.relPath) &&
+      priorEntry?.hash === file.hash &&
+      embeddedRecords <= (priorEntry.embeddedRecords ?? 0)
+    ) {
+      // An unchanged file re-read only to fill in embeddings gained nothing,
+      // so keep its current publication rather than replacing it with one
+      // that has the same or fewer embeddings.
+      continue;
+    }
     try {
       const structuralEntry = extractStructuralFile({
         content: file.content,
@@ -1391,8 +1423,7 @@ async function processFileBatch(
         cacheEntry: {
           hash: file.hash,
           recordIds: publication.expectedChunkIds,
-          embeddedRecords: chunks.filter(({ embedding }) => embedding !== null)
-            .length,
+          embeddedRecords,
           indexedAt: publication.source.revision.observedAt,
           mtimeMs: file.mtimeMs,
           size: file.size,
@@ -1498,7 +1529,11 @@ async function processFilePaths(
           metrics,
           isCancelled: () => aborted,
           onCacheMetadataChanged: () => config.checkpoints.scheduleVector(),
-          reindexRelPaths: config.reindexRelPaths,
+          // Once embedding has failed for good, re-reading unchanged files
+          // cannot add embeddings, so only changed files are processed.
+          reindexRelPaths: embeddingFatalError
+            ? undefined
+            : config.reindexRelPaths,
         }),
       );
       return {
@@ -2417,7 +2452,7 @@ async function batchEmbed(
   errors: string[],
   onProgress?: (done: number, total: number) => void,
 ): Promise<(number[] | null)[]> {
-  if (!bearerToken) {
+  if (!bearerToken || embeddingFatalError) {
     onProgress?.(texts.length, texts.length);
     return Array.from({ length: texts.length }, () => null);
   }
@@ -2439,7 +2474,7 @@ async function batchEmbed(
   );
 
   const processNextBatch = async (): Promise<void> => {
-    while (!aborted) {
+    while (!aborted && !embeddingFatalError) {
       const next = takeTokenAwareBatch(safeTexts, cursor);
       if (!next) return;
       const { startIdx, batch } = next;
@@ -2456,6 +2491,16 @@ async function batchEmbed(
           results[startIdx + index] = vectors[index];
         }
       } catch (err) {
+        if (isFatalEmbeddingError(err)) {
+          // Concurrent batches can fail the same way; report it once.
+          if (!embeddingFatalError) {
+            embeddingFatalError = describeEmbeddingError(err);
+            errors.push(
+              `Embedding stopped for this run: ${embeddingFatalError} (${err.message})`,
+            );
+          }
+          return;
+        }
         errors.push(
           `Embedding batch failed (${batch.length} chunks at offset ${startIdx}): ${err}`,
         );

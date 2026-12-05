@@ -125,6 +125,11 @@ export interface IndexStats {
   embeddedChunksInIndex?: number;
   /** Chunks indexed before vector counts were recorded. */
   unmeasuredChunksInIndex?: number;
+  /**
+   * Why the run stopped sending embedding requests, when the API rejected the
+   * credentials or account (bad key, no model access, or no quota).
+   */
+  embeddingError?: string;
   recordsUpserted: number;
   recordsDeleted: number;
   durationMs: number;

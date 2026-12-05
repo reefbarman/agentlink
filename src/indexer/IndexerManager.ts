@@ -65,6 +65,7 @@ export interface IndexStatus {
     totalChunksInIndex: number;
     embeddedChunksInIndex?: number;
     unmeasuredChunksInIndex?: number;
+    embeddingError?: string;
     durationMs: number;
     errorCount?: number;
     cancelled?: boolean;
@@ -333,17 +334,7 @@ export class IndexerManager implements vscode.Disposable {
       this.updateStatus({
         state: "idle",
         detail: undefined,
-        lastCompleted: {
-          filesIndexed: aggregateStats.filesIndexed,
-          totalFilesInIndex: aggregateStats.totalFilesInIndex,
-          chunksCreated: aggregateStats.chunksCreated,
-          totalChunksInIndex: aggregateStats.totalChunksInIndex,
-          embeddedChunksInIndex: aggregateStats.embeddedChunksInIndex,
-          unmeasuredChunksInIndex: aggregateStats.unmeasuredChunksInIndex,
-          durationMs: aggregateStats.durationMs,
-          errorCount: aggregateStats.errors.length || undefined,
-          cancelled: aggregateStats.cancelled || undefined,
-        },
+        lastCompleted: this.toLastCompleted(aggregateStats),
       });
     } catch (err) {
       const message = `Failed to start indexing: ${err}`;
@@ -882,7 +873,40 @@ export class IndexerManager implements vscode.Disposable {
     target.recordsUpserted += source.recordsUpserted;
     target.recordsDeleted += source.recordsDeleted;
     target.errors.push(...source.errors);
+    target.embeddingError ??= source.embeddingError;
     if (source.cancelled) target.cancelled = true;
+  }
+
+  private toLastCompleted(
+    stats: IndexStats,
+  ): NonNullable<IndexStatus["lastCompleted"]> {
+    return {
+      filesIndexed: stats.filesIndexed,
+      totalFilesInIndex: stats.totalFilesInIndex,
+      chunksCreated: stats.chunksCreated,
+      totalChunksInIndex: stats.totalChunksInIndex,
+      embeddedChunksInIndex: stats.embeddedChunksInIndex,
+      unmeasuredChunksInIndex: stats.unmeasuredChunksInIndex,
+      embeddingError: this.nextEmbeddingError(stats),
+      durationMs: stats.durationMs,
+      errorCount: stats.errors.length || undefined,
+      cancelled: stats.cancelled || undefined,
+    };
+  }
+
+  /**
+   * Keeps the last fatal embedding error visible until a later run embeds
+   * more chunks. A run with nothing to embed (for example a save that only
+   * touched one small file) says nothing about whether the key now works.
+   */
+  private nextEmbeddingError(stats: IndexStats): string | undefined {
+    if (stats.embeddingError) return stats.embeddingError;
+    const previous = this.status.lastCompleted;
+    if (!previous?.embeddingError) return undefined;
+    const embeddedMore =
+      stats.embeddedChunksInIndex !== undefined &&
+      stats.embeddedChunksInIndex > (previous.embeddedChunksInIndex ?? 0);
+    return embeddedMore ? undefined : previous.embeddingError;
   }
 
   private handleWorkerMessage(msg: WorkerToExtensionMessage): void {
@@ -941,17 +965,7 @@ export class IndexerManager implements vscode.Disposable {
         }
         this.updateStatus({
           state: "idle",
-          lastCompleted: {
-            filesIndexed: msg.stats.filesIndexed,
-            totalFilesInIndex: msg.stats.totalFilesInIndex,
-            chunksCreated: msg.stats.chunksCreated,
-            totalChunksInIndex: msg.stats.totalChunksInIndex,
-            embeddedChunksInIndex: msg.stats.embeddedChunksInIndex,
-            unmeasuredChunksInIndex: msg.stats.unmeasuredChunksInIndex,
-            durationMs: msg.stats.durationMs,
-            errorCount: msg.stats.errors.length || undefined,
-            cancelled: msg.stats.cancelled || undefined,
-          },
+          lastCompleted: this.toLastCompleted(msg.stats),
         });
         break;
       }
@@ -1222,17 +1236,7 @@ export class IndexerManager implements vscode.Disposable {
       }
       this.updateStatus({
         state: "idle",
-        lastCompleted: {
-          filesIndexed: aggregateStats.filesIndexed,
-          totalFilesInIndex: aggregateStats.totalFilesInIndex,
-          chunksCreated: aggregateStats.chunksCreated,
-          totalChunksInIndex: aggregateStats.totalChunksInIndex,
-          embeddedChunksInIndex: aggregateStats.embeddedChunksInIndex,
-          unmeasuredChunksInIndex: aggregateStats.unmeasuredChunksInIndex,
-          durationMs: aggregateStats.durationMs,
-          errorCount: aggregateStats.errors.length || undefined,
-          cancelled: aggregateStats.cancelled || undefined,
-        },
+        lastCompleted: this.toLastCompleted(aggregateStats),
       });
     } catch (err) {
       this.restoreIncrementalClaim(

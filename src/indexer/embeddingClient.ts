@@ -27,6 +27,92 @@ export interface EmbeddingClientOptions {
   random?: () => number;
 }
 
+/**
+ * A non-success response from the embeddings API. The message keeps the
+ * `OpenAI API error (<status>): <body>` shape that callers already match on.
+ */
+export class EmbeddingRequestError extends Error {
+  readonly status: number;
+  /** OpenAI's machine-readable error code, such as `insufficient_quota`. */
+  readonly code: string | undefined;
+  /** OpenAI's human-readable error message, when the body had one. */
+  readonly apiMessage: string | undefined;
+
+  constructor(status: number, body: string) {
+    super(`OpenAI API error (${status}): ${body}`);
+    this.name = "EmbeddingRequestError";
+    this.status = status;
+    const parsed = parseOpenAiErrorBody(body);
+    this.code = parsed.code;
+    this.apiMessage = parsed.message;
+  }
+}
+
+/**
+ * Errors that will fail every later request with the same credentials, so
+ * retrying or sending more batches only wastes time: a rejected key, a key
+ * without access to the model, or an account with no remaining quota.
+ */
+export function isFatalEmbeddingError(
+  error: unknown,
+): error is EmbeddingRequestError {
+  if (!(error instanceof EmbeddingRequestError)) return false;
+  if (error.status === 401 || error.status === 403 || error.status === 404) {
+    return true;
+  }
+  return error.status === 429 && isQuotaExhaustedCode(error.code);
+}
+
+/** A short, user-facing explanation of a fatal embedding error. */
+export function describeEmbeddingError(error: EmbeddingRequestError): string {
+  const cause =
+    error.status === 401
+      ? "the API key was rejected"
+      : error.status === 403
+        ? "the API key does not have access to the embedding model"
+        : error.status === 404
+          ? "the embedding model was not found for this API key"
+          : error.status === 429
+            ? "the OpenAI account has no remaining quota"
+            : "the request was rejected";
+  const detail = error.apiMessage ? ` ${truncate(error.apiMessage, 240)}` : "";
+  return `OpenAI embeddings failed with HTTP ${error.status}: ${cause}.${detail}`;
+}
+
+function isQuotaExhaustedCode(code: string | undefined): boolean {
+  return code === "insufficient_quota" || code === "billing_hard_limit_reached";
+}
+
+function parseOpenAiErrorBody(body: string): {
+  code?: string;
+  message?: string;
+} {
+  try {
+    const parsed = JSON.parse(body) as {
+      error?: { code?: unknown; type?: unknown; message?: unknown };
+    };
+    const error = parsed.error;
+    if (!error || typeof error !== "object") return {};
+    const code =
+      typeof error.code === "string"
+        ? error.code
+        : typeof error.type === "string"
+          ? error.type
+          : undefined;
+    const message =
+      typeof error.message === "string" && error.message.trim()
+        ? error.message.trim()
+        : undefined;
+    return { code, message };
+  } catch {
+    return {};
+  }
+}
+
+function truncate(value: string, maxLength: number): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+}
+
 export async function requestEmbeddings(
   input: string | string[],
   bearerToken: string,
@@ -72,6 +158,12 @@ export async function requestEmbeddings(
       attempt < options.maxRetries &&
       options.shouldRetryStatus?.(response.status)
     ) {
+      if (response.status === 429) {
+        // Exhausted quota also returns 429, but waiting will not fix it.
+        const body = await response.text();
+        const error = new EmbeddingRequestError(response.status, body);
+        if (isQuotaExhaustedCode(error.code)) throw error;
+      }
       const retryAfterMs = response.headers
         ? parseRetryAfterMs(response.headers, options.now?.() ?? Date.now())
         : undefined;
@@ -102,8 +194,7 @@ export async function requestEmbeddings(
       return [...left, ...right];
     }
 
-    const error = await response.text();
-    throw new Error(`OpenAI API error (${response.status}): ${error}`);
+    throw new EmbeddingRequestError(response.status, await response.text());
   }
 
   throw new Error("Unreachable");

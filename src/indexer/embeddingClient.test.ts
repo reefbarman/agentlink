@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  describeEmbeddingError,
+  EmbeddingRequestError,
+  isFatalEmbeddingError,
   requestEmbeddings,
   type EmbeddingClientOptions,
 } from "./embeddingClient.js";
@@ -472,5 +475,74 @@ describe("requestEmbeddings", () => {
       ),
     ).rejects.toThrow("OpenAI API error (400): bad input");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a 429 caused by an exhausted quota", async () => {
+    const fetchMock = vi.fn(async () =>
+      response({
+        status: 429,
+        text: JSON.stringify({
+          error: {
+            message: "You exceeded your current quota.",
+            code: "insufficient_quota",
+          },
+        }),
+      }),
+    );
+    const sleepMock = vi.fn(async () => undefined);
+
+    const error = await requestEmbeddings(
+      ["single"],
+      "token",
+      workerOptions({ fetch: fetchMock, sleep: sleepMock }),
+    ).catch((reason: unknown) => reason);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleepMock).not.toHaveBeenCalled();
+    expect(error).toBeInstanceOf(EmbeddingRequestError);
+    expect(isFatalEmbeddingError(error)).toBe(true);
+    expect(describeEmbeddingError(error as EmbeddingRequestError)).toBe(
+      "OpenAI embeddings failed with HTTP 429: the OpenAI account has no remaining quota. You exceeded your current quota.",
+    );
+  });
+
+  it("still retries a rate-limit 429", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        response({
+          status: 429,
+          text: JSON.stringify({ error: { code: "rate_limit_exceeded" } }),
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({ ok: true, data: [{ index: 0, embedding: [1] }] }),
+      );
+
+    await expect(
+      requestEmbeddings(
+        ["single"],
+        "token",
+        workerOptions({ fetch: fetchMock, sleep: async () => undefined }),
+      ),
+    ).resolves.toEqual([[1]]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [401, "", true],
+    [403, "", true],
+    [404, "", true],
+    [429, JSON.stringify({ error: { code: "rate_limit_exceeded" } }), false],
+    [400, "", false],
+    [500, "", false],
+  ])("classifies HTTP %i %s as fatal: %s", (status, body, fatal) => {
+    expect(isFatalEmbeddingError(new EmbeddingRequestError(status, body))).toBe(
+      fatal,
+    );
+  });
+
+  it("does not treat network errors as fatal", () => {
+    expect(isFatalEmbeddingError(new Error("fetch failed"))).toBe(false);
   });
 });

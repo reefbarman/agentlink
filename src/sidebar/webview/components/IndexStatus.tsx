@@ -176,6 +176,7 @@ function EmbeddingStatus({ state, postCommand }: Props) {
     embeddings.status === "unavailable" &&
     embeddings.embeddedChunkCount === undefined;
   const needsRebuild = embeddings.enabled && !needsKey && embeddings.reason;
+  const embeddingError = embeddings.enabled ? embeddings.error : undefined;
   return (
     <div class="embedding-status">
       <div class="status-header">
@@ -193,6 +194,11 @@ function EmbeddingStatus({ state, postCommand }: Props) {
             "Indexed code and search queries are sent to OpenAI to create embeddings.")
           : "Find code by meaning, not just matching words. Turning this on sends your indexed code and search queries to OpenAI and uses your OpenAI API key."}
       </p>
+      {embeddingError && (
+        <p class="help-text index-errors embedding-error" role="alert">
+          {embeddingError}
+        </p>
+      )}
       <div class="button-group">
         {!embeddings.enabled && (
           <button
@@ -203,7 +209,7 @@ function EmbeddingStatus({ state, postCommand }: Props) {
             {"Turn On\u2026"}
           </button>
         )}
-        {needsKey && (
+        {(needsKey || embeddingError) && (
           <button
             class="btn btn-primary"
             title="Save an API key used to create semantic-search embeddings"
@@ -219,6 +225,15 @@ function EmbeddingStatus({ state, postCommand }: Props) {
             onClick={() => postCommand("embedMissingChunks")}
           >
             Embed Missing Chunks
+          </button>
+        )}
+        {embeddingError && (
+          <button
+            class="btn btn-secondary"
+            title="Open AgentLink logs to see the full embeddings API response"
+            onClick={() => postCommand("openOutput")}
+          >
+            Open Output
           </button>
         )}
         {embeddings.enabled && (

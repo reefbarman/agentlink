@@ -59,6 +59,15 @@ globalThis.fetch = async (input, init) => {
     } else if (authorization.includes("delay")) {
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
+    if (authorization.includes("quota-exhausted")) {
+      return response(429, {
+        error: {
+          message: "You exceeded your current quota.",
+          type: "insufficient_quota",
+          code: "insufficient_quota",
+        },
+      });
+    }
     if (authorization.includes("retry") && attempt === 1) {
       return response(429, "retry", {
         "Content-Type": "text/plain",

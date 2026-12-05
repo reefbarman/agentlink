@@ -29,6 +29,8 @@ export interface ContextIndexHealthInput {
     totalChunksInIndex: number;
     embeddedChunksInIndex?: number;
     unmeasuredChunksInIndex?: number;
+    /** Why embedding stopped early, such as a rejected API key. */
+    embeddingError?: string;
     errorCount?: number;
   };
   readinessReason?: ContextRetrievalHealthReason;
@@ -75,6 +77,8 @@ export interface ContextHealthSnapshot {
     embeddedChunkCount?: number;
     chunkCount?: number;
     reason?: string;
+    /** The embeddings API error that stopped the last indexing run. */
+    error?: string;
   };
 }
 
@@ -262,6 +266,16 @@ export function projectEmbeddingHealth(
   const counts = { ...base, embeddedChunkCount, chunkCount };
   const unmeasured = safeCount(last?.unmeasuredChunksInIndex ?? 0);
   const missing = chunkCount - embeddedChunkCount - unmeasured;
+  const error = last?.embeddingError?.trim() || undefined;
+  if (error && (missing > 0 || unmeasured > 0)) {
+    return {
+      ...counts,
+      status: embeddedChunkCount > 0 ? "degraded" : "unavailable",
+      error,
+      reason:
+        "Embedding stopped because OpenAI rejected the request. Fix the API key or billing, then embed the missing chunks.",
+    };
+  }
   if (missing > 0) {
     return {
       ...counts,

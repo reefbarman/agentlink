@@ -757,6 +757,21 @@ describe("indexer worker fixture", () => {
         }),
       );
       expect(unchanged).toMatchObject({ filesIndexed: 0, ...coverage });
+      // A rejected account stops embedding without replacing the file's
+      // existing, partly embedded publication.
+      const rejected = await fixture.complete(
+        startMessage(workspace, {
+          files: [source],
+          bearerToken: "quota-exhausted",
+          force: false,
+          embedMissing: true,
+        }),
+      );
+      expect(rejected).toMatchObject({
+        filesIndexed: 0,
+        ...coverage,
+        embeddingError: expect.stringContaining("no remaining quota"),
+      });
       // Filling the gap re-indexes the unchanged file without a reset.
       const filled = await fixture.complete(
         startMessage(workspace, {
@@ -806,6 +821,54 @@ describe("indexer worker fixture", () => {
           ]),
         );
       });
+      expectEmptyJournal(workspace);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "stops embedding after a fatal API error and still indexes lexically",
+    async () => {
+      const fixture = await createFixture();
+      const workspace = createWorkspace();
+      const source = writeSource(
+        workspace.root,
+        "quota.md",
+        Array.from({ length: 301 }, (_, index) =>
+          [
+            `# Section ${index}`,
+            "",
+            `quota-${index} ${"quota-body ".repeat(8)}`,
+          ].join("\n"),
+        ).join("\n\n"),
+      );
+
+      const stats = await fixture.complete(
+        startMessage(workspace, {
+          files: [source],
+          bearerToken: "quota-exhausted",
+        }),
+      );
+
+      expect(stats).toMatchObject({
+        filesIndexed: 1,
+        recordsUpserted: 301,
+        embeddedChunksInIndex: 0,
+        embeddingError: expect.stringContaining("HTTP 429"),
+      });
+      expect(stats.errors).toEqual([
+        expect.stringContaining("Embedding stopped for this run"),
+      ]);
+      const starts = fixture.messages.filter(
+        (message): message is FixtureFetchObservation =>
+          message.type === "fixtureFetch" &&
+          message.operation === "embedding" &&
+          message.phase === "start",
+      );
+      // Only the requests already in flight are sent, with no quota retries;
+      // the remaining batch is never requested.
+      expect(starts.length).toBeGreaterThan(0);
+      expect(starts.length).toBeLessThan(4);
       expectEmptyJournal(workspace);
     },
     TEST_TIMEOUT_MS,
