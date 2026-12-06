@@ -245,6 +245,51 @@ describe("ProjectMcpHubRegistry", () => {
     expect(hubs[1].disconnectAll).toHaveBeenCalledOnce();
   });
 
+  it("activates a replacement while a slow server is still connecting", async () => {
+    const project = scope("project-a", "/workspace/a");
+    let finishConnect: ((error?: Error) => void) | undefined;
+    const hubs: FakeHub[] = [];
+    const onError = vi.fn();
+    const registry = new ProjectMcpHubRegistry<FakeHub>({
+      createHub: (projectScope, generation) => {
+        const hub = new FakeHub(projectScope.projectId, generation);
+        if (generation === 2) {
+          hub.connect.mockImplementation(
+            () =>
+              new Promise<undefined>((resolve, reject) => {
+                finishConnect = (error) =>
+                  error ? reject(error) : resolve(undefined);
+              }),
+          );
+        }
+        hubs.push(hub);
+        return hub;
+      },
+      loadConfigs: async () => [],
+      activationTimeoutMs: 10,
+      onError,
+    });
+
+    await registry.reload(project);
+    const replacement = await registry.reload(project);
+
+    expect(replacement.generation).toBe(2);
+    expect(registry.getCurrent(project)?.hub).toBe(hubs[1]);
+    await vi.waitFor(() => {
+      expect(hubs[0].disconnectAll).toHaveBeenCalledOnce();
+    });
+
+    finishConnect?.(new Error("slow server failed"));
+    await vi.waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "slow server failed" }),
+        project.projectId,
+      );
+    });
+    expect(registry.getCurrent(project)?.hub).toBe(hubs[1]);
+    expect(hubs[1].disconnectAll).not.toHaveBeenCalled();
+  });
+
   it("disconnects an in-flight replacement when its project is retired", async () => {
     const project = scope("project-a", "/workspace/a");
     let resolveConfigs: ((configs: McpServerConfig[]) => void) | undefined;

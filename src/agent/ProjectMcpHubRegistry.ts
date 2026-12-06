@@ -44,7 +44,20 @@ export interface ProjectMcpHubRegistryOptions<
     generation: number,
   ) => void;
   onError?: (error: unknown, projectId: string) => void;
+  /**
+   * How long a reload waits for every server to connect before it activates
+   * the replacement generation anyway. Slower servers keep connecting in the
+   * activated hub and report their status as they finish.
+   */
+  activationTimeoutMs?: number;
 }
+
+/**
+ * A reload used to stay invisible until its slowest server connected, so one
+ * hanging remote server hid every server in the project and sent manual
+ * reconnect/reauthenticate actions to the stale generation.
+ */
+const DEFAULT_ACTIVATION_TIMEOUT_MS = 5_000;
 
 interface HubGeneration<THub extends ManagedProjectMcpHub> {
   readonly generation: number;
@@ -188,11 +201,19 @@ export class ProjectMcpHubRegistry<
       // snapshot before connecting so a failed first attempt is not repeatedly
       // reclassified as a newly added interactive server on later reloads.
       entry.knownServerNames = new Set(configs.map((config) => config.name));
-      await hub.connect(configs, {
+      const connecting = hub.connect(configs, {
         ...options,
         interactiveForNewServers: false,
         ...(interactiveServerNames ? { interactiveServerNames } : {}),
       });
+      const settled = await this.waitForActivation(connecting);
+      if (!settled) {
+        // Still connecting after the activation window: activate now and
+        // report a late failure instead of discarding the active generation.
+        void connecting.catch((error) => {
+          this.options.onError?.(error, scope.projectId);
+        });
+      }
       if (entry.retired) {
         throw new Error(
           `MCP project '${scope.displayName}' was retired during reload.`,
@@ -220,6 +241,24 @@ export class ProjectMcpHubRegistry<
       void this.disconnectWhenDrained(scope.projectId, previous);
     }
     return { projectId: scope.projectId, generation, hub };
+  }
+
+  /** Resolves true when `connecting` settles first, false on timeout; rethrows early failures. */
+  private async waitForActivation(connecting: Promise<void>): Promise<boolean> {
+    const timeoutMs =
+      this.options.activationTimeoutMs ?? DEFAULT_ACTIVATION_TIMEOUT_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    });
+    try {
+      return await Promise.race([
+        connecting.then(() => true as const),
+        timedOut,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private createLease(
