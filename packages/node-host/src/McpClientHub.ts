@@ -954,30 +954,75 @@ function modernChangeFilter(client: Client): McpSubscription["honoredFilter"] {
   };
 }
 
+/**
+ * Background connects queued on or holding a URL's connect lock. A manual
+ * reauthentication preempts them so the sign-in does not wait behind a
+ * silent attempt that may hang until its request timeout.
+ */
+const preemptibleHttpConnects = new Map<string, Set<AbortController>>();
+
+/** A background connect gave way to a user-initiated sign-in for the same URL. */
+export class McpConnectPreemptedError extends Error {
+  constructor() {
+    super("MCP connect paused for a sign-in to the same server");
+    this.name = "McpConnectPreemptedError";
+  }
+}
+
+interface HttpConnectLockOptions {
+  /** May be cancelled by a later `preemptOthers` caller for the same URL. */
+  readonly preemptible?: boolean;
+  /** Cancel preemptible connects already queued on or holding the lock. */
+  readonly preemptOthers?: boolean;
+}
+
 async function withHttpConnectLock<T>(
   url: string,
-  fn: () => Promise<T>,
+  fn: (signal: AbortSignal) => Promise<T>,
   signal: AbortSignal,
+  options: HttpConnectLockOptions = {},
 ): Promise<T> {
   signal.throwIfAborted();
+  if (options.preemptOthers) {
+    for (const preemptible of preemptibleHttpConnects.get(url) ?? []) {
+      preemptible.abort(new McpConnectPreemptedError());
+    }
+  }
+  let lockSignal = signal;
+  let preempt: AbortController | undefined;
+  if (options.preemptible) {
+    preempt = new AbortController();
+    const holders = preemptibleHttpConnects.get(url) ?? new Set();
+    holders.add(preempt);
+    preemptibleHttpConnects.set(url, holders);
+    lockSignal = AbortSignal.any([signal, preempt.signal]);
+  }
   const previous = httpConnectQueues.get(url) ?? Promise.resolve();
   const run = previous.then(() => {
-    signal.throwIfAborted();
-    return fn();
+    lockSignal.throwIfAborted();
+    return fn(lockSignal);
   });
   const tail = run.catch(() => {});
   httpConnectQueues.set(url, tail);
   void tail.finally(() => {
     if (httpConnectQueues.get(url) === tail) httpConnectQueues.delete(url);
   });
-  return await new Promise<T>((resolve, reject) => {
-    const onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    run.then(resolve, reject).finally(() => {
-      signal.removeEventListener("abort", onAbort);
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(lockSignal.reason);
+      lockSignal.addEventListener("abort", onAbort, { once: true });
+      run.then(resolve, reject).finally(() => {
+        lockSignal.removeEventListener("abort", onAbort);
+      });
+      if (lockSignal.aborted) onAbort();
     });
-    if (signal.aborted) onAbort();
-  });
+  } finally {
+    if (preempt) {
+      const holders = preemptibleHttpConnects.get(url);
+      holders?.delete(preempt);
+      if (holders?.size === 0) preemptibleHttpConnects.delete(url);
+    }
+  }
 }
 
 /**
@@ -2219,11 +2264,11 @@ export class McpClientHub {
       if (isHttpServer && cfg.url) {
         await withHttpConnectLock(
           cfg.url,
-          async () => {
-            signal.throwIfAborted();
+          async (lockSignal) => {
+            lockSignal.throwIfAborted();
             if (this.servers.get(cfg.name) !== entry) return;
             await entry.client.connect(transport, {
-              signal,
+              signal: lockSignal,
               ...(authMode === "interactive"
                 ? { timeout: INTERACTIVE_CONNECT_TIMEOUT_MS }
                 : {}),
@@ -2231,6 +2276,14 @@ export class McpClientHub {
             });
           },
           signal,
+          {
+            preemptible:
+              authMode === "noninteractive" &&
+              !authorizationAttempt.userInitiated,
+            // A user's reconnect or post-sign-in handoff must not queue
+            // behind background attempts that may hang or race its tokens.
+            preemptOthers: authorizationAttempt.userInitiated,
+          },
         );
       } else {
         await entry.client.connect(transport, {
@@ -2328,6 +2381,27 @@ export class McpClientHub {
         this.scheduleRelisten(entry, entry.client, changeFilter, 0);
       }
     } catch (err) {
+      if (err instanceof McpConnectPreemptedError) {
+        if (signal.aborted || this.servers.get(cfg.name) !== entry) return;
+        // Not a server failure: retry once the sign-in releases the lock, and
+        // keep the remembered protocol verdict.
+        this.log(
+          `[mcp:${cfg.name}] connect paused for a sign-in to the same server; retrying`,
+        );
+        entry.status = "error";
+        entry.error = `Waiting for a sign-in to '${cfg.name}' to finish. Retrying automatically…`;
+        void entry.client.close().catch(() => {
+          // best effort; the retry uses a new transport
+        });
+        this.scheduleReconnect(
+          cfg,
+          Math.max(retryCount, 1),
+          "transport-error",
+          options.retryAfterConnected,
+        );
+        this.onStatusChange?.(this.getServerInfos());
+        return;
+      }
       // A remembered verdict may be stale (for example the server was
       // downgraded or replaced). Forget it so the next attempt probes again.
       if (protocolPlan.prior && protocolPlan.verdictKey) {
@@ -3357,6 +3431,7 @@ export class McpClientHub {
           cfg.url,
           () => provider.forceReauth(),
           controller.signal,
+          { preemptOthers: true },
         );
         controller.signal.throwIfAborted();
       } catch (err) {

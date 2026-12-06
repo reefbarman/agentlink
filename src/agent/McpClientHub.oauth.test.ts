@@ -807,6 +807,41 @@ describe("McpClientHub OAuth recovery", () => {
     expect(starts).toEqual(["first", "second"]);
   });
 
+  it("lets manual reauthentication preempt a hanging background connect to the same URL", async () => {
+    mocks.createTransportConnect
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce((options) => {
+        const signal = (options as { signal?: AbortSignal } | undefined)
+          ?.signal;
+        return new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        });
+      })
+      .mockResolvedValue(undefined);
+    const signingIn = new McpClientHub(new FakeMemento());
+    const background = new McpClientHub(new FakeMemento());
+    await signingIn.connect([notionCfg]);
+    const backgroundRun = background.connect([notionCfg]);
+    await vi.waitFor(() =>
+      expect(mocks.createTransportConnect).toHaveBeenCalledTimes(2),
+    );
+
+    await signingIn.reauthenticateServer(notionCfg.name);
+    await backgroundRun;
+
+    expect(mocks.providerForceReauth).toHaveBeenCalledTimes(1);
+    expect(signingIn.getServerInfos()[0]?.status).toBe("connected");
+    expect(background.getServerInfos()[0]).toMatchObject({
+      status: "error",
+      error: expect.stringContaining("Waiting for a sign-in"),
+    });
+    await vi.waitFor(
+      () => expect(background.getServerInfos()[0]?.status).toBe("connected"),
+      { timeout: 3_000 },
+    );
+    await Promise.all([signingIn.disconnectAll(), background.disconnectAll()]);
+  });
+
   it("reconnects automatically on generic runtime auth failure", async () => {
     mocks.createTransportConnect.mockResolvedValue(undefined);
     mocks.createTransportCallTool.mockRejectedValueOnce(
