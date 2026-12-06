@@ -34,8 +34,17 @@ import {
 export interface SandboxedProcessLauncherOptions {
   /** Usually `new SandboxHelperClient(createNodeSandboxHelperTransportFactory(...))`. */
   readonly runtime: SandboxRuntimeProvider;
-  /** Writable roots; each launch's `cwd` must be inside one. */
+  /**
+   * Workspace roots; each launch's `cwd` must be inside one. Writable
+   * unless `readOnlyWorkspace` is set.
+   */
   readonly writableRoots: readonly string[];
+  /**
+   * Keep `writableRoots` readable but not writable, so commands can only
+   * write to temporary and private per-command directories. Defaults to
+   * false.
+   */
+  readonly readOnlyWorkspace?: boolean;
   /** Host-reserved non-interactive variables (pagers, prompts, markers). */
   readonly agentEnvironment?: Readonly<Record<string, string>>;
   /**
@@ -166,6 +175,9 @@ export function launchSandboxedProcess(
   const started = (async () => {
     const prepared = await prepareWorkspaceSandboxLaunch({
       workspaceRoots: options.writableRoots,
+      ...(options.readOnlyWorkspace === true
+        ? { readOnlyWorkspace: true }
+        : {}),
       cwd: request.cwd,
       command: request.command,
       sessionId: request.sessionId,

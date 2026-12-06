@@ -477,7 +477,7 @@ type AskAgentReadGrant = {
   rootPath: string;
   label: string;
   kind: "file" | "directory";
-  access?: "read" | "commands";
+  access?: "read" | "read_commands" | "commands";
   editsWithoutAsking?: boolean;
 };
 
@@ -3921,7 +3921,7 @@ export function BrowserGatewayApp({
     : undefined) ?? { approveForMe: false, rules: [] };
   const askAgentCommandDestinations = askAgentCommandPolicy.destinations ?? [];
   const askAgentHasCommandGrant = askAgentReadGrants.some(
-    (grant) => grant.access === "commands",
+    (grant) => grant.access === "commands" || grant.access === "read_commands",
   );
   const askAgentHandoffTargets = instanceOptions.filter(
     (instance) => instance.disconnectedAt === undefined,
@@ -11090,11 +11090,13 @@ export function BrowserGatewayApp({
                             )}
                           </div>
                           <span
-                            class={`ask-agent-access-badge${grant.access === "commands" ? " commands" : ""}`}
+                            class={`ask-agent-access-badge${grant.access === "commands" || grant.access === "read_commands" ? " commands" : ""}`}
                           >
                             {grant.access === "commands"
                               ? "read + commands"
-                              : "read only"}
+                              : grant.access === "read_commands"
+                                ? "read + read-only commands"
+                                : "read only"}
                           </span>
                           <button
                             class="ask-agent-access-button subtle"

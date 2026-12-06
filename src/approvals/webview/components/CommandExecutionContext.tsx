@@ -63,6 +63,9 @@ export function CommandExecutionContext({
       : protectedTerminal
         ? "Protected Terminal"
         : "AgentLink Terminal";
+  const writeScope = hostSandbox?.readOnly
+    ? "Read-only folder"
+    : "Writes only in this folder";
   const firstCommandNotStarted =
     recoveryAttempt?.commandSent === false &&
     recoveryAttempt.processLaunched === false;
@@ -76,10 +79,10 @@ export function CommandExecutionContext({
         : "One run · normal user permissions"
       : hostSandbox
         ? hostSandbox.network === "none"
-          ? "Writes only in this folder · no network"
+          ? `${writeScope} · no network`
           : hostSandbox.network === "approved-destinations"
-            ? "Writes only in this folder · internet asks per destination"
-            : "Writes only in this folder · no internet"
+            ? `${writeScope} · internet asks per destination`
+            : `${writeScope} · no internet`
         : protectedTerminal
           ? managedNetwork
             ? "Workspace access · mediated network"
@@ -90,7 +93,11 @@ export function CommandExecutionContext({
       ? "Runs with your normal user permissions, including host files, credentials, network, and local processes."
       : "This exact command will run once with your normal user permissions. It can access host files, credentials, network services, and local processes that the sandbox normally protects. This approval is not saved and cannot approve future commands."
     : hostSandbox
-      ? `Runs once in a sandbox. It can read files on this computer, but can only write inside ${hostSandbox.writableRoot} and temporary folders. Git metadata and agent instruction files at the top of that folder stay read-only. ${
+      ? `Runs once in a sandbox. ${
+          hostSandbox.readOnly
+            ? `It can read files on this computer, including ${hostSandbox.writableRoot}, but cannot change anything in that folder; it can only write to temporary folders.`
+            : `It can read files on this computer, but can only write inside ${hostSandbox.writableRoot} and temporary folders. Git metadata and agent instruction files at the top of that folder stay read-only.`
+        } ${
           hostSandbox.network === "none"
             ? "It has no network access."
             : hostSandbox.network === "approved-destinations"

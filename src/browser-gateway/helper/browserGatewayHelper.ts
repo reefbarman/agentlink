@@ -5781,8 +5781,8 @@ export class BrowserGatewayHelper {
       const access =
         body?.access === undefined || body.access === "read"
           ? ("read" as const)
-          : body.access === "commands"
-            ? ("commands" as const)
+          : body.access === "commands" || body.access === "read_commands"
+            ? body.access
             : null;
       if (!access) {
         writeJson(res, 400, { ok: false, error: "invalid_access" });
@@ -5879,7 +5879,7 @@ export class BrowserGatewayHelper {
    */
   private async addAskAgentGrant(
     requestedPath: string,
-    access: "read" | "commands",
+    access: "read" | "read_commands" | "commands",
     options: {
       readonly dryRun?: boolean;
       /** Refuse (`path_changed`) unless the path still resolves here. */
@@ -5921,10 +5921,8 @@ export class BrowserGatewayHelper {
         message: `${resolvedPath} does not exist. Create it first, then grant it.`,
       };
     }
-    if (
-      access === "commands" &&
-      (await this.askAgentSandbox?.isAvailable()) !== true
-    ) {
+    const runsCommands = access !== "read";
+    if (runsCommands && (await this.askAgentSandbox?.isAvailable()) !== true) {
       return {
         ok: false,
         status: 409,
@@ -5933,7 +5931,7 @@ export class BrowserGatewayHelper {
           "Commands need the command sandbox, which is not available on this computer.",
       };
     }
-    if (access === "commands" && !stat.isDirectory()) {
+    if (runsCommands && !stat.isDirectory()) {
       return {
         ok: false,
         status: 400,
@@ -5957,7 +5955,7 @@ export class BrowserGatewayHelper {
       .realpath(os.homedir())
       .catch(() => os.homedir());
     if (
-      access === "commands" &&
+      runsCommands &&
       (realPath === path.parse(realPath).root || realPath === homeRealPath)
     ) {
       return {
@@ -5971,6 +5969,8 @@ export class BrowserGatewayHelper {
     if (access === "commands") {
       // The sandbox protects Git metadata and agent instruction files only
       // at the top of the folder, so repositories inside it would not be.
+      // Read-only commands cannot write inside the folder at all, so a
+      // folder of repositories can be granted that way instead.
       const nested = await findNestedRepository(realPath);
       if (nested) {
         return {
@@ -5980,7 +5980,7 @@ export class BrowserGatewayHelper {
           message:
             nested === "too_large"
               ? "This folder is too large to check for other repositories. Grant commands for a single project folder."
-              : `This folder contains another repository (${path.dirname(nested)}). Grant commands for that repository's folder instead.`,
+              : `This folder contains another repository (${path.dirname(nested)}). Grant commands for that repository's folder instead, or grant read-only commands (read_commands) for this folder to inspect its repositories without changing them.`,
         };
       }
     }
@@ -6010,8 +6010,20 @@ export class BrowserGatewayHelper {
       .getReadGrants()
       .find((candidate) => candidate.rootPath === realPath);
     const grants = this.askAgentSessionStore.addReadGrant(grant);
-    if (replaced?.access === "commands" && access !== "commands") {
-      await this.revokeAskAgentCommandRootIfUncovered(realPath);
+    const replacedRanCommands =
+      replaced?.access === "commands" || replaced?.access === "read_commands";
+    if (replacedRanCommands && replaced.access !== access) {
+      if (access === "read") {
+        await this.revokeAskAgentCommandRootIfUncovered(realPath);
+      } else {
+        // Still a command root, but launchers made for the old access must
+        // not be reused, and commands running with them are stopped.
+        await this.askAgentSandbox
+          ?.revokeCommandRoot(realPath)
+          .catch((error: unknown) =>
+            logHelper(`ask-agent command grant change: ${String(error)}`),
+          );
+      }
     }
     this.logAskAgentEvent("ask-agent.read-grant.add", {
       ok: true,
@@ -6113,7 +6125,10 @@ export class BrowserGatewayHelper {
         writeJson(res, 404, { ok: false, error: "read_grant_not_found" });
         return;
       }
-      if (revoked?.access === "commands") {
+      if (
+        revoked?.access === "commands" ||
+        revoked?.access === "read_commands"
+      ) {
         await this.revokeAskAgentCommandRootIfUncovered(revoked.rootPath);
       }
       const response = await this.buildAskAgentResponse();
@@ -6823,11 +6838,23 @@ export class BrowserGatewayHelper {
       const commandRoots = sandboxTools
         ? await this.askAgentCommandRoots()
         : [];
+      const readOnlyCommandRoots = sandboxTools
+        ? await this.askAgentReadOnlyCommandRoots()
+        : [];
+      const hasWritableCommandRoot = commandRoots.some(
+        (root) => !readOnlyCommandRoots.includes(root),
+      );
       const additionalInstructions =
         [
           instructionSnapshot?.prompt,
           sandboxTools ? ASK_AGENT_SANDBOX_PROMPT : undefined,
-          sandboxTools ? askAgentCommandFoldersPrompt(commandRoots) : undefined,
+          sandboxTools
+            ? askAgentCommandFoldersPrompt(
+                commandRoots,
+                process.platform,
+                readOnlyCommandRoots,
+              )
+            : undefined,
         ]
           .filter((part): part is string => Boolean(part))
           .join("\n\n") || undefined;
@@ -6839,14 +6866,16 @@ export class BrowserGatewayHelper {
       const nativeToolDisclosure = createNativeToolDisclosureSnapshot([
         ...ASK_AGENT_SAFE_PROJECTLESS_TOOLS,
         ...(sandboxTools ? [ASK_AGENT_FOLDER_ACCESS_TOOL] : []),
-        // apply_diff and background command control need a granted folder.
+        // apply_diff and background command control need a granted folder;
+        // apply_diff only one that can be edited.
         ...(sandboxTools
-          ? ASK_AGENT_SANDBOX_TOOLS.filter(
-              (tool) =>
-                commandRoots.length > 0 ||
-                !(
-                  ASK_AGENT_GRANTED_FOLDER_TOOL_NAMES as readonly string[]
-                ).includes(tool.name),
+          ? ASK_AGENT_SANDBOX_TOOLS.filter((tool) =>
+              tool.name === "apply_diff"
+                ? hasWritableCommandRoot
+                : commandRoots.length > 0 ||
+                  !(
+                    ASK_AGENT_GRANTED_FOLDER_TOOL_NAMES as readonly string[]
+                  ).includes(tool.name),
             )
           : []),
         ...(instructionSnapshot
@@ -9355,8 +9384,8 @@ export class BrowserGatewayHelper {
     const access =
       input.access === undefined || input.access === "commands"
         ? ("commands" as const)
-        : input.access === "read"
-          ? ("read" as const)
+        : input.access === "read" || input.access === "read_commands"
+          ? input.access
           : null;
     const reason =
       typeof input.reason === "string"
@@ -9366,7 +9395,7 @@ export class BrowserGatewayHelper {
       return finish(
         {
           error:
-            'invalid_input: pass path (absolute or ~/...) and access "read" or "commands"',
+            'invalid_input: pass path (absolute or ~/...) and access "read", "read_commands" or "commands"',
         },
         true,
       );
@@ -9429,10 +9458,11 @@ export class BrowserGatewayHelper {
     if (!create) {
       const stat = await fs.stat(target).catch(() => null);
       const covered =
-        access === "commands"
-          ? (await this.askAgentCommandRoots()).some((root) =>
-              this.isPathInsideRoot(target, root),
-            )
+        access !== "read"
+          ? (access === "commands"
+              ? await this.askAgentWritableCommandRoots()
+              : await this.askAgentCommandRoots()
+            ).some((root) => this.isPathInsideRoot(target, root))
           : this.listAskAgentGrants().some((grant) =>
               grant.kind === "directory"
                 ? this.isPathInsideRoot(target, grant.rootPath)
@@ -9459,7 +9489,7 @@ export class BrowserGatewayHelper {
         );
       }
     } else if (
-      access === "commands" &&
+      access !== "read" &&
       (await this.askAgentSandbox?.isAvailable()) !== true
     ) {
       return finish({ error: "commands_unavailable" }, true);
@@ -9504,7 +9534,9 @@ export class BrowserGatewayHelper {
           : `Folder: ${target}`,
         access === "commands"
           ? "Ask Agent can read this folder, create and edit files in it without asking, and ask to run commands there. Agent instruction files still ask, and each command asks first unless a saved rule or Approve for Me allows it. You can turn edits without asking off in Manage access."
-          : "Ask Agent can read, list and search this folder.",
+          : access === "read_commands"
+            ? "Ask Agent can read this folder and ask to run read-only commands there. Commands cannot change anything inside the folder, and Ask Agent cannot edit files in it. Each command asks first unless a saved rule or Approve for Me allows it."
+            : "Ask Agent can read, list and search this folder.",
         anyDevice
           ? undefined
           : "Only the computer running AgentLink can approve this; other devices can only reject it.",
@@ -9668,6 +9700,7 @@ export class BrowserGatewayHelper {
       input: toolCall.input,
       signal,
       commandRoots: await this.askAgentCommandRoots(),
+      readOnlyCommandRoots: await this.askAgentReadOnlyCommandRoots(),
       requestApproval: (proposal) =>
         this.requestAskAgentCommandApproval(proposal, signal),
       requestNetworkApproval: (proposal) =>
@@ -9700,17 +9733,26 @@ export class BrowserGatewayHelper {
   }
 
   /**
-   * Folders currently granted for commands. A grant stores the canonical
-   * path it was made for; if that path now resolves somewhere else (for
-   * example it was replaced with a symlink), the grant no longer applies
-   * rather than moving to the new target.
+   * Folders currently granted for commands, read-only or not. A grant
+   * stores the canonical path it was made for; if that path now resolves
+   * somewhere else (for example it was replaced with a symlink), the grant
+   * no longer applies rather than moving to the new target.
    */
-  private async askAgentCommandRoots(): Promise<string[]> {
+  private async askAgentCommandRoots(
+    filter: "all" | "writable" | "read-only" = "all",
+  ): Promise<string[]> {
     const roots = await Promise.all(
       this.askAgentSessionStore
         .getReadGrants()
         .filter(
-          (grant) => grant.access === "commands" && grant.kind === "directory",
+          (grant) =>
+            grant.kind === "directory" &&
+            (filter === "writable"
+              ? grant.access === "commands"
+              : filter === "read-only"
+                ? grant.access === "read_commands"
+                : grant.access === "commands" ||
+                  grant.access === "read_commands"),
         )
         .map(async (grant) =>
           (await fs.realpath(grant.rootPath).catch(() => null)) ===
@@ -9720,6 +9762,16 @@ export class BrowserGatewayHelper {
         ),
     );
     return [...new Set(roots.filter((root): root is string => Boolean(root)))];
+  }
+
+  /** Folders granted for commands that can also write and be edited. */
+  private askAgentWritableCommandRoots(): Promise<string[]> {
+    return this.askAgentCommandRoots("writable");
+  }
+
+  /** Folders granted for read-only commands. */
+  private askAgentReadOnlyCommandRoots(): Promise<string[]> {
+    return this.askAgentCommandRoots("read-only");
   }
 
   /** Stop command access to a folder no remaining commands grant covers. */
@@ -9794,6 +9846,7 @@ export class BrowserGatewayHelper {
         writableRoot: proposal.root,
         network: proposal.network,
         ...(unsandboxed ? { unsandboxed: true } : {}),
+        ...(proposal.sandbox === "workspace-read" ? { readOnly: true } : {}),
         ...(proposal.background
           ? { background: true, timeoutMs: proposal.timeoutMs }
           : {}),
@@ -10311,7 +10364,7 @@ export class BrowserGatewayHelper {
     // written back over the real file.
     const editable =
       !getStructuredSecretRedactionMetadata(structuredRedaction) &&
-      (await this.askAgentCommandRoots()).some((root) =>
+      (await this.askAgentWritableCommandRoots()).some((root) =>
         this.isPathInsideRoot(resolved.path, root),
       );
     const visibleRaw = structuredRedaction?.content ?? raw;

@@ -101,8 +101,17 @@ export interface ApprovalRequest {
    * (Ask Agent): the sandbox the command will run in.
    */
   commandSandbox?: {
-    /** The only folder the command can write to, besides temporary folders. */
+    /**
+     * The only folder the command can write to, besides temporary folders.
+     * With `readOnly`, the folder the command runs in, which it cannot
+     * write to.
+     */
     writableRoot: string;
+    /**
+     * The folder was granted for read-only commands: the command can only
+     * write to temporary folders.
+     */
+    readOnly?: boolean;
     /**
      * `none`: no network at all. `loopback`: no internet, but connections to
      * services on this computer (macOS sandbox) still work.

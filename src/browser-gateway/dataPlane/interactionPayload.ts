@@ -136,6 +136,9 @@ function approvalRequest(value: unknown): ApprovalRequest {
       ...(sandbox.unsandboxed === undefined
         ? {}
         : { unsandboxed: booleanValue(sandbox.unsandboxed) }),
+      ...(sandbox.readOnly === undefined
+        ? {}
+        : { readOnly: booleanValue(sandbox.readOnly) }),
       ...(sandbox.background === undefined
         ? {}
         : { background: booleanValue(sandbox.background) }),

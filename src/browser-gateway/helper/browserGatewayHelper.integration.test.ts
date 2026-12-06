@@ -12202,7 +12202,41 @@ describe("BrowserGatewayHelper proxy routing", () => {
       expect(nested.status).toBe(400);
       await expect(nested.json()).resolves.toMatchObject({
         error: "commands_grant_contains_repositories",
+        message: expect.stringContaining("read_commands"),
       });
+      // Read-only commands cannot write inside the folder, so a folder of
+      // repositories can be granted that way.
+      const readOnlyGrant = await grantRequest({
+        path: project,
+        confirm: true,
+        access: "read_commands",
+      });
+      expect(readOnlyGrant.status).toBe(200);
+      const readOnlyBody = (await readOnlyGrant.json()) as {
+        grants: Array<{ id: string; rootPath: string; access?: string }>;
+      };
+      const readOnlyEntry = readOnlyBody.grants.find(
+        (candidate) => candidate.rootPath === project,
+      );
+      expect(readOnlyEntry).toMatchObject({ access: "read_commands" });
+      expect(readOnlyEntry).not.toHaveProperty("editsWithoutAsking");
+      revokeCommandRoot.mockClear();
+      expect(
+        (
+          await fetch(
+            `${harness.helperBase}/api/ask-agent/read-grants/revoke`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Cookie: harness.cookie,
+              },
+              body: JSON.stringify({ id: readOnlyEntry!.id }),
+            },
+          )
+        ).ok,
+      ).toBe(true);
+      expect(revokeCommandRoot).toHaveBeenCalledWith(project);
 
       // A granted path later replaced by a symlink no longer applies.
       const movable = path.join(project, "inner");

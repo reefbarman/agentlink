@@ -104,6 +104,25 @@ describe("CommandCard terminal presentation", () => {
     ).toBeTruthy();
   });
 
+  it("describes a read-only folder that the command cannot change", () => {
+    renderCard({
+      kind: "command",
+      id: "ask-agent-command-ro",
+      command: "git status",
+      cwd: "/work/app",
+      commandSandbox: {
+        writableRoot: "/work",
+        network: "loopback",
+        readOnly: true,
+      },
+    });
+
+    expect(screen.getByText("Read-only folder · no internet")).toBeTruthy();
+    expect(
+      screen.getByText(/cannot change anything in that folder/),
+    ).toBeTruthy();
+  });
+
   it("says a background command keeps running and for how long", () => {
     renderCard({
       kind: "command",

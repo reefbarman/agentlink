@@ -83,6 +83,14 @@ describe("projectBrowserGatewayOwnerInteractionPayload", () => {
     });
   });
 
+  it("keeps the read-only flag so relay clients see a read-only folder", () => {
+    expect(
+      projectBrowserGatewayOwnerInteractionPayload(
+        payload({ writableRoot: "/work", network: "loopback", readOnly: true }),
+      )?.approval?.commandSandbox,
+    ).toEqual({ writableRoot: "/work", network: "loopback", readOnly: true });
+  });
+
   it("rejects a malformed sandbox description", () => {
     expect(
       projectBrowserGatewayOwnerInteractionPayload(

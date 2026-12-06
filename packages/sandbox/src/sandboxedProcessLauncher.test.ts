@@ -523,6 +523,87 @@ describe("launchSandboxedProcess", () => {
     process.platform === "darwin" &&
       process.env.AGENTLINK_RUN_PRODUCTION_SANDBOX_ATTESTATION === "1",
   )(
+    "keeps a read-only workspace and its nested repositories unchanged through the production helper",
+    async () => {
+      const extensionRoot = await temporaryDirectory("al-sbx-runtime-");
+      const { stageSandboxRuntime } = (await import(
+        pathToFileURL(
+          path.join(REPO_ROOT, "scripts", "package-sandbox-runtime.mjs"),
+        ).href
+      )) as {
+        stageSandboxRuntime(options: {
+          repoRoot: string;
+          destinationRoot: string;
+          target: string;
+        }): Promise<unknown>;
+      };
+      await stageSandboxRuntime({
+        repoRoot: REPO_ROOT,
+        destinationRoot: path.join(extensionRoot, "dist", "sandbox-runtime"),
+        target: `darwin-${process.arch}`,
+      });
+
+      const root = await temporaryDirectory("al-sbx-readonly-");
+      const repo = path.join(root, "app");
+      await mkdir(path.join(repo, ".git", "hooks"), { recursive: true });
+      await writeFile(path.join(repo, "notes.txt"), "original");
+      const runtime = new SandboxHelperClient(
+        createNodeSandboxHelperTransportFactory({
+          extensionRoot,
+          nodeExecutable: process.execPath,
+        }),
+      );
+      cleanups.push(async () => runtime.dispose());
+
+      const output = { stdout: "", stderr: "" };
+      const handle = launchSandboxedProcess(
+        {
+          runtime,
+          writableRoots: [root],
+          readOnlyWorkspace: true,
+          trustedRuntimeRoots: [path.dirname(process.execPath)],
+        },
+        {
+          sessionId: "sandboxed-process-readonly-test",
+          command: [
+            "cat notes.txt && echo read-ok",
+            "printf changed > notes.txt || echo file-denied >&2",
+            "printf hook > .git/hooks/post-checkout || echo hook-denied >&2",
+            "printf top > ../top.txt || echo top-denied >&2",
+            'printf tmp > "$TMPDIR/private.txt" && echo tmp-ok',
+          ].join("; "),
+          shell: "/bin/sh",
+          cwd: repo,
+          environment: { PATH: "/usr/bin:/bin" },
+        },
+        (stream, text) => {
+          output[stream] += text;
+        },
+      );
+
+      await handle.started;
+      const exit = await handle.exited;
+      expect(exit.error).toBeUndefined();
+      expect(output.stdout).toContain("read-ok");
+      expect(output.stdout).toContain("tmp-ok");
+      expect(output.stderr).toContain("file-denied");
+      expect(output.stderr).toContain("hook-denied");
+      expect(output.stderr).toContain("top-denied");
+      expect(await readFile(path.join(repo, "notes.txt"), "utf8")).toBe(
+        "original",
+      );
+      expect(
+        await exists(path.join(repo, ".git", "hooks", "post-checkout")),
+      ).toBe(false);
+      expect(await exists(path.join(root, "top.txt"))).toBe(false);
+    },
+    60_000,
+  );
+
+  it.runIf(
+    process.platform === "darwin" &&
+      process.env.AGENTLINK_RUN_PRODUCTION_SANDBOX_ATTESTATION === "1",
+  )(
     "hides denied read roots through the production helper",
     async () => {
       const extensionRoot = await temporaryDirectory("al-sbx-runtime-");

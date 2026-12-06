@@ -118,8 +118,17 @@ export interface SandboxPrivateDirectories {
 }
 
 export interface PrepareWorkspaceSandboxLaunchOptions {
-  /** Writable roots; `cwd` must be inside one of them. */
+  /**
+   * Workspace roots; `cwd` must be inside one of them. Writable unless
+   * `readOnlyWorkspace` is set.
+   */
   readonly workspaceRoots: readonly string[];
+  /**
+   * Keep the workspace roots readable but not writable: only the private
+   * per-command directories (and shared temporary directories, when
+   * enabled) can be written. Defaults to false.
+   */
+  readonly readOnlyWorkspace?: boolean;
   readonly cwd: string;
   readonly command: string;
   /** Owning agent session, bound into the launch digest. */
@@ -788,7 +797,7 @@ export async function prepareWorkspaceSandboxLaunch(
         profileId: WORKSPACE_SANDBOX_PROFILE_ID,
         readableRoots,
         writableRoots: uniqueSandboxRoots([
-          ...workspaceRoots,
+          ...(options.readOnlyWorkspace === true ? [] : workspaceRoots),
           ...developmentTemporaryRoots,
           directories.root,
         ]),
@@ -851,6 +860,11 @@ export async function prepareWorkspaceSandboxLaunch(
         hostIpcBlocked: false,
         resourceLimits: "partial",
         warnings: [
+          ...(options.readOnlyWorkspace === true
+            ? [
+                "The workspace is read-only; only temporary and private per-command directories are writable.",
+              ]
+            : []),
           deniedReadRoots.length > 0
             ? "Denied read roots are hidden except for the workspace, private per-command directories and trusted runtime roots."
             : options.temporaryHome

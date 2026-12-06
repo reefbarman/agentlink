@@ -167,9 +167,11 @@ export interface BrowserGatewayAskAgentReadGrant {
   kind: "file" | "directory";
   /**
    * `commands` (directories only) also lets Ask Agent run sandboxed
-   * commands there, each behind an approval card. Absent means `read`.
+   * commands there, each behind an approval card, and edit files.
+   * `read_commands` (directories only) runs commands that cannot write
+   * inside the folder, and allows no edits. Absent means `read`.
    */
-  access?: "read" | "commands";
+  access?: "read" | "read_commands" | "commands";
   /**
    * File edits in this folder (granted for commands) apply without a
    * card, like Approve for Me but for this folder only. Agent instruction

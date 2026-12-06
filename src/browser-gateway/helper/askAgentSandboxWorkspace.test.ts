@@ -50,6 +50,7 @@ async function localWorkspace(
     workDirectory: string;
     denied: readonly string[];
     grantedRoot?: string;
+    readOnly?: boolean;
     mode?: string;
   }> = [];
   /** Decisions for the destination each network-mode launch reports. */
@@ -65,6 +66,7 @@ async function localWorkspace(
       workDirectory,
       deniedReadRoots,
       grantedRoot,
+      readOnly,
       mode,
       onNetworkRequest,
     }) => {
@@ -72,6 +74,7 @@ async function localWorkspace(
         workDirectory,
         denied: deniedReadRoots,
         ...(grantedRoot ? { grantedRoot } : {}),
+        ...(readOnly ? { readOnly } : {}),
         ...(mode ? { mode } : {}),
       });
       const local = host.createLocalWorkspaceExecutionBackend();
@@ -1222,6 +1225,120 @@ describe("AskAgentSandboxWorkspace", () => {
       expect(askAgentCommandFoldersPrompt(["/work/app"])).toContain(
         "- /work/app",
       );
+    });
+
+    it("marks read-only command folders in the prompt without edit guidance", () => {
+      const onlyReadOnly = askAgentCommandFoldersPrompt(["/work"], "darwin", [
+        "/work",
+      ])!;
+      expect(onlyReadOnly).toContain("- /work (read-only)");
+      expect(onlyReadOnly).not.toContain("apply_diff");
+      const mixed = askAgentCommandFoldersPrompt(
+        ["/work", "/work/app"],
+        "darwin",
+        ["/work"],
+      )!;
+      expect(mixed).toContain("- /work/app\n");
+      expect(mixed).toContain("- /work (read-only)");
+      expect(mixed).toContain("apply_diff");
+    });
+
+    it("runs read-only commands in a folder of repositories, without edits or escalation", async () => {
+      const root = await temporaryDirectory("al-ask-sbx-");
+      const workspaceFolder = await temporaryDirectory("al-ask-repos-");
+      await fs.mkdir(path.join(workspaceFolder, "app", ".git"), {
+        recursive: true,
+      });
+      await fs.writeFile(path.join(workspaceFolder, "app", "notes.txt"), "a");
+      const { workspace, launches, launchedModes } = await localWorkspace(root);
+      const requestApproval = approver({ decision: "run" });
+      const grant = {
+        commandRoots: [workspaceFolder],
+        readOnlyCommandRoots: [workspaceFolder],
+      };
+
+      const ran = await workspace.execute({
+        sessionId: "chat-ro",
+        turnId: "turn-1",
+        toolName: "execute_command",
+        input: { command: "ls", cwd: path.join(workspaceFolder, "app") },
+        ...grant,
+        requestApproval,
+      });
+      expect(ran.isError).toBe(false);
+      expect(requestApproval.mock.calls[0]![0]).toMatchObject({
+        root: workspaceFolder,
+        sandbox: "workspace-read",
+      });
+      // The launcher is built read-only; the real sandbox then denies writes.
+      expect(launches).toContainEqual({
+        workDirectory: workspaceFolder,
+        denied: [],
+        grantedRoot: workspaceFolder,
+        readOnly: true,
+      });
+
+      const escalated = await workspace.execute({
+        sessionId: "chat-ro",
+        turnId: "turn-2",
+        toolName: "execute_command",
+        input: {
+          command: "touch x",
+          cwd: workspaceFolder,
+          sandbox_permissions: "require_escalated",
+          reason: "try",
+        },
+        ...grant,
+        requestApproval,
+      });
+      expect(escalated.content).toContain(
+        "escalation_unavailable_in_read_only_folder",
+      );
+      expect(requestApproval).toHaveBeenCalledTimes(1);
+      expect(launchedModes).not.toContain("unsandboxed");
+
+      const requestEditApproval = vi.fn(async () => ({
+        decision: "run" as const,
+      }));
+      const edited = await workspace.execute({
+        sessionId: "chat-ro",
+        turnId: "turn-3",
+        toolName: "write_file",
+        input: {
+          path: path.join(workspaceFolder, "app", "notes.txt"),
+          content: "changed",
+        },
+        ...grant,
+        requestEditApproval,
+      });
+      expect(edited.content).toContain("read_only_folder");
+      expect(requestEditApproval).not.toHaveBeenCalled();
+      expect(
+        await fs.readFile(
+          path.join(workspaceFolder, "app", "notes.txt"),
+          "utf8",
+        ),
+      ).toBe("a");
+
+      // Upgrading the same folder to commands builds a writable launcher.
+      await workspace.revokeCommandRoot(workspaceFolder);
+      const upgraded = await workspace.execute({
+        sessionId: "chat-ro",
+        turnId: "turn-4",
+        toolName: "execute_command",
+        input: { command: "true", cwd: workspaceFolder },
+        commandRoots: [workspaceFolder],
+        requestApproval,
+      });
+      expect(upgraded.isError).toBe(false);
+      expect(requestApproval.mock.calls[1]![0]).toMatchObject({
+        sandbox: "workspace-write",
+      });
+      expect(launches).toContainEqual({
+        workDirectory: workspaceFolder,
+        denied: [],
+        grantedRoot: workspaceFolder,
+      });
     });
   });
 

@@ -94,6 +94,38 @@ afterEach(async () => {
   );
 });
 
+describe("read-only workspace roots", () => {
+  it("keeps the workspace readable as the cwd but out of the writable roots", async () => {
+    const test = await fixture();
+    const writable = await prepare(test);
+    expect(writable.authorization.policy.writableRoots).toContain(
+      test.workspace,
+    );
+    writable.directories.cleanup();
+
+    const readOnly = await prepare(test, undefined, {
+      readOnlyWorkspace: true,
+    });
+    try {
+      const { policy } = readOnly.authorization;
+      expect(readOnly.cwd).toBe(test.workspace);
+      expect(policy.readableRoots).toEqual(["/"]);
+      expect(
+        policy.writableRoots.some(
+          (root) =>
+            root === test.workspace || test.workspace.startsWith(`${root}/`),
+        ),
+      ).toBe(false);
+      expect(policy.writableRoots).toContain(readOnly.directories.root);
+      expect(readOnly.metadata.capabilities.warnings[0]).toContain(
+        "workspace is read-only",
+      );
+    } finally {
+      readOnly.directories.cleanup();
+    }
+  });
+});
+
 describe("bounded sandbox preparation diagnostics", () => {
   it("identifies a missing root in a multi-root workspace without exposing paths", async () => {
     const test = await fixture();

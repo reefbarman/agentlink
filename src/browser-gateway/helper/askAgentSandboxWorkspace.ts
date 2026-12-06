@@ -122,7 +122,7 @@ export const ASK_AGENT_SANDBOX_PROMPT = [
   "",
   "## Working in real folders",
   "",
-  'Use the scratch folder for throwaway work. When the user wants to keep the result, or asks you to work on files they already have, call request_folder_access first instead of asking them to grant a folder by hand. Suggest a location yourself: for new work they will keep, a new folder at ~/AgentLink/<short-task-name> with create: true; for an existing project or file, its own folder. Pass access: "commands" when you need to run commands or edit files there, "read" when you only need to read. Give a short reason. The user approves it on a card; then work in that folder with absolute paths.',
+  'Use the scratch folder for throwaway work. When the user wants to keep the result, or asks you to work on files they already have, call request_folder_access first instead of asking them to grant a folder by hand. Suggest a location yourself: for new work they will keep, a new folder at ~/AgentLink/<short-task-name> with create: true; for an existing project or file, its own folder. Pass access: "commands" when you need to run commands or edit files there, "read_commands" when you only need to run commands that read (such as auditing several Git repositories under one folder), "read" when you only need to read files. Give a short reason. The user approves it on a card; then work in that folder with absolute paths.',
 ].join("\n");
 
 export const ASK_AGENT_FOLDER_ACCESS_TOOL_NAME = "request_folder_access";
@@ -148,9 +148,9 @@ export const ASK_AGENT_FOLDER_ACCESS_TOOL: CoreModelToolDefinition =
         },
         access: {
           type: "string",
-          enum: ["read", "commands"],
+          enum: ["read", "read_commands", "commands"],
           description:
-            "read: read, list and search only. commands (the default): also run commands and edit files, each still asking first unless a rule or Approve for Me allows it.",
+            "read: read, list and search only. read_commands: also run commands that only read the folder (for example git status or git log); nothing inside it can be changed, so it also works for a folder that holds several repositories. commands (the default): also run commands and edit files, each still asking first unless a rule or Approve for Me allows it; refused for a folder that contains other repositories.",
         },
         reason: {
           type: "string",
@@ -373,8 +373,29 @@ export const ASK_AGENT_SANDBOX_TOOLS: readonly CoreModelToolDefinition[] =
 export function askAgentCommandFoldersPrompt(
   roots: readonly string[],
   platform: NodeJS.Platform = process.platform,
+  readOnlyRoots: readonly string[] = [],
 ): string | undefined {
   if (roots.length === 0) return undefined;
+  const readOnly = new Set(readOnlyRoots);
+  const writableRoots = roots.filter((root) => !readOnly.has(root));
+  const readOnlySection =
+    readOnly.size > 0
+      ? [
+          "",
+          'These folders were granted for read-only commands: commands there can read but cannot change anything inside the folder (only temporary folders are writable), file edits are refused, and require_escalated is not available. Use them for inspection such as git status, git log or git branch -vv. A command that writes inside one fails with a permission error; if the task needs changes, ask for that project\'s own folder with access: "commands".',
+          ...roots
+            .filter((root) => readOnly.has(root))
+            .map((root) => `- ${root} (read-only)`),
+        ]
+      : [];
+  if (writableRoots.length === 0) {
+    return [
+      "## Folders granted for commands",
+      "",
+      "To run a command in one of these folders, pass its absolute path (or a folder inside it) as execute_command's cwd. A command there may wait for the user to approve it (saved rules or Approve for Me can let it run straight away, and saved rules can refuse it), so run one focused command at a time and explain why. Commands have no internet access unless you pass sandbox_permissions: \"require_managed_network\" with a reason; each new destination then waits for the user's approval.",
+      ...readOnlySection,
+    ].join("\n");
+  }
   const localServers =
     platform === "darwin"
       ? "Servers work in the sandbox: a dev server or test server can listen on a local port (bind to localhost, for example 127.0.0.1:3000) and the user can open it in their browser. Do not ask for require_escalated just to start a server."
@@ -383,7 +404,8 @@ export function askAgentCommandFoldersPrompt(
     "## Folders granted for commands",
     "",
     "The user granted these folders for commands. To run a command in one, pass its absolute path (or a folder inside it) as execute_command's cwd:",
-    ...roots.map((root) => `- ${root}`),
+    ...writableRoots.map((root) => `- ${root}`),
+    ...readOnlySection,
     "",
     "A command there may wait for the user to approve it (saved rules or Approve for Me can let it run straight away, and saved rules can refuse it), so run one focused command at a time and explain why. Commands run in a sandbox: they can read files on this computer but only write inside the granted folder and temporary folders, cannot change the folder's Git metadata or agent instruction files, and have no internet access. present_files still only works in the scratch folder.",
     "",
@@ -419,8 +441,10 @@ export interface AskAgentCommandApprovalProposal {
   /**
    * `unsandboxed` runs as the user with full access. Saved rules and
    * Approve for Me never approve it, and only this computer can.
+   * `workspace-read` is a folder granted for read-only commands: nothing
+   * inside it is writable.
    */
-  readonly sandbox: "workspace-write" | "unsandboxed";
+  readonly sandbox: "workspace-write" | "workspace-read" | "unsandboxed";
   /** The model's reason, when it asked for the network or to escalate. */
   readonly reason?: string;
 }
@@ -592,6 +616,8 @@ export interface AskAgentSandboxWorkspaceOptions {
     readonly deniedReadRoots: readonly string[];
     readonly trustedRuntimeRoots: readonly string[];
     readonly grantedRoot?: string;
+    /** For a granted folder: granted for read-only commands. */
+    readonly readOnly?: boolean;
     /**
      * For a granted folder: `network` sandboxes with the public proxy and
      * passes `onNetworkRequest`; `unsandboxed` runs outside the sandbox.
@@ -605,6 +631,8 @@ export interface AskAgentSandboxWorkspaceOptions {
 }
 
 interface GrantedFolder {
+  /** Granted for read-only commands: nothing inside it is writable. */
+  readonly readOnly: boolean;
   readonly launcher: WorkspaceProcessLauncher;
   readonly commandTools: WorkspaceCommandTools;
   /** Launchers for commands approved with more access, created on use. */
@@ -704,6 +732,11 @@ interface SandboxToolRequest {
    * revoked grant stops applying immediately.
    */
   readonly commandRoots?: readonly string[];
+  /**
+   * The subset of `commandRoots` granted for read-only commands: commands
+   * there cannot write inside the folder, and edits are refused.
+   */
+  readonly readOnlyCommandRoots?: readonly string[];
   /** Ask the user about a command in a granted folder. */
   readonly requestApproval?: (
     proposal: AskAgentCommandApprovalProposal,
@@ -816,8 +849,11 @@ export class AskAgentSandboxWorkspace {
   private readonly editReservations = new Map<symbol, string>();
   /** Granted folders of commands being launched, until the launch returns. */
   private readonly launchingCommands = new Map<symbol, string>();
-  /** The granted folder each launched command can write to, by chat and ID. */
-  private readonly commandWritableRoots = new Map<string, string>();
+  /**
+   * The granted folder each launched command can write to, by chat and ID;
+   * null for a command in a folder granted for read-only commands.
+   */
+  private readonly commandWritableRoots = new Map<string, string | null>();
   /** Deleted chats; a late tool call must not recreate their sandbox. */
   private readonly deletedChats = new Set<string>();
   private runtime: SandboxRuntimeProvider | undefined;
@@ -1336,6 +1372,7 @@ export class AskAgentSandboxWorkspace {
     const startedAt = this.revocationClock;
     const sandbox = await this.chatSandbox(request.sessionId);
     let grantedRoot: string | undefined;
+    let grantedReadOnly = false;
     if (request.toolName === "execute_command") {
       const granted = await this.grantedRootFor(
         sandbox.workDirectory,
@@ -1344,6 +1381,15 @@ export class AskAgentSandboxWorkspace {
       );
       if (granted.error) return errorResult(granted.error);
       grantedRoot = granted.root;
+      grantedReadOnly =
+        grantedRoot !== undefined &&
+        (request.readOnlyCommandRoots ?? []).includes(grantedRoot);
+      if (grantedReadOnly && permission === "require_escalated") {
+        // Running as the user would make the read-only folder writable.
+        return errorResult(
+          'escalation_unavailable_in_read_only_folder: this folder was granted for read-only commands, so commands cannot run outside the sandbox here; ask for the project\'s own folder with access "commands" if you need more',
+        );
+      }
       if (grantedRoot && input.env !== undefined) {
         // The approval card shows the command, not env values.
         return errorResult(
@@ -1409,7 +1455,8 @@ export class AskAgentSandboxWorkspace {
       }
     }
     const commandTools = grantedRoot
-      ? (await this.grantedFolder(sandbox, grantedRoot)).commandTools
+      ? (await this.grantedFolder(sandbox, grantedRoot, grantedReadOnly))
+          .commandTools
       : sandbox.commandTools;
     const principal = PRINCIPAL;
     const discovery = {
@@ -1472,6 +1519,7 @@ export class AskAgentSandboxWorkspace {
         const approved = await this.approveGrantedCommand({
           request,
           root: grantedRoot,
+          readOnly: grantedReadOnly,
           commandTools,
           authorization,
           permission,
@@ -1544,7 +1592,20 @@ export class AskAgentSandboxWorkspace {
     // launch returns (by then the supervisor lists the command), so an edit
     // either sees this launch or this launch sees the edit.
     let launching: symbol | undefined;
-    if (request.toolName === "execute_command" && grantedRoot) {
+    if (
+      request.toolName === "execute_command" &&
+      grantedRoot &&
+      grantedReadOnly
+    ) {
+      // Nothing inside a read-only folder is writable, so the command
+      // cannot race an edit and must not hold edits back.
+      if (typeof launch?.commandId === "string") {
+        this.commandWritableRoots.set(
+          `${request.sessionId}\0${launch.commandId}`,
+          null,
+        );
+      }
+    } else if (request.toolName === "execute_command" && grantedRoot) {
       const root = grantedRoot;
       if ([...this.editReservations.values()].some((r) => overlaps(r, root))) {
         if (launchId) endLaunch(sandbox, launchId);
@@ -1776,14 +1837,30 @@ export class AskAgentSandboxWorkspace {
     return (this.commandRootRevocations.get(root) ?? 0) <= startedAt;
   }
 
-  /** Command tools for one granted folder in one chat, created on first use. */
-  private grantedFolder(
+  /**
+   * Command tools for one granted folder in one chat, created on first use.
+   * A cached folder made for a different access level is replaced; the
+   * helper also revokes the root when its access changes, which stops
+   * commands still running with the old launcher.
+   */
+  private async grantedFolder(
     chat: ChatSandbox,
     root: string,
+    readOnly: boolean,
   ): Promise<GrantedFolder> {
     let folder = chat.granted.get(root);
+    if (folder) {
+      const existing = await folder.catch(() => undefined);
+      if (
+        existing?.readOnly !== readOnly &&
+        chat.granted.get(root) === folder
+      ) {
+        chat.granted.delete(root);
+      }
+      folder = chat.granted.get(root);
+    }
     if (!folder) {
-      folder = this.createGrantedFolder(chat, root);
+      folder = this.createGrantedFolder(chat, root, readOnly);
       chat.granted.set(root, folder);
       folder.catch(() => {
         if (chat.granted.get(root) === folder) chat.granted.delete(root);
@@ -1795,6 +1872,7 @@ export class AskAgentSandboxWorkspace {
   private async createGrantedFolder(
     chat: ChatSandbox,
     root: string,
+    readOnly: boolean,
   ): Promise<GrantedFolder> {
     const host = await this.loadWorkspaceHost();
     const trustedRuntimeRoots = this.trustedRuntimeRoots();
@@ -1818,18 +1896,24 @@ export class AskAgentSandboxWorkspace {
           deniedReadRoots: [],
           trustedRuntimeRoots,
           grantedRoot: root,
+          ...(readOnly ? { readOnly: true } : {}),
           ...(mode ? { mode } : {}),
           ...(mode === "network" ? { onNetworkRequest } : {}),
         });
       }
-      // Runs as the user: only for a command approved on this computer.
+      // Runs as the user: only for a command approved on this computer,
+      // and never in a folder granted for read-only commands.
       if (mode === "unsandboxed") {
+        if (readOnly) {
+          throw new Error("escalation_unavailable_in_read_only_folder");
+        }
         return host.createLocalWorkspaceExecutionBackend();
       }
       return host.createSandboxedWorkspaceProcessLauncher({
         runtime: this.sandboxRuntime(ripgrepPath),
         platform: this.platform,
         writableRoots: [root],
+        ...(readOnly ? { readOnlyWorkspace: true } : {}),
         trustedRuntimeRoots,
         temporaryHome: false,
         shareHostTemporaryDirectories: true,
@@ -1879,7 +1963,7 @@ export class AskAgentSandboxWorkspace {
       hasSessionGrant: () => false,
       requiresApproval: () => true,
     });
-    return { launcher, commandTools, launcherFor };
+    return { readOnly, launcher, commandTools, launcherFor };
   }
 
   /**
@@ -1889,6 +1973,7 @@ export class AskAgentSandboxWorkspace {
   private async approveGrantedCommand(options: {
     readonly request: SandboxToolRequest;
     readonly root: string;
+    readonly readOnly: boolean;
     readonly commandTools: WorkspaceCommandTools;
     readonly authorization: {
       readonly displayContent?: unknown;
@@ -1930,7 +2015,9 @@ export class AskAgentSandboxWorkspace {
         sandbox:
           options.permission === "require_escalated"
             ? "unsandboxed"
-            : "workspace-write",
+            : options.readOnly
+              ? "workspace-read"
+              : "workspace-write",
         ...(options.reason ? { reason: options.reason } : {}),
       });
     } catch (error) {
@@ -2015,6 +2102,11 @@ export class AskAgentSandboxWorkspace {
     if (!target || !root || target === root) {
       return errorResult(
         "path_not_granted: edits work in the scratch folder (relative paths) or at an absolute path inside a folder the user granted for commands",
+      );
+    }
+    if ((request.readOnlyCommandRoots ?? []).includes(root)) {
+      return errorResult(
+        'read_only_folder: this folder was granted for read-only commands, so files in it cannot be changed; ask for the project\'s own folder with request_folder_access and access "commands"',
       );
     }
     if (!request.requestEditApproval) {
@@ -2219,6 +2311,7 @@ export class AskAgentSandboxWorkspace {
           const writable = this.commandWritableRoots.get(
             `${chat.sessionId}\0${record.commandId}`,
           );
+          if (writable === null) return false;
           return writable
             ? overlaps(writable, root)
             : isInside(record.cwd, root);
