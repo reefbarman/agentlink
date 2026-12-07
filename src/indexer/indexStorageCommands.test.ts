@@ -14,6 +14,7 @@ vi.mock("vscode", async () => {
   return {
     ...mock,
     ProgressLocation: { Notification: 15 },
+    QuickPickItemKind: { Separator: -1, Default: 0 },
     window: {
       ...mock.window,
       withProgress: vi.fn(),
@@ -99,6 +100,59 @@ describe("index storage command", () => {
       "/current",
     ]);
     expect(removeIndexStorage).not.toHaveBeenCalled();
+  });
+
+  it("offers bulk removal of orphaned indexes and continues past failures", async () => {
+    const orphanA = { ...entry, id: "workspace-a", orphaned: true };
+    const orphanB = { ...entry, id: "workspace-b", orphaned: true };
+    const blockedOrphan = {
+      ...entry,
+      id: "workspace-c",
+      orphaned: true,
+      blockedReason: "index_storage_writer_active",
+    };
+    vi.mocked(listIndexStorage).mockResolvedValue([
+      orphanA,
+      orphanB,
+      blockedOrphan,
+      entry,
+    ]);
+    vi.mocked(vscode.window.showQuickPick).mockImplementationOnce(
+      async (items) => {
+        const first = (await items)[0] as vscode.QuickPickItem & {
+          removeOrphans?: true;
+        };
+        expect(first.label).toContain("Remove 2 orphaned indexes");
+        return first as never;
+      },
+    );
+    vi.spyOn(vscode.window, "showWarningMessage").mockResolvedValueOnce(
+      "Other windows closed, remove orphaned indexes" as never,
+    );
+    vi.mocked(removeIndexStorage)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("index_storage_writer_active"));
+    await invoke();
+    expect(removeIndexStorage).toHaveBeenCalledTimes(2);
+    expect(removeIndexStorage).toHaveBeenCalledWith("/storage", "workspace-a", [
+      "/current",
+    ]);
+    expect(removeIndexStorage).toHaveBeenCalledWith("/storage", "workspace-b", [
+      "/current",
+    ]);
+    expect(vscode.window.showWarningMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining("Removed 1 orphaned index"),
+    );
+  });
+
+  it("omits the orphan action when no orphans exist", async () => {
+    await invoke();
+    const items = await vi.mocked(vscode.window.showQuickPick).mock.calls[0][0];
+    expect(
+      (items as ReadonlyArray<{ removeOrphans?: true }>).some(
+        (item) => item.removeOrphans,
+      ),
+    ).toBe(false);
   });
 
   it("refuses entries blocked by the storage service", async () => {

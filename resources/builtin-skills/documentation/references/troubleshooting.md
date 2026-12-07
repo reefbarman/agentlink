@@ -127,7 +127,8 @@ For other workspaces, run **AgentLink: Manage Index Storage** from the Command P
 
 - **Compact and prune** performs database-aware maintenance while retaining one hour of table history. It preserves indexed content and may not reclaim every orphan file.
 - **Remove workspace index** deletes the selected cache and matching index metadata, not source files. Search for that workspace is unavailable until it is indexed again. Enabled embeddings may incur regeneration cost.
-- Close all other VS Code and AgentLink windows before either action, then confirm in the dialog. The current workspace and stores with live writer processes are blocked. This local maintenance command is not available through browser remote.
+- **Remove N orphaned indexes** appears at the top of the list when some caches belong to workspace folders that no longer exist (marked **workspace folder missing**). It removes all of them after one confirmation and reports any it could not remove. A folder on a disconnected drive also counts as missing, so check the list in the dialog first. **Unknown workspace** caches have no recorded folder and are never treated as orphaned; remove those individually.
+- Close all other VS Code and AgentLink windows before any of these actions, then confirm in the dialog. The current workspace and stores with live writer processes are blocked. This local maintenance command is not available through browser remote.
 - Normal indexing maintains existing search indexes rather than replacing every index after each change. Automatic pruning still retains recent versions for concurrent readers. Do not manually remove files inside a LanceDB table by age.
 
 ## Chat history is missing or cannot be resumed after renaming or moving a project folder

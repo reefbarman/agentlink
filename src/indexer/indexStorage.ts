@@ -22,6 +22,12 @@ export interface IndexStorageEntry {
   workspaceRoot?: string;
   bytes: number;
   blockedReason?: string;
+  /**
+   * True when the store's identity metadata names a workspace folder that no
+   * longer exists. Stores without metadata are never reported as orphaned
+   * because their workspace cannot be determined.
+   */
+  orphaned?: boolean;
 }
 
 interface WorkspaceMetadata {
@@ -70,6 +76,10 @@ export async function listIndexStorage(
         item.name,
         knownWorkspaceRoots,
       );
+      const orphaned =
+        !knownRootsById.has(item.name) &&
+        !!workspaceRoot &&
+        (await isMissingDirectory(workspaceRoot));
       results.push({
         id: item.name,
         storeRoot,
@@ -78,6 +88,7 @@ export async function listIndexStorage(
         ...(identity.blockedReason
           ? { blockedReason: identity.blockedReason }
           : {}),
+        ...(orphaned ? { orphaned: true } : {}),
       });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
@@ -274,6 +285,16 @@ async function readWorkspaceRoot(
     return value.workspaceRoot;
   } catch {
     return undefined;
+  }
+}
+
+async function isMissingDirectory(directory: string): Promise<boolean> {
+  try {
+    await fs.stat(directory);
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR";
   }
 }
 

@@ -84,6 +84,20 @@ describe("index storage management", () => {
     });
   });
 
+  it("flags stores whose recorded workspace folder no longer exists as orphaned", async () => {
+    const { globalStoragePath, root } = await makeStorage();
+    const presentRoot = path.join(root, "present");
+    const missingRoot = path.join(root, "missing");
+    await fs.mkdir(presentRoot);
+    const presentStore = await makeStore(globalStoragePath, presentRoot);
+    const missingStore = await makeStore(globalStoragePath, missingRoot);
+
+    const entries = await listIndexStorage(globalStoragePath, []);
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    expect(byId.get(path.basename(missingStore))?.orphaned).toBe(true);
+    expect(byId.get(path.basename(presentStore))?.orphaned).toBeUndefined();
+  });
+
   it("blocks protected workspace roots and live writer leases, including stale heartbeats", async () => {
     const { globalStoragePath, root } = await makeStorage();
     const protectedRoot = path.join(root, "protected");
