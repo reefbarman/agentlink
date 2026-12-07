@@ -376,6 +376,51 @@ describe("McpClientHub OAuth recovery", () => {
     await hub.disconnectAll();
   });
 
+  it("reports a reauthentication waiting for the browser and lets Reauthenticate restart it", async () => {
+    mocks.createTransportConnect.mockResolvedValue(undefined);
+    // The first sign-in never returns, as when the authorization server
+    // shows an error page instead of redirecting back. Like the real provider,
+    // it only ends when the provider is stopped.
+    let stopWaiting!: (reason: Error) => void;
+    mocks.providerForceReauth
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            stopWaiting = reject;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    const onStatusChange = vi.fn();
+    const hub = new McpClientHub(new FakeMemento());
+    hub.onStatusChange = onStatusChange;
+    await hub.connect([notionCfg]);
+    onStatusChange.mockClear();
+
+    void hub.reauthenticateServer(notionCfg.name);
+    await vi.waitFor(() =>
+      expect(mocks.providerForceReauth).toHaveBeenCalledTimes(1),
+    );
+    const waiting = {
+      name: notionCfg.name,
+      status: "connecting",
+      error: expect.stringContaining("Waiting for browser sign-in"),
+    };
+    expect(hub.getServerInfos()).toMatchObject([waiting]);
+    expect(onStatusChange).toHaveBeenCalledWith([
+      expect.objectContaining(waiting),
+    ]);
+
+    mocks.providerStop.mockImplementationOnce(() =>
+      stopWaiting(new Error("provider stopped")),
+    );
+    await hub.reauthenticateServer(notionCfg.name);
+    expect(mocks.providerForceReauth).toHaveBeenCalledTimes(2);
+    expect(hub.getServerInfos()).toMatchObject([
+      { name: notionCfg.name, status: "connected" },
+    ]);
+    await hub.disconnectAll();
+  });
+
   it("clears cached oauth client registration (not all credentials) on stale_client_redirect and retries silently", async () => {
     mocks.providerTokens.mockResolvedValue({
       access_token: "a",

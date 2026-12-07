@@ -1039,7 +1039,12 @@ export class McpClientHub {
   private pendingActivations = new Map<string, Promise<void>>();
   private connectionAttempts = new Map<
     string,
-    { config: McpServerConfig; controller: AbortController }
+    {
+      config: McpServerConfig;
+      controller: AbortController;
+      /** Set while a manual reauthentication waits for browser sign-in. */
+      browserSignIn?: boolean;
+    }
   >();
 
   private authFailureCounts = new Map<string, number>();
@@ -3352,7 +3357,12 @@ export class McpClientHub {
   /** Force a fresh OAuth browser flow then reconnect. */
   async reauthenticateServer(name: string): Promise<void> {
     const entry = this.servers.get(name);
-    const cfg = entry?.config ?? this.pendingInteractiveServers.get(name);
+    // Include an in-flight attempt so Reauthenticate can replace a sign-in
+    // that will never return (for example, a denied authorization).
+    const cfg =
+      entry?.config ??
+      this.connectionAttempts.get(name)?.config ??
+      this.pendingInteractiveServers.get(name);
     if (!cfg) return;
 
     this.authFailureCounts.delete(name);
@@ -3387,8 +3397,11 @@ export class McpClientHub {
       cfg.type === "http";
     if (isHttpServer && cfg.url && this.host.createOAuthProvider) {
       const controller = new AbortController();
-      const attempt = { config: cfg, controller };
+      const attempt = { config: cfg, controller, browserSignIn: true };
       this.connectionAttempts.set(name, attempt);
+      // The server just left `servers`; report the in-flight sign-in so
+      // surfaces show it instead of a server that was never started.
+      this.onStatusChange?.(this.getServerInfos());
       // Register before awaiting startup so disconnect can cancel manual auth too.
       const provider = await this.host.createOAuthProvider(cfg.name, cfg.url);
       this.guardResourceReadAuthorization(provider);
@@ -3586,6 +3599,27 @@ export class McpClientHub {
         promptCount: 0,
         tools: [],
       })),
+      // An attempt with no runtime entry yet (for example a reauthentication
+      // waiting for the browser) would otherwise look like a server that was
+      // never started, whose Connect action is a silent no-op while it runs.
+      ...Array.from(this.connectionAttempts.entries())
+        .filter(
+          ([name]) =>
+            !this.servers.has(name) &&
+            !this.pendingInteractiveServers.has(name) &&
+            !this.disabledServers.has(name),
+        )
+        .map(([name, attempt]) => ({
+          name,
+          status: "connecting" as const,
+          error: attempt.browserSignIn
+            ? "Waiting for browser sign-in. Reauthenticate to start again."
+            : undefined,
+          toolCount: 0,
+          resourceCount: 0,
+          promptCount: 0,
+          tools: [],
+        })),
     ];
   }
 
