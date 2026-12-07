@@ -662,9 +662,26 @@ describe("translateOpenAiCompatibleMessages", () => {
       {
         role: "assistant",
         content: "answer",
-        reasoning_content: "normalized reasoning",
       },
     ]);
+  });
+
+  it("drops thinking from another provider after a mid-session model switch", () => {
+    const message: CoreModelMessage = {
+      role: "assistant",
+      content: [
+        { type: "thinking", thinking: "anthropic thinking", signature: "sig" },
+        { type: "text", text: "answer" },
+      ],
+    };
+
+    expect(
+      translateOpenAiCompatibleMessages({
+        providerId: "openai-compatible:neon",
+        messages: [message],
+        supportsImages: false,
+      }),
+    ).toEqual([{ role: "assistant", content: "answer" }]);
   });
 
   it("rejects degraded replay and falls back to normalized history", () => {

@@ -130,7 +130,13 @@ export function translateOpenAiCompatibleMessages(args: {
   for (const message of args.messages) {
     const replay = readOpenAiCompatibleReplay(message, args.providerId);
     if (message.role === "assistant") {
-      result.push(translateAssistantMessage(message, replay));
+      result.push(
+        translateAssistantMessage(
+          message,
+          replay,
+          message.providerReplay?.providerId === args.providerId,
+        ),
+      );
       continue;
     }
     translateUserMessage(message, support, result);
@@ -157,9 +163,17 @@ export function translateOpenAiCompatibleTools(
   }));
 }
 
+/**
+ * Normalized thinking is echoed as `reasoning_content` only when this
+ * provider produced the message (for example, when its replay was too large
+ * to keep). Reasoning from another provider, such as Anthropic thinking after
+ * a mid-session model switch, is dropped: strict OpenAI-compatible endpoints
+ * reject the unknown key, and the reasoning was never this model's own.
+ */
 function translateAssistantMessage(
   message: CoreModelMessage,
   replay: OpenAiCompatibleAssistantReplay | undefined,
+  ownMessage: boolean,
 ): OpenAiCompatibleWireMessage {
   const blocks = toBlocks(message.content);
   const text = blocks
@@ -185,7 +199,7 @@ function translateAssistantMessage(
       ? { reasoning: replay.reasoning }
       : replay?.reasoning_content !== undefined
         ? { reasoning_content: replay.reasoning_content }
-        : thinking
+        : thinking && ownMessage
           ? { reasoning_content: thinking }
           : {}),
     ...(replay?.reasoning_details !== undefined
