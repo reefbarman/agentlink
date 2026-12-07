@@ -1,15 +1,27 @@
 name: GitHub Pages
 
-# Publishes github-pages/ to https://reefbarman.github.io/agentlink/.
-# It hosts AgentLink's OAuth Client ID Metadata Document (oauth-client.json),
-# whose URL is AgentLink's client_id on servers that support CIMD. Keep the
-# file path stable: moving it changes AgentLink's OAuth identity.
+# Builds the public website (site/, Astro + Starlight) and publishes it to
+# https://reefbarman.github.io/agentlink/. Documentation pages are generated at
+# build time from resources/builtin-skills/documentation/ and why-agentlink.md.
+#
+# The site also hosts AgentLink's OAuth Client ID Metadata Document at
+# /agentlink/oauth-client.json, whose URL is AgentLink's client_id on servers
+# that support CIMD. The source stays at github-pages/oauth-client.json and is
+# copied byte-for-byte into the build. Keep the published path stable: moving
+# it changes AgentLink's OAuth identity and breaks live MCP sign-in.
 
 on:
   push:
     branches: [main]
     paths:
+      - site/**
+      - resources/builtin-skills/documentation/**
+      - why-agentlink.md
+      - README.md
+      - docs/assets/screenshots/**
+      - media/agentlink.svg
       - github-pages/**
+      - .nvmrc
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -30,25 +42,47 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: site
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install site dependencies
+        run: npm ci
+
+      - name: Build site
+        run: npm run build
 
       - name: Validate OAuth client metadata
         run: |
           node <<'EOF'
-          const doc = JSON.parse(require("fs").readFileSync("github-pages/oauth-client.json", "utf8"));
+          const fs = require("fs");
+          const built = fs.readFileSync("dist/oauth-client.json");
+          const source = fs.readFileSync("../github-pages/oauth-client.json");
+          if (!built.equals(source)) {
+            throw new Error("dist/oauth-client.json must be byte-identical to github-pages/oauth-client.json");
+          }
+          const doc = JSON.parse(built.toString("utf8"));
           const expected = "https://reefbarman.github.io/agentlink/oauth-client.json";
           if (doc.client_id !== expected) throw new Error(`client_id must be ${expected}`);
           if (!doc.client_name || !Array.isArray(doc.redirect_uris) || doc.redirect_uris.length === 0) {
             throw new Error("client_name and redirect_uris are required");
           }
+          if (!fs.existsSync("dist/index.html")) throw new Error("dist/index.html is missing");
           EOF
 
       - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: github-pages
+          path: site/dist
 
       - id: deployment
         uses: actions/deploy-pages@v5

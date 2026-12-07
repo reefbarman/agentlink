@@ -1,0 +1,61 @@
+/* Starlight theme tuned to AgentLink's brand teal (#4EC9B0) and the landing
+   page's ink palette, so docs and landing feel like one site. */
+
+:root {
+  --sl-color-accent-low: #0b2f2a;
+  --sl-color-accent: #2fa592;
+  --sl-color-accent-high: #a8efe2;
+
+  --sl-color-white: #f4f8f8;
+  --sl-color-gray-1: #e3eaeb;
+  --sl-color-gray-2: #b9c5c7;
+  --sl-color-gray-3: #8899a0;
+  --sl-color-gray-4: #56666d;
+  --sl-color-gray-5: #34424a;
+  --sl-color-gray-6: #1a242b;
+  --sl-color-black: #0c1216;
+
+  --sl-font-system-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #cff3ec;
+  --sl-color-accent: #0f8573;
+  --sl-color-accent-high: #0a4d43;
+
+  --sl-color-white: #0c1216;
+  --sl-color-gray-1: #1a242b;
+  --sl-color-gray-2: #34424a;
+  --sl-color-gray-3: #56666d;
+  --sl-color-gray-4: #8899a0;
+  --sl-color-gray-5: #c5d0d2;
+  --sl-color-gray-6: #eef3f3;
+  --sl-color-gray-7: #f6f9f9;
+  --sl-color-black: #ffffff;
+}
+
+/* Subtle brand edge under the header. */
+header.header {
+  border-bottom-color: color-mix(
+    in srgb,
+    var(--sl-color-accent) 28%,
+    var(--sl-color-hairline-shade)
+  );
+}
+
+.site-title {
+  gap: 0.55rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.site-title img {
+  height: 1.6rem;
+  width: auto;
+}
+
+/* Wide tables in the references scroll instead of squashing. */
+.sl-markdown-content table {
+  display: block;
+  overflow-x: auto;
+}

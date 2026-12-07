@@ -1,0 +1,27 @@
+{
+  "name": "agentlink-site",
+  "private": true,
+  "type": "module",
+  "description": "AgentLink public website and documentation (GitHub Pages).",
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "node scripts/sync-docs.mjs && astro dev",
+    "build": "node scripts/sync-docs.mjs && astro build",
+    "preview": "astro preview",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "astro": "astro"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "prettier-plugin-astro": "^1.1.2"
+  }
+}

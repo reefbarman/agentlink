@@ -1,0 +1,55 @@
+---
+interface Props {
+  id: string;
+  index: string;
+  eyebrow: string;
+  title: string;
+  lead: string;
+  points: { title: string; body: string; badge?: string }[];
+  reverse?: boolean;
+  docs?: { label: string; href: string };
+}
+
+const { id, index, eyebrow, title, lead, points, reverse, docs } = Astro.props;
+---
+
+<section class:list={["feature", "reveal", { "feature--reverse": reverse }]} id={id}>
+  <div class="feature__copy">
+    <p class="eyebrow">
+      <span class="eyebrow__index">{index}</span>
+      {eyebrow}
+    </p>
+    <h2 class="feature__title">{title}</h2>
+    <p class="feature__lead">{lead}</p>
+    <ul class="feature__points">
+      {points.map((point) => (
+        <li>
+          <span class="feature__check" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path
+                d="M3.5 8.5l3 3 6-7"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <span>
+            <strong>{point.title}</strong>
+            {point.badge && <span class="tag tag--maturing">{point.badge}</span>} {point.body}
+          </span>
+        </li>
+      ))}
+    </ul>
+    {docs && (
+      <a class="text-link" href={docs.href}>
+        {docs.label} <span aria-hidden="true">→</span>
+      </a>
+    )}
+  </div>
+  <div class="feature__visual">
+    <slot />
+  </div>
+</section>
