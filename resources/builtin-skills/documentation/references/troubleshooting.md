@@ -4,8 +4,9 @@ Use this guide for common setup and runtime problems. For exact settings and lim
 
 ## I cannot install AgentLink
 
+- The simplest path is the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink): install **AgentLink** (`agentlink.agentlink`) from the Extensions view. It requires VS Code 1.140.0 or newer; an older VS Code cannot install the current release.
 - Make sure the `code` command is available for the VS Code installation you want to use.
-- Download the VSIX that matches the machine running the VS Code extension host, not necessarily the machine where you typed the command.
+- If you install from GitHub instead, download the VSIX that matches the machine running the VS Code extension host, not necessarily the machine where you typed the command.
 - For remote or emulated hosts, set `AGENTLINK_VSCE_TARGET` explicitly when using the installer.
 - If you install manually, run `code --install-extension agentlink-*.vsix --force`, then reload VS Code.
 

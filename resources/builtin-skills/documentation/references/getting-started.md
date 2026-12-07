@@ -6,9 +6,19 @@ AgentLink is a coding-agent harness built into VS Code, with standalone Desktop 
 
 The extension requires VS Code 1.140.0 or newer. Older VS Code versions cannot install the current release.
 
+### From the VS Code Marketplace
+
+Install **AgentLink** (`agentlink.agentlink`) from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink): search for "AgentLink" in the Extensions view and choose **Install**, or run:
+
+```sh
+code --install-extension agentlink.agentlink
+```
+
+VS Code picks the build for the machine running the extension host, including remote hosts, and updates it automatically. Then reload VS Code if prompted and open AgentLink from the Activity Bar.
+
 ### From a GitHub release
 
-Use the installer to download the VSIX for the machine running the VS Code extension host:
+Every release is also published on GitHub. Use this when you want to pin a version, verify checksums yourself, or cannot use the Marketplace. The installer downloads the VSIX for the machine running the VS Code extension host:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/reefbarman/agentlink/main/scripts/install.sh | bash

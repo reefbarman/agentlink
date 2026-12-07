@@ -8,8 +8,9 @@
 
 Run frontier coding agents with the editor's intelligence, visible execution, reviewable changes, and as much, or as little, supervision as the task needs. Use the macOS Desktop app for standalone Ask Agent chat or the Apple Silicon CLI for terminal coding when you do not need an editor.
 
-[Get started](#get-started) · [Documentation](resources/builtin-skills/documentation/README.md) · [Why AgentLink](why-agentlink.md) · [Releases](https://github.com/reefbarman/agentlink/releases)
+[Get started](#get-started) · [Documentation](https://reefbarman.github.io/agentlink/docs/) · [Why AgentLink](why-agentlink.md) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink) · [Releases](https://github.com/reefbarman/agentlink/releases)
 
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/agentlink.agentlink?label=VS%20Code%20Marketplace&color=4EC9B0)](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink)
 [![Best of Agent Harnesses](https://img.shields.io/badge/%F0%9F%8F%86_Best_of-Agent_Harnesses-5ac4bf)](https://github.com/RyanAlberts/best-of-Agent-Harnesses)
 
 ![AgentLink in VS Code: the agent proposes an Overdue invoice badge in a Next.js app, shown in a native side-by-side diff with an Accept/Reject card in the chat panel](docs/assets/screenshots/vscode-diff-review.png)
@@ -62,7 +63,17 @@ Choose the surface that fits your work: the **VS Code extension** has the fulles
 
 ### Install the VS Code extension
 
-The installer selects the target for the VS Code extension host on this machine:
+Install **AgentLink** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink): search for "AgentLink" in the Extensions view, or run:
+
+```sh
+code --install-extension agentlink.agentlink
+```
+
+VS Code picks the right build for your platform, including remote extension hosts, and keeps it updated. AgentLink requires VS Code 1.140 or newer.
+
+#### Install from GitHub Releases instead
+
+Every release is also published on [GitHub Releases](https://github.com/reefbarman/agentlink/releases). The installer selects the target for the VS Code extension host on this machine:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/reefbarman/agentlink/main/scripts/install.sh | bash

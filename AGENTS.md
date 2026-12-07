@@ -29,7 +29,7 @@ Public documentation is a product surface. Keep it as current and deliberate as 
 ### README and positioning rules
 
 - Keep `README.md` conversion-focused: a clear category statement, user outcome, visual proof when available, a short install/first-run path, and an outcome-led feature overview. Link to focused documentation instead of inlining operational detail.
-- Do not claim Marketplace availability until it has been published and verified from a clean VS Code profile. Keep GitHub VSIX installation documented as a fallback.
+- AgentLink is published on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink) as `agentlink.agentlink` by `.github/workflows/release.yml`. Lead installation instructions with the Marketplace, and keep the GitHub install script and manual VSIX download documented as alternatives.
 - [why-agentlink.md](why-agentlink.md) remains a first-class public article. Keep it concise, argument-led, and current; update its date when a material differentiator, non-goal, or maturity statement changes.
 - Preserve the emphasis order in the article: (1) deep editor integration, (2) steerable/visible autonomy, (3) cross-provider review, (4) context efficiency, (5) MCP and ecosystem integration. Compare with the field generally, never through named competitor attacks.
 - Keep claims honest. Label rough edges and maturing work rather than promoting them to complete.

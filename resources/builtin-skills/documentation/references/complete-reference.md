@@ -93,7 +93,11 @@ flowchart LR
 
 ## Installation
 
-### Install script (recommended)
+### VS Code Marketplace (recommended)
+
+Install **AgentLink** (`agentlink.agentlink`) from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink), either from the Extensions view or with `code --install-extension agentlink.agentlink`. VS Code selects the platform-specific build for the extension host, including remote hosts, and updates it automatically. The Marketplace publishes the same VSIX files as GitHub Releases.
+
+### Install script
 
 Download and install the latest release from GitHub. The script selects the local `code` installation's platform/architecture; set `AGENTLINK_VSCE_TARGET` explicitly for remote or emulated extension hosts. It verifies the release checksum when one is published, accepts `--version X.Y.Z` and `--dry-run`, and installs the macOS Desktop and CLI previews with `--surface desktop` or `--surface cli` (see [Getting started](getting-started.md#install-standalone-previews-from-a-terminal)).
 

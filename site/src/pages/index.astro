@@ -18,6 +18,8 @@ const docs = (slug: string) => href(`/docs/${slug}/`);
 
 const REPO = "https://github.com/reefbarman/agentlink";
 const RELEASES_LATEST = `${REPO}/releases/latest`;
+const MARKETPLACE = "https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink";
+const MARKETPLACE_INSTALL = "code --install-extension agentlink.agentlink";
 const INSTALL =
   "curl -fsSL https://raw.githubusercontent.com/reefbarman/agentlink/main/scripts/install.sh | bash";
 
@@ -183,7 +185,7 @@ const gallery = [
             changes, and as much, or as little, supervision as the task needs.
           </p>
           <div class="hero__ctas reveal">
-            <a class="button button--primary" href={RELEASES_LATEST}>
+            <a class="button button--primary" href={MARKETPLACE}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path
                   d="M8 2v8.5M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10"
@@ -194,17 +196,18 @@ const gallery = [
                   stroke-linejoin="round"
                 ></path>
               </svg>
-              Download the VSIX
+              Install from the Marketplace
             </a>
             <a class="button button--ghost" href={docs("getting-started")}>
               Get started <span aria-hidden="true">→</span>
             </a>
           </div>
           <div class="hero__install reveal">
-            <Command command={INSTALL} />
+            <Command command={MARKETPLACE_INSTALL} />
             <p class="hero__note">
-              Free and MIT licensed. Installs from GitHub Releases, requires VS Code 1.140 or newer,
-              and uses the model accounts you already have.
+              Free and MIT licensed. On the <a href={MARKETPLACE}>VS Code Marketplace</a> and
+              <a href={`${REPO}/releases`}>GitHub Releases</a>, requires VS Code 1.140 or newer, and
+              uses the model accounts you already have.
             </p>
           </div>
           <div class="hero__shot reveal">
@@ -665,19 +668,24 @@ const gallery = [
         <div class="install__glow" aria-hidden="true"></div>
         <div class="section-head section-head--center">
           <p class="eyebrow">Get started</p>
-          <h2 id="install-title">Install from GitHub Releases.</h2>
+          <h2 id="install-title">Install from the VS Code Marketplace.</h2>
           <p>
-            The installer picks the right VSIX for the machine running your VS Code extension host
-            and verifies the release checksum when one is published.
+            Search for AgentLink in the Extensions view, or run the command below. VS Code picks the
+            right build for your extension host, including remote hosts, and keeps it updated.
           </p>
         </div>
         <div class="install__grid">
           <ol class="steps">
             <li>
               <h3>Install the extension</h3>
+              <Command command={MARKETPLACE_INSTALL} />
+              <p class="steps__alt">
+                Or install from <a href={MARKETPLACE}>the Marketplace listing</a>. Prefer GitHub?
+                The installer picks the VSIX for your extension host and verifies its checksum:
+              </p>
               <Command command={INSTALL} />
               <p class="steps__alt">
-                Or download a <code>.vsix</code> from the
+                You can also download a <code>.vsix</code> from the
                 <a href={RELEASES_LATEST}>latest release</a> and run
                 <code>code --install-extension agentlink-*.vsix --force</code>.
               </p>
@@ -717,8 +725,8 @@ const gallery = [
           </aside>
         </div>
         <div class="install__ctas">
-          <a class="button button--primary" href={RELEASES_LATEST}>
-            Download the latest release
+          <a class="button button--primary" href={MARKETPLACE}>
+            Install from the Marketplace
           </a>
           <a class="button button--ghost" href={href("/docs/")}>
             Browse the documentation
@@ -732,12 +740,15 @@ const gallery = [
         <div class="footer__brand">
           <span class="brand__mark" set:html={logoSvg} />
           <span>AgentLink</span>
-          <span class="footer__muted">MIT licensed. Distributed through GitHub Releases.</span>
+          <span class="footer__muted">
+            MIT licensed. On the VS Code Marketplace and GitHub Releases.
+          </span>
         </div>
         <nav class="footer__links" aria-label="Footer">
           <a href={href("/docs/")}>Docs</a>
           <a href={href("/why-agentlink/")}>Why AgentLink</a>
           <a href={docs("release-notes")}>Release notes</a>
+          <a href={MARKETPLACE}>Marketplace</a>
           <a href={`${REPO}/releases`}>Releases</a>
           <a href={`${REPO}/issues`}>Issues</a>
           <a href={REPO}>GitHub</a>
