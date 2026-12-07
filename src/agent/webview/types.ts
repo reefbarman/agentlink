@@ -826,13 +826,13 @@ export type ExtensionMessage =
     }
   | {
       type: "agentWorktreeSetupStarted";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       input: string;
     }
   | {
       type: "agentWorktreeSetupProgress";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       tools: string[];
@@ -841,7 +841,7 @@ export type ExtensionMessage =
     }
   | {
       type: "agentWorktreeSetupAwaitingInput";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       conversation: Array<{ role: "user" | "assistant"; text: string }>;
@@ -851,7 +851,7 @@ export type ExtensionMessage =
     }
   | {
       type: "agentWorktreeSetupReady";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       config: WorktreeSetupConfig;
@@ -861,13 +861,13 @@ export type ExtensionMessage =
     }
   | {
       type: "agentWorktreeSetupLaunching";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       config: WorktreeSetupConfig;
     }
   | {
       type: "agentWorktreeSetupResult";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       phase: "opened" | "rejected" | "cancelled" | "error";
       message: string;

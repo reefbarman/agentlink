@@ -5938,6 +5938,58 @@ describe("ChatViewProvider session state sync", () => {
     expect(projected?.detectedQuestion?.prompt).toBe("Should I proceed?");
   });
 
+  it("starts /review from a brand new chat that has no session yet", async () => {
+    const { ChatViewProvider } = await import("./ChatViewProvider.js");
+    const provider = new ChatViewProvider(
+      { fsPath: "/tmp/ext" } as never,
+      { get: vi.fn(), update: vi.fn() } as never,
+    );
+    const postMessage = vi.fn();
+    provider.setSessionManager({
+      getForegroundSession: vi.fn(() => undefined),
+      getSession: vi.fn(() => undefined),
+      getDefaultProjectScope: vi.fn(() => ({
+        projectId: "project-default",
+        workspaceFolderUri: "file:///workspace/default",
+        displayName: "Default project",
+        rootPath: "/workspace/default",
+      })),
+      onEvent: undefined,
+      onSessionsChanged: undefined,
+    } as never);
+    (
+      provider as unknown as { postMessage: ReturnType<typeof vi.fn> }
+    ).postMessage = postMessage;
+
+    await (
+      provider as unknown as {
+        handleWebviewMessage(message: Record<string, unknown>): Promise<void>;
+      }
+    ).handleWebviewMessage({
+      command: "agentSlashCommand",
+      name: "review",
+      args: "https://github.com/AgentLinkHQ/agentlink/pull/123",
+    });
+    await vi.waitFor(() =>
+      expect(postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "agentWorktreeSetupReady" }),
+      ),
+    );
+
+    const ready = postMessage.mock.calls
+      .map(([message]) => message as Record<string, unknown>)
+      .find((message) => message.type === "agentWorktreeSetupReady");
+    expect(ready?.sessionId).toBeUndefined();
+    expect(ready?.config).toMatchObject({
+      sourcePath: "/workspace/default",
+      mode: "review",
+      fetchRef: {
+        repository: "AgentLinkHQ/agentlink",
+        ref: "refs/pull/123/head",
+      },
+    });
+  });
+
   it("opens /memory locally and derives project scope in the host", async () => {
     const { ChatViewProvider } = await import("./ChatViewProvider.js");
     const provider = new ChatViewProvider(

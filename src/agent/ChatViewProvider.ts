@@ -1168,13 +1168,13 @@ export type ExtensionToWebview =
     }
   | {
       type: "agentWorktreeSetupStarted";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       input: string;
     }
   | {
       type: "agentWorktreeSetupProgress";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       tools: string[];
@@ -1183,7 +1183,7 @@ export type ExtensionToWebview =
     }
   | {
       type: "agentWorktreeSetupAwaitingInput";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       conversation: Array<{ role: "user" | "assistant"; text: string }>;
@@ -1193,7 +1193,7 @@ export type ExtensionToWebview =
     }
   | {
       type: "agentWorktreeSetupReady";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       answer: string;
       config: WorktreeSetupConfig;
@@ -1203,13 +1203,13 @@ export type ExtensionToWebview =
     }
   | {
       type: "agentWorktreeSetupLaunching";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       config: WorktreeSetupConfig;
     }
   | {
       type: "agentWorktreeSetupResult";
-      sessionId: string;
+      sessionId?: string;
       requestId: string;
       phase: "opened" | "rejected" | "cancelled" | "error";
       message: string;
@@ -1389,7 +1389,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     string,
     {
       controller: AbortController;
-      sessionId: string;
+      /**
+       * Chat that started the setup, when it had one. A brand new chat has no
+       * session yet; worktree launch does not need one.
+       */
+      sessionId?: string;
       config?: WorktreeSetupConfig;
       draft?: WorktreeSlashDraft;
       sourcePath?: string;
@@ -10663,13 +10667,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             void this.handleBtwQuestion(question, sourceSessionId);
           }
         } else if (name === "worktree" || name === "review") {
-          if (sourceSessionId) {
-            void this.handleWorktreeSlashCommand(
-              String(msg.args ?? ""),
-              sourceSessionId,
-              name,
-            );
-          }
+          // A fresh chat has no session yet. Worktree launch does not depend
+          // on one, so fall back to the default project instead of dropping
+          // the command.
+          void this.handleWorktreeSlashCommand(
+            String(msg.args ?? ""),
+            sourceSessionId,
+            name,
+          );
         } else if (name === "pair") {
           const sub = String(msg.args ?? "")
             .trim()
@@ -14125,7 +14130,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   private async handleWorktreeSlashCommand(
     rawArgs: string,
-    sessionId: string,
+    sessionId: string | undefined,
     command: "worktree" | "review" = "worktree",
   ): Promise<void> {
     for (const [requestId, setup] of this.pendingWorktreeSetups) {
@@ -14160,7 +14165,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
-    const sourcePath = this.getSessionProjectRoot(sessionId);
+    const sourcePath = sessionId
+      ? this.getSessionProjectRoot(sessionId)
+      : this.sessionManager?.getDefaultProjectScope()?.rootPath;
     if (!sourcePath) {
       this.finishWorktreeSetup(
         requestId,
