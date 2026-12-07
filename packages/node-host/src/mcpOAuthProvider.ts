@@ -6,7 +6,7 @@ import type {
   McpCredentialRepository,
   McpPendingAuthorizationRepository,
 } from "@agentlink/core";
-import { auth } from "@modelcontextprotocol/client";
+import { auth, validateClientMetadataUrl } from "@modelcontextprotocol/client";
 import type {
   OAuthClientProvider,
   OAuthClientInformationMixed,
@@ -51,6 +51,13 @@ export interface CreateNodeHostMcpOAuthProviderOptions<
   readonly authorize: NodeHostMcpOAuthAuthorizationHandler<TPrincipal>;
   readonly signal?: AbortSignal;
   readonly clientName?: string;
+  /**
+   * HTTPS URL of a Client ID Metadata Document. Servers advertising
+   * `client_id_metadata_document_supported` receive it as the client_id in
+   * place of Dynamic Client Registration. The document must list
+   * `redirectUrl` (any loopback port matches on CIMD servers).
+   */
+  readonly clientMetadataUrl?: string;
   readonly authorizationTimeoutMs?: number;
   readonly now?: () => number;
   readonly createId?: () => string;
@@ -73,13 +80,18 @@ export function createNodeHostMcpOAuthProvider<
   const now = options.now ?? Date.now;
   const createId = options.createId ?? randomUUID;
   const authorizationTimeoutMs = boundedTimeout(options.authorizationTimeoutMs);
+  validateClientMetadataUrl(options.clientMetadataUrl);
   let codeVerifier = "";
+  let reauthorizingWithFreshClient = false;
   let discoveryState: Awaited<
     ReturnType<NonNullable<OAuthClientProvider["discoveryState"]>>
   >;
 
   const provider: OAuthClientProvider = {
     redirectUrl,
+    ...(options.clientMetadataUrl
+      ? { clientMetadataUrl: options.clientMetadataUrl }
+      : {}),
     state: () => randomUUID(),
     discoveryState: () => discoveryState,
     saveDiscoveryState: (state) => {
@@ -116,6 +128,42 @@ export function createNodeHostMcpOAuthProvider<
       if (options.signal?.aborted) throw abortError();
       if (authorizationUrl.protocol !== "https:") {
         throw new Error("mcp_oauth_authorization_url_must_be_https");
+      }
+      // A stored registration that does not list the current redirect URI
+      // (an older callback path or port) would be rejected by the server.
+      // Drop it and restart once so the SDK registers afresh, preferring CIMD.
+      const stored = await readCredential();
+      if (
+        !reauthorizingWithFreshClient &&
+        stored.revision &&
+        hasStaleRedirectUris(
+          stored.record?.client as OAuthClientInformationMixed | undefined,
+          redirectUrl,
+        )
+      ) {
+        // Delete only the exact record inspected; another process may have
+        // refreshed or replaced these credentials since.
+        const deleted = await options.credentials.deleteCredential({
+          principal: options.principal,
+          serverId: options.serverId,
+          expectedRevision: stored.revision,
+        });
+        if (!deleted.ok) {
+          if (
+            deleted.reason === "revision_conflict" ||
+            deleted.reason === "not_found"
+          ) {
+            throw new Error("mcp_oauth_credentials_changed");
+          }
+          throw new Error(`mcp_oauth_credential_delete_${deleted.reason}`);
+        }
+        reauthorizingWithFreshClient = true;
+        try {
+          await auth(provider, { serverUrl, fetchFn: options.fetch });
+        } finally {
+          reauthorizingWithFreshClient = false;
+        }
+        return;
       }
       const state = requiredText(
         authorizationUrl.searchParams.get("state") ?? "",
@@ -326,6 +374,19 @@ async function waitForAuthorization<T>(
       (error) => finish(() => reject(error)),
     );
   });
+}
+
+function hasStaleRedirectUris(
+  client: OAuthClientInformationMixed | undefined,
+  redirectUrl: string,
+): boolean {
+  if (!client || !("redirect_uris" in client)) return false;
+  const redirectUris = client.redirect_uris;
+  return (
+    Array.isArray(redirectUris) &&
+    redirectUris.length > 0 &&
+    !redirectUris.includes(redirectUrl)
+  );
 }
 
 function parseHttpsUrl(value: string, field: string): URL {

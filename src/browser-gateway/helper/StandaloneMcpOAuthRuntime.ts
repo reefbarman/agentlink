@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 
 import { execFile } from "node:child_process";
 
+import {
+  AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+  NODE_HOST_MCP_OAUTH_CALLBACK_PATH,
+} from "@agentlink/node-host";
 import type {
   CreateNodeHostMcpOAuthProviderOptions,
   NodeHostMcpOAuthAuthorizationRequest,
@@ -100,7 +104,9 @@ export class StandaloneMcpOAuthRuntime {
       .update(identity)
       .digest("hex")
       .slice(0, 32);
-    const redirectUrl = `http://127.0.0.1:${this.options.port}/mcp/oauth/callback/${callbackId}`;
+    // One fixed path for every server so the published CIMD document can list
+    // it; callbacks are routed by their unique OAuth state instead.
+    const redirectUrl = `http://127.0.0.1:${this.options.port}${NODE_HOST_MCP_OAUTH_CALLBACK_PATH}`;
     const repository = await this.getRepository();
     const createOAuthProvider =
       this.options.createOAuthProvider ??
@@ -112,6 +118,7 @@ export class StandaloneMcpOAuthRuntime {
       redirectUrl,
       credentials: repository,
       clientName: "AgentLink Desktop",
+      clientMetadataUrl: AGENTLINK_OAUTH_CLIENT_METADATA_URL,
       fetch: async (input, init) => {
         await request.assertConfigurationCurrent?.();
         const attemptSignal = this.authorizationSignals.get(callbackId);
@@ -187,12 +194,13 @@ export class StandaloneMcpOAuthRuntime {
     serverName?: string;
     oauthError?: string;
   } {
-    const callbackId = callbackIdFromPath(pathname);
-    const pending = callbackId ? this.pending.get(callbackId) : undefined;
-    if (!callbackId || !pending) return { ok: false };
-    if (requestUrl.searchParams.get("state") !== pending.state) {
-      return { ok: false };
-    }
+    if (pathname !== NODE_HOST_MCP_OAUTH_CALLBACK_PATH) return { ok: false };
+    const state = requestUrl.searchParams.get("state");
+    const match = state
+      ? [...this.pending].find(([, entry]) => entry.state === state)
+      : undefined;
+    if (!match) return { ok: false };
+    const [callbackId, pending] = match;
     this.pending.delete(callbackId);
     clearTimeout(pending.timeout);
     pending.signal?.removeEventListener("abort", pending.abort);
@@ -337,11 +345,6 @@ function serverIdentity(serverName: string, serverUrl: string): string {
     .update(`${serverName}\0${serverUrl}`)
     .digest("hex");
   return `${serverName}:${digest}`;
-}
-
-function callbackIdFromPath(pathname: string): string | undefined {
-  const match = /^\/mcp\/oauth\/callback\/([a-f0-9]{32})$/.exec(pathname);
-  return match?.[1];
 }
 
 async function openMacExternal(value: string): Promise<boolean> {

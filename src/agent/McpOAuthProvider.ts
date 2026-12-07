@@ -16,7 +16,10 @@ import type {
 } from "@modelcontextprotocol/client";
 
 import type { McpAuthEvent } from "@agentlink/node-host";
-import { McpOAuthError } from "@agentlink/node-host";
+import {
+  AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+  McpOAuthError,
+} from "@agentlink/node-host";
 import { auth } from "@modelcontextprotocol/client";
 import { inspectMcpOAuthResponse } from "./mcpOAuthErrorDiagnostic.js";
 import { renderMcpOAuthCallbackPage } from "../shared/mcpOAuthCallbackPage.js";
@@ -440,6 +443,14 @@ export class McpOAuthProvider implements OAuthClientProvider {
   get redirectUrl(): string {
     return `http://localhost:${this._port}/callback`;
   }
+
+  /**
+   * CIMD client_id, used instead of Dynamic Client Registration when the
+   * authorization server advertises `client_id_metadata_document_supported`.
+   * The published document lists `http://localhost/callback`; CIMD servers
+   * accept any loopback port, so the ephemeral callback port still matches.
+   */
+  readonly clientMetadataUrl = AGENTLINK_OAUTH_CLIENT_METADATA_URL;
 
   get clientMetadata(): OAuthClientMetadata {
     return {

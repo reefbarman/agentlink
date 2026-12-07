@@ -1,5 +1,12 @@
+import * as fs from "fs";
 import type * as http from "http";
+import * as path from "path";
 import type * as vscode from "vscode";
+
+import {
+  AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+  NODE_HOST_MCP_OAUTH_CALLBACK_PATH,
+} from "@agentlink/node-host";
 
 import {
   McpOAuthProvider,
@@ -379,6 +386,54 @@ describe("MCP OAuth callback page", () => {
     expect(html).toContain("&lt;linear &amp; &quot;friends&quot;&gt;");
     expect(html).not.toContain("access_denied<script>");
     expect(html).toContain("window.setTimeout(() => window.close(), 8000)");
+  });
+});
+
+describe("AgentLink OAuth client metadata document", () => {
+  const document = JSON.parse(
+    fs.readFileSync(
+      path.resolve(__dirname, "../../github-pages/oauth-client.json"),
+      "utf8",
+    ),
+  ) as Record<string, unknown>;
+
+  /** CIMD servers ignore only the port of loopback redirects. */
+  function withoutPort(url: string): string {
+    const parsed = new URL(url);
+    parsed.port = "";
+    return parsed.href;
+  }
+
+  it("publishes the client_id every provider sends", () => {
+    const provider = new McpOAuthProvider(
+      "speakeasy",
+      "https://mcp.example.test/mcp",
+      new FakeMemento() as unknown as vscode.Memento,
+    );
+    expect(document.client_id).toBe(AGENTLINK_OAUTH_CLIENT_METADATA_URL);
+    expect(provider.clientMetadataUrl).toBe(document.client_id);
+    expect(document.client_name).toBe("AgentLink");
+    expect(document.token_endpoint_auth_method).toBe("none");
+    expect(JSON.stringify(document).length).toBeLessThan(5 * 1024);
+  });
+
+  it("lists the VS Code and standalone loopback callbacks", async () => {
+    const provider = new McpOAuthProvider(
+      "speakeasy",
+      "https://mcp.example.test/mcp",
+      new FakeMemento() as unknown as vscode.Memento,
+    );
+    await provider.start();
+    try {
+      expect(document.redirect_uris).toEqual(
+        expect.arrayContaining([
+          withoutPort(provider.redirectUrl),
+          `http://127.0.0.1${NODE_HOST_MCP_OAUTH_CALLBACK_PATH}`,
+        ]),
+      );
+    } finally {
+      provider.stop();
+    }
   });
 });
 

@@ -27,6 +27,7 @@ export * from "./mcpToolPolicy.js";
 export * from "./mcpConnectionCache.js";
 export * from "./mcpElicitation.js";
 export * from "./mcpOAuthCallback.js";
+export * from "./mcpOAuthClientMetadata.js";
 export * from "./mcpOAuthProvider.js";
 export * from "./mcpOperationRegistry.js";
 export * from "./mcpRemoteTools.js";

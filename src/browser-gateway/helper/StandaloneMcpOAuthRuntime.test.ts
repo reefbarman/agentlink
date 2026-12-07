@@ -81,8 +81,11 @@ describe("StandaloneMcpOAuthRuntime", () => {
     const provider = await runtime.resolveOAuthProvider(remoteRequest);
     const options = getProviderOptions();
     if (!options) throw new Error("Missing OAuth provider options");
-    expect(provider.redirectUrl).toMatch(
-      /^http:\/\/127\.0\.0\.1:47138\/mcp\/oauth\/callback\/[a-f0-9]{32}$/,
+    expect(provider.redirectUrl).toBe(
+      "http://127.0.0.1:47138/mcp/oauth/callback",
+    );
+    expect(options.clientMetadataUrl).toBe(
+      "https://reefbarman.github.io/agentlink/oauth-client.json",
     );
 
     const authorization = options.authorize(authorizationRequest(options));
@@ -104,6 +107,54 @@ describe("StandaloneMcpOAuthRuntime", () => {
       serverName: "records",
     });
     await expect(authorization).resolves.toEqual({
+      callbackUrl: callback.href,
+    });
+  });
+
+  it("routes concurrent servers' callbacks on the shared path by OAuth state", async () => {
+    const { runtime, openExternal, getProviderOptions } = createRuntime();
+    const startSignIn = async (id: string, state: string) => {
+      await runtime.resolveOAuthProvider({
+        ...remoteRequest,
+        server: { ...remoteRequest.server, id },
+      });
+      const options = getProviderOptions()!;
+      const result = options.authorize({
+        ...authorizationRequest(options),
+        authorizationUrl: `https://accounts.example.test/authorize?state=${state}`,
+        state,
+      });
+      return { options, result };
+    };
+    const records = await startSignIn("records", "records-state");
+    const tickets = await startSignIn("tickets", "tickets-state");
+    expect(records.options.redirectUrl).toBe(tickets.options.redirectUrl);
+    await vi.waitFor(() => expect(openExternal).toHaveBeenCalledTimes(2));
+
+    const callback = new URL(records.options.redirectUrl);
+    callback.searchParams.set("state", "unknown-state");
+    expect(runtime.handleCallback(callback.pathname, callback).ok).toBe(false);
+
+    callback.searchParams.set("state", "tickets-state");
+    expect(runtime.handleCallback(callback.pathname, callback)).toEqual({
+      ok: true,
+      serverName: "tickets",
+    });
+    await expect(tickets.result).resolves.toEqual({
+      callbackUrl: callback.href,
+    });
+
+    const legacy = new URL(
+      "http://127.0.0.1:47138/mcp/oauth/callback/0123456789abcdef0123456789abcdef?state=records-state",
+    );
+    expect(runtime.handleCallback(legacy.pathname, legacy).ok).toBe(false);
+
+    callback.searchParams.set("state", "records-state");
+    expect(runtime.handleCallback(callback.pathname, callback)).toEqual({
+      ok: true,
+      serverName: "records",
+    });
+    await expect(records.result).resolves.toEqual({
       callbackUrl: callback.href,
     });
   });

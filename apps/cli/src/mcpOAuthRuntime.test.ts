@@ -58,6 +58,12 @@ describe("CliMcpOAuthRuntime", () => {
     try {
       const provider = await runtime.resolveOAuthProvider(remoteRequest);
       if (!providerOptions) throw new Error("Missing provider options");
+      expect(providerOptions.redirectUrl).toMatch(
+        /^http:\/\/127\.0\.0\.1:\d+\/mcp\/oauth\/callback$/,
+      );
+      expect(providerOptions.clientMetadataUrl).toBe(
+        "https://reefbarman.github.io/agentlink/oauth-client.json",
+      );
       const authorization = providerOptions.authorize(
         authorizationRequest(providerOptions),
       );

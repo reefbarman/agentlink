@@ -536,6 +536,8 @@ export const PUBLIC_HELPER_EXACT_ROUTES = [
   { method: "GET", path: "/apple-touch-icon.png", handler: "appIcon" },
   { method: "GET", path: "/agentlink-icon.svg", handler: "appIconSvg" },
   { method: "GET", path: "/site.webmanifest", handler: "webManifest" },
+  // Loopback-only at dispatch; must match NODE_HOST_MCP_OAUTH_CALLBACK_PATH.
+  { method: "GET", path: "/mcp/oauth/callback", handler: "mcpOAuthCallback" },
 ] as const satisfies readonly HelperExactRoute<PublicHelperRouteHandler>[];
 
 export function matchPublicHelperRoute(
@@ -545,9 +547,6 @@ export function matchPublicHelperRoute(
   if (method !== "GET") return null;
   const exact = matchExactRoute(PUBLIC_HELPER_EXACT_ROUTES, method, pathname);
   if (exact) return exact;
-  if (/^\/mcp\/oauth\/callback\/[a-f0-9]{32}$/.test(pathname)) {
-    return { handler: "mcpOAuthCallback" };
-  }
   if (
     /^\/browser-gateway-chunks\/[a-zA-Z0-9_-]+-[a-zA-Z0-9]+\.js$/.test(pathname)
   ) {

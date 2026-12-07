@@ -1,0 +1,54 @@
+name: GitHub Pages
+
+# Publishes github-pages/ to https://reefbarman.github.io/agentlink/.
+# It hosts AgentLink's OAuth Client ID Metadata Document (oauth-client.json),
+# whose URL is AgentLink's client_id on servers that support CIMD. Keep the
+# file path stable: moving it changes AgentLink's OAuth identity.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - github-pages/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate OAuth client metadata
+        run: |
+          node <<'EOF'
+          const doc = JSON.parse(require("fs").readFileSync("github-pages/oauth-client.json", "utf8"));
+          const expected = "https://reefbarman.github.io/agentlink/oauth-client.json";
+          if (doc.client_id !== expected) throw new Error(`client_id must be ${expected}`);
+          if (!doc.client_name || !Array.isArray(doc.redirect_uris) || doc.redirect_uris.length === 0) {
+            throw new Error("client_name and redirect_uris are required");
+          }
+          EOF
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: github-pages
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
