@@ -43,7 +43,7 @@ jobs:
       source_sha: ${{ steps.source.outputs.sha }}
       publish: ${{ steps.mode.outputs.publish }}
       units: ${{ steps.plan.outputs.units }}
-      classifier_alert: ${{ steps.plan.outputs.classifier_alert }}
+      held: ${{ steps.plan.outputs.held }}
       vscode_version: ${{ steps.plan.outputs.vscode_version }}
       desktop_version: ${{ steps.plan.outputs.desktop_version }}
       cli_version: ${{ steps.plan.outputs.cli_version }}
@@ -95,45 +95,18 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # AI decisions are keyed by immutable commit SHA. Carrying them between
-      # runs means each commit is classified once instead of on every push
-      # until it ships, which previously exhausted the OpenRouter budget.
-      - name: Restore release classification cache
-        if: steps.source.outputs.sha
-        uses: actions/cache/restore@v6
-        with:
-          path: release-classifier-cache
-          key: release-classifier-${{ github.run_id }}
-          restore-keys: release-classifier-
-
       - name: Plan releases
         id: plan
         if: steps.source.outputs.sha
         env:
           GH_TOKEN: ${{ github.token }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          RELEASE_AI_MODEL: ${{ vars.RELEASE_AI_MODEL }}
-          RELEASE_AI_FALLBACK_MODEL: ${{ vars.RELEASE_AI_FALLBACK_MODEL }}
-          DECISIONS_CACHE: release-classifier-cache/decisions.json
         run: |
           gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
             --json tagName,isDraft --jq '[.[] | select(.isDraft | not) | .tagName]' \
             > published-tags.json
-          mkdir -p "$(dirname "$DECISIONS_CACHE")"
-          CLASSIFY=()
-          if [ -n "$OPENROUTER_API_KEY" ]; then CLASSIFY=(--classify); fi
-          node scripts/release-coordinator.mjs plan "${CLASSIFY[@]}" \
+          node scripts/release-coordinator.mjs plan \
             --published-tags-file published-tags.json \
-            --decisions-cache "$DECISIONS_CACHE" \
             --out release-plan.json --github-output
-
-      # Save even when planning fails so paid-for decisions are never lost.
-      - name: Save release classification cache
-        if: always() && steps.source.outputs.sha && hashFiles('release-classifier-cache/decisions.json') != ''
-        uses: actions/cache/save@v6
-        with:
-          path: release-classifier-cache
-          key: release-classifier-${{ github.run_id }}
 
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.sha
@@ -142,18 +115,21 @@ jobs:
           path: release-plan.json
           if-no-files-found: error
 
-  # A classifier outage holds releases behind an otherwise green run. After
-  # several consecutive failures, fail the workflow so GitHub notifies the
-  # maintainer. A separate job lets fully classified units still release.
-  classifier-alert:
+  # A held unit needs maintainer action (a major intent, a manifest fix, a
+  # leftover tag). Fail the run so GitHub notifies the maintainer instead of
+  # leaving the hold behind a green workflow. A separate job lets the other
+  # units still release.
+  held-units:
     needs: plan
-    if: needs.plan.outputs.classifier_alert == 'true'
+    if: needs.plan.outputs.held != ''
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Fail on persistent release classification failures
+      - name: Fail on held release units
+        env:
+          HELD: ${{ needs.plan.outputs.held }}
         run: |
-          echo "::error title=Release classification::AI release classification keeps failing, so releases are held. Check the OPENROUTER_API_KEY secret and the OpenRouter account; see the plan job summary for the error."
+          echo "::error title=Release held::Held: ${HELD}. See the plan job summary for each reason and .release/README.md for how to resolve it."
           exit 1
 
   prepare:

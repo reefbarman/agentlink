@@ -14,6 +14,7 @@ export const RELEASE_UNITS = {
     title: "AgentLink Desktop",
     tagPrefix: "desktop-v",
     manifests: ["apps/desktop/package.json"],
+    changelog: "apps/desktop/CHANGELOG.md",
     prerelease: true,
     makeLatest: false,
   },
@@ -21,6 +22,7 @@ export const RELEASE_UNITS = {
     title: "AgentLink CLI",
     tagPrefix: "cli-v",
     manifests: ["apps/cli/package.json"],
+    changelog: "apps/cli/CHANGELOG.md",
     prerelease: true,
     makeLatest: false,
   },
@@ -43,6 +45,7 @@ export const RELEASE_UNITS = {
     title: "AgentLink Assistant",
     tagPrefix: "assistant-v",
     manifests: ["apps/server/package.json"],
+    changelog: "apps/server/CHANGELOG.md",
     prerelease: true,
     makeLatest: false,
   },
@@ -185,50 +188,79 @@ export function maxBump(...bumps) {
   );
 }
 
+// Change files write `major`; the planner calls the same thing `breaking`
+// because 0.x units turn it into a minor (see allocateVersion).
+const CHANGE_BUMPS = { patch: "patch", minor: "minor", major: "breaking" };
+
 /**
- * Applies committed maintainer decisions (`.release/overrides.json`) on top
- * of AI decisions. An override replaces the AI's bump and breaking units for
- * that commit but keeps its summary. The Conventional Commit floor still
- * applies in resolveUnitBump, so an override can never suppress a release.
+ * Parses one agent-written change file (`.release/changes/<name>.md`):
  *
- * Format: `{ "commits": { "<full sha>": { "bump", "breakingUnits", "reason" } } }`
+ *     ---
+ *     vscode: minor
+ *     cli: patch
+ *     ---
+ *
+ *     User-facing release note in Markdown.
+ *
+ * Returns `{ units: { <unit>: "patch" | "minor" | "breaking" }, body }`.
+ * Throws with the file name on anything it cannot read unambiguously, so a
+ * typo fails lint (and, failing that, the release plan) instead of silently
+ * dropping a release.
  */
-export function applyOverrides(decisions, overrides) {
-  const commits = overrides?.commits ?? {};
-  const merged = { ...decisions };
-  for (const [sha, entry] of Object.entries(commits)) {
-    if (!/^[0-9a-f]{40}$/u.test(sha)) {
-      throw new Error(`Override key must be a full commit SHA: ${sha}`);
-    }
-    if (!["none", "patch", "minor"].includes(entry?.bump)) {
-      throw new Error(`Override ${sha} needs bump none, patch, or minor`);
-    }
-    const breakingUnits = entry.breakingUnits ?? [];
-    if (
-      !Array.isArray(breakingUnits) ||
-      breakingUnits.some((unit) => !UNIT_IDS.includes(unit))
-    ) {
-      throw new Error(`Override ${sha} has invalid breakingUnits`);
-    }
-    if (typeof entry.reason !== "string" || !entry.reason.trim()) {
-      throw new Error(`Override ${sha} needs a reason`);
-    }
-    merged[sha] = {
-      ...decisions[sha],
-      bump: entry.bump,
-      breakingUnits: [...new Set(breakingUnits)].sort(),
-      source: "maintainer",
-      reason: entry.reason.trim(),
-    };
+export function parseChangeFile(text, name = "change file") {
+  const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(
+    text,
+  );
+  if (!match) {
+    throw new Error(`${name}: must start with a --- front matter block`);
   }
-  return merged;
+  const units = {};
+  for (const raw of match[1].split(/\r?\n/u)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const entry = /^([\w-]+)\s*:\s*([\w-]+)$/u.exec(line);
+    if (!entry) throw new Error(`${name}: cannot read "${line}"`);
+    const [, unit, bump] = entry;
+    if (!UNIT_IDS.includes(unit)) {
+      throw new Error(
+        `${name}: unknown unit "${unit}" (expected ${UNIT_IDS.join(", ")})`,
+      );
+    }
+    if (!CHANGE_BUMPS[bump]) {
+      throw new Error(
+        `${name}: ${unit} bump must be patch, minor, or major, not "${bump}"`,
+      );
+    }
+    if (units[unit]) throw new Error(`${name}: ${unit} is listed twice`);
+    units[unit] = CHANGE_BUMPS[bump];
+  }
+  if (Object.keys(units).length === 0) {
+    throw new Error(`${name}: lists no release units`);
+  }
+  const body = text.slice(match[0].length).trim();
+  if (!body)
+    throw new Error(`${name}: needs a release note below the --- block`);
+  return { units, body };
 }
 
-const NO_RELEASE_TYPES = new Set(["docs", "test", "ci", "style"]);
+/** Writes change-file front matter back, e.g. after some units released. */
+export function formatChangeFile({ units, body }) {
+  const names = Object.fromEntries(
+    Object.entries(CHANGE_BUMPS).map(([name, bump]) => [bump, name]),
+  );
+  const lines = UNIT_IDS.filter((id) => units[id]).map(
+    (id) => `${id}: ${names[units[id]]}`,
+  );
+  return `---\n${lines.join("\n")}\n---\n\n${body.trim()}\n`;
+}
+
+// `chore` covers maintenance and dependency bumps that ship nothing by
+// themselves. A change file releases one of these commits when it should.
+const NO_RELEASE_TYPES = new Set(["docs", "test", "ci", "style", "chore"]);
 
 /**
  * Deterministic Conventional Commit floor. Returns `unknown` for messages
- * that do not follow the convention; those need AI or explicit classification.
+ * that do not follow the convention; those ship as a patch.
  */
 export function conventionalBump(subject, body = "") {
   const match = /^(\w+)(\([^)]*\))?(!)?:\s/u.exec(subject);
@@ -282,35 +314,19 @@ export function latestPublishedVersion(tags, tagPrefix) {
 }
 
 /**
- * Combines per-commit floors and optional AI decisions into one unit bump.
- * AI can raise a deterministic floor, never lower it. A commit with no
- * Conventional floor ships at least a patch: an AI `none` (possibly induced by
- * untrusted commit text) must not suppress a release of shipped paths.
+ * Combines a unit's per-commit Conventional floors into one bump. A commit
+ * without a Conventional prefix that touches shipped paths ships a patch.
  */
-export function resolveUnitBump(unitId, commits, decisions = {}) {
+export function resolveUnitBump(commits) {
   let bump = "none";
-  const unclassified = [];
   const breaking = [];
   for (const commit of commits) {
     const floor = conventionalBump(commit.subject, commit.body);
-    const decision = decisions[commit.sha];
-    const aiBump = decision
-      ? decision.breakingUnits?.includes(unitId)
-        ? "breaking"
-        : decision.bump
-      : undefined;
-    if (floor === "unknown" && !aiBump) {
-      unclassified.push(commit.sha);
-      continue;
-    }
-    const commitBump = maxBump(
-      floor === "unknown" ? "patch" : floor,
-      aiBump ?? "none",
-    );
+    const commitBump = floor === "unknown" ? "patch" : floor;
     if (commitBump === "breaking") breaking.push(commit.sha);
     bump = maxBump(bump, commitBump);
   }
-  return { bump, unclassified, breaking };
+  return { bump, breaking };
 }
 
 /**
@@ -369,11 +385,18 @@ export function allocateVersion({ published, reserved, bump, intent }) {
  * Plans all units from already-collected repository facts.
  *
  * `units[id]` supplies `{ published, baselineRef, reserved, intent,
- * bootstrap, commits }`, where commits are the non-merge commits since that
- * unit's baseline with release-irrelevant file changes already normalized
- * away (`files`).
+ * bootstrap, commits, changes, pendingBump }`:
+ * - `commits`: non-merge commits since the unit's baseline, with
+ *   release-irrelevant file changes already normalized away (`files`).
+ * - `changes`: pending change files naming this unit, `{ file, bump }`.
+ * - `pendingBump`: the bump of a release that was prepared (change files
+ *   consumed, version written) but never published, so a failed publish is
+ *   retried at the same level on the next run.
+ *
+ * Each unit gets the largest of its commit floors, change-file bumps, and
+ * pending bump.
  */
-export function planRelease({ units, decisions = {} }) {
+export function planRelease({ units }) {
   const result = {};
   for (const id of UNIT_IDS) {
     const facts = units[id];
@@ -392,27 +415,22 @@ export function planRelease({ units, decisions = {} }) {
       if (affects) relevant.push(commit);
     }
     unknownPaths = [...new Set(unknownPaths)].sort();
-    const { bump, unclassified, breaking } = resolveUnitBump(
-      id,
-      relevant,
-      decisions,
+    const changes = facts.changes ?? [];
+    const floor = resolveUnitBump(relevant);
+    const bump = maxBump(
+      floor.bump,
+      ...changes.map((change) => change.bump),
+      facts.pendingBump ?? "none",
     );
     const base = {
       published: facts.published,
       baselineRef: facts.baselineRef,
       reserved: facts.reserved,
       commits: relevant.map((commit) => commit.sha),
+      changes: changes.map((change) => change.file),
       unknownPaths,
-      breakingCommits: breaking,
+      breakingCommits: floor.breaking,
     };
-    if (unclassified.length > 0) {
-      result[id] = {
-        ...base,
-        status: "hold",
-        reason: `unclassified commits need AI or explicit classification: ${unclassified.map((sha) => sha.slice(0, 8)).join(", ")}`,
-      };
-      continue;
-    }
     if (facts.bootstrap && bump !== "none" && !facts.intent) {
       result[id] = {
         ...base,

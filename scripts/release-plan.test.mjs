@@ -1,9 +1,10 @@
 import {
   allocateVersion,
-  applyOverrides,
   conventionalBump,
+  formatChangeFile,
   isVersionOnlyChange,
   latestPublishedVersion,
+  parseChangeFile,
   planRelease,
   resolveUnitBump,
   unitsForPath,
@@ -97,7 +98,8 @@ test("conservatively attributes unknown production paths to every app", () => {
 test("derives deterministic floors from Conventional Commits", () => {
   assert.equal(conventionalBump("feat(chat): add jump buttons"), "minor");
   assert.equal(conventionalBump("fix: handle stale cwd"), "patch");
-  assert.equal(conventionalBump("chore: bump deps"), "patch");
+  assert.equal(conventionalBump("build(deps): bump zod"), "patch");
+  assert.equal(conventionalBump("chore: tidy scripts"), "none");
   assert.equal(conventionalBump("docs: clarify setup"), "none");
   assert.equal(conventionalBump("feat!: remove API"), "breaking");
   assert.equal(
@@ -107,87 +109,129 @@ test("derives deterministic floors from Conventional Commits", () => {
   assert.equal(conventionalBump("Update things"), "unknown");
 });
 
-test("AI can raise but never lower a deterministic floor", () => {
-  const commits = [
-    { sha: "a".repeat(40), subject: "feat: x" },
-    { sha: "b".repeat(40), subject: "fix: y" },
-  ];
-  assert.equal(
-    resolveUnitBump("vscode", commits, { ["a".repeat(40)]: { bump: "none" } })
-      .bump,
-    "minor",
+test("combines commit floors and ships unprefixed commits as a patch", () => {
+  const breaking = "a".repeat(40);
+  assert.deepEqual(
+    resolveUnitBump([
+      { sha: "b".repeat(40), subject: "fix: y" },
+      { sha: "c".repeat(40), subject: "Misc changes" },
+    ]),
+    { bump: "patch", breaking: [] },
+  );
+  assert.deepEqual(
+    resolveUnitBump([
+      { sha: breaking, subject: "feat(sdk)!: drop export" },
+      { sha: "d".repeat(40), subject: "feat: x" },
+    ]),
+    { bump: "breaking", breaking: [breaking] },
   );
   assert.equal(
-    resolveUnitBump("sdk", commits, {
-      ["b".repeat(40)]: { bump: "patch", breakingUnits: ["sdk"] },
-    }).bump,
-    "breaking",
+    resolveUnitBump([{ sha: "e".repeat(40), subject: "chore: x" }]).bump,
+    "none",
   );
 });
 
-test("maintainer overrides replace an AI breaking call but not the floor", () => {
-  const feat = "d".repeat(40);
-  const fix = "e".repeat(40);
-  const commits = [
-    { sha: feat, subject: "feat: consolidate agent tools" },
-    { sha: fix, subject: "fix: tidy" },
-  ];
-  const ai = {
-    [feat]: { bump: "minor", breakingUnits: ["vscode"], summary: "Tools." },
-  };
-  assert.equal(resolveUnitBump("vscode", commits, ai).bump, "breaking");
+test("parses change files and writes them back", () => {
+  const text =
+    "---\nvscode: minor\ncli: patch\nsdk: major\n---\n\nNew thing.\n\nMore detail.\n";
+  const change = parseChangeFile(text, "x.md");
+  assert.deepEqual(change.units, {
+    vscode: "minor",
+    cli: "patch",
+    sdk: "breaking",
+  });
+  assert.equal(change.body, "New thing.\n\nMore detail.");
+  assert.deepEqual(
+    parseChangeFile(formatChangeFile(change), "x.md"),
+    change,
+    "round-trips",
+  );
+  assert.equal(
+    formatChangeFile({ units: { cli: "patch" }, body: "Note." }),
+    "---\ncli: patch\n---\n\nNote.\n",
+  );
+});
 
-  const merged = applyOverrides(ai, {
-    commits: {
-      [feat]: { bump: "minor", breakingUnits: [], reason: "Agent-only." },
-      [fix]: { bump: "none", reason: "Cannot suppress a fix." },
+test("rejects change files it cannot read unambiguously", () => {
+  for (const [text, pattern] of [
+    ["Just a note.\n", /front matter/u],
+    ["---\nweb: minor\n---\n\nNote.\n", /unknown unit "web"/u],
+    ["---\nvscode: feature\n---\n\nNote.\n", /patch, minor, or major/u],
+    ["---\nvscode: minor\nvscode: patch\n---\n\nNote.\n", /twice/u],
+    ["---\n---\n\nNote.\n", /front matter|no release units/u],
+    ["---\nvscode: minor\n---\n", /needs a release note/u],
+    ["---\nvscode minor\n---\n\nNote.\n", /cannot read/u],
+  ]) {
+    assert.throws(() => parseChangeFile(text, "bad.md"), pattern, text);
+  }
+});
+
+test("a change file releases a unit even when no commit floor does", () => {
+  const commits = [
+    { sha: "6".repeat(40), subject: "docs: x", files: ["README.md"] },
+    { sha: "7".repeat(40), subject: "chore: y", files: ["src/a.ts"] },
+  ];
+  const plan = planRelease({
+    units: {
+      vscode: {
+        published: "1.23.0",
+        reserved: "1.23.0",
+        commits,
+        changes: [{ file: ".release/changes/a.md", bump: "minor" }],
+      },
+      desktop: { published: "0.2.0", reserved: "0.2.0", commits },
     },
   });
-  assert.equal(merged[feat].summary, "Tools.");
-  assert.equal(merged[feat].source, "maintainer");
-  assert.deepEqual(ai[feat].breakingUnits, ["vscode"], "AI cache untouched");
-  const resolved = resolveUnitBump("vscode", commits, merged);
-  assert.equal(resolved.bump, "minor");
-  assert.deepEqual(resolved.breaking, []);
-  assert.equal(
-    resolveUnitBump("vscode", [commits[1]], merged).bump,
-    "patch",
-    "the Conventional floor still applies",
-  );
+  assert.equal(plan.vscode.version, "1.24.0");
+  assert.deepEqual(plan.vscode.changes, [".release/changes/a.md"]);
+  assert.equal(plan.desktop.status, "skip", "chore alone releases nothing");
 });
 
-test("rejects malformed overrides", () => {
-  const sha = "f".repeat(40);
-  for (const [overrides, pattern] of [
-    [{ commits: { abc123: { bump: "minor", reason: "x" } } }, /full commit/u],
-    [{ commits: { [sha]: { bump: "major", reason: "x" } } }, /bump/u],
-    [
-      {
-        commits: {
-          [sha]: { bump: "minor", breakingUnits: ["web"], reason: "x" },
-        },
+test("change files raise but never lower the commit floor", () => {
+  const plan = planRelease({
+    units: {
+      cli: {
+        published: "0.2.0",
+        reserved: "0.2.0",
+        commits: [
+          { sha: "8".repeat(40), subject: "feat: x", files: ["apps/cli/a.ts"] },
+        ],
+        changes: [{ file: ".release/changes/a.md", bump: "patch" }],
       },
-      /breakingUnits/u,
-    ],
-    [{ commits: { [sha]: { bump: "minor" } } }, /reason/u],
-  ]) {
-    assert.throws(() => applyOverrides({}, overrides), pattern);
-  }
-  assert.deepEqual(applyOverrides({ a: 1 }, undefined), { a: 1 });
+      sdk: {
+        published: "0.5.0",
+        reserved: "0.5.0",
+        commits: [],
+        changes: [{ file: ".release/changes/b.md", bump: "breaking" }],
+      },
+      vscode: {
+        published: "1.23.0",
+        reserved: "1.23.0",
+        commits: [],
+        changes: [{ file: ".release/changes/b.md", bump: "breaking" }],
+      },
+    },
+  });
+  assert.equal(plan.cli.version, "0.3.0");
+  assert.equal(plan.sdk.version, "0.6.0");
+  assert.equal(plan.sdk.breaking, true);
+  assert.equal(plan.vscode.status, "hold", "1.x major needs an intent");
 });
 
-test("non-conventional commits stay unclassified without an AI decision", () => {
-  const sha = "c".repeat(40);
-  const commits = [{ sha, subject: "Misc changes" }];
-  assert.deepEqual(resolveUnitBump("cli", commits).unclassified, [sha]);
-  assert.equal(
-    resolveUnitBump("cli", commits, { [sha]: { bump: "minor" } }).bump,
-    "minor",
-  );
-  // Untrusted commit text must not talk the classifier into skipping a release.
-  const none = resolveUnitBump("cli", commits, { [sha]: { bump: "none" } });
-  assert.deepEqual(none.unclassified, []);
-  assert.equal(none.bump, "patch");
+test("retries an unpublished preparation at its planned bump", () => {
+  const plan = planRelease({
+    units: {
+      desktop: {
+        published: "0.2.0",
+        reserved: "0.3.0",
+        commits: [],
+        pendingBump: "minor",
+      },
+    },
+  });
+  assert.equal(plan.desktop.status, "release");
+  assert.equal(plan.desktop.version, "0.3.0");
+  assert.equal(plan.desktop.usedReservation, true);
 });
 
 test("reuses a local VS Code reservation that already satisfies the bump", () => {

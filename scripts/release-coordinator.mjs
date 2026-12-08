@@ -1,30 +1,28 @@
 #!/usr/bin/env node
-// Release coordinator: plans independent VS Code, Desktop, CLI and SDK
-// releases from Git history, optionally with AI advice, and prepares the
-// version/changelog edits for a release commit. It never commits, tags,
-// pushes, or publishes; the release workflow does that with exact SHAs.
+// Release coordinator: plans independent VS Code, Desktop, CLI, SDK and
+// Assistant releases from Git history and agent-written change files
+// (`.release/changes/*.md`), and prepares the version/changelog edits for a
+// release commit. It never commits, tags, pushes, or publishes; the release
+// workflow does that with exact SHAs.
 //
-//   node scripts/release-coordinator.mjs plan [--classify] [--out plan.json]
+//   node scripts/release-coordinator.mjs plan [--out plan.json]
 //        [--published-tags-file tags.json] [--github-output]
-//        [--decisions-cache decisions.json]
 //   node scripts/release-coordinator.mjs apply --plan plan.json
 //   node scripts/release-coordinator.mjs notes --unit vscode
 
 import {
-  DEFAULT_FALLBACK_MODEL,
-  DEFAULT_MODEL,
-  classifyCommits,
-} from "./release-classify.mjs";
-import {
   RELEASE_UNITS,
   UNIT_IDS,
-  applyOverrides,
   compareVersions,
   isVersionOnlyChange,
   latestPublishedVersion,
   planRelease,
-  unitsForPath,
 } from "./release-plan.mjs";
+import {
+  consumeChanges,
+  readChanges,
+  renderChangeNote,
+} from "./release-changes.mjs";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 import { execFileSync } from "node:child_process";
@@ -34,7 +32,6 @@ import path from "node:path";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RELEASE_DIR = ".release";
 const LAST_PLAN = `${RELEASE_DIR}/last-plan.json`;
-const OVERRIDES = `${RELEASE_DIR}/overrides.json`;
 const SDK_PACKAGES = [
   "protocol",
   "core",
@@ -174,213 +171,42 @@ function unitFacts(id, tags) {
   };
 }
 
-function commitUnits(commit) {
-  return [
-    ...new Set(commit.files.flatMap((file) => unitsForPath(file).units)),
-  ].sort((a, b) => UNIT_IDS.indexOf(a) - UNIT_IDS.indexOf(b));
-}
-
-function commitDiff(commit) {
-  const files = commit.files.filter(
-    (file) =>
-      file !== "package-lock.json" && unitsForPath(file).units.length > 0,
-  );
-  if (files.length === 0) return "";
-  return git(
-    "show",
-    "--format=",
-    "--no-color",
-    "--no-ext-diff",
-    commit.sha,
-    "--",
-    ...files,
-  );
-}
-
 // ---------------------------------------------------------------------------
 // plan
 
 /**
- * Reads the cross-run AI decision cache. Commit SHAs are immutable, so a
- * decision stays valid for as long as its prompt version matches; the
- * classifier checks that. A missing or unreadable cache is just empty.
+ * A release that `apply` prepared (change files consumed, version written,
+ * plan committed as last-plan.json) but that never published. Its change
+ * files are gone, so without this the retry could plan a lower bump or skip
+ * the unit entirely.
  */
-export function readDecisionsCache(file) {
-  if (!file || !existsSync(file)) return {};
-  try {
-    const value = JSON.parse(readFileSync(file, "utf8"));
-    return value && typeof value.decisions === "object" && value.decisions
-      ? value.decisions
-      : {};
-  } catch {
-    return {};
+export function pendingBump(previousUnit, published) {
+  if (
+    previousUnit?.status === "release" &&
+    previousUnit.version &&
+    previousUnit.bump &&
+    compareVersions(previousUnit.version, published) > 0
+  ) {
+    return previousUnit.bump;
   }
+  return undefined;
 }
 
-/**
- * Consecutive classifier failures before the run is failed visibly. One or
- * two failures are usually provider blips that the next push retries; more
- * than that is typically a revoked key or exhausted budget, which once held
- * every release for two weeks behind a green workflow.
- */
-export const CLASSIFIER_FAILURE_ALERT_RUNS = 3;
-
-/** Reads the consecutive-failure streak stored beside the decision cache. */
-export function readClassifierFailures(file) {
-  if (!file || !existsSync(file)) return undefined;
-  try {
-    const value = JSON.parse(readFileSync(file, "utf8"))?.classifierFailures;
-    return value && Number.isInteger(value.count) && value.count > 0
-      ? value
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Advances the failure streak: a successful run clears it, a failed run
- * increments it and keeps the time of the first failure in the streak.
- */
-export function nextClassifierFailures(previous, error, now = new Date()) {
-  if (!error) return undefined;
-  return {
-    count: (previous?.count ?? 0) + 1,
-    since: previous?.since ?? now.toISOString(),
-    lastError: error,
-  };
-}
-
-/** Keeps only decisions for commits that are still unreleased candidates. */
-export function pruneDecisions(decisions, candidateShas) {
-  const keep = new Set(candidateShas);
-  return Object.fromEntries(
-    Object.entries(decisions).filter(([sha]) => keep.has(sha)),
-  );
-}
-
-/**
- * When the classifier could not run, holds every unit that would otherwise
- * release a commit the AI never saw, so an unmarked breaking change cannot
- * ship under a Conventional Commit floor. Commits deliberately left out by
- * the run budget (`omitted`) keep their existing floor-only behaviour.
- */
-export function holdUnclassifiedUnits(
-  planned,
-  { candidateShas, decisions, omitted = [], reason },
-) {
-  const needed = new Set(
-    candidateShas.filter((sha) => !decisions[sha] && !omitted.includes(sha)),
-  );
-  for (const result of Object.values(planned)) {
-    if (result.status !== "release") continue;
-    const missing = result.commits.filter((sha) => needed.has(sha));
-    if (missing.length === 0) continue;
-    for (const key of [
-      "version",
-      "effectiveBump",
-      "breaking",
-      "usedReservation",
-      "consumedIntent",
-    ])
-      delete result[key];
-    Object.assign(result, {
-      status: "hold",
-      reason: `AI classification unavailable; waiting to classify ${missing.map((sha) => sha.slice(0, 8)).join(", ")}`,
-      classifierError: reason,
-    });
-  }
-  return planned;
-}
-
-async function plan(options) {
+function plan(options) {
   const tags = publishedTags(options);
-  const units = {};
-  for (const id of UNIT_IDS) units[id] = unitFacts(id, tags);
-
+  const changes = readChanges(ROOT);
   const previous = readJsonIfExists(LAST_PLAN);
-  const classifierEnabled = Boolean(options.classify);
-  let decisions = {};
-  let omitted = [];
-  let classifierError;
-  let classifierFailures;
-  let candidateShas = [];
-  const model = process.env.RELEASE_AI_MODEL || DEFAULT_MODEL;
-  const fallbackModel =
-    process.env.RELEASE_AI_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
-  const cacheFile = options["decisions-cache"];
-  if (classifierEnabled) {
-    const candidates = [...commitCache.values()]
-      .map((commit) => ({ ...commit, units: commitUnits(commit) }))
-      .filter((commit) => commit.units.length > 0);
-    candidateShas = candidates.map((commit) => commit.sha);
-    // Without a cross-run cache every push re-sent every unreleased commit,
-    // so cost grew with the backlog until the provider budget ran out.
-    const cache = {
-      ...previous?.decisions,
-      ...readDecisionsCache(cacheFile),
-    };
-    try {
-      ({ decisions, omitted } = await classifyCommits(
-        candidates.map((commit) => ({ ...commit, diff: commitDiff(commit) })),
-        {
-          apiKey: process.env.OPENROUTER_API_KEY,
-          model,
-          fallbackModel,
-          cache,
-        },
-      ));
-    } catch (error) {
-      classifierError = String(error?.message ?? error)
-        .replace(/\s+/gu, " ")
-        .slice(0, 300);
-      decisions = error?.decisions ?? {};
-    }
-    classifierFailures = nextClassifierFailures(
-      readClassifierFailures(cacheFile),
-      classifierError,
-    );
-    if (classifierFailures) {
-      const level =
-        classifierFailures.count >= CLASSIFIER_FAILURE_ALERT_RUNS
-          ? "error"
-          : "warning";
-      console.log(
-        `::${level} title=Release classification::${classifierError} (${classifierFailures.count} consecutive failed run(s) since ${classifierFailures.since})`,
-      );
-    }
-    if (cacheFile) {
-      writeFileSync(
-        cacheFile,
-        `${JSON.stringify(
-          {
-            schemaVersion: 1,
-            decisions: pruneDecisions(decisions, candidateShas),
-            ...(classifierFailures ? { classifierFailures } : {}),
-          },
-          null,
-          2,
-        )}\n`,
-      );
-    }
+  const units = {};
+  for (const id of UNIT_IDS) {
+    const facts = unitFacts(id, tags);
+    facts.changes = changes
+      .filter((change) => change.units[id])
+      .map((change) => ({ file: change.file, bump: change.units[id] }));
+    facts.pendingBump = pendingBump(previous?.units?.[id], facts.published);
+    units[id] = facts;
   }
-  const classifierAlert =
-    (classifierFailures?.count ?? 0) >= CLASSIFIER_FAILURE_ALERT_RUNS;
 
-  // Overrides stay out of `decisions`, which is the AI cache for later runs.
-  const effective = applyOverrides(decisions, readJsonIfExists(OVERRIDES));
-  const overridden = Object.keys(effective).filter(
-    (sha) => effective[sha].source === "maintainer" && commitCache.has(sha),
-  );
-  const planned = planRelease({ units, decisions: effective });
-  if (classifierError) {
-    holdUnclassifiedUnits(planned, {
-      candidateShas,
-      decisions: effective,
-      omitted,
-      reason: classifierError,
-    });
-  }
+  const planned = planRelease({ units });
   for (const [id, result] of Object.entries(planned)) {
     const tag =
       result.version && `${RELEASE_UNITS[id].tagPrefix}${result.version}`;
@@ -397,32 +223,26 @@ async function plan(options) {
     result.intentFile = units[id].intent
       ? `${RELEASE_DIR}/intents/${id}.json`
       : undefined;
+    result.pendingBump = units[id].pendingBump;
     result.notes = result.commits.map((sha) => ({
       sha,
       subject: commitCache.get(sha).subject,
-      summary: decisions[sha]?.summary,
       breaking: result.breakingCommits.includes(sha),
     }));
+    result.changeNotes = changes
+      .filter((change) => change.units[id])
+      .map((change) => ({
+        file: change.file,
+        breaking: change.units[id] === "breaking",
+        note: renderChangeNote(change, id),
+      }));
   }
 
   const record = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sourceSha: git("rev-parse", "HEAD").trim(),
     createdAt: new Date().toISOString(),
-    classifier: classifierEnabled
-      ? {
-          model,
-          fallbackModel,
-          omitted,
-          ...(classifierError ? { error: classifierError } : {}),
-          ...(classifierFailures
-            ? { failures: classifierFailures, alert: classifierAlert }
-            : {}),
-        }
-      : { enabled: false },
-    overrides: overridden,
     units: planned,
-    decisions,
   };
   if (options.out)
     writeFileSync(options.out, `${JSON.stringify(record, null, 2)}\n`);
@@ -433,14 +253,17 @@ async function plan(options) {
       flag: "a",
     });
   }
+  const held = UNIT_IDS.filter((id) => planned[id]?.status === "hold");
+  for (const id of held) {
+    console.log(
+      `::error title=Release held (${id})::${planned[id].reason.replace(/\s+/gu, " ")}`,
+    );
+  }
   if (options["github-output"] && process.env.GITHUB_OUTPUT) {
     const releasing = UNIT_IDS.filter(
       (id) => planned[id]?.status === "release",
     );
-    const lines = [
-      `units=${releasing.join(",")}`,
-      `classifier_alert=${classifierAlert}`,
-    ];
+    const lines = [`units=${releasing.join(",")}`, `held=${held.join(",")}`];
     for (const id of releasing)
       lines.push(`${id}_version=${planned[id].version}`);
     writeFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`, {
@@ -458,43 +281,34 @@ function renderSummary(record) {
         : unit.status === "hold"
           ? `held: ${unit.reason}`
           : "no release";
-    return `| ${id} | ${unit.published} (${unit.baselineRef.slice(0, 20)}) | ${unit.reserved} | ${unit.commits.length} | ${unit.bump ?? "-"} | ${result} |`;
+    return `| ${id} | ${unit.published} (${unit.baselineRef.slice(0, 20)}) | ${unit.reserved} | ${unit.commits.length} | ${unit.changes.length} | ${unit.bump ?? "-"} | ${result} |`;
   });
   const unknown = UNIT_IDS.flatMap((id) => record.units[id].unknownPaths);
+  const changeFiles = [
+    ...new Set(UNIT_IDS.flatMap((id) => record.units[id].changes)),
+  ];
+  const pending = UNIT_IDS.filter((id) => record.units[id].pendingBump);
   const notes = [];
   if (unknown.length > 0) {
     notes.push(
       `Unmapped paths attributed to all apps: ${[...new Set(unknown)].join(", ")}`,
     );
   }
-  if (record.overrides?.length > 0) {
-    notes.push(
-      `Maintainer overrides (${OVERRIDES}): ${record.overrides.map((sha) => sha.slice(0, 8)).join(", ")}`,
-    );
-  }
-  if (record.classifier.omitted?.length > 0) {
-    notes.push(
-      `Commits over the AI budget (deterministic floor only): ${record.classifier.omitted.map((sha) => sha.slice(0, 8)).join(", ")}`,
-    );
-  }
-  if (record.classifier.error) {
-    const failures = record.classifier.failures;
-    notes.push(
-      record.classifier.alert
-        ? `**AI classification has failed on ${failures.count} consecutive runs since ${failures.since}; affected units stay held until it is fixed (check the \`OPENROUTER_API_KEY\` secret and OpenRouter account):** ${record.classifier.error}`
-        : `AI classification failed, affected units held until the next run: ${record.classifier.error}`,
-    );
-  }
   notes.push(
-    record.classifier.enabled === false
-      ? "AI classification: off (Conventional Commit floors only)"
-      : `AI classification: ${record.classifier.model} (fallback ${record.classifier.fallbackModel})`,
+    changeFiles.length > 0
+      ? `Change files: ${changeFiles.join(", ")}`
+      : "Change files: none (Conventional Commit floors only)",
   );
+  if (pending.length > 0) {
+    notes.push(
+      `Retrying an unpublished preparation at its planned bump: ${pending.map((id) => `${id} ${record.units[id].pendingBump}`).join(", ")}`,
+    );
+  }
   return [
     `### Release plan for ${record.sourceSha.slice(0, 12)}`,
     "",
-    "| Unit | Published baseline | Manifest | Commits | Bump | Result |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| Unit | Published baseline | Manifest | Commits | Change files | Bump | Result |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows,
     "",
     ...notes.map((note) => `- ${note}`),
@@ -541,14 +355,16 @@ function pinWorkspaceDependencies(names, version) {
 
 function fallbackNotes(unit) {
   return unit.notes
-    .map(
-      (note) =>
-        `- ${note.breaking ? "**Breaking:** " : ""}${note.summary || note.subject}`,
-    )
+    .map((note) => `- ${note.breaking ? "**Breaking:** " : ""}${note.subject}`)
     .join("\n");
 }
 
-export function promoteUnreleased(changelog, heading, generated) {
+/**
+ * Moves pending notes under a new version heading. `entries` (rendered change
+ * files) come first, then anything written directly under `## Unreleased`.
+ * `generated` (commit subjects) is used only when both are empty.
+ */
+export function promoteUnreleased(changelog, heading, generated, entries = "") {
   const marker = /^## Unreleased[ \t]*\n/mu;
   const match = marker.exec(changelog);
   if (!match) throw new Error("Changelog has no '## Unreleased' section");
@@ -560,7 +376,8 @@ export function promoteUnreleased(changelog, heading, generated) {
   );
   const rest = nextHeading === -1 ? "" : changelog.slice(start + nextHeading);
   const head = `${changelog.slice(0, match.index)}## Unreleased\n\n`;
-  const pending = body.trim() ? body.replace(/^\n+/u, "") : "";
+  const blocks = [entries.trim(), body.trim()].filter(Boolean);
+  const pending = blocks.length > 0 ? `${blocks.join("\n")}\n\n` : "";
 
   // Re-applying a pushed but unpublished preparation (e.g. after a failed
   // package job): keep the existing section and add only newer entries.
@@ -621,19 +438,19 @@ function apply(options) {
         : config.manifests.map((manifest) => readJson(manifest).name),
       unit.version,
     );
-    if (config.changelog) {
-      const heading =
-        id === "sdk" ? `## ${unit.version} — ${date}` : `## ${unit.version}`;
-      writeFileSync(
-        path.join(ROOT, config.changelog),
-        promoteUnreleased(
-          readText(config.changelog),
-          heading,
-          fallbackNotes(unit),
-        ),
-      );
-    }
+    const heading =
+      id === "sdk" ? `## ${unit.version} — ${date}` : `## ${unit.version}`;
+    writeFileSync(
+      path.join(ROOT, config.changelog),
+      promoteUnreleased(
+        readText(config.changelog),
+        heading,
+        fallbackNotes(unit),
+        (unit.changeNotes ?? []).map((change) => change.note).join("\n"),
+      ),
+    );
   }
+  consumeChanges(readChanges(ROOT), releasing, ROOT);
   removePublishedIntents(record);
   writeJson(LAST_PLAN, record);
   execFileSync(
@@ -692,11 +509,13 @@ function notes(options) {
   const body =
     (config.changelog && changelogSection(config.changelog, unit.version)) ||
     fallbackNotes(unit);
+  // Change-file notes already mark themselves breaking in the changelog;
+  // list commits marked breaking with `!` or a BREAKING CHANGE footer too.
   const breaking = unit.notes.filter((note) => note.breaking);
   const parts = [body];
-  if (breaking.length > 0 && config.changelog) {
+  if (breaking.length > 0) {
     parts.push(
-      `### Breaking changes\n\n${breaking.map((note) => `- ${note.summary || note.subject}`).join("\n")}`,
+      `### Breaking changes\n\n${breaking.map((note) => `- ${note.subject}`).join("\n")}`,
     );
   }
   parts.push(
@@ -710,7 +529,7 @@ if (
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const options = parseArgs(process.argv.slice(2));
-  if (options.command === "plan") await plan(options);
+  if (options.command === "plan") plan(options);
   else if (options.command === "apply") apply(options);
   else if (options.command === "notes") notes(options);
   else {

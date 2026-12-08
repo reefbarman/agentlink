@@ -11,8 +11,10 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    # `build` releases a patch of every product that ships the dependency;
+    # `chore` would release nothing (see .release/README.md).
     commit-message:
-      prefix: chore
+      prefix: build
       include: scope
     ignore:
       # Our own workspace packages are versioned by the release workflows.

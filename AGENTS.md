@@ -23,7 +23,8 @@ Public documentation is a product surface. Keep it as current and deliberate as 
 | [documentation index](resources/builtin-skills/documentation/README.md)                       | Task-oriented navigation for users and the bundled documentation skill                  | Product sales copy or duplicated detailed reference prose                      |
 | Focused bundled references                                                                    | Getting started, capabilities, tools, settings, MCP, customization, and troubleshooting | Details owned by another focused guide                                         |
 | [complete reference](resources/builtin-skills/documentation/references/complete-reference.md) | Compatibility coverage while focused guides are split out                               | The preferred entry point when an owning focused guide exists                  |
-| [CHANGELOG.md](CHANGELOG.md)                                                                  | Release deltas                                                                          | Evergreen product explanation                                                  |
+| [Release change files](.release/changes/README.md)                                            | Pending release deltas: per-product bump and user-facing note, one file per change      | Evergreen product explanation                                                  |
+| Product changelogs (`CHANGELOG.md`, `apps/*/CHANGELOG.md`, `packages/core/CHANGELOG.md`)      | Published release deltas, written by the release coordinator from change files          | Hand-written entries for new changes (add a change file instead)               |
 | Generated references                                                                          | Exact package metadata and release notes                                                | Manual edits                                                                   |
 
 ### README and positioning rules
@@ -49,10 +50,29 @@ Public documentation is a product surface. Keep it as current and deliberate as 
 - User-visible behavior → update the owning focused guide.
 - Exact command, setting, view, default, scope, or allowed value → update the source manifest and regenerate the package contract.
 - Installation or release behavior → update getting started and the README only if the top-level path changes.
-- Release delta → update `CHANGELOG.md` and regenerate release notes.
+- Release delta → add a change file (see [Release change files](#release-change-files)). Do not edit `CHANGELOG.md` directly.
 - Tool changes → update `references/tools.md`, the owning workflow guide, tests, and the README only if the tool changes the public product story. Do **not** add a full parameter table to the root README.
 - Refresh screenshots when UI changes make them materially misleading. Commit only optimized publication assets; keep raw captures out of the VSIX and measure package-size impact when README media changes.
 - For docs-only work, run appropriate lightweight checks: generated-doc drift, Markdown links/anchors, and VSIX inventory when bundled docs or media change. Keep smoke-test notes concise and checklist-based.
+
+## Release change files
+
+Versions and changelogs come from change files, not from an AI reading commits. Every change that ships adds `.release/changes/<short-name>.md` **in the same commit**:
+
+```markdown
+---
+vscode: minor
+desktop: minor
+---
+
+User-facing note: what changed and, for a fix, what happened before.
+```
+
+- List each product the change ships in (`vscode`, `desktop`, `cli`, `sdk`, `assistant`) with `patch` (fix or noticeable internal change), `minor` (new capability) or `major` (existing users must change something). Check which products ship a path with `unitsForPath` in `scripts/release-plan.mjs`.
+- The body becomes a bullet in each listed product's changelog. Write for that product's users, in the style of the existing `CHANGELOG.md` entries. Use separate files when products need different wording.
+- `feat:` and `fix:` commits that touch shipped code fail `npm run lint` and `npm run preflight` without a change file. If users have nothing to read about the change, add a `Release-note: none` trailer to the commit message instead.
+- `docs:`, `chore:`, `ci:`, `test:` and `style:` commits release nothing unless a change file says so.
+- Details: [.release/changes/README.md](.release/changes/README.md) and [.release/README.md](.release/README.md).
 
 ## Formatting
 
