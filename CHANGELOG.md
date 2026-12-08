@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.112.0
+
 - The README, the website and the bundled documentation now lead with installing AgentLink from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink) (`code --install-extension agentlink.agentlink`), which picks the right build for your extension host and keeps it updated. The GitHub install script and manual VSIX download remain documented as alternatives.
 - **AgentLink: Manage Index Storage** can now remove every orphaned index in one step. When some caches belong to workspace folders that no longer exist, the list starts with **Remove N orphaned indexes** and marks those caches **workspace folder missing**. Before, each one had to be selected and removed separately.
 - An MCP server whose sign-in never returns to AgentLink (for example, when the authorization server shows an error page) now shows **connecting** with "Waiting for browser sign-in. Reauthenticate to start again." in the MCP Manager, and **Reauthenticate** starts a fresh sign-in. Before, the server looked like it had never started for up to 10 minutes, and both its Connect button and **Reauthenticate** silently did nothing.

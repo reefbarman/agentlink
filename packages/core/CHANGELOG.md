@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.61.0 — 2026-12-08
+
+- Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.
+- Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.
+- Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.
+- Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.
+- OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.
+- AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.
+- A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.
+
 ## 0.60.1 — 2026-11-27
 
 - Web search/fetch results list each citation once, unscoped research background agents run read-only instead of being rejected, spawn results report a read-only command policy, and unrequested transparent images are flagged.
