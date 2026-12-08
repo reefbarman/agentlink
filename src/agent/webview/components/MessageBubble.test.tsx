@@ -358,6 +358,35 @@ describe("MessageBubble memory disclosure rendering", () => {
 });
 
 describe("MessageBubble thinking rendering", () => {
+  it("hides completed thinking blocks that have no visible text", () => {
+    const message: ChatMessage = {
+      id: "assistant-thinking-empty",
+      role: "assistant",
+      content: "",
+      timestamp: Date.now(),
+      blocks: [
+        {
+          type: "thinking",
+          id: "thinking-empty",
+          text: "  \n",
+          complete: true,
+        },
+        {
+          type: "thinking",
+          id: "thinking-visible",
+          text: "Visible reasoning.",
+          complete: true,
+        },
+      ],
+    };
+
+    const { container } = render(
+      <MessageBubble message={message} streaming={false} />,
+    );
+
+    expect(container.querySelectorAll(".thinking-block")).toHaveLength(1);
+  });
+
   it("keeps in-progress thinking out of the transcript activity blocks", () => {
     const message: ChatMessage = {
       id: "assistant-thinking-live",

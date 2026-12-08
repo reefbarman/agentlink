@@ -248,10 +248,18 @@ export function MessageBubble({
         : [],
     [message.role, message.blocks, finalMarkerToolId],
   );
+  // Hide in-flight thinking (shown in the streaming status instead) and
+  // completed thinking with no visible text. Some providers return signed
+  // thinking with omitted/redacted content, which would otherwise render as an
+  // empty expandable "Thinking" box. History restore drops these too.
   const blocks = useMemo(
     () =>
       activityBlocks.filter(
-        (block) => !(block.type === "thinking" && !block.complete),
+        (block) =>
+          !(
+            block.type === "thinking" &&
+            (!block.complete || block.text.trim().length === 0)
+          ),
       ),
     [activityBlocks],
   );
