@@ -43,6 +43,7 @@ jobs:
       source_sha: ${{ steps.source.outputs.sha }}
       publish: ${{ steps.mode.outputs.publish }}
       units: ${{ steps.plan.outputs.units }}
+      classifier_alert: ${{ steps.plan.outputs.classifier_alert }}
       vscode_version: ${{ steps.plan.outputs.vscode_version }}
       desktop_version: ${{ steps.plan.outputs.desktop_version }}
       cli_version: ${{ steps.plan.outputs.cli_version }}
@@ -140,6 +141,20 @@ jobs:
           name: release-plan
           path: release-plan.json
           if-no-files-found: error
+
+  # A classifier outage holds releases behind an otherwise green run. After
+  # several consecutive failures, fail the workflow so GitHub notifies the
+  # maintainer. A separate job lets fully classified units still release.
+  classifier-alert:
+    needs: plan
+    if: needs.plan.outputs.classifier_alert == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Fail on persistent release classification failures
+        run: |
+          echo "::error title=Release classification::AI release classification keeps failing, so releases are held. Check the OPENROUTER_API_KEY secret and the OpenRouter account; see the plan job summary for the error."
+          exit 1
 
   prepare:
     needs: plan

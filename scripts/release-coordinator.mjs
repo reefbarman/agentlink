@@ -217,6 +217,40 @@ export function readDecisionsCache(file) {
   }
 }
 
+/**
+ * Consecutive classifier failures before the run is failed visibly. One or
+ * two failures are usually provider blips that the next push retries; more
+ * than that is typically a revoked key or exhausted budget, which once held
+ * every release for two weeks behind a green workflow.
+ */
+export const CLASSIFIER_FAILURE_ALERT_RUNS = 3;
+
+/** Reads the consecutive-failure streak stored beside the decision cache. */
+export function readClassifierFailures(file) {
+  if (!file || !existsSync(file)) return undefined;
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8"))?.classifierFailures;
+    return value && Number.isInteger(value.count) && value.count > 0
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Advances the failure streak: a successful run clears it, a failed run
+ * increments it and keeps the time of the first failure in the streak.
+ */
+export function nextClassifierFailures(previous, error, now = new Date()) {
+  if (!error) return undefined;
+  return {
+    count: (previous?.count ?? 0) + 1,
+    since: previous?.since ?? now.toISOString(),
+    lastError: error,
+  };
+}
+
 /** Keeps only decisions for commits that are still unreleased candidates. */
 export function pruneDecisions(decisions, candidateShas) {
   const keep = new Set(candidateShas);
@@ -269,6 +303,7 @@ async function plan(options) {
   let decisions = {};
   let omitted = [];
   let classifierError;
+  let classifierFailures;
   let candidateShas = [];
   const model = process.env.RELEASE_AI_MODEL || DEFAULT_MODEL;
   const fallbackModel =
@@ -300,15 +335,37 @@ async function plan(options) {
         .replace(/\s+/gu, " ")
         .slice(0, 300);
       decisions = error?.decisions ?? {};
-      console.log(`::warning title=Release classification::${classifierError}`);
+    }
+    classifierFailures = nextClassifierFailures(
+      readClassifierFailures(cacheFile),
+      classifierError,
+    );
+    if (classifierFailures) {
+      const level =
+        classifierFailures.count >= CLASSIFIER_FAILURE_ALERT_RUNS
+          ? "error"
+          : "warning";
+      console.log(
+        `::${level} title=Release classification::${classifierError} (${classifierFailures.count} consecutive failed run(s) since ${classifierFailures.since})`,
+      );
     }
     if (cacheFile) {
       writeFileSync(
         cacheFile,
-        `${JSON.stringify({ schemaVersion: 1, decisions: pruneDecisions(decisions, candidateShas) }, null, 2)}\n`,
+        `${JSON.stringify(
+          {
+            schemaVersion: 1,
+            decisions: pruneDecisions(decisions, candidateShas),
+            ...(classifierFailures ? { classifierFailures } : {}),
+          },
+          null,
+          2,
+        )}\n`,
       );
     }
   }
+  const classifierAlert =
+    (classifierFailures?.count ?? 0) >= CLASSIFIER_FAILURE_ALERT_RUNS;
 
   // Overrides stay out of `decisions`, which is the AI cache for later runs.
   const effective = applyOverrides(decisions, readJsonIfExists(OVERRIDES));
@@ -358,6 +415,9 @@ async function plan(options) {
           fallbackModel,
           omitted,
           ...(classifierError ? { error: classifierError } : {}),
+          ...(classifierFailures
+            ? { failures: classifierFailures, alert: classifierAlert }
+            : {}),
         }
       : { enabled: false },
     overrides: overridden,
@@ -377,7 +437,10 @@ async function plan(options) {
     const releasing = UNIT_IDS.filter(
       (id) => planned[id]?.status === "release",
     );
-    const lines = [`units=${releasing.join(",")}`];
+    const lines = [
+      `units=${releasing.join(",")}`,
+      `classifier_alert=${classifierAlert}`,
+    ];
     for (const id of releasing)
       lines.push(`${id}_version=${planned[id].version}`);
     writeFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`, {
@@ -415,8 +478,11 @@ function renderSummary(record) {
     );
   }
   if (record.classifier.error) {
+    const failures = record.classifier.failures;
     notes.push(
-      `AI classification failed, affected units held until the next run: ${record.classifier.error}`,
+      record.classifier.alert
+        ? `**AI classification has failed on ${failures.count} consecutive runs since ${failures.since}; affected units stay held until it is fixed (check the \`OPENROUTER_API_KEY\` secret and OpenRouter account):** ${record.classifier.error}`
+        : `AI classification failed, affected units held until the next run: ${record.classifier.error}`,
     );
   }
   notes.push(

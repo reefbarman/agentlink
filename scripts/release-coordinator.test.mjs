@@ -1,7 +1,10 @@
 import {
+  CLASSIFIER_FAILURE_ALERT_RUNS,
   holdUnclassifiedUnits,
+  nextClassifierFailures,
   promoteUnreleased,
   pruneDecisions,
+  readClassifierFailures,
   readDecisionsCache,
 } from "./release-coordinator.mjs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -60,6 +63,40 @@ test("decision cache tolerates missing or corrupt files and prunes released comm
     rmSync(dir, { recursive: true, force: true });
   }
   assert.deepEqual(pruneDecisions({ a: 1, b: 2 }, ["b", "c"]), { b: 2 });
+});
+
+test("tracks consecutive classifier failures until a run succeeds", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "release-cache-"));
+  try {
+    const file = path.join(dir, "decisions.json");
+    assert.equal(readClassifierFailures(file), undefined);
+    writeFileSync(file, "{not json");
+    assert.equal(readClassifierFailures(file), undefined);
+
+    let streak;
+    const first = new Date("2026-12-04T00:00:00Z");
+    for (let run = 1; run <= CLASSIFIER_FAILURE_ALERT_RUNS; run++) {
+      writeFileSync(
+        file,
+        JSON.stringify({
+          schemaVersion: 1,
+          decisions: {},
+          classifierFailures: streak,
+        }),
+      );
+      streak = nextClassifierFailures(
+        readClassifierFailures(file),
+        "HTTP 401",
+        new Date(first.getTime() + run * 60_000),
+      );
+      assert.equal(streak.count, run);
+    }
+    assert.equal(streak.since, "2026-12-04T00:01:00.000Z");
+    assert.equal(streak.lastError, "HTTP 401");
+    assert.equal(nextClassifierFailures(streak, undefined), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("moves Unreleased entries under the new version heading", () => {
