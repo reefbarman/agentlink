@@ -64,6 +64,26 @@ vi.mock("vscode", async () => {
   };
 });
 
+/**
+ * sendMessage checkpoints the project root with real git before and after each
+ * turn. These tests root the manager at the shared /tmp, where that git work
+ * scales with everything else in /tmp and blows the 5s timeout under
+ * full-suite load. None of them verify checkpoints, so stub it out.
+ */
+vi.mock("./CheckpointManager.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./CheckpointManager.js")>();
+  class StubCheckpointManager {
+    baseCommit = null;
+    initialize = vi.fn(async () => true);
+    createCheckpoint = vi.fn(async () => null);
+    previewRevert = vi.fn(async () => null);
+    revertToCheckpoint = vi.fn(async () => false);
+    getDiffBetween = vi.fn(async () => "");
+  }
+  return { ...actual, CheckpointManager: StubCheckpointManager };
+});
+
 vi.mock("./systemPrompt.js", () => ({
   buildPromptArtifacts: mocks.mockBuildPromptArtifacts,
   buildModeInstructionBlock: vi
