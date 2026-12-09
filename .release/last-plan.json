@@ -1,162 +1,127 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-  "createdAt": "2026-12-09T04:31:26.765Z",
+  "sourceSha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
+  "createdAt": "2026-12-09T05:11:33.925Z",
   "units": {
     "vscode": {
-      "published": "1.112.3",
-      "baselineRef": "v1.112.3",
-      "reserved": "1.112.3",
-      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
-      "changes": [".release/changes/context-too-long-wordings.md"],
+      "published": "1.112.4",
+      "baselineRef": "v1.112.4",
+      "reserved": "1.112.4",
+      "commits": [
+        "e1c8619653e0efd0613366f657be2c8f24d4ad68",
+        "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813"
+      ],
+      "changes": [".release/changes/smaller-code-indexes.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.112.4",
+      "version": "1.112.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.112.4",
+      "tag": "v1.112.5",
       "notes": [
         {
-          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-          "subject": "fix(condense): recognise more context-too-long rejections",
+          "sha": "e1c8619653e0efd0613366f657be2c8f24d4ad68",
+          "subject": "fix(condense): cap debug dumps and shorten transcript tool output",
+          "breaking": false
+        },
+        {
+          "sha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
+          "subject": "fix(indexer): stop code indexes ballooning to tens of gigabytes",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/context-too-long-wordings.md",
+          "file": ".release/changes/smaller-code-indexes.md",
           "breaking": false,
-          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+          "note": "- Codebase indexes take far less disk space. Each chunk's embedding was stored twice, once as a vector and again as text, and every maintenance pass rewrote the whole index while keeping old copies for an hour, so a large repository's index could reach tens of gigabytes (one reached 120 GB). Embeddings are now stored once, existing indexes are slimmed in place on their next maintenance pass, old copies are kept for 10 minutes, and small incremental updates no longer trigger a full rewrite. \"Free up space\" now reports the space actually freed on disk. Before, it often showed 0 B."
         }
       ]
     },
     "desktop": {
-      "published": "0.112.3",
-      "baselineRef": "desktop-v0.112.3",
-      "reserved": "0.112.3",
-      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
-      "changes": [".release/changes/context-too-long-wordings.md"],
+      "published": "0.112.4",
+      "baselineRef": "desktop-v0.112.4",
+      "reserved": "0.112.4",
+      "commits": [
+        "e1c8619653e0efd0613366f657be2c8f24d4ad68",
+        "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813"
+      ],
+      "changes": [".release/changes/smaller-code-indexes.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.112.4",
+      "version": "0.112.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.112.4",
+      "tag": "desktop-v0.112.5",
       "notes": [
         {
-          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-          "subject": "fix(condense): recognise more context-too-long rejections",
+          "sha": "e1c8619653e0efd0613366f657be2c8f24d4ad68",
+          "subject": "fix(condense): cap debug dumps and shorten transcript tool output",
+          "breaking": false
+        },
+        {
+          "sha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
+          "subject": "fix(indexer): stop code indexes ballooning to tens of gigabytes",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/context-too-long-wordings.md",
+          "file": ".release/changes/smaller-code-indexes.md",
           "breaking": false,
-          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+          "note": "- Codebase indexes take far less disk space. Each chunk's embedding was stored twice, once as a vector and again as text, and every maintenance pass rewrote the whole index while keeping old copies for an hour, so a large repository's index could reach tens of gigabytes (one reached 120 GB). Embeddings are now stored once, existing indexes are slimmed in place on their next maintenance pass, old copies are kept for 10 minutes, and small incremental updates no longer trigger a full rewrite. \"Free up space\" now reports the space actually freed on disk. Before, it often showed 0 B."
         }
       ]
     },
     "cli": {
-      "published": "0.77.2",
-      "baselineRef": "cli-v0.77.2",
-      "reserved": "0.77.2",
-      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
-      "changes": [".release/changes/context-too-long-wordings.md"],
+      "published": "0.77.3",
+      "baselineRef": "cli-v0.77.3",
+      "reserved": "0.77.3",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.77.3",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.77.3",
-      "notes": [
-        {
-          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-          "subject": "fix(condense): recognise more context-too-long rejections",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/context-too-long-wordings.md",
-          "breaking": false,
-          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.61.2",
-      "baselineRef": "sdk-v0.61.2",
-      "reserved": "0.61.2",
-      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
-      "changes": [".release/changes/context-too-long-wordings.md"],
+      "published": "0.61.3",
+      "baselineRef": "sdk-v0.61.3",
+      "reserved": "0.61.3",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.61.3",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.61.3",
-      "notes": [
-        {
-          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-          "subject": "fix(condense): recognise more context-too-long rejections",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/context-too-long-wordings.md",
-          "breaking": false,
-          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.82.3",
-      "baselineRef": "assistant-v0.82.3",
-      "reserved": "0.82.3",
-      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
-      "changes": [".release/changes/context-too-long-wordings.md"],
+      "published": "0.82.4",
+      "baselineRef": "assistant-v0.82.4",
+      "reserved": "0.82.4",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.82.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.82.4",
-      "notes": [
-        {
-          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
-          "subject": "fix(condense): recognise more context-too-long rejections",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/context-too-long-wordings.md",
-          "breaking": false,
-          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     }
   }
 }

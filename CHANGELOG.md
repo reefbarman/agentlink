@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.112.5
+
+- Codebase indexes take far less disk space. Each chunk's embedding was stored twice, once as a vector and again as text, and every maintenance pass rewrote the whole index while keeping old copies for an hour, so a large repository's index could reach tens of gigabytes (one reached 120 GB). Embeddings are now stored once, existing indexes are slimmed in place on their next maintenance pass, old copies are kept for 10 minutes, and small incremental updates no longer trigger a full rewrite. "Free up space" now reports the space actually freed on disk. Before, it often showed 0 B.
+
 ## 1.112.4
 
 - More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp ("exceeds the available context size"), LM Studio ("greater than the context length") and Gemini OpenAI-compatible ("exceeds the maximum number of tokens") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected.
