@@ -2006,6 +2006,65 @@ describe("AgentSession", () => {
       expect(session.systemPrompt).toBe("rebuilt prompt");
     });
 
+    it("keeps provider state and mode anchors on an identical hot-reload rebuild", async () => {
+      const session = await makeSession({ providerId: "codex" });
+      session.addUserMessage("keep going");
+      const anchorsBefore = session.modeInstructionAnchors.length;
+      const reset = vi.spyOn(session, "resetProviderResponseState");
+
+      const changed = await session.rebuildSystemPrompt({
+        preserveProviderStateWhenUnchanged: true,
+      });
+
+      expect(changed).toBe(false);
+      expect(reset).not.toHaveBeenCalled();
+      expect(session.modeInstructionAnchors).toHaveLength(anchorsBefore);
+    });
+
+    it("resets provider state when a hot-reload rebuild changes the prompt", async () => {
+      const session = await makeSession({ providerId: "codex" });
+      const reset = vi.spyOn(session, "resetProviderResponseState");
+      mockedBuildPromptArtifacts.mockResolvedValueOnce(
+        makePromptArtifacts("edited skill prompt"),
+      );
+
+      const changed = await session.rebuildSystemPrompt({
+        preserveProviderStateWhenUnchanged: true,
+      });
+
+      expect(changed).toBe(true);
+      expect(session.systemPrompt).toBe("edited skill prompt");
+      expect(reset).toHaveBeenCalledTimes(1);
+    });
+
+    it("treats a changed mode block as a change even when the prompt is identical", async () => {
+      const session = await makeSession({ providerId: "codex" });
+      const reset = vi.spyOn(session, "resetProviderResponseState");
+      mockedBuildModeInstructionBlock.mockResolvedValueOnce(
+        '<current_mode mode="code">edited block</current_mode>',
+      );
+
+      const changed = await session.rebuildSystemPrompt({
+        preserveProviderStateWhenUnchanged: true,
+      });
+
+      expect(changed).toBe(true);
+      expect(reset).toHaveBeenCalledTimes(1);
+      expect(session.modeInstructionAnchors.at(-1)?.blockText).toBe(
+        '<current_mode mode="code">edited block</current_mode>',
+      );
+    });
+
+    it("still resets provider state on identical rebuilds without the opt-in", async () => {
+      const session = await makeSession({ providerId: "codex" });
+      const reset = vi.spyOn(session, "resetProviderResponseState");
+
+      const changed = await session.rebuildSystemPrompt();
+
+      expect(changed).toBe(false);
+      expect(reset).toHaveBeenCalledTimes(1);
+    });
+
     it("preserves background prompt identity", async () => {
       const session = await makeSession({
         background: true,

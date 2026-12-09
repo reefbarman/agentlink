@@ -76,7 +76,9 @@ import type {
   PersistedSessionMutationResult,
   SessionApprovalMode,
   SessionRewindResult,
+  SystemPromptRebuildTrigger,
 } from "./AgentSessionManager.js";
+import { createKeyedDebouncer } from "./keyedDebounce.js";
 import type { AgentSession } from "./AgentSession.js";
 import type { ChatTabController } from "./ChatTabController.js";
 import { ChatTabHostCoordinator } from "./ChatTabHostCoordinator.js";
@@ -346,6 +348,9 @@ export function resolveReasoningEffortMessage(
   if (isCoreReasoningEffort(value)) return value;
   return thinkingEnabled === false ? "none" : undefined;
 }
+
+/** Quiet period before a skill/instruction watcher burst triggers a rebuild. */
+const PROMPT_REBUILD_DEBOUNCE_MS = 300;
 
 function hasFinalContinueAction(message: ChatMessage): boolean {
   return Boolean(
@@ -1330,6 +1335,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly watchedCustomizationProjectIds = new Set<string>();
   private readonly pendingRetrySessionIds = new Set<string>();
   private skillRefreshTail: Promise<void> = Promise.resolve();
+  /** Groups bursts of skill/instruction watcher events into one rebuild. */
+  private readonly promptRebuildDebouncer = createKeyedDebouncer(
+    PROMPT_REBUILD_DEBOUNCE_MS,
+  );
   private slashCatalogGlobalGeneration = 0;
   private readonly slashCatalogProjectGenerations = new Map<string, number>();
   private globalSkillWatchersInitialized = false;
@@ -1776,6 +1785,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.specialBlockPanel = undefined;
     for (const w of this.fileWatchers) w.dispose();
     this.fileWatchers = [];
+    this.promptRebuildDebouncer.dispose();
     this.approvalManagerListener?.dispose();
     this.chatTabControllerListener?.dispose();
     this.chatTabControllerListener = undefined;
@@ -2917,7 +2927,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   ): Promise<void> {
     if (!this.sessionManager) return;
     try {
-      await this.sessionManager.rebuildSystemPrompts(projectId);
+      await this.sessionManager.rebuildSystemPrompts(projectId, "mcp");
       this.log("[mcp] Rebuilt system prompt after MCP availability change");
     } catch (err) {
       this.log(`[mcp] Failed to rebuild system prompt: ${err}`);
@@ -7657,7 +7667,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.fileWatchers.push(configWatcher);
 
     const refreshSkills = () => {
-      void this.refreshSkillConfiguration(scope.projectId);
+      this.promptRebuildDebouncer.schedule(`skills:${scope.projectId}`, () => {
+        void this.refreshSkillConfiguration(scope.projectId);
+      });
     };
     const repositoryRoot = getSkillDiscoveryRoots(cwd)[0] ?? cwd;
     const repositorySkillWatcher = vscode.workspace.createFileSystemWatcher(
@@ -7673,7 +7685,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (!this.globalSkillWatchersInitialized) {
       this.globalSkillWatchersInitialized = true;
       const refreshGlobalSkills = () => {
-        void this.refreshSkillConfiguration();
+        this.promptRebuildDebouncer.schedule("skills:global", () => {
+          void this.refreshSkillConfiguration();
+        });
       };
       const home = os.homedir();
       for (const namespace of [".agents", ".claude", ".agentlink"]) {
@@ -7762,7 +7776,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       vscode.workspace.createFileSystemWatcher(instructionPattern);
     const reloadInstructions = () => {
       this.projectCustomizationRegistry.invalidate(scope.projectId);
-      void this.rebuildSessionSystemPrompts(scope.projectId);
+      this.promptRebuildDebouncer.schedule(
+        `instructions:${scope.projectId}`,
+        () => {
+          void this.rebuildSessionSystemPrompts(
+            scope.projectId,
+            "instructions",
+          );
+        },
+      );
     };
     instructionWatcher.onDidChange(reloadInstructions);
     instructionWatcher.onDidCreate(reloadInstructions);
@@ -7774,7 +7796,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const refresh = this.skillRefreshTail
       .catch(() => undefined)
       .then(async () => {
-        if (!(await this.rebuildSessionSystemPrompts(projectId))) return;
+        if (!(await this.rebuildSessionSystemPrompts(projectId, "skills")))
+          return;
         if (projectId) {
           this.slashCatalogProjectGenerations.set(
             projectId,
@@ -7795,17 +7818,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   }
 
   private async rebuildSessionSystemPrompts(
-    projectId?: string,
+    projectId: string | undefined,
+    trigger: SystemPromptRebuildTrigger,
   ): Promise<boolean> {
     if (!this.sessionManager) return true;
     try {
-      await this.sessionManager.rebuildSystemPrompts(projectId);
-      this.log(
-        "[instructions] Rebuilt system prompt after instruction file change",
-      );
+      // The manager logs the trigger and how many prompts actually changed.
+      await this.sessionManager.rebuildSystemPrompts(projectId, trigger);
       return true;
     } catch (err) {
-      this.log(`[instructions] Failed to rebuild system prompt: ${err}`);
+      this.log(`[${trigger}] Failed to rebuild system prompt: ${err}`);
       return false;
     }
   }

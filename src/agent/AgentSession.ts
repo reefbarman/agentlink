@@ -872,12 +872,24 @@ export class AgentSession {
    * Rebuild the system prompt in-place (used for hot-reload when instruction files change).
    * Preserves the activeFilePath that was set at session creation.
    */
+  /**
+   * Rebuild the stored system prompt. Returns whether the provider-visible
+   * prompt (system prompt or mode instruction block) changed.
+   *
+   * With `preserveProviderStateWhenUnchanged`, an identical rebuild keeps the
+   * provider response chain (Codex incremental state) and does not re-anchor
+   * an identical mode block. Hot-reload callers use it so file-watcher noise
+   * does not force a full resend; model and provider switches must not.
+   */
   async rebuildSystemPrompt(opts?: {
     devMode?: boolean;
     workspaceFolders?: WorkspaceFolderInfo[];
     disabledSkillIds?: readonly string[];
     promptProfileOverrides?: Readonly<Record<string, PromptProfile>>;
-  }): Promise<void> {
+    preserveProviderStateWhenUnchanged?: boolean;
+  }): Promise<boolean> {
+    const preserveWhenUnchanged =
+      opts?.preserveProviderStateWhenUnchanged === true;
     const workspaceFolders = opts?.workspaceFolders ?? this.workspaceFolders;
     const disabledSkillIds = opts?.disabledSkillIds
       ? [...opts.disabledSkillIds]
@@ -892,6 +904,7 @@ export class AgentSession {
         providerId: this.providerId,
         overrides: promptProfileOverrides,
       });
+      const changed = artifacts.systemPrompt !== this.systemPrompt;
       this.promptProfileOverrides = promptProfileOverrides;
       this.systemPrompt = artifacts.systemPrompt;
       this.promptProfile = artifacts.promptProfile;
@@ -899,8 +912,8 @@ export class AgentSession {
         ...this.contextBreakdown,
         prompt: artifacts.promptBreakdown,
       };
-      this.resetProviderResponseState();
-      return;
+      if (changed || !preserveWhenUnchanged) this.resetProviderResponseState();
+      return changed;
     }
     const artifacts = await buildPromptArtifacts(
       this.mode,
@@ -939,6 +952,11 @@ export class AgentSession {
             },
           )
         : undefined;
+    const modeBlockChanged =
+      modeInstructionBlock !== undefined &&
+      modeInstructionBlock !== this.currentModeBlockText;
+    const changed =
+      artifacts.systemPrompt !== this.systemPrompt || modeBlockChanged;
     this.workspaceFolders = workspaceFolders;
     this.disabledSkillIds = disabledSkillIds;
     this.promptProfileOverrides = promptProfileOverrides;
@@ -956,10 +974,14 @@ export class AgentSession {
     );
     this.setSkillCatalogProjection(artifacts.skillCatalog);
     this.setAdvertisedRules(artifacts.advertisedRules);
-    if (modeInstructionBlock !== undefined) {
+    if (
+      modeInstructionBlock !== undefined &&
+      (modeBlockChanged || !preserveWhenUnchanged)
+    ) {
       this.applyModeInstructionAnchor(modeInstructionBlock);
     }
-    this.resetProviderResponseState();
+    if (changed || !preserveWhenUnchanged) this.resetProviderResponseState();
+    return changed;
   }
 
   /**

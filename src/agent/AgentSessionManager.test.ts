@@ -1624,10 +1624,19 @@ describe("AgentSessionManager host injection", () => {
 
     vi.mocked(sessionA.rebuildSystemPrompt).mockClear();
     vi.mocked(sessionB.rebuildSystemPrompt).mockClear();
-    await mgr.rebuildSystemPrompts("project-a");
+    vi.mocked(sessionA.rebuildSystemPrompt).mockResolvedValueOnce(true);
+    await expect(
+      mgr.rebuildSystemPrompts("project-a", "skills"),
+    ).resolves.toEqual({
+      trigger: "skills",
+      sessions: 1,
+      changed: 1,
+      failed: 0,
+    });
     expect(sessionA.rebuildSystemPrompt).toHaveBeenCalledWith(
       expect.objectContaining({
         disabledSkillIds: ["disabled-project-a"],
+        preserveProviderStateWhenUnchanged: true,
       }),
     );
     expect(sessionB.rebuildSystemPrompt).not.toHaveBeenCalled();

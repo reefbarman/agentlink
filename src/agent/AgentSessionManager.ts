@@ -490,6 +490,22 @@ interface PendingBackgroundQuestion {
  */
 
 /** Incremental progress emitted while a /btw side question runs. */
+/** What caused a hot-reload system prompt rebuild. */
+export type SystemPromptRebuildTrigger =
+  | "skills"
+  | "instructions"
+  | "mcp"
+  | "unspecified";
+
+export interface SystemPromptRebuildResult {
+  trigger: SystemPromptRebuildTrigger;
+  /** Sessions the rebuild targeted. */
+  sessions: number;
+  /** Sessions whose provider-visible prompt actually changed. */
+  changed: number;
+  failed: number;
+}
+
 export type BtwProgressEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool"; toolName: string }
@@ -5792,14 +5808,24 @@ export class AgentSessionManager {
     return session;
   }
 
-  /** Rebuild stored prompts for matching executable foreground and background sessions. */
-  async rebuildSystemPrompts(projectId?: string): Promise<void> {
+  /**
+   * Rebuild stored prompts for matching executable foreground and background
+   * sessions after a hot-reload trigger. Sessions whose rebuilt prompt is
+   * identical keep their provider response state, so watcher noise does not
+   * force a full resend. Logs the trigger and how many prompts changed.
+   */
+  async rebuildSystemPrompts(
+    projectId?: string,
+    trigger: SystemPromptRebuildTrigger = "unspecified",
+  ): Promise<SystemPromptRebuildResult> {
     const sessions = Array.from(this.sessions.values()).filter(
       (session) =>
         !isProjectlessSessionScope(session.projectScope) &&
         (!projectId || session.projectScope.projectId === projectId),
     );
     let firstError: unknown;
+    let changed = 0;
+    let failed = 0;
     for (const session of sessions) {
       try {
         this.requireSessionExecution(session);
@@ -5809,21 +5835,34 @@ export class AgentSessionManager {
           session.projectScope,
           session.autoCondenseThreshold,
         );
-        await session.rebuildSystemPrompt({
+        const promptChanged = await session.rebuildSystemPrompt({
           devMode: this.devMode,
           workspaceFolders: this.getWorkspaceFolders(),
           disabledSkillIds: config.disabledSkillIds,
           promptProfileOverrides: config.promptProfileOverrides,
+          preserveProviderStateWhenUnchanged: true,
         });
+        if (promptChanged) changed += 1;
         this.updateSkillCatalogFallback(session);
       } catch (error) {
+        failed += 1;
         firstError ??= error;
         this.log?.(
           `[skills] Failed to rebuild system prompt for session ${session.id}: ${String(error)}`,
         );
       }
     }
+    const result: SystemPromptRebuildResult = {
+      trigger,
+      sessions: sessions.length,
+      changed,
+      failed,
+    };
+    this.log?.(
+      `[prompt-rebuild] trigger=${trigger} project=${projectId ?? "all"} sessions=${result.sessions} changed=${changed} unchanged=${result.sessions - changed - failed} failed=${failed}`,
+    );
     if (firstError !== undefined) throw firstError;
+    return result;
   }
 
   /** Update one session's model without changing foreground ownership. */

@@ -2825,7 +2825,7 @@ describe("ChatViewProvider session state sync", () => {
 
     expect(customizationRegistry.invalidate).toHaveBeenCalledWith("project-a");
     expect(customizationRegistry.clear).not.toHaveBeenCalled();
-    expect(rebuildSystemPrompts).toHaveBeenCalledWith("project-a");
+    expect(rebuildSystemPrompts).toHaveBeenCalledWith("project-a", "skills");
     expect(order).toEqual([
       "prompt:project-a",
       "invalidate:project-a",
