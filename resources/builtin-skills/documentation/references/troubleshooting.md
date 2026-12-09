@@ -122,11 +122,13 @@ See [indexed query search setup](complete-reference.md#code-search-setup).
 
 ## Workspace indexes use too much disk space
 
-For the workspace open in the current window, click **Free Up Space** in the sidebar's **Codebase Index** section once the index has been built. It compacts that workspace's index and deletes database history older than one hour, without re-reading or re-embedding any files, then reports how much space was reclaimed. It runs in this window's indexer, so it is unavailable while indexing is in progress. Indexing also performs the same maintenance automatically at the start of each run and about every 30 minutes during long runs.
+The sidebar's **Codebase Index** section shows how much disk space the current window's index uses (for example, **Using 14.2 GB on disk**). The figure updates after each indexing run or maintenance pass.
+
+For the workspace open in the current window, click **Free Up Space** in that section once the index has been built. It removes duplicate embedding copies left in indexes built by older versions, compacts that workspace's index and deletes database history older than ten minutes, without re-reading or re-embedding any files, then reports how much space was reclaimed. It runs in this window's indexer, so it is unavailable while indexing is in progress. Indexing also performs the same maintenance automatically at the start of each run and about every 30 minutes during long runs.
 
 For other workspaces, run **AgentLink: Manage Index Storage** from the Command Palette, even when indexing is disabled. It lists current-generation workspace caches and their file sizes. Older caches without workspace identity metadata may appear as **Unknown workspace**.
 
-- **Compact and prune** performs database-aware maintenance while retaining one hour of table history. It preserves indexed content and may not reclaim every orphan file.
+- **Compact and prune** removes duplicate embedding copies left by older versions, then performs database-aware maintenance while retaining ten minutes of table history. It preserves indexed content and may not reclaim every orphan file.
 - **Remove workspace index** deletes the selected cache and matching index metadata, not source files. Search for that workspace is unavailable until it is indexed again. Enabled embeddings may incur regeneration cost.
 - **Remove N orphaned indexes** appears at the top of the list when some caches belong to workspace folders that no longer exist (marked **workspace folder missing**). It removes all of them after one confirmation and reports any it could not remove. A folder on a disconnected drive also counts as missing, so check the list in the dialog first. **Unknown workspace** caches have no recorded folder and are never treated as orphaned; remove those individually.
 - Close all other VS Code and AgentLink windows before any of these actions, then confirm in the dialog. The current workspace and stores with live writer processes are blocked. This local maintenance command is not available through browser remote.

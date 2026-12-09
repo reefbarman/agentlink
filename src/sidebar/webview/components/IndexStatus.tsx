@@ -94,6 +94,15 @@ export function IndexStatus({ state, postCommand }: Props) {
           </div>
         )}
 
+        {!isIndexing && status?.storeBytes ? (
+          <div
+            class="index-stats index-disk-usage"
+            title="Disk space used by this window's codebase index"
+          >
+            Using {formatBytes(status.storeBytes)} on disk
+          </div>
+        ) : null}
+
         {showRemediation && readinessReason ? (
           <ReadinessActions
             readinessReason={readinessReason}
@@ -397,6 +406,17 @@ function ReadinessActions({
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
 
 function formatCount(value: number): string {

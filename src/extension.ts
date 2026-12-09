@@ -3929,6 +3929,9 @@ export async function activate(
       }
     });
 
+    // Show the existing index size before the first run finishes.
+    void indexerManager.refreshStoreSize();
+
     // Start file watching for incremental updates
     indexerManager.startWatching();
     if (

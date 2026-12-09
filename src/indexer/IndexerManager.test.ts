@@ -740,6 +740,25 @@ describe("IndexerManager maintenance", () => {
     manager.dispose();
   });
 
+  it("reports the index size on disk once a job settles", async () => {
+    const { manager } = createMaintenanceManager({ indexed: true });
+    const storeRoot = getCodeRetrievalStoreRoot(storageRoot, workspaceRoot);
+    fs.writeFileSync(path.join(storeRoot, "data.lance"), Buffer.alloc(2048));
+
+    await manager.maintainIndex();
+    await manager.refreshStoreSize();
+
+    expect(manager.getStatus()).toMatchObject({
+      state: "idle",
+      storeBytes: 2048,
+    });
+
+    fs.writeFileSync(path.join(storeRoot, "more.lance"), Buffer.alloc(1024));
+    await manager.refreshStoreSize();
+    expect(manager.getStatus().storeBytes).toBe(3072);
+    manager.dispose();
+  });
+
   it("reports worker failures without marking the index as errored", async () => {
     const { manager, internals } = createMaintenanceManager({ indexed: true });
     internals.runWorkerJob.mockResolvedValueOnce(

@@ -43,6 +43,8 @@ export interface IndexStatusInfo {
   error?: string;
   readinessReason?: SemanticReadinessReason;
   readinessMessage?: string;
+  /** Disk space used by this window's index stores, measured when idle. */
+  storeBytes?: number;
 }
 
 export type WriteApprovalMode = "prompt" | "session" | "project" | "global";

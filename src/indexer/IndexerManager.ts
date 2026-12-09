@@ -48,6 +48,7 @@ import {
   type WorkerJobWatchdog,
 } from "./workerJobWatchdog.js";
 import { indexerWorkerResourceEnv } from "./workerResourceLimits.js";
+import { measureDirectoryBytes } from "./storeDiskUsage.js";
 
 // --- Public types ---
 
@@ -74,6 +75,8 @@ export interface IndexStatus {
   error?: string;
   readinessReason?: SemanticReadinessReason;
   readinessMessage?: string;
+  /** Disk space used by this window's index stores, measured when idle. */
+  storeBytes?: number;
 }
 
 export interface IndexMaintenanceResult {
@@ -139,6 +142,12 @@ export class IndexerManager implements vscode.Disposable {
   // Event emitter for status changes
   private readonly _onStatusChanged = new vscode.EventEmitter<IndexStatus>();
   readonly onStatusChanged = this._onStatusChanged.event;
+
+  // Store size measurement: one walk at a time, rerun once if requested
+  // while a walk is in progress.
+  private storeSizeMeasurement: Promise<void> | undefined;
+  private storeSizeRemeasure = false;
+  private disposed = false;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -568,6 +577,7 @@ export class IndexerManager implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.cancelRequested = true;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.clearEmbedMissingTimer();
@@ -1413,6 +1423,47 @@ export class IndexerManager implements vscode.Disposable {
       readinessMessage,
     };
     this._onStatusChanged.fire(this.status);
+    if (partial.state === "idle") this.refreshStoreSize();
+  }
+
+  /**
+   * Measures the on-disk size of this window's index stores so the sidebar can
+   * show it. Runs after each job settles, since indexing and maintenance are
+   * what change the size; the walk is skipped while another is running.
+   */
+  refreshStoreSize(): Promise<void> {
+    if (this.storeSizeMeasurement) {
+      this.storeSizeRemeasure = true;
+      return this.storeSizeMeasurement;
+    }
+    const measurement = (async () => {
+      do {
+        this.storeSizeRemeasure = false;
+        let bytes = 0;
+        for (const workspaceRoot of this.getWorkspaceRoots()) {
+          bytes += await measureDirectoryBytes(
+            getCodeRetrievalStoreRoot(
+              this.globalStorageUri.fsPath,
+              workspaceRoot,
+            ),
+          );
+        }
+        if (this.disposed) return;
+        if (this.status.storeBytes !== bytes) {
+          this.updateStatus({ storeBytes: bytes });
+        }
+      } while (this.storeSizeRemeasure && !this.disposed);
+    })()
+      .catch((error) => {
+        this.log(
+          `Could not measure index size: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      })
+      .finally(() => {
+        this.storeSizeMeasurement = undefined;
+      });
+    this.storeSizeMeasurement = measurement;
+    return measurement;
   }
 
   private classifyPreflightReadinessReason(

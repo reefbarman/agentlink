@@ -91,7 +91,7 @@ export function registerIndexStorageCommand(
             {
               label: "Compact and prune",
               detail:
-                "Run database-aware maintenance, retaining one hour of table history.",
+                "Remove duplicate embedding copies from older indexes, then compact and prune old table history.",
             },
             {
               label: "Remove workspace index",

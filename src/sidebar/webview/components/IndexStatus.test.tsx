@@ -128,3 +128,27 @@ describe("IndexStatus semantic search", () => {
     expect(screen.queryByText("Learn More")).toBeNull();
   });
 });
+
+describe("IndexStatus disk usage", () => {
+  function renderIndex(indexStatus: SidebarState["indexStatus"]) {
+    render(
+      <IndexStatus
+        state={{ indexStatus } as SidebarState}
+        postCommand={vi.fn() as unknown as PostCommand}
+      />,
+    );
+  }
+
+  it("shows how much disk the index uses when idle", () => {
+    renderIndex({ state: "idle", storeBytes: 14.2 * 1024 ** 3 });
+    expect(screen.getByText("Using 14.2 GB on disk")).toBeTruthy();
+  });
+
+  it("hides the size while indexing or before it is measured", () => {
+    renderIndex({ state: "indexing", storeBytes: 1024 });
+    expect(screen.queryByText(/on disk/)).toBeNull();
+    cleanup();
+    renderIndex({ state: "idle" });
+    expect(screen.queryByText(/on disk/)).toBeNull();
+  });
+});

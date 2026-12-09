@@ -15,6 +15,8 @@ import {
   withRetrievalStoreLock,
 } from "../storage/retrieval/retrievalStoreLock.js";
 import { measureReclaimedBytes } from "./storeDiskUsage.js";
+import { slimLegacyChunkPayloads } from "../storage/retrieval/LanceDbRetrievalRepository.js";
+import { RETRIEVAL_TABLES } from "../storage/retrieval/lanceDbSchemas.js";
 
 const STORE_ID_PATTERN = /^workspace-[a-f0-9]{24}$/;
 const MAX_SIZE_ENTRIES = 1_000_000;
@@ -150,18 +152,35 @@ export async function maintainIndexStorage(
       >[] = [];
       try {
         connection = await connect(storeRoot);
-        for (const name of await connection.tableNames())
-          tables.push(await connection.openTable(name));
+        const tablesByName = new Map<string, (typeof tables)[number]>();
+        for (const name of await connection.tableNames()) {
+          const table = await connection.openTable(name);
+          tables.push(table);
+          tablesByName.set(name, table);
+        }
+        const chunks = tablesByName.get(RETRIEVAL_TABLES.chunks);
+        const metadata = tablesByName.get(RETRIEVAL_TABLES.metadata);
         // Lance's prune statistics leave out old version manifests and can
         // report nothing while files were removed, so measure the folder.
         const { bytesReclaimed } = await measureReclaimedBytes(
           storeRoot,
           async () => {
+            // Stores that have not been opened since chunk payloads were
+            // slimmed still repeat each embedding as JSON text.
+            const slimmed =
+              chunks && metadata
+                ? await slimLegacyChunkPayloads({ chunks, metadata })
+                : false;
             for (const table of tables) {
+              // The caller confirmed no other window has this store open and
+              // the store lock is held, so the rewritten chunk files can be
+              // pruned now instead of after the usual retention window.
+              const retentionMs =
+                slimmed && table === chunks
+                  ? 0
+                  : RETRIEVAL_VERSION_RETENTION_MS;
               await table.optimize({
-                cleanupOlderThan: new Date(
-                  Date.now() - RETRIEVAL_VERSION_RETENTION_MS,
-                ),
+                cleanupOlderThan: new Date(Date.now() - retentionMs),
                 deleteUnverified: false,
               });
             }

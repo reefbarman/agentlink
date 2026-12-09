@@ -12,6 +12,7 @@ import {
 import { connect } from "@lancedb/lancedb";
 import { getCodeIndexWriterLeasePath } from "./codeIndexWriterLease.js";
 import { getCodeRetrievalStoreRoot } from "./codeRetrievalIdentity.js";
+import { retrievalMetadataSchema } from "../storage/retrieval/lanceDbSchemas.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
@@ -255,6 +256,66 @@ describe("index storage management", () => {
       expect(await preserved.countRows()).toBe(1);
     } finally {
       preserved.close();
+      verify.close();
+    }
+  });
+
+  it("slims legacy chunk payloads and prunes the replaced files", async () => {
+    const { globalStoragePath, root } = await makeStorage();
+    const storeRoot = await makeStore(
+      globalStoragePath,
+      path.join(root, "workspace"),
+    );
+    const embedding = Array.from({ length: 512 }, (_, index) => index / 512);
+    const legacy = (id: number) => ({
+      id: `chunk-${id}`,
+      embedding,
+      content: 'mentions ,"embedding":[9] in source text',
+    });
+    const connection = await connect(storeRoot);
+    const chunks = await connection.createTable(
+      "retrieval_chunks",
+      Array.from({ length: 50 }, (_, id) => ({
+        chunk_id: `chunk-${id}`,
+        payload_json: JSON.stringify(legacy(id)),
+      })),
+    );
+    const metadata = await connection.createEmptyTable(
+      "retrieval_metadata",
+      retrievalMetadataSchema(),
+    );
+    chunks.close();
+    metadata.close();
+    connection.close();
+
+    const result = await maintainIndexStorage(
+      globalStoragePath,
+      path.basename(storeRoot),
+      [],
+    );
+
+    expect(result.bytesReclaimed).toBeGreaterThan(0);
+    const verify = await connect(storeRoot);
+    const slimmed = await verify.openTable("retrieval_chunks");
+    const marker = await verify.openTable("retrieval_metadata");
+    try {
+      const rows = (await slimmed.query().toArray()) as Array<{
+        chunk_id: string;
+        payload_json: string;
+      }>;
+      expect(rows).toHaveLength(50);
+      for (const row of rows) {
+        const { embedding: _embedding, ...rest } = legacy(
+          Number(row.chunk_id.slice("chunk-".length)),
+        );
+        expect(row.payload_json).toBe(JSON.stringify(rest));
+      }
+      expect(await marker.query().toArray()).toEqual([
+        expect.objectContaining({ key: "slim_chunk_payloads" }),
+      ]);
+    } finally {
+      slimmed.close();
+      marker.close();
       verify.close();
     }
   });

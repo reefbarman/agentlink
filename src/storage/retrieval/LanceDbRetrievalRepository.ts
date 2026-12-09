@@ -2323,17 +2323,25 @@ function chunkRow(
  * before payloads were slimmed (see retrievalChunkPayload.ts). Without it an
  * existing store keeps its oversized rows until every file is re-indexed. The
  * marker keeps later optimizations from rescanning the payload column.
+ *
+ * Returns true when chunk rows were rewritten. The replaced data files stay on
+ * disk until a later prune removes the versions that reference them.
  */
-async function slimLegacyChunkPayloads(tables: RetrievalTables): Promise<void> {
+export async function slimLegacyChunkPayloads(
+  tables: Pick<RetrievalTables, "chunks" | "metadata">,
+): Promise<boolean> {
   const metadata = await readRows<MetadataRow>(tables.metadata);
-  if (metadataValue<boolean>(metadata, SLIM_CHUNK_PAYLOADS_KEY)) return;
+  if (metadataValue<boolean>(metadata, SLIM_CHUNK_PAYLOADS_KEY)) return false;
+  let rewritten = false;
   if ((await tables.chunks.countRows(LEGACY_CHUNK_EMBEDDING_PREDICATE)) > 0) {
     await tables.chunks.update({
       where: LEGACY_CHUNK_EMBEDDING_PREDICATE,
       valuesSql: { payload_json: STRIP_LEGACY_CHUNK_EMBEDDING_SQL },
     });
+    rewritten = true;
   }
   await upsertMetadataValue(tables.metadata, SLIM_CHUNK_PAYLOADS_KEY, true);
+  return rewritten;
 }
 
 function relationRow(relation: RetrievalRelationRecord): RelationRow {
