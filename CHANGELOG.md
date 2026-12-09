@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.112.4
+
+- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp ("exceeds the available context size"), LM Studio ("greater than the context length") and Gemini OpenAI-compatible ("exceeds the maximum number of tokens") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected.
+
 ## 1.112.3
 
 - Steering an ACP-backed background agent now fails with a clear explanation instead of appearing to succeed. Before, `steer_background_agent` reported the message as accepted, but ACP agents run a single prompt per process and never received it. ACP agents now report `canSteer: false` in their status, and the Agent Fleet steering control follows that. To change direction, wait for the result or kill the agent and start a replacement.

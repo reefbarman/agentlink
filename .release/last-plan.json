@@ -1,116 +1,162 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "d9d28198d571a87e7d8baa55fa44f1ed8fea4026",
-  "createdAt": "2026-12-09T03:58:26.671Z",
+  "sourceSha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+  "createdAt": "2026-12-09T04:31:26.765Z",
   "units": {
     "vscode": {
-      "published": "1.112.2",
-      "baselineRef": "v1.112.2",
-      "reserved": "1.112.2",
-      "commits": ["d9d28198d571a87e7d8baa55fa44f1ed8fea4026"],
-      "changes": [".release/changes/acp-background-steering-rejected.md"],
+      "published": "1.112.3",
+      "baselineRef": "v1.112.3",
+      "reserved": "1.112.3",
+      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
+      "changes": [".release/changes/context-too-long-wordings.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.112.3",
+      "version": "1.112.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.112.3",
+      "tag": "v1.112.4",
       "notes": [
         {
-          "sha": "d9d28198d571a87e7d8baa55fa44f1ed8fea4026",
-          "subject": "fix(background): reject steering for ACP background agents",
+          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+          "subject": "fix(condense): recognise more context-too-long rejections",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/acp-background-steering-rejected.md",
+          "file": ".release/changes/context-too-long-wordings.md",
           "breaking": false,
-          "note": "- Steering an ACP-backed background agent now fails with a clear explanation instead of appearing to succeed. Before, `steer_background_agent` reported the message as accepted, but ACP agents run a single prompt per process and never received it. ACP agents now report `canSteer: false` in their status, and the Agent Fleet steering control follows that. To change direction, wait for the result or kill the agent and start a replacement."
+          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
         }
       ]
     },
     "desktop": {
-      "published": "0.112.2",
-      "baselineRef": "desktop-v0.112.2",
-      "reserved": "0.112.2",
-      "commits": ["d9d28198d571a87e7d8baa55fa44f1ed8fea4026"],
-      "changes": [],
+      "published": "0.112.3",
+      "baselineRef": "desktop-v0.112.3",
+      "reserved": "0.112.3",
+      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
+      "changes": [".release/changes/context-too-long-wordings.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.112.3",
+      "version": "0.112.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.112.3",
+      "tag": "desktop-v0.112.4",
       "notes": [
         {
-          "sha": "d9d28198d571a87e7d8baa55fa44f1ed8fea4026",
-          "subject": "fix(background): reject steering for ACP background agents",
+          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+          "subject": "fix(condense): recognise more context-too-long rejections",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/context-too-long-wordings.md",
+          "breaking": false,
+          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+        }
+      ]
     },
     "cli": {
       "published": "0.77.2",
       "baselineRef": "cli-v0.77.2",
       "reserved": "0.77.2",
-      "commits": [],
-      "changes": [],
+      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
+      "changes": [".release/changes/context-too-long-wordings.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "0.77.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.77.3",
+      "notes": [
+        {
+          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+          "subject": "fix(condense): recognise more context-too-long rejections",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/context-too-long-wordings.md",
+          "breaking": false,
+          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+        }
+      ]
     },
     "sdk": {
       "published": "0.61.2",
       "baselineRef": "sdk-v0.61.2",
       "reserved": "0.61.2",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.82.2",
-      "baselineRef": "assistant-v0.82.2",
-      "reserved": "0.82.2",
-      "commits": ["d9d28198d571a87e7d8baa55fa44f1ed8fea4026"],
-      "changes": [],
+      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
+      "changes": [".release/changes/context-too-long-wordings.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.82.3",
+      "version": "0.61.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.82.3",
+      "tag": "sdk-v0.61.3",
       "notes": [
         {
-          "sha": "d9d28198d571a87e7d8baa55fa44f1ed8fea4026",
-          "subject": "fix(background): reject steering for ACP background agents",
+          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+          "subject": "fix(condense): recognise more context-too-long rejections",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/context-too-long-wordings.md",
+          "breaking": false,
+          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.82.3",
+      "baselineRef": "assistant-v0.82.3",
+      "reserved": "0.82.3",
+      "commits": ["0092fa5872087dc2ce4a51bde719c0a8281a9792"],
+      "changes": [".release/changes/context-too-long-wordings.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.82.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.82.4",
+      "notes": [
+        {
+          "sha": "0092fa5872087dc2ce4a51bde719c0a8281a9792",
+          "subject": "fix(condense): recognise more context-too-long rejections",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/context-too-long-wordings.md",
+          "breaking": false,
+          "note": "- More context-window rejections now trigger the automatic condense-and-retry instead of failing the turn. AgentLink now recognises llama.cpp (\"exceeds the available context size\"), LM Studio (\"greater than the context length\") and Gemini OpenAI-compatible (\"exceeds the maximum number of tokens\") errors, the `context_length_exceeded` error code, and these messages in any letter case. Before, those errors ended the turn even though condensing could have fixed them. Rate-limit and `max_tokens` output-limit errors are unaffected."
+        }
+      ]
     }
   }
 }
