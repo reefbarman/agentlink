@@ -82,13 +82,29 @@ function getLoadPath(skillPath: string): {
   return { loadPath: path.normalize(skillPath), shortened: false };
 }
 
+const DEFERRED_CHARS_ROUNDING = 1_000;
+
+/**
+ * Size hint shown to the model, rounded so small body edits do not change
+ * the prompt text. Non-empty skills never round down to zero.
+ */
+function roundDeferredChars(chars: number): number {
+  if (chars <= 0) return 0;
+  return Math.max(
+    DEFERRED_CHARS_ROUNDING,
+    Math.round(chars / DEFERRED_CHARS_ROUNDING) * DEFERRED_CHARS_ROUNDING,
+  );
+}
+
+// The content revision is deliberately not rendered: the host checks it
+// against the session catalog, and the model never uses it. Rendering it made
+// every SKILL.md body edit change the system prompt and break prompt caching.
 function renderEntry(entry: AdvertisedSkillCatalogEntry): string {
   const attrs = [
     `id="${xmlEscape(entry.id)}"`,
     `name="${xmlEscape(entry.name)}"`,
-    `revision="${xmlEscape(entry.revision)}"`,
     `path="${xmlEscape(entry.loadPath)}"`,
-    `deferred-chars="${entry.deferredChars}"`,
+    `deferred-chars="${roundDeferredChars(entry.deferredChars)}"`,
     entry.allowedTools?.length
       ? `allowed-tools="${xmlEscape(entry.allowedTools.join(","))}"`
       : undefined,

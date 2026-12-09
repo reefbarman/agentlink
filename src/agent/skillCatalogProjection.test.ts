@@ -62,7 +62,48 @@ describe("skill catalog projection", () => {
     ]);
     expect(left.catalogXml.match(/name="shared"/g)).toHaveLength(2);
     expect(left.catalogXml).toContain(`id="${first.id}"`);
-    expect(left.catalogXml).toContain(`revision="${first.revision}"`);
+    expect(left.catalogXml).not.toContain("revision=");
+    expect(left.catalogXml).not.toContain(first.revision);
+    expect(left.advertised.map((entry) => entry.revision)).toEqual([
+      second.revision,
+      first.revision,
+    ]);
+  });
+
+  it("keeps catalogXml unchanged for a body-only skill edit", () => {
+    const before = skill("project:agentlink:helper", {
+      revision: "a".repeat(64),
+      sourceChars: 4_120,
+    });
+    const after = skill("project:agentlink:helper", {
+      revision: "b".repeat(64),
+      sourceChars: 4_310,
+    });
+
+    const left = projectSkillCatalog([before], "/workspace", 8_000);
+    const right = projectSkillCatalog([after], "/workspace", 8_000);
+
+    expect(right.catalogXml).toBe(left.catalogXml);
+    expect(right.advertised[0]).toMatchObject({
+      revision: "b".repeat(64),
+      deferredChars: 4_310,
+    });
+    expect(right.revision).not.toBe(left.revision);
+  });
+
+  it("rounds the rendered deferred size without letting small skills show zero", () => {
+    const render = (sourceChars: number) =>
+      projectSkillCatalog(
+        [skill("project:agentlink:sized", { sourceChars })],
+        "/workspace",
+        8_000,
+      ).catalogXml.match(/deferred-chars="(\d+)"/)?.[1];
+
+    expect(render(0)).toBe("0");
+    expect(render(120)).toBe("1000");
+    expect(render(1_499)).toBe("1000");
+    expect(render(1_500)).toBe("2000");
+    expect(render(22_454)).toBe("22000");
   });
 
   it("shortens descriptions before omitting entries and reports every omission", () => {
@@ -122,7 +163,7 @@ describe("skill catalog projection", () => {
     expect(projected.sourceChars).toBe(1_234);
     expect(projected.deferredChars).toBe(1_234);
     expect(projected.catalogXml).toContain(`path="${exactPath}"`);
-    expect(projected.catalogXml).toContain('deferred-chars="1234"');
+    expect(projected.catalogXml).toContain('deferred-chars="1000"');
   });
 
   it("excludes disabled skills and escapes metadata safely", () => {
