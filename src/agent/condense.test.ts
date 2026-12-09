@@ -1262,7 +1262,9 @@ User wants to fix the condense resume bug for Codex after summarization.
 
     expect(complete).toHaveBeenCalled();
     expect(result.error).toBeUndefined();
-    expect(result.summary).toContain("deterministic resume anchor");
+    expect(result.summary).toContain(
+      "Unknown from transcript; rely on the canonical user messages above.",
+    );
     expect(result.validationWarnings).toEqual(
       expect.arrayContaining([
         expect.stringContaining("64,000-token budget"),

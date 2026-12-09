@@ -1,5 +1,6 @@
 import {
   buildDeterministicFallbackSummary,
+  CONDENSE_SUMMARY_SECTIONS,
   extractCondenseResumeAnchor,
   renderDeterministicSections,
 } from "./condensePrompt.js";
@@ -152,7 +153,7 @@ Not captured for this checkpoint.
 });
 
 describe("buildDeterministicFallbackSummary", () => {
-  it("preserves the unordered quoted user-message representation", () => {
+  it("uses the fixed checkpoint sections with quoted user messages", () => {
     expect(
       buildDeterministicFallbackSummary({
         userMessages: ["Investigate the issue", "Apply the fix"],
@@ -162,29 +163,39 @@ describe("buildDeterministicFallbackSummary", () => {
           currentTask: "Run validation",
         },
       }),
-    )
-      .toBe(`1. **Primary Request and Intent**: Continue the active work captured in the latest user message and pending task anchor.
-
-2. **Key Technical Concepts**: Unknown from transcript.
-
-3. **Files and Code Sections**: Unknown from transcript.
-
-4. **Errors and Fixes**: Unknown from transcript.
-
-5. **Problem Solving**: Use the deterministic resume anchor and canonical user messages below as the source of truth.
-
-6. **All User Messages**:
+    ).toBe(`### Objective
+Continue the active work captured in the latest user message and pending task anchor. User messages in this window:
 - "Investigate the issue"
 - "Apply the fix"
 
-7. **User Corrections & Behavioral Directives**: Unknown from transcript.
+### User Directives
+Unknown from transcript; rely on the canonical user messages above.
 
-8. **Pending Tasks**:
+### Important Details
+Unknown from transcript.
+
+### Work State
+- Completed: Unknown from transcript.
+- Active: "Run validation"
+- Blocked: Unknown from transcript.
+
+### Pending Next Steps
 - Run validation
 
-9. **Current Work**: Continue from this task: "Run validation". Latest user message: "Apply the fix".
+### Relevant Files
+Unknown from transcript.`);
+  });
 
-10. **Optional Next Step**: Resume work on "Run validation".`);
+  it("emits every fixed section in order", () => {
+    const output = buildDeterministicFallbackSummary({
+      userMessages: ["Go"],
+      pendingTasks: [],
+      resumeAnchor: { latestUserMessage: "Go", currentTask: "Go" },
+      priorSummary: "Earlier checkpoint text",
+    });
+    const headings = [...output.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+    expect(headings).toEqual([...CONDENSE_SUMMARY_SECTIONS]);
+    expect(output).toContain("Earlier checkpoint text");
   });
 
   it("preserves fallback markers for empty lists", () => {
@@ -197,9 +208,9 @@ describe("buildDeterministicFallbackSummary", () => {
       },
     });
 
-    expect(output).toContain("6. **All User Messages**:\n- None");
+    expect(output).toContain("User messages in this window:\n- None");
     expect(output).toContain(
-      "8. **Pending Tasks**:\n- None explicitly identified",
+      "### Pending Next Steps\n- None explicitly identified",
     );
   });
 });

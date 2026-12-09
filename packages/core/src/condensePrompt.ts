@@ -149,6 +149,20 @@ function renderRecallAnchors(anchors?: CondenseRecallAnchors): string {
   return lines.length > 0 ? lines.join("\n") : "- None extracted";
 }
 
+/**
+ * Fixed checkpoint sections, in order. The summarizer must emit every heading,
+ * and the deterministic fallback uses the same structure so re-condensing can
+ * merge either form section by section.
+ */
+export const CONDENSE_SUMMARY_SECTIONS = [
+  "Objective",
+  "User Directives",
+  "Important Details",
+  "Work State",
+  "Pending Next Steps",
+  "Relevant Files",
+] as const;
+
 export function buildDeterministicFallbackSummary(
   options: CondensePromptContext,
 ): string {
@@ -162,19 +176,15 @@ export function buildDeterministicFallbackSummary(
   );
 
   const priorCheckpoint = options.priorSummary?.trim()
-    ? ` Preserve and consolidate this prior checkpoint:\n${options.priorSummary.trim()}`
+    ? `\n\nPrior checkpoint (preserve and consolidate):\n${options.priorSummary.trim()}`
     : "";
 
   return [
-    "1. **Primary Request and Intent**: Continue the active work captured in the latest user message and pending task anchor.",
-    "2. **Key Technical Concepts**: Unknown from transcript.",
-    "3. **Files and Code Sections**: Unknown from transcript.",
-    "4. **Errors and Fixes**: Unknown from transcript.",
-    `5. **Problem Solving**: Use the deterministic resume anchor and canonical user messages below as the source of truth.${priorCheckpoint}`,
-    `6. **All User Messages**:\n${allUserMessages}`,
-    "7. **User Corrections & Behavioral Directives**: Unknown from transcript.",
-    `8. **Pending Tasks**:\n${pendingTasks}`,
-    `9. **Current Work**: Continue from this task: "${options.resumeAnchor.currentTask}". Latest user message: "${options.resumeAnchor.latestUserMessage}".`,
-    `10. **Optional Next Step**: Resume work on "${options.resumeAnchor.currentTask}".`,
+    `### Objective\nContinue the active work captured in the latest user message and pending task anchor. User messages in this window:\n${allUserMessages}`,
+    "### User Directives\nUnknown from transcript; rely on the canonical user messages above.",
+    `### Important Details\nUnknown from transcript.${priorCheckpoint}`,
+    `### Work State\n- Completed: Unknown from transcript.\n- Active: "${options.resumeAnchor.currentTask}"\n- Blocked: Unknown from transcript.`,
+    `### Pending Next Steps\n${pendingTasks}`,
+    "### Relevant Files\nUnknown from transcript.",
   ].join("\n\n");
 }
