@@ -88,6 +88,16 @@ export interface IndexMaintenanceResult {
 const WATCHER_DEBOUNCE_MS = 2000;
 const WORKER_JOB_INACTIVITY_TIMEOUT_MS = 120_000;
 const WORKER_TERMINATION_GRACE_MS = 5_000;
+/**
+ * Automatic "embed missing chunks" retries after a run leaves chunks without
+ * vectors (usually transient rate-limit or network failures). The delay grows
+ * 4x per unproductive attempt (2, 8, 32 minutes) and stops after
+ * `EMBED_MISSING_MAX_UNPRODUCTIVE_ATTEMPTS` so chunks the API keeps rejecting
+ * do not cause an endless retry loop. A manual run resets the budget.
+ */
+const EMBED_MISSING_RETRY_BASE_MS = 2 * 60_000;
+const EMBED_MISSING_MAX_UNPRODUCTIVE_ATTEMPTS = 3;
+const EMBED_MISSING_BUSY_RECHECK_MS = 30_000;
 
 export class IndexerManager implements vscode.Disposable {
   private worker: ChildProcess | null = null;
@@ -120,6 +130,11 @@ export class IndexerManager implements vscode.Disposable {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly fileDiscovery: IndexableFileDiscovery;
 
+  // Automatic embed-missing retry state
+  private embedMissingTimer: ReturnType<typeof setTimeout> | null = null;
+  private embedMissingUnproductiveAttempts = 0;
+  private autoEmbedMissingRun: { embeddedBefore: number } | undefined;
+
   // Event emitter for status changes
   private readonly _onStatusChanged = new vscode.EventEmitter<IndexStatus>();
   readonly onStatusChanged = this._onStatusChanged.event;
@@ -149,6 +164,12 @@ export class IndexerManager implements vscode.Disposable {
     }
 
     this.cancelRequested = false;
+    this.clearEmbedMissingTimer();
+    const autoRun = this.autoEmbedMissingRun;
+    this.autoEmbedMissingRun = undefined;
+    // A user- or startup-initiated run is a fresh situation (new key, network
+    // back, etc.), so it gets a fresh automatic retry budget.
+    if (!autoRun) this.embedMissingUnproductiveAttempts = 0;
 
     try {
       const config = vscode.workspace.getConfiguration("agentlink");
@@ -336,6 +357,14 @@ export class IndexerManager implements vscode.Disposable {
         detail: undefined,
         lastCompleted: this.toLastCompleted(aggregateStats),
       });
+      if (autoRun) {
+        const embeddedAfter = aggregateStats.embeddedChunksInIndex ?? 0;
+        this.embedMissingUnproductiveAttempts =
+          embeddedAfter > autoRun.embeddedBefore
+            ? 0
+            : this.embedMissingUnproductiveAttempts + 1;
+      }
+      this.scheduleEmbedMissingRetry(aggregateStats);
     } catch (err) {
       const message = `Failed to start indexing: ${err}`;
       this.updateStatus({
@@ -458,6 +487,7 @@ export class IndexerManager implements vscode.Disposable {
 
   cancelIndexing(): void {
     this.cancelRequested = true;
+    this.clearEmbedMissingTimer();
 
     if (this.status.state === "discovering") {
       this.log("Cancel requested during discovery phase");
@@ -538,6 +568,7 @@ export class IndexerManager implements vscode.Disposable {
   dispose(): void {
     this.cancelRequested = true;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    this.clearEmbedMissingTimer();
     if (this.breakerRearmTimer) {
       clearTimeout(this.breakerRearmTimer);
       this.breakerRearmTimer = null;
@@ -1238,6 +1269,7 @@ export class IndexerManager implements vscode.Disposable {
         state: "idle",
         lastCompleted: this.toLastCompleted(aggregateStats),
       });
+      this.scheduleEmbedMissingRetry(aggregateStats);
     } catch (err) {
       this.restoreIncrementalClaim(
         filteringComplete ? retryAdded : claimedAdded,
@@ -1259,6 +1291,74 @@ export class IndexerManager implements vscode.Disposable {
     } finally {
       if (!restoredClaim) this.rearmPendingIncrementalUpdate();
     }
+  }
+
+  private clearEmbedMissingTimer(): void {
+    if (this.embedMissingTimer) {
+      clearTimeout(this.embedMissingTimer);
+      this.embedMissingTimer = null;
+    }
+  }
+
+  /**
+   * Schedules a background "embed missing chunks" pass when a finished run
+   * left measured chunks without vectors. Skipped when the run was cancelled,
+   * when embeddings are off, when the API rejected the credentials (that needs
+   * the user), or once the unproductive-attempt budget is spent.
+   */
+  private scheduleEmbedMissingRetry(stats: IndexStats): void {
+    if (this.cancelRequested || stats.cancelled) return;
+    if (this.status.state !== "idle") return;
+    if (this.status.lastCompleted?.embeddingError) return;
+    if (stats.embeddedChunksInIndex === undefined) return;
+    const missing =
+      stats.totalChunksInIndex -
+      stats.embeddedChunksInIndex -
+      (stats.unmeasuredChunksInIndex ?? 0);
+    if (missing <= 0) {
+      this.embedMissingUnproductiveAttempts = 0;
+      return;
+    }
+    if (
+      this.embedMissingUnproductiveAttempts >=
+      EMBED_MISSING_MAX_UNPRODUCTIVE_ATTEMPTS
+    ) {
+      return;
+    }
+    const config = vscode.workspace.getConfiguration("agentlink");
+    if (
+      !config.get<boolean>("semanticSearchEnabled", true) ||
+      !config.get<boolean>("semanticEmbeddingsEnabled", false)
+    ) {
+      return;
+    }
+    if (this.embedMissingTimer) return;
+
+    const delayMs =
+      EMBED_MISSING_RETRY_BASE_MS * 4 ** this.embedMissingUnproductiveAttempts;
+    this.log(
+      `${missing} indexed chunk(s) have no embedding; retrying automatically in ` +
+        `${Math.round(delayMs / 60_000)} minute(s)`,
+    );
+    this.armEmbedMissingTimer(delayMs);
+  }
+
+  private armEmbedMissingTimer(delayMs: number): void {
+    this.embedMissingTimer = setTimeout(() => {
+      this.embedMissingTimer = null;
+      if (this.cancelRequested) return;
+      if (this.status.state !== "idle" || this.activeWorkerJob) {
+        // Another run (or maintenance) is active; check again shortly.
+        this.armEmbedMissingTimer(EMBED_MISSING_BUSY_RECHECK_MS);
+        return;
+      }
+      this.autoEmbedMissingRun = {
+        embeddedBefore: this.status.lastCompleted?.embeddedChunksInIndex ?? 0,
+      };
+      this.log("Automatically embedding missing chunks");
+      void this.startIndexing(false, true);
+    }, delayMs);
+    this.embedMissingTimer.unref?.();
   }
 
   private cacheRequiresFullReindex(

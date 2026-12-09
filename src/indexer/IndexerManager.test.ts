@@ -563,6 +563,103 @@ describe("IndexerManager incremental ownership", () => {
   });
 });
 
+describe("IndexerManager automatic embed-missing retries", () => {
+  const workspaceApi = vscode.workspace as unknown as {
+    workspaceFolders: unknown[];
+    getWorkspaceFolder?: () => undefined;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resolveEmbeddingAuth.mockReset();
+    resolveEmbeddingAuth.mockResolvedValue({ bearerToken: "embedding-token" });
+    workspaceApi.workspaceFolders = [
+      { uri: vscode.Uri.file(workspaceRoot), name: "project", index: 0 },
+    ];
+    workspaceApi.getWorkspaceFolder = () => undefined;
+    vi.spyOn(vscode.workspace, "getConfiguration").mockImplementation(
+      (() =>
+        ({
+          get: <T>(key: string, defaultValue?: T) =>
+            key === "semanticEmbeddingsEnabled" ? (true as T) : defaultValue,
+        }) as vscode.WorkspaceConfiguration) as typeof vscode.workspace.getConfiguration,
+    );
+  });
+
+  afterEach(() => {
+    delete workspaceApi.getWorkspaceFolder;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function createStartManager(stats: () => IndexStats) {
+    const { manager, internals } = createManager();
+    (
+      internals.fileDiscovery as unknown as {
+        discoverIndexableFiles: () => Promise<string[]>;
+      }
+    ).discoverIndexableFiles = async () => [file("src/index.ts")];
+    internals.runWorkerJob.mockImplementation(async () => stats());
+    return { manager, internals };
+  }
+
+  const startJobs = (internals: ManagerInternals) =>
+    internals.runWorkerJob.mock.calls.map(
+      ([message]) => (message as { embedMissing?: boolean }).embedMissing,
+    );
+
+  it("embeds missing chunks automatically after a run leaves gaps", async () => {
+    let embedded = 8;
+    const { manager, internals } = createStartManager(() =>
+      cleanStats({ totalChunksInIndex: 10, embeddedChunksInIndex: embedded }),
+    );
+
+    await manager.startIndexing();
+    expect(startJobs(internals)).toEqual([false]);
+
+    embedded = 10;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(startJobs(internals)).toEqual([false, true]);
+
+    // Coverage is complete, so nothing further is scheduled.
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(2);
+    manager.dispose();
+  });
+
+  it("backs off and stops after repeated unproductive attempts", async () => {
+    const { manager, internals } = createStartManager(() =>
+      cleanStats({ totalChunksInIndex: 10, embeddedChunksInIndex: 8 }),
+    );
+
+    await manager.startIndexing();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(32 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(4);
+    manager.dispose();
+  });
+
+  it("does not retry when the API rejected the embedding credentials", async () => {
+    const { manager, internals } = createStartManager(() =>
+      cleanStats({
+        totalChunksInIndex: 10,
+        embeddedChunksInIndex: 8,
+        embeddingError: "invalid API key",
+      }),
+    );
+
+    await manager.startIndexing();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(internals.runWorkerJob).toHaveBeenCalledTimes(1);
+    manager.dispose();
+  });
+});
+
 describe("IndexerManager maintenance", () => {
   let storageRoot: string;
   const lastCompleted = {
