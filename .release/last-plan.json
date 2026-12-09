@@ -1,90 +1,84 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7703bad008614b6f1cc5a7a8cda5c06bd5d929f4",
-  "createdAt": "2026-12-09T05:44:49.794Z",
+  "sourceSha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+  "createdAt": "2026-12-09T06:08:55.365Z",
   "units": {
     "vscode": {
-      "published": "1.112.5",
-      "baselineRef": "v1.112.5",
-      "reserved": "1.112.5",
-      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
-      "changes": [".release/changes/skip-generated-files-in-index.md"],
+      "published": "1.113.0",
+      "baselineRef": "v1.113.0",
+      "reserved": "1.113.0",
+      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
+      "changes": [".release/changes/index-disk-usage-in-sidebar.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.113.0",
+      "version": "1.114.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.113.0",
+      "tag": "v1.114.0",
       "notes": [
         {
-          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
-          "subject": "feat(indexer): skip linguist-generated files in the code index",
+          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/skip-generated-files-in-index.md",
+          "file": ".release/changes/index-disk-usage-in-sidebar.md",
           "breaking": false,
-          "note": "- The codebase index now skips files marked `linguist-generated` in `.gitattributes`. Generated code (API clients, SQL bindings, protobuf output) can make up a large share of a repository and was bloating indexes and crowding search results. Skipped files are still found by exact-text search. Set `agentlink.indexGeneratedFiles` to `true` to index them again."
+          "note": "- The sidebar's **Codebase Index** section now shows how much disk space the current window's index uses, updated after each indexing run or **Free Up Space**. **AgentLink: Manage Index Storage** > **Compact and prune** now also removes the duplicate embedding copies that indexes built by older versions still carry. Before, only the open workspace's index was slimmed, so other workspaces stayed at their full size until they were opened again."
         }
       ]
     },
     "desktop": {
-      "published": "0.112.5",
-      "baselineRef": "desktop-v0.112.5",
-      "reserved": "0.112.5",
-      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
-      "changes": [".release/changes/skip-generated-files-in-index.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.113.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.113.0",
-      "notes": [
-        {
-          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
-          "subject": "feat(indexer): skip linguist-generated files in the code index",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/skip-generated-files-in-index.md",
-          "breaking": false,
-          "note": "- The codebase index now skips files marked `linguist-generated` in `.gitattributes`. Generated code (API clients, SQL bindings, protobuf output) can make up a large share of a repository and was bloating indexes and crowding search results. Skipped files are still found by exact-text search. Set `agentlink.indexGeneratedFiles` to `true` to index them again."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.77.3",
-      "baselineRef": "cli-v0.77.3",
-      "reserved": "0.77.3",
-      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
+      "published": "0.113.0",
+      "baselineRef": "desktop-v0.113.0",
+      "reserved": "0.113.0",
+      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.78.0",
+      "version": "0.114.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.78.0",
+      "tag": "desktop-v0.114.0",
       "notes": [
         {
-          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
-          "subject": "feat(indexer): skip linguist-generated files in the code index",
+          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "cli": {
+      "published": "0.78.0",
+      "baselineRef": "cli-v0.78.0",
+      "reserved": "0.78.0",
+      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.79.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.79.0",
+      "notes": [
+        {
+          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
           "breaking": false
         }
       ],
@@ -94,36 +88,47 @@
       "published": "0.61.3",
       "baselineRef": "sdk-v0.61.3",
       "reserved": "0.61.3",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.82.4",
-      "baselineRef": "assistant-v0.82.4",
-      "reserved": "0.82.4",
-      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
+      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.83.0",
+      "version": "0.62.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.83.0",
+      "tag": "sdk-v0.62.0",
       "notes": [
         {
-          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
-          "subject": "feat(indexer): skip linguist-generated files in the code index",
+          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.83.0",
+      "baselineRef": "assistant-v0.83.0",
+      "reserved": "0.83.0",
+      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.84.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.84.0",
+      "notes": [
+        {
+          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
+          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
           "breaking": false
         }
       ],

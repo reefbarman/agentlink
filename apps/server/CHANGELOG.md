@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.84.0
+
+- feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes
+
 ## 0.83.0
 
 - feat(indexer): skip linguist-generated files in the code index

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.114.0
+
+- The sidebar's **Codebase Index** section now shows how much disk space the current window's index uses, updated after each indexing run or **Free Up Space**. **AgentLink: Manage Index Storage** > **Compact and prune** now also removes the duplicate embedding copies that indexes built by older versions still carry. Before, only the open workspace's index was slimmed, so other workspaces stayed at their full size until they were opened again.
+
 ## 1.113.0
 
 - The codebase index now skips files marked `linguist-generated` in `.gitattributes`. Generated code (API clients, SQL bindings, protobuf output) can make up a large share of a repository and was bloating indexes and crowding search results. Skipped files are still found by exact-text search. Set `agentlink.indexGeneratedFiles` to `true` to index them again.
