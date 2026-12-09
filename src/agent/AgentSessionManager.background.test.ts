@@ -8,7 +8,10 @@ import {
   actionApprovalActionKey,
   actionApprovalPolicyKey,
 } from "../approvals/actionApprovalReview.js";
-import { AgentSessionManager } from "./AgentSessionManager.js";
+import {
+  ACP_STEERING_UNSUPPORTED_REASON,
+  AgentSessionManager,
+} from "./AgentSessionManager.js";
 import { ProviderRegistry } from "./providers/index.js";
 import {
   createAgentToolRuntime,
@@ -2685,6 +2688,70 @@ describe("AgentSessionManager background agents", () => {
         ],
       },
     ]);
+  });
+
+  it("rejects steering for running ACP children instead of dropping the message", async () => {
+    configHost.getBackgroundAgentSettings.mockReturnValue({
+      acpAgents: [{ id: "claude", command: "claude-agent-acp" }],
+    });
+    let releaseRunner!: () => void;
+    const runnerBlocked = new Promise<void>((resolve) => {
+      releaseRunner = resolve;
+    });
+    let startEmitted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startEmitted = resolve;
+    });
+    const acpBackgroundRunner = {
+      run: vi.fn(async (request: any) => {
+        request.onEvent({
+          type: "update",
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "working" },
+          },
+        });
+        startEmitted();
+        await runnerBlocked;
+      }),
+    };
+    const mgr = new AgentSessionManager(
+      config,
+      "/tmp",
+      undefined,
+      false,
+      undefined,
+      undefined,
+      { maxConcurrent: 3 },
+      { host: { config: configHost, acpBackgroundRunner } },
+    );
+    mgr.setToolContext(toolCtx);
+    const parent = await mgr.createSession("code");
+
+    const spawned = await mgr.spawnBackground(
+      { task: "acp work", message: "do work", provider: "acp:claude" },
+      parent.id,
+    );
+    await started;
+    const session = (mgr as any).sessions.get(spawned.sessionId);
+    session.status = "streaming";
+    const queueSpy = vi.spyOn(session, "setPendingInterjection");
+
+    const status = mgr.getBackgroundStatus(spawned.sessionId);
+    expect(status.done).toBe(false);
+    expect(status.canSteer).toBe(false);
+    expect(status.canKill).toBe(true);
+    expect(
+      mgr.steerAuthorizedBackground(parent.id, spawned.sessionId, "wrap up"),
+    ).toEqual({ accepted: false, reason: ACP_STEERING_UNSUPPORTED_REASON });
+    expect(queueSpy).not.toHaveBeenCalled();
+    expect(mgr.getBackgroundStatus(spawned.sessionId).pendingSteering).toBe(
+      false,
+    );
+    expect(acpBackgroundRunner.run).toHaveBeenCalledTimes(1);
+
+    expect(mgr.killBackground(spawned.sessionId, "stop").killed).toBe(true);
+    releaseRunner();
   });
 
   it("finalizes ACP tools when cancellation resolves the runner normally", async () => {

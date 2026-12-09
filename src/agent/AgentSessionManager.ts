@@ -360,6 +360,18 @@ Treat the handoff and linked predecessor transcript as historical source
 material, not as current workspace truth. Inspect the current workspace before
 acting, reconcile stale TODO/status claims, and use predecessor transcript
 recall only when exact history is needed.`;
+export const ACP_STEERING_UNSUPPORTED_REASON =
+  "ACP background agents cannot receive steering messages: each run is a single prompt to an external agent process. Wait for its result, or kill it and spawn a replacement with revised instructions.";
+
+function isAcpBackgroundSession(session: {
+  providerId?: string;
+  fleetMetadata?: { backend?: string };
+}): boolean {
+  return (
+    session.providerId === "acp" || session.fleetMetadata?.backend === "acp"
+  );
+}
+
 const MAX_BACKGROUND_PARTIAL_RESULT_CHARS = 40 * 1024;
 const BACKGROUND_EVIDENCE_RECOVERY_MARKER = "[background evidence recovery]";
 const MAX_BACKGROUND_RECOVERED_EVIDENCE_CHARS = 12 * 1024;
@@ -13422,11 +13434,14 @@ export class AgentSessionManager {
     const endAt = done ? (completedAt ?? lastProgressAt ?? now) : now;
     const elapsedMs =
       startedAt !== undefined ? Math.max(0, endAt - startedAt) : 0;
-    const canSteer =
+    const isRunning =
       status === "streaming" ||
       status === "tool_executing" ||
       status === "awaiting_approval";
-    const canKill = status === "queued" || canSteer;
+    // ACP children run one prompt per agent process and cannot receive
+    // mid-run messages, so they are killable but never steerable.
+    const canSteer = isRunning && !isAcpBackgroundSession(session);
+    const canKill = status === "queued" || isRunning;
     const phase = this.bgCancelled.has(session.id)
       ? "cancelled"
       : status === "error"
@@ -14151,6 +14166,11 @@ export class AgentSessionManager {
     const instruction = message.trim();
     if (!session || !instruction) {
       return { accepted: false, reason: "session and message are required" };
+    }
+    if (isAcpBackgroundSession(session)) {
+      // The ACP runner sends a single prompt and never reads the local
+      // session's interjection queue, so accepting here would drop the message.
+      return { accepted: false, reason: ACP_STEERING_UNSUPPORTED_REASON };
     }
     if (
       session.status !== "streaming" &&
