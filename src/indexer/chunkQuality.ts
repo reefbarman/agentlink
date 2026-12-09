@@ -1,3 +1,7 @@
+import {
+  surrogateSafeEnd,
+  surrogateSafeTruncate,
+} from "../util/surrogateSafeSlice.js";
 import type { Chunk } from "./types.js";
 
 export const MAX_CODE_INDEX_CHUNK_CHARS = 1_000;
@@ -84,17 +88,15 @@ function splitChunk(chunk: Chunk): Chunk[] {
     if (line.length <= MAX_CODE_INDEX_CHUNK_CHARS) continue;
     flushNormal(lineOffset);
     const sourceLine = chunk.startLine + lineOffset;
-    for (
-      let offset = 0;
-      offset < line.length;
-      offset += MAX_CODE_INDEX_CHUNK_CHARS
-    ) {
+    for (let offset = 0; offset < line.length;) {
+      const end = surrogateSafeEnd(line, offset, MAX_CODE_INDEX_CHUNK_CHARS);
       parts.push({
         ...chunk,
-        content: line.slice(offset, offset + MAX_CODE_INDEX_CHUNK_CHARS),
+        content: line.slice(offset, end),
         startLine: sourceLine,
         endLine: sourceLine,
       });
+      offset = end;
     }
     normalStart = lineOffset + 1;
   }
@@ -114,5 +116,8 @@ function buildEmbeddingContent(chunk: Chunk): string {
     `// ${chunk.relPath.replace(/\\/g, "/")}`,
     ...(scope.length > 0 ? [`// ${scope.join(" > ")}`] : []),
   ].join("\n");
-  return `${header}\n${body}`.slice(0, MAX_CODE_INDEX_EMBEDDING_CHARS);
+  return surrogateSafeTruncate(
+    `${header}\n${body}`,
+    MAX_CODE_INDEX_EMBEDDING_CHARS,
+  );
 }

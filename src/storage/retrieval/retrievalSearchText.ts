@@ -3,6 +3,7 @@ import type {
   RetrievalRelationRecord,
   RetrievalSourceDocument,
 } from "@agentlink/protocol/retrieval-records";
+import { surrogateSafeTruncate } from "../../util/surrogateSafeSlice.js";
 
 export const MAX_RETRIEVAL_CHUNK_METADATA_SEARCH_CHARS = 16_384;
 
@@ -65,7 +66,7 @@ function joinBounded(values: readonly string[], maxChars: number): string {
     }
     const remaining = maxChars - length;
     if (remaining <= 0) break;
-    const part = value.length > remaining ? value.slice(0, remaining) : value;
+    const part = surrogateSafeTruncate(value, remaining);
     parts.push(part);
     length += part.length;
   }

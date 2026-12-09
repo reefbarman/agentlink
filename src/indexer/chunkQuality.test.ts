@@ -7,6 +7,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Chunk } from "./types.js";
 
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
 function chunk(overrides: Partial<Chunk> = {}): Chunk {
   return {
     content: "export function search() { return true; }",
@@ -75,6 +78,21 @@ describe("finalizeCodeChunks", () => {
     expect(results.every((result) => result.symbolName === "search")).toBe(
       true,
     );
+  });
+
+  it("never splits a surrogate pair when hard-splitting a giant line", () => {
+    // The leading "a" puts every 1,000-unit boundary between an emoji's halves.
+    const giantLine = `a${"😀".repeat(MAX_CODE_INDEX_CHUNK_CHARS)}`;
+    const results = finalizeCodeChunks([chunk({ content: giantLine })]);
+
+    expect(results.map((result) => result.content).join("")).toBe(giantLine);
+    for (const result of results) {
+      expect(result.content).not.toMatch(LONE_SURROGATE);
+      expect(result.embeddingContent).not.toMatch(LONE_SURROGATE);
+      expect(result.content.length).toBeLessThanOrEqual(
+        MAX_CODE_INDEX_CHUNK_CHARS,
+      );
+    }
   });
 
   it("bounds retrieval text", () => {
