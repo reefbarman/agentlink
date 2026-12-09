@@ -20,6 +20,7 @@ import type { CodeIndexWriterLease } from "../../indexer/codeIndexWriterLease.js
 import { withCodeIndexWriterFence } from "../../indexer/codeIndexWriterLease.js";
 import {
   RETRIEVAL_STORE_MAINTENANCE_TIMEOUT_MS,
+  RETRIEVAL_VERSION_RETENTION_MS,
   type RetrievalStoreLockOptions,
 } from "./retrievalStoreLock.js";
 import {
@@ -81,7 +82,7 @@ interface StagedSourceVerification {
 }
 
 const MAX_STAGED_BATCH_RECORDS = 256;
-const STAGED_VERSION_RETENTION_MS = 60 * 60 * 1_000;
+
 const MAX_STAGED_PUBLICATION_RECORDS = 50_000;
 const COMPACT_MANIFEST_COLUMNS = [
   "publication_id",
@@ -513,7 +514,9 @@ export class LanceDbCodeIndexStagingRepository implements StagedRetrievalPublica
     await this.withTables(
       async (tables) => {
         const options = {
-          cleanupOlderThan: new Date(Date.now() - STAGED_VERSION_RETENTION_MS),
+          cleanupOlderThan: new Date(
+            Date.now() - RETRIEVAL_VERSION_RETENTION_MS,
+          ),
           deleteUnverified: false,
         };
         for (const table of Object.values(tables)) {

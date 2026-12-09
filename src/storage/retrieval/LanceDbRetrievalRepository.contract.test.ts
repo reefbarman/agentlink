@@ -1064,6 +1064,94 @@ describe("LanceDbRetrievalRepository persistence", () => {
     });
   });
 
+  it("stores each chunk embedding once, in the embedding column", async () => {
+    await withStore(async (root) => {
+      const repository = new LanceDbRetrievalRepository({
+        root,
+        embeddingDimensions: 3,
+      });
+      const request = publication("slim", "revision-slim");
+      try {
+        await repository.migrate(fingerprint);
+        await repository.preparePublication(request);
+        await repository.commitPublication(request.publicationId);
+
+        const rows = await readChunkRows(root);
+        expect(rows).toHaveLength(1);
+        expect(JSON.parse(rows[0]!.payload_json)).not.toHaveProperty(
+          "embedding",
+        );
+        expect(rows[0]!.embedding).toEqual([1, 0, 0]);
+
+        const { candidates } = await repository.query({
+          text: "durable retrieval",
+          mode: "lexical",
+          limit: 10,
+        });
+        expect(candidates.map((candidate) => candidate.chunk)).toEqual([
+          request.chunks[0],
+        ]);
+      } finally {
+        await repository.close();
+      }
+    });
+  });
+
+  it("slims legacy chunk payloads in place when optimizing", async () => {
+    await withStore(async (root) => {
+      const seeded = repository(root);
+      const request = publication("legacy", "revision-legacy");
+      await seeded.migrate(fingerprint);
+      await seeded.preparePublication(request);
+      await seeded.commitPublication(request.publicationId);
+      await seeded.close();
+
+      // Rows written before payloads were slimmed repeat the embedding. Source
+      // text that merely mentions an embedding key must survive the rewrite.
+      const legacyChunk = {
+        ...request.chunks[0]!,
+        content: 'mentions ,"embedding":[9] in source text',
+      };
+      const connection = await connect(root, { readConsistencyInterval: 0 });
+      const chunks = await connection.openTable("retrieval_chunks");
+      await chunks.update({
+        where: `chunk_id = '${legacyChunk.id}'`,
+        values: { payload_json: JSON.stringify(legacyChunk) },
+      });
+      chunks.close();
+      connection.close();
+      expect(JSON.parse((await readChunkRows(root))[0]!.payload_json)).toEqual(
+        legacyChunk,
+      );
+
+      const maintained = repository(root);
+      try {
+        await maintained.migrate(fingerprint);
+        await maintained.optimize();
+        const [row] = await readChunkRows(root);
+        const { embedding: _embedding, ...slim } = legacyChunk;
+        expect(row!.payload_json).toBe(JSON.stringify(slim));
+        expect(row!.embedding).toEqual([1, 0, 0]);
+
+        const { candidates } = await maintained.query({
+          text: "durable retrieval",
+          mode: "lexical",
+          limit: 10,
+        });
+        expect(candidates.map((candidate) => candidate.chunk)).toEqual([
+          legacyChunk,
+        ]);
+        // A later pass is a no-op for the already slimmed rows.
+        await maintained.optimize();
+        expect((await readChunkRows(root))[0]!.payload_json).toBe(
+          JSON.stringify(slim),
+        );
+      } finally {
+        await maintained.close();
+      }
+    });
+  });
+
   it("compacts fragmented chunk writes", async () => {
     await withStore(async (root) => {
       const repository = new LanceDbRetrievalRepository({
@@ -1093,6 +1181,22 @@ describe("LanceDbRetrievalRepository persistence", () => {
     });
   });
 });
+
+async function readChunkRows(
+  root: string,
+): Promise<Array<{ payload_json: string; embedding: number[] | null }>> {
+  const connection = await connect(root, { readConsistencyInterval: 0 });
+  const table = await connection.openTable("retrieval_chunks");
+  try {
+    const rows = await table.query().toArray();
+    return rows.map((row: { toJSON(): unknown }) =>
+      JSON.parse(JSON.stringify(row.toJSON())),
+    );
+  } finally {
+    table.close();
+    connection.close();
+  }
+}
 
 function repository(root: string): LanceDbRetrievalRepository {
   return new LanceDbRetrievalRepository({

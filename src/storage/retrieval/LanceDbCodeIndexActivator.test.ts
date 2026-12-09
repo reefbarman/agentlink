@@ -131,12 +131,20 @@ describe("LanceDbCodeIndexActivator", () => {
         deleted: false,
       }),
     ]);
-    expect(await jsonRows(activeChunks)).toEqual([
+    const activeChunkRows = (await jsonRows(activeChunks)) as Array<{
+      payload_json: string;
+      embedding: Iterable<number>;
+    }>;
+    expect(activeChunkRows).toEqual([
       expect.objectContaining({
         chunk_id: "chunk:2",
         generation: "generation:2",
       }),
     ]);
+    // The active copy keeps the embedding only in its vector column.
+    const { embedding: _embedding, ...slimChunk } = chunks[0]!;
+    expect(JSON.parse(activeChunkRows[0]!.payload_json)).toEqual(slimChunk);
+    expect([...activeChunkRows[0]!.embedding]).toEqual([1, 0, 0]);
     expect(await jsonRows(activeRelations)).toEqual([
       expect.objectContaining({
         relation_id: "relation:2",

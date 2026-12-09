@@ -20,6 +20,7 @@ import {
   retrievalRelationSchema,
   retrievalSourceSchema,
 } from "./lanceDbSchemas.js";
+import { toActiveChunkPayloadJson } from "./retrievalChunkPayload.js";
 
 interface ActiveTables {
   sources: Table;
@@ -373,7 +374,12 @@ async function copyTargetGeneration(
     );
     await addRows(
       ledger.row_kind === "chunk" ? active.chunks : active.relations,
-      rows,
+      ledger.row_kind === "chunk"
+        ? rows.map((row) => ({
+            ...row,
+            payload_json: toActiveChunkPayloadJson(String(row.payload_json)),
+          }))
+        : rows,
       ledger.row_kind === "chunk"
         ? retrievalChunkSchema(dimensions)
         : retrievalRelationSchema(),

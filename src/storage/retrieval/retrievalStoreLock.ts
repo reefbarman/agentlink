@@ -17,6 +17,14 @@ const DEFAULT_OPERATION_TIMEOUT_MS = 300_000;
  * running while it still holds the lock, so later operations fail as busy.
  */
 export const RETRIEVAL_STORE_MAINTENANCE_TIMEOUT_MS = 60 * 60 * 1_000;
+/**
+ * How long a prune keeps superseded table versions, and the data files only
+ * they reference. Compaction rewrites a table's under-filled fragments in
+ * full, so each retained version can pin a complete copy of a large chunks
+ * table: at one hour, an actively indexed 15 GB table kept four or five copies
+ * on disk. Ten minutes still far outlasts any single read of an older version.
+ */
+export const RETRIEVAL_VERSION_RETENTION_MS = 10 * 60 * 1_000;
 const DEFAULT_STALE_MS = 10_000;
 const RETRY_MS = 50;
 const execFileAsync = promisify(execFile);

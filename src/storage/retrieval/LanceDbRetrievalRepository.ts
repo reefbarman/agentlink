@@ -81,12 +81,20 @@ import {
 } from "../../indexer/codeIndexWriterLease.js";
 import {
   RETRIEVAL_STORE_MAINTENANCE_TIMEOUT_MS,
+  RETRIEVAL_VERSION_RETENTION_MS,
   withRetrievalStoreLock,
   type RetrievalStoreLockOptions,
 } from "./retrievalStoreLock.js";
 import { buildRetrievalChunkSearchText } from "./retrievalSearchText.js";
+import {
+  chunkRecordFromActiveRow,
+  LEGACY_CHUNK_EMBEDDING_PREDICATE,
+  serializeActiveChunkPayload,
+  STRIP_LEGACY_CHUNK_EMBEDDING_SQL,
+} from "./retrievalChunkPayload.js";
 
 const FINGERPRINT_KEY = "fingerprint";
+const SLIM_CHUNK_PAYLOADS_KEY = "slim_chunk_payloads";
 const METRICS_KEY = "aggregate_metrics";
 const NATIVE_CAPABILITIES_KEY = "native_capabilities";
 const NATIVE_INDEXES_DIRTY_KEY = "native_indexes_dirty";
@@ -110,9 +118,14 @@ const MAXIMUM_UNINDEXED_QUERY_CHUNKS = 2_048;
  * one row in rewrites the whole text index and often the main data file. On a
  * 142,698-row store that took about 16s and 840 MB, against about 9ms per text
  * query with 1,171 rows unindexed. Store optimization always indexes them.
+ *
+ * The allowance grows with the table (UNINDEXED_ROW_FRACTION), because folding
+ * rows in compacts the table, and until a fragment reaches about a million
+ * rows that rewrites the whole chunks table. A fixed 1,000 rows made every
+ * modest incremental job rewrite an 846k-row, 15 GB table.
  */
 export const MAX_UNINDEXED_ROWS = 1_000;
-const RETRIEVAL_VERSION_RETENTION_MS = 60 * 60 * 1_000;
+const UNINDEXED_ROW_FRACTION = 0.02;
 const REQUIRED_RETRIEVAL_TABLES = [
   RETRIEVAL_TABLES.sources,
   RETRIEVAL_TABLES.chunks,
@@ -1410,6 +1423,7 @@ export class LanceDbRetrievalRepository implements RetrievalRepository {
           (await tables.relations.countRows());
         let fragmentsRemoved = 0;
         let bytesReclaimed = 0;
+        await slimLegacyChunkPayloads(tables);
         await this.refreshNativeIndexesFromTables(tables);
         const options = {
           cleanupOlderThan: new Date(
@@ -1839,7 +1853,7 @@ export class LanceDbRetrievalRepository implements RetrievalRepository {
     for (const row of activeSourceRows(sourceRows)) {
       const chunks = deduplicateChunks(
         chunkRows.filter((chunk) => isRowForSource(chunk, row)),
-      ).map((chunk) => parseJson<RetrievalChunkRecord>(chunk.payload_json));
+      ).map(chunkRecordFromActiveRow);
       if (chunks.length === 0) continue;
       const source = parseJson<RetrievalSourceDocument>(row.payload_json);
       const request: RetrievalPublicationRequest = {
@@ -1868,7 +1882,7 @@ export class LanceDbRetrievalRepository implements RetrievalRepository {
       const source = parseJson<RetrievalSourceDocument>(row.payload_json);
       const chunks = state.chunks
         .filter((chunk) => isRowForSource(chunk, row))
-        .map((chunk) => parseJson<RetrievalChunkRecord>(chunk.payload_json));
+        .map(chunkRecordFromActiveRow);
       const relations = state.relations
         .filter((relation) => isRowForSource(relation, row))
         .map((relation) =>
@@ -2300,8 +2314,26 @@ function chunkRow(
     generation: chunk.generation,
     search_text: buildRetrievalChunkSearchText({ chunk, source, relations }),
     embedding: chunk.embedding,
-    payload_json: JSON.stringify(chunk),
+    payload_json: serializeActiveChunkPayload(chunk),
   };
+}
+
+/**
+ * One-time, in-place removal of the embedding copy from chunk payloads written
+ * before payloads were slimmed (see retrievalChunkPayload.ts). Without it an
+ * existing store keeps its oversized rows until every file is re-indexed. The
+ * marker keeps later optimizations from rescanning the payload column.
+ */
+async function slimLegacyChunkPayloads(tables: RetrievalTables): Promise<void> {
+  const metadata = await readRows<MetadataRow>(tables.metadata);
+  if (metadataValue<boolean>(metadata, SLIM_CHUNK_PAYLOADS_KEY)) return;
+  if ((await tables.chunks.countRows(LEGACY_CHUNK_EMBEDDING_PREDICATE)) > 0) {
+    await tables.chunks.update({
+      where: LEGACY_CHUNK_EMBEDDING_PREDICATE,
+      valuesSql: { payload_json: STRIP_LEGACY_CHUNK_EMBEDDING_SQL },
+    });
+  }
+  await upsertMetadataValue(tables.metadata, SLIM_CHUNK_PAYLOADS_KEY, true);
 }
 
 function relationRow(relation: RetrievalRelationRecord): RelationRow {
@@ -2324,12 +2356,20 @@ function publicationRow(request: RetrievalPublicationRequest): PublicationRow {
   };
 }
 
+async function unindexedRowLimit(table: Table): Promise<number> {
+  return Math.max(
+    MAX_UNINDEXED_ROWS,
+    Math.floor((await table.countRows()) * UNINDEXED_ROW_FRACTION),
+  );
+}
+
 const defaultIndexOperations: LanceDbRetrievalIndexOperations = {
   async createLexical(table) {
     const indexes = await table.listIndices();
     if (indexes.some((index) => index.name === LEXICAL_INDEX_NAME)) {
       const stats = await table.indexStats(LEXICAL_INDEX_NAME);
-      if (stats && stats.numUnindexedRows <= MAX_UNINDEXED_ROWS) return;
+      if (stats && stats.numUnindexedRows <= (await unindexedRowLimit(table)))
+        return;
       await table.optimize({
         cleanupOlderThan: new Date(Date.now() - RETRIEVAL_VERSION_RETENTION_MS),
         deleteUnverified: false,
@@ -2346,14 +2386,18 @@ const defaultIndexOperations: LanceDbRetrievalIndexOperations = {
   async createScalar(table) {
     const indexes = await table.listIndices();
     let maintenanceRequired = false;
+    let limit: number | undefined;
     for (const [column, name] of [
       ["source_id", SOURCE_INDEX_NAME],
       ["generation", GENERATION_INDEX_NAME],
     ]) {
       if (indexes.some((index) => index.name === name)) {
         const stats = await table.indexStats(name);
-        maintenanceRequired ||=
-          (stats?.numUnindexedRows ?? 0) > MAX_UNINDEXED_ROWS;
+        const unindexed = stats?.numUnindexedRows ?? 0;
+        if (unindexed > MAX_UNINDEXED_ROWS) {
+          limit ??= await unindexedRowLimit(table);
+          maintenanceRequired ||= unindexed > limit;
+        }
         continue;
       }
       await table.createIndex(column, {

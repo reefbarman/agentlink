@@ -9,12 +9,16 @@ import {
 import { canonicalizePath } from "../util/canonicalPath.js";
 import { connect } from "../storage/retrieval/lanceDbRuntime.js";
 import { getCodeIndexWriterLeasePath } from "./codeIndexWriterLease.js";
-import { withRetrievalStoreLock } from "../storage/retrieval/retrievalStoreLock.js";
+import {
+  RETRIEVAL_STORE_MAINTENANCE_TIMEOUT_MS,
+  RETRIEVAL_VERSION_RETENTION_MS,
+  withRetrievalStoreLock,
+} from "../storage/retrieval/retrievalStoreLock.js";
+import { measureReclaimedBytes } from "./storeDiskUsage.js";
 
 const STORE_ID_PATTERN = /^workspace-[a-f0-9]{24}$/;
 const MAX_SIZE_ENTRIES = 1_000_000;
 const MAX_SIZE_DEPTH = 64;
-const OPTIMIZE_RETENTION_MS = 60 * 60 * 1_000;
 
 export interface IndexStorageEntry {
   id: string;
@@ -131,35 +135,46 @@ export async function maintainIndexStorage(
 ): Promise<{ bytesReclaimed?: number }> {
   const storeRoot = resolveStoreRoot(globalStoragePath, entryId);
   await assertNoSymlinkPath(globalStoragePath, storeRoot);
-  return withRetrievalStoreLock(storeRoot, async () => {
-    const identity = await inspectStore(
-      globalStoragePath,
-      entryId,
-      protectedWorkspaceRoots,
-    );
-    if (identity.blockedReason) throw new Error(identity.blockedReason);
-    let connection: Awaited<ReturnType<typeof connect>> | undefined;
-    const tables: Awaited<
-      ReturnType<Awaited<ReturnType<typeof connect>>["openTable"]>
-    >[] = [];
-    try {
-      connection = await connect(storeRoot);
-      for (const name of await connection.tableNames())
-        tables.push(await connection.openTable(name));
-      let bytesReclaimed = 0;
-      for (const table of tables) {
-        const outcome = await table.optimize({
-          cleanupOlderThan: new Date(Date.now() - OPTIMIZE_RETENTION_MS),
-          deleteUnverified: false,
-        });
-        bytesReclaimed += outcome.prune.bytesRemoved;
+  return withRetrievalStoreLock(
+    storeRoot,
+    async () => {
+      const identity = await inspectStore(
+        globalStoragePath,
+        entryId,
+        protectedWorkspaceRoots,
+      );
+      if (identity.blockedReason) throw new Error(identity.blockedReason);
+      let connection: Awaited<ReturnType<typeof connect>> | undefined;
+      const tables: Awaited<
+        ReturnType<Awaited<ReturnType<typeof connect>>["openTable"]>
+      >[] = [];
+      try {
+        connection = await connect(storeRoot);
+        for (const name of await connection.tableNames())
+          tables.push(await connection.openTable(name));
+        // Lance's prune statistics leave out old version manifests and can
+        // report nothing while files were removed, so measure the folder.
+        const { bytesReclaimed } = await measureReclaimedBytes(
+          storeRoot,
+          async () => {
+            for (const table of tables) {
+              await table.optimize({
+                cleanupOlderThan: new Date(
+                  Date.now() - RETRIEVAL_VERSION_RETENTION_MS,
+                ),
+                deleteUnverified: false,
+              });
+            }
+          },
+        );
+        return bytesReclaimed > 0 ? { bytesReclaimed } : {};
+      } finally {
+        for (const table of tables) table.close();
+        await connection?.close();
       }
-      return bytesReclaimed > 0 ? { bytesReclaimed } : {};
-    } finally {
-      for (const table of tables) table.close();
-      await connection?.close();
-    }
-  });
+    },
+    { operationTimeoutMs: RETRIEVAL_STORE_MAINTENANCE_TIMEOUT_MS },
+  );
 }
 
 async function inspectStore(
