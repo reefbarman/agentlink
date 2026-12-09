@@ -283,6 +283,10 @@ import {
   type AppState,
   type LoadedInstructionDebugInfo,
 } from "../shared/chatProjection.js";
+import {
+  pruneCondenseDebugDumps,
+  truncateDebugText,
+} from "./condenseDebugArtifacts.js";
 import { stripMemoryCandidateReminders } from "../shared/memoryCandidates.js";
 import {
   normalizeAutoContinueMaxTurns,
@@ -13138,7 +13142,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const session = this.sessionManager?.getSession(sessionId);
     const { randomUUID: uuid } = require("crypto") as typeof import("crypto");
     const id = uuid().slice(0, 8);
-    const dir = path.join(projectRoot, ".agentlink", "debug", "condensing", id);
+    const condensingRoot = path.join(
+      projectRoot,
+      ".agentlink",
+      "debug",
+      "condensing",
+    );
+    const dir = path.join(condensingRoot, id);
     fs.mkdirSync(dir, { recursive: true });
 
     // Write summary result
@@ -13277,7 +13287,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
               transcriptLines.push(stripMemoryCandidateReminders(block.text));
             } else if (block.type === "tool_use") {
               transcriptLines.push(
-                `**Tool call:** ${block.name}\n\`\`\`json\n${JSON.stringify(block.input, null, 2)}\n\`\`\``,
+                `**Tool call:** ${block.name}\n\`\`\`json\n${truncateDebugText(JSON.stringify(block.input, null, 2) ?? "")}\n\`\`\``,
               );
             } else if (block.type === "tool_result") {
               const resultText = Array.isArray(block.content)
@@ -13288,7 +13298,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
                     .join("\n")
                 : String(block.content);
               transcriptLines.push(
-                `**Tool result** (id=${block.tool_use_id}):\n\`\`\`\n${resultText}\n\`\`\``,
+                `**Tool result** (id=${block.tool_use_id}):\n\`\`\`\n${truncateDebugText(resultText)}\n\`\`\``,
               );
             }
           }
@@ -13307,6 +13317,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.log(
       `[agent] condense debug exported to .agentlink/debug/condensing/${id}/`,
     );
+
+    const pruned = pruneCondenseDebugDumps(condensingRoot);
+    if (pruned.removed.length > 0) {
+      this.log(
+        `[agent] pruned ${pruned.removed.length} old condense debug dump(s)`,
+      );
+    }
+    for (const error of pruned.errors) {
+      this.log(`[agent] condense debug prune failed: ${error}`);
+    }
   }
 
   private async exportTranscript(

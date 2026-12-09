@@ -1592,6 +1592,16 @@ describe("session artifact routing", () => {
         projectAvailability: "available",
         getAllMessages: vi.fn(() => [
           { role: "user", content: "project B prompt" },
+          {
+            role: "user",
+            content: [
+              {
+                type: "tool_result",
+                tool_use_id: "tool-1",
+                content: "R".repeat(50_000),
+              },
+            ],
+          },
         ]),
       };
       (provider as unknown as { sessionManager: unknown }).sessionManager = {
@@ -1664,6 +1674,12 @@ describe("session artifact routing", () => {
           path.join(condenseRoot, condenseDirectories[0], "condense-result.md"),
         ),
       ).toBe(true);
+      const condenseTranscript = fs.readFileSync(
+        path.join(condenseRoot, condenseDirectories[0], "transcript.md"),
+        "utf-8",
+      );
+      expect(condenseTranscript).toContain("characters omitted");
+      expect(condenseTranscript.length).toBeLessThan(10_000);
       const transcriptRoot = path.join(rootB, ".agentlink", "transcripts");
       expect(fs.readdirSync(transcriptRoot)).toHaveLength(1);
       expect(mockOpenTextDocument).toHaveBeenCalledWith(
