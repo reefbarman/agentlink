@@ -140,19 +140,37 @@ export function getContextCondenseBudget(options: {
   };
 }
 
+/**
+ * Provider wordings for "the request is larger than the context window".
+ * Kept specific so unrelated errors that mention tokens (rate limits,
+ * `max_tokens` output limits) never trigger condensing.
+ */
+const CONTEXT_TOO_LONG_PATTERN = new RegExp(
+  [
+    "prompt is too long", // Anthropic
+    "exceeds the context window", // Codex / OpenAI Responses
+    "context length exceeded",
+    "maximum context length", // OpenAI, vLLM, OpenRouter
+    "exceeds the available context size", // llama.cpp server
+    "greater than the context length", // LM Studio
+    "exceeds the maximum number of tokens", // Gemini OpenAI-compatible endpoint
+  ].join("|"),
+  "i",
+);
+const CONTEXT_TOO_LONG_CODES = new Set([
+  "context_window_exceeded",
+  "context_length_exceeded",
+]);
+
 /** VS Code's context-too-long check for a failed model request. */
 export function isContextTooLongError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return (
-    message.includes("prompt is too long") ||
-    message.includes("exceeds the context window") ||
-    message.includes("context length exceeded") ||
-    message.includes("maximum context length") ||
-    (typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === "context_window_exceeded")
-  );
+  if (CONTEXT_TOO_LONG_PATTERN.test(message)) return true;
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return false;
+  }
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && CONTEXT_TOO_LONG_CODES.has(code);
 }
 
 const APPROX_CHARS_PER_TOKEN = 4;

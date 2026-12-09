@@ -6,6 +6,7 @@ import {
   isNonReplayableResponsesError,
   CodexTurnState,
 } from "@agentlink/core/codex";
+import { isContextTooLongError } from "@agentlink/core";
 import { buildModeSwitchSkippedPayload } from "@agentlink/core/interaction-tools";
 import * as fs from "fs/promises";
 import * as path from "path";
@@ -2368,16 +2369,11 @@ export class AgentEngine {
           }
 
           // Context too long: auto-condense and retry rather than failing.
+          // Check the built message too: it can carry provider body text that
+          // the raw error's message omits.
           const isContextTooLong =
-            streamErrMsg.includes("prompt is too long") ||
-            streamErrMsg.includes("exceeds the context window") ||
-            streamErrMsg.includes("context length exceeded") ||
-            streamErrMsg.includes("maximum context length") ||
-            (streamErr &&
-              typeof streamErr === "object" &&
-              "code" in streamErr &&
-              (streamErr as { code?: string }).code ===
-                "context_window_exceeded");
+            isContextTooLongError(streamErr) ||
+            isContextTooLongError(streamErrMsg);
           if (!nonReplayable && isContextTooLong) {
             if (!contextTooLongCondenseAttempted) {
               contextTooLongCondenseAttempted = true;

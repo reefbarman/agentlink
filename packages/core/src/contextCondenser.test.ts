@@ -738,6 +738,60 @@ describe("condense helpers", () => {
     expect(isContextTooLongError(new Error("rate limited"))).toBe(false);
   });
 
+  it.each([
+    ["Anthropic", "prompt is too long: 210000 tokens > 200000 maximum"],
+    [
+      "OpenAI-compatible",
+      "This model's maximum context length is 128000 tokens. However, your messages resulted in 131072 tokens.",
+    ],
+    [
+      "llama.cpp",
+      "the request exceeds the available context size, try increasing it",
+    ],
+    [
+      "LM Studio",
+      "Trying to keep the first 9000 tokens when context the overflows. However, the model is loaded with context length of only 8192 tokens, which is not enough. Try to load the model with a larger context length, or provide a shorter input. Request is greater than the context length",
+    ],
+    [
+      "Gemini OpenAI-compatible",
+      "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).",
+    ],
+    ["case variant", "Prompt Is Too Long"],
+    ["case variant", "MAXIMUM CONTEXT LENGTH reached"],
+  ])("recognises the %s context-too-long wording", (_provider, message) => {
+    expect(isContextTooLongError(new Error(message))).toBe(true);
+    expect(isContextTooLongError(message)).toBe(true);
+  });
+
+  it("recognises typed context-length codes without a matching message", () => {
+    for (const code of ["context_window_exceeded", "context_length_exceeded"]) {
+      expect(
+        isContextTooLongError(
+          Object.assign(new Error("Bad request"), { code }),
+        ),
+      ).toBe(true);
+    }
+    expect(isContextTooLongError({ code: "context_length_exceeded" })).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    "Rate limit reached for requests: 30000 tokens per minute. Please try again in 2s.",
+    "429 Too Many Requests: rate_limit_exceeded",
+    "max_tokens: 64000 > 32000, which is the maximum allowed number of output tokens for this model",
+    "max_tokens must be less than or equal to 16384",
+    "max_tokens is too large: 200000. This model supports at most 8192 completion tokens",
+    "Invalid API key",
+  ])("does not treat %j as context too long", (message) => {
+    expect(isContextTooLongError(new Error(message))).toBe(false);
+    expect(
+      isContextTooLongError(
+        Object.assign(new Error(message), { code: "rate_limit_exceeded" }),
+      ),
+    ).toBe(false);
+  });
+
   it("projects past a stored summary and strips markers", () => {
     const history: CoreModelMessage[] = [
       { role: "user", content: "first" },

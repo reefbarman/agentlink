@@ -543,6 +543,52 @@ describe("explicit skill selection request boundaries", () => {
     },
   );
 
+  it.each([
+    ["llama.cpp", "the request exceeds the available context size", true],
+    ["case variant", "Prompt Is Too Long", true],
+    [
+      "max_tokens output limit",
+      "max_tokens must be less than or equal to 16384",
+      false,
+    ],
+  ])(
+    "condenses and retries once for a %s rejection only when it means context too long",
+    async (_label, message, expectRetry) => {
+      const session = await makeSession();
+      session.addUserMessage("hi");
+      const provider = makeMockProvider();
+      let calls = 0;
+      const normalStream = provider.stream.bind(provider);
+      const stream = vi
+        .spyOn(provider, "stream")
+        .mockImplementation(async function* (request: StreamRequest) {
+          calls += 1;
+          if (calls === 1) {
+            request.onProviderRequestAttempt?.({ model: request.model });
+            throw Object.assign(new Error(message), { status: 400 });
+          }
+          yield* normalStream(request);
+        });
+      const engine = new AgentEngine(makeRegistry(provider));
+      const condense = vi
+        .spyOn(engine, "condenseSession")
+        .mockImplementation(async function* () {
+          yield { type: "condense_start", isAutomatic: true };
+          return true;
+        });
+
+      await collectEvents(engine.run(session)).catch(() => undefined);
+
+      expect(condense).toHaveBeenCalledTimes(expectRetry ? 1 : 0);
+      if (expectRetry) {
+        expect(condense.mock.calls[0]?.[5]).toMatchObject({
+          trigger: "context_too_long",
+        });
+        expect(stream).toHaveBeenCalledTimes(2);
+      }
+    },
+  );
+
   it("sends the session identity after the built system prompt", async () => {
     const session = await makeSession();
     session.systemPrompt = "base prompt";
