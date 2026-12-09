@@ -1,780 +1,194 @@
 {
-  "schemaVersion": 1,
-  "sourceSha": "fb41c3b316c73e5b4012f357a29eeb9d03fde5fd",
-  "createdAt": "2026-12-08T01:11:27.327Z",
-  "classifier": {
-    "model": "anthropic/claude-sonnet-5.5",
-    "fallbackModel": "openai/gpt-6.1-sol",
-    "omitted": []
-  },
-  "overrides": [],
+  "schemaVersion": 2,
+  "sourceSha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+  "createdAt": "2026-12-09T01:10:24.002Z",
   "units": {
     "vscode": {
-      "published": "1.111.3",
-      "baselineRef": "v1.111.3",
-      "reserved": "1.111.3",
+      "published": "1.112.0",
+      "baselineRef": "v1.112.0",
+      "reserved": "1.112.0",
       "commits": [
-        "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-        "38e390b925ba35c4c2ff312d7debd9b39df7c22f",
-        "605158a47ebe60f25cd9abfa8879502e502f2441",
-        "5a24d5a666b407f04a4462b1c04431718100946c",
-        "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-        "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-        "8330059be5682e99b1eb7b0bcc5e805c3e4bbbed",
-        "208e471f50f769a32b24e8d82b4a670112933261",
-        "942e6c59727acef9be9478714e4b1c8b38097bc9",
-        "26e5587b85034161e106e15debf52110c14fd7bf",
-        "2469f1e1956b7258e9968ce305fd708271bdab15",
-        "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-        "cf95dff78f9028544addcb47a77c064c32ab618e",
-        "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-        "e5816f34bb8aab41469c8c85aa681ff801811f37",
-        "97c922818c190a38cf01acb66d009ea25e675071"
+        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
       ],
-      "unknownPaths": [
-        "github-pages/oauth-client.json",
-        "site/.gitignore",
-        "site/.prettierignore",
-        "site/.prettierrc.json",
-        "site/astro.config.mjs",
-        "site/package-lock.json",
-        "site/package.json",
-        "site/scripts/sync-docs.mjs",
-        "site/src/components/landing/Command.astro",
-        "site/src/components/landing/Feature.astro",
-        "site/src/components/landing/Shot.astro",
-        "site/src/content.config.ts",
-        "site/src/pages/index.astro",
-        "site/src/styles/landing.css",
-        "site/src/styles/starlight.css",
-        "site/tsconfig.json"
-      ],
+      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.112.0",
-      "effectiveBump": "minor",
+      "version": "1.112.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.112.0",
+      "tag": "v1.112.1",
       "notes": [
         {
-          "sha": "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-          "subject": "fix(ask-agent): show reasoning as Thinking blocks and queue mid-turn sends",
-          "summary": "Ask Agent now shows the model's reasoning as Thinking blocks and folds completed runs into Activity groups, and a message sent mid-turn goes straight into the queue instead of appearing in the transcript first.",
+          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+          "subject": "ci(release): replace AI release classification with agent-written change files",
           "breaking": false
         },
         {
-          "sha": "38e390b925ba35c4c2ff312d7debd9b39df7c22f",
-          "subject": "fix(evals): support Antigravity models in the model bench",
-          "summary": "Model bench evals gain an optional concurrency cap, unique tool-call IDs per probe, and Gemini 4 Neon; this affects developer eval tooling only.",
+          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
           "breaking": false
-        },
+        }
+      ],
+      "changeNotes": [
         {
-          "sha": "605158a47ebe60f25cd9abfa8879502e502f2441",
-          "subject": "feat(indexer): embed only missing chunks without a full rebuild",
-          "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
-          "breaking": false
-        },
-        {
-          "sha": "5a24d5a666b407f04a4462b1c04431718100946c",
-          "subject": "feat(indexer): stop embedding on fatal OpenAI errors and show them in the sidebar",
-          "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
-          "breaking": false
-        },
-        {
-          "sha": "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-          "subject": "fix(indexer): treat non-rate-limit 429s like billing_not_active as fatal",
-          "summary": "Embedding requests that fail with non-rate-limit 429 errors such as billing_not_active are now treated as fatal instead of being retried.",
-          "breaking": false
-        },
-        {
-          "sha": "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-          "subject": "feat(ask-agent): grant read-only commands for folders of repositories",
-          "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-          "breaking": false
-        },
-        {
-          "sha": "8330059be5682e99b1eb7b0bcc5e805c3e4bbbed",
-          "subject": "fix(mcp): activate project MCP hubs without waiting for the slowest server",
-          "summary": "Project MCP hub reloads now activate after a 5-second wait instead of waiting for the slowest server, so one slow remote server no longer hides the others.",
-          "breaking": false
-        },
-        {
-          "sha": "208e471f50f769a32b24e8d82b4a670112933261",
-          "subject": "fix(mcp): let manual sign-in preempt background connects to the same server",
-          "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-          "breaking": false
-        },
-        {
-          "sha": "942e6c59727acef9be9478714e4b1c8b38097bc9",
-          "subject": "fix(core): stop replaying other providers' thinking as reasoning_content",
-          "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-          "breaking": false
-        },
-        {
-          "sha": "26e5587b85034161e106e15debf52110c14fd7bf",
-          "subject": "fix(worktree): run /review and /worktree from a brand new chat",
-          "summary": "The /review and /worktree slash commands now work from a brand new chat that has no session yet.",
-          "breaking": false
-        },
-        {
-          "sha": "2469f1e1956b7258e9968ce305fd708271bdab15",
-          "subject": "feat(mcp): identify AgentLink with a client ID metadata document",
-          "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-          "breaking": false
-        },
-        {
-          "sha": "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-          "subject": "fix(mcp): show and recover a sign-in that never returns",
-          "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-          "breaking": false
-        },
-        {
-          "sha": "cf95dff78f9028544addcb47a77c064c32ab618e",
-          "subject": "feat(site): add product landing page and docs site on GitHub Pages",
-          "summary": "Adds a product landing page and generated docs site under site/ on GitHub Pages; this does not change any shipped product behavior.",
-          "breaking": false
-        },
-        {
-          "sha": "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-          "subject": "feat(indexer): remove orphaned indexes in bulk from Manage Index Storage",
-          "summary": "Manage Index Storage can now remove all orphaned indexes (whose workspace folder no longer exists) in one confirmed action and marks them in the list.",
-          "breaking": false
-        },
-        {
-          "sha": "e5816f34bb8aab41469c8c85aa681ff801811f37",
-          "subject": "docs: lead installation with the VS Code Marketplace",
-          "summary": "Documentation, README and the bundled docs now lead installation with the VS Code Marketplace, with GitHub Releases as the alternative.",
-          "breaking": false
-        },
-        {
-          "sha": "97c922818c190a38cf01acb66d009ea25e675071",
-          "subject": "fix(webview): hide completed thinking blocks with no visible text",
-          "summary": "Completed Thinking blocks with no visible text are now hidden instead of rendering as an empty expandable box.",
-          "breaking": false
+          "file": ".release/changes/condense-summary-history-framing.md",
+          "breaking": false,
+          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
         }
       ]
     },
     "desktop": {
-      "published": "0.111.3",
-      "baselineRef": "desktop-v0.111.3",
-      "reserved": "0.111.3",
+      "published": "0.112.0",
+      "baselineRef": "desktop-v0.112.0",
+      "reserved": "0.112.0",
       "commits": [
-        "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-        "38e390b925ba35c4c2ff312d7debd9b39df7c22f",
-        "605158a47ebe60f25cd9abfa8879502e502f2441",
-        "5a24d5a666b407f04a4462b1c04431718100946c",
-        "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-        "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-        "8330059be5682e99b1eb7b0bcc5e805c3e4bbbed",
-        "208e471f50f769a32b24e8d82b4a670112933261",
-        "942e6c59727acef9be9478714e4b1c8b38097bc9",
-        "26e5587b85034161e106e15debf52110c14fd7bf",
-        "2469f1e1956b7258e9968ce305fd708271bdab15",
-        "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-        "cf95dff78f9028544addcb47a77c064c32ab618e",
-        "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-        "e5816f34bb8aab41469c8c85aa681ff801811f37",
-        "97c922818c190a38cf01acb66d009ea25e675071"
+        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
       ],
-      "unknownPaths": [
-        "github-pages/oauth-client.json",
-        "site/.gitignore",
-        "site/.prettierignore",
-        "site/.prettierrc.json",
-        "site/astro.config.mjs",
-        "site/package-lock.json",
-        "site/package.json",
-        "site/scripts/sync-docs.mjs",
-        "site/src/components/landing/Command.astro",
-        "site/src/components/landing/Feature.astro",
-        "site/src/components/landing/Shot.astro",
-        "site/src/content.config.ts",
-        "site/src/pages/index.astro",
-        "site/src/styles/landing.css",
-        "site/src/styles/starlight.css",
-        "site/tsconfig.json"
-      ],
+      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.112.0",
-      "effectiveBump": "minor",
+      "version": "0.112.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.112.0",
+      "tag": "desktop-v0.112.1",
       "notes": [
         {
-          "sha": "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-          "subject": "fix(ask-agent): show reasoning as Thinking blocks and queue mid-turn sends",
-          "summary": "Ask Agent now shows the model's reasoning as Thinking blocks and folds completed runs into Activity groups, and a message sent mid-turn goes straight into the queue instead of appearing in the transcript first.",
+          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+          "subject": "ci(release): replace AI release classification with agent-written change files",
           "breaking": false
         },
         {
-          "sha": "38e390b925ba35c4c2ff312d7debd9b39df7c22f",
-          "subject": "fix(evals): support Antigravity models in the model bench",
-          "summary": "Model bench evals gain an optional concurrency cap, unique tool-call IDs per probe, and Gemini 4 Neon; this affects developer eval tooling only.",
+          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
           "breaking": false
-        },
+        }
+      ],
+      "changeNotes": [
         {
-          "sha": "605158a47ebe60f25cd9abfa8879502e502f2441",
-          "subject": "feat(indexer): embed only missing chunks without a full rebuild",
-          "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
-          "breaking": false
-        },
-        {
-          "sha": "5a24d5a666b407f04a4462b1c04431718100946c",
-          "subject": "feat(indexer): stop embedding on fatal OpenAI errors and show them in the sidebar",
-          "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
-          "breaking": false
-        },
-        {
-          "sha": "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-          "subject": "fix(indexer): treat non-rate-limit 429s like billing_not_active as fatal",
-          "summary": "Embedding requests that fail with non-rate-limit 429 errors such as billing_not_active are now treated as fatal instead of being retried.",
-          "breaking": false
-        },
-        {
-          "sha": "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-          "subject": "feat(ask-agent): grant read-only commands for folders of repositories",
-          "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-          "breaking": false
-        },
-        {
-          "sha": "8330059be5682e99b1eb7b0bcc5e805c3e4bbbed",
-          "subject": "fix(mcp): activate project MCP hubs without waiting for the slowest server",
-          "summary": "Project MCP hub reloads now activate after a 5-second wait instead of waiting for the slowest server, so one slow remote server no longer hides the others.",
-          "breaking": false
-        },
-        {
-          "sha": "208e471f50f769a32b24e8d82b4a670112933261",
-          "subject": "fix(mcp): let manual sign-in preempt background connects to the same server",
-          "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-          "breaking": false
-        },
-        {
-          "sha": "942e6c59727acef9be9478714e4b1c8b38097bc9",
-          "subject": "fix(core): stop replaying other providers' thinking as reasoning_content",
-          "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-          "breaking": false
-        },
-        {
-          "sha": "26e5587b85034161e106e15debf52110c14fd7bf",
-          "subject": "fix(worktree): run /review and /worktree from a brand new chat",
-          "summary": "The /review and /worktree slash commands now work from a brand new chat that has no session yet.",
-          "breaking": false
-        },
-        {
-          "sha": "2469f1e1956b7258e9968ce305fd708271bdab15",
-          "subject": "feat(mcp): identify AgentLink with a client ID metadata document",
-          "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-          "breaking": false
-        },
-        {
-          "sha": "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-          "subject": "fix(mcp): show and recover a sign-in that never returns",
-          "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-          "breaking": false
-        },
-        {
-          "sha": "cf95dff78f9028544addcb47a77c064c32ab618e",
-          "subject": "feat(site): add product landing page and docs site on GitHub Pages",
-          "summary": "Adds a product landing page and generated docs site under site/ on GitHub Pages; this does not change any shipped product behavior.",
-          "breaking": false
-        },
-        {
-          "sha": "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-          "subject": "feat(indexer): remove orphaned indexes in bulk from Manage Index Storage",
-          "summary": "Manage Index Storage can now remove all orphaned indexes (whose workspace folder no longer exists) in one confirmed action and marks them in the list.",
-          "breaking": false
-        },
-        {
-          "sha": "e5816f34bb8aab41469c8c85aa681ff801811f37",
-          "subject": "docs: lead installation with the VS Code Marketplace",
-          "summary": "Documentation, README and the bundled docs now lead installation with the VS Code Marketplace, with GitHub Releases as the alternative.",
-          "breaking": false
-        },
-        {
-          "sha": "97c922818c190a38cf01acb66d009ea25e675071",
-          "subject": "fix(webview): hide completed thinking blocks with no visible text",
-          "summary": "Completed Thinking blocks with no visible text are now hidden instead of rendering as an empty expandable box.",
-          "breaking": false
+          "file": ".release/changes/condense-summary-history-framing.md",
+          "breaking": false,
+          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
         }
       ]
     },
     "cli": {
-      "published": "0.76.2",
-      "baselineRef": "cli-v0.76.2",
-      "reserved": "0.76.2",
+      "published": "0.77.0",
+      "baselineRef": "cli-v0.77.0",
+      "reserved": "0.77.0",
       "commits": [
-        "605158a47ebe60f25cd9abfa8879502e502f2441",
-        "5a24d5a666b407f04a4462b1c04431718100946c",
-        "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-        "208e471f50f769a32b24e8d82b4a670112933261",
-        "942e6c59727acef9be9478714e4b1c8b38097bc9",
-        "2469f1e1956b7258e9968ce305fd708271bdab15",
-        "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-        "cf95dff78f9028544addcb47a77c064c32ab618e",
-        "e5816f34bb8aab41469c8c85aa681ff801811f37"
+        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
       ],
-      "unknownPaths": [
-        "github-pages/oauth-client.json",
-        "site/.gitignore",
-        "site/.prettierignore",
-        "site/.prettierrc.json",
-        "site/astro.config.mjs",
-        "site/package-lock.json",
-        "site/package.json",
-        "site/scripts/sync-docs.mjs",
-        "site/src/components/landing/Command.astro",
-        "site/src/components/landing/Feature.astro",
-        "site/src/components/landing/Shot.astro",
-        "site/src/content.config.ts",
-        "site/src/pages/index.astro",
-        "site/src/styles/landing.css",
-        "site/src/styles/starlight.css",
-        "site/tsconfig.json"
-      ],
+      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.77.0",
-      "effectiveBump": "minor",
+      "version": "0.77.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.77.0",
+      "tag": "cli-v0.77.1",
       "notes": [
         {
-          "sha": "605158a47ebe60f25cd9abfa8879502e502f2441",
-          "subject": "feat(indexer): embed only missing chunks without a full rebuild",
-          "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
+          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+          "subject": "ci(release): replace AI release classification with agent-written change files",
           "breaking": false
         },
         {
-          "sha": "5a24d5a666b407f04a4462b1c04431718100946c",
-          "subject": "feat(indexer): stop embedding on fatal OpenAI errors and show them in the sidebar",
-          "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
+          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
           "breaking": false
-        },
+        }
+      ],
+      "changeNotes": [
         {
-          "sha": "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-          "subject": "feat(ask-agent): grant read-only commands for folders of repositories",
-          "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-          "breaking": false
-        },
-        {
-          "sha": "208e471f50f769a32b24e8d82b4a670112933261",
-          "subject": "fix(mcp): let manual sign-in preempt background connects to the same server",
-          "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-          "breaking": false
-        },
-        {
-          "sha": "942e6c59727acef9be9478714e4b1c8b38097bc9",
-          "subject": "fix(core): stop replaying other providers' thinking as reasoning_content",
-          "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-          "breaking": false
-        },
-        {
-          "sha": "2469f1e1956b7258e9968ce305fd708271bdab15",
-          "subject": "feat(mcp): identify AgentLink with a client ID metadata document",
-          "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-          "breaking": false
-        },
-        {
-          "sha": "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-          "subject": "fix(mcp): show and recover a sign-in that never returns",
-          "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-          "breaking": false
-        },
-        {
-          "sha": "cf95dff78f9028544addcb47a77c064c32ab618e",
-          "subject": "feat(site): add product landing page and docs site on GitHub Pages",
-          "summary": "Adds a product landing page and generated docs site under site/ on GitHub Pages; this does not change any shipped product behavior.",
-          "breaking": false
-        },
-        {
-          "sha": "e5816f34bb8aab41469c8c85aa681ff801811f37",
-          "subject": "docs: lead installation with the VS Code Marketplace",
-          "summary": "Documentation, README and the bundled docs now lead installation with the VS Code Marketplace, with GitHub Releases as the alternative.",
-          "breaking": false
+          "file": ".release/changes/condense-summary-history-framing.md",
+          "breaking": false,
+          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
         }
       ]
     },
     "sdk": {
-      "published": "0.60.1",
-      "baselineRef": "sdk-v0.60.1",
-      "reserved": "0.60.1",
-      "commits": [
-        "605158a47ebe60f25cd9abfa8879502e502f2441",
-        "5a24d5a666b407f04a4462b1c04431718100946c",
-        "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-        "208e471f50f769a32b24e8d82b4a670112933261",
-        "942e6c59727acef9be9478714e4b1c8b38097bc9",
-        "2469f1e1956b7258e9968ce305fd708271bdab15",
-        "35f4f29526aa931d0761c15f2b96bc7a91ab4f48"
-      ],
+      "published": "0.61.0",
+      "baselineRef": "sdk-v0.61.0",
+      "reserved": "0.61.0",
+      "commits": ["3187cf335ece872abd42ff4fc6d7827e4b9fdba3"],
+      "changes": [".release/changes/condense-summary-history-framing.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.61.0",
-      "effectiveBump": "minor",
+      "version": "0.61.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.61.0",
+      "tag": "sdk-v0.61.1",
       "notes": [
         {
-          "sha": "605158a47ebe60f25cd9abfa8879502e502f2441",
-          "subject": "feat(indexer): embed only missing chunks without a full rebuild",
-          "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
+          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
           "breaking": false
-        },
+        }
+      ],
+      "changeNotes": [
         {
-          "sha": "5a24d5a666b407f04a4462b1c04431718100946c",
-          "subject": "feat(indexer): stop embedding on fatal OpenAI errors and show them in the sidebar",
-          "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
-          "breaking": false
-        },
-        {
-          "sha": "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-          "subject": "feat(ask-agent): grant read-only commands for folders of repositories",
-          "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-          "breaking": false
-        },
-        {
-          "sha": "208e471f50f769a32b24e8d82b4a670112933261",
-          "subject": "fix(mcp): let manual sign-in preempt background connects to the same server",
-          "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-          "breaking": false
-        },
-        {
-          "sha": "942e6c59727acef9be9478714e4b1c8b38097bc9",
-          "subject": "fix(core): stop replaying other providers' thinking as reasoning_content",
-          "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-          "breaking": false
-        },
-        {
-          "sha": "2469f1e1956b7258e9968ce305fd708271bdab15",
-          "subject": "feat(mcp): identify AgentLink with a client ID metadata document",
-          "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-          "breaking": false
-        },
-        {
-          "sha": "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-          "subject": "fix(mcp): show and recover a sign-in that never returns",
-          "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-          "breaking": false
+          "file": ".release/changes/condense-summary-history-framing.md",
+          "breaking": false,
+          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
         }
       ]
     },
     "assistant": {
-      "published": "0.81.3",
-      "baselineRef": "assistant-v0.81.3",
-      "reserved": "0.81.3",
+      "published": "0.82.0",
+      "baselineRef": "assistant-v0.82.0",
+      "reserved": "0.82.0",
       "commits": [
-        "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-        "605158a47ebe60f25cd9abfa8879502e502f2441",
-        "5a24d5a666b407f04a4462b1c04431718100946c",
-        "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-        "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-        "208e471f50f769a32b24e8d82b4a670112933261",
-        "942e6c59727acef9be9478714e4b1c8b38097bc9",
-        "26e5587b85034161e106e15debf52110c14fd7bf",
-        "2469f1e1956b7258e9968ce305fd708271bdab15",
-        "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-        "cf95dff78f9028544addcb47a77c064c32ab618e",
-        "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-        "e5816f34bb8aab41469c8c85aa681ff801811f37",
-        "97c922818c190a38cf01acb66d009ea25e675071"
+        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
       ],
-      "unknownPaths": [
-        "github-pages/oauth-client.json",
-        "site/.gitignore",
-        "site/.prettierignore",
-        "site/.prettierrc.json",
-        "site/astro.config.mjs",
-        "site/package-lock.json",
-        "site/package.json",
-        "site/scripts/sync-docs.mjs",
-        "site/src/components/landing/Command.astro",
-        "site/src/components/landing/Feature.astro",
-        "site/src/components/landing/Shot.astro",
-        "site/src/content.config.ts",
-        "site/src/pages/index.astro",
-        "site/src/styles/landing.css",
-        "site/src/styles/starlight.css",
-        "site/tsconfig.json"
-      ],
+      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.82.0",
-      "effectiveBump": "minor",
+      "version": "0.82.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.82.0",
+      "tag": "assistant-v0.82.1",
       "notes": [
         {
-          "sha": "abc0c3af1cef1b919d6f1a4206476fda3ed143ad",
-          "subject": "fix(ask-agent): show reasoning as Thinking blocks and queue mid-turn sends",
-          "summary": "Ask Agent now shows the model's reasoning as Thinking blocks and folds completed runs into Activity groups, and a message sent mid-turn goes straight into the queue instead of appearing in the transcript first.",
+          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
+          "subject": "ci(release): replace AI release classification with agent-written change files",
           "breaking": false
         },
         {
-          "sha": "605158a47ebe60f25cd9abfa8879502e502f2441",
-          "subject": "feat(indexer): embed only missing chunks without a full rebuild",
-          "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
-          "breaking": false
-        },
-        {
-          "sha": "5a24d5a666b407f04a4462b1c04431718100946c",
-          "subject": "feat(indexer): stop embedding on fatal OpenAI errors and show them in the sidebar",
-          "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
-          "breaking": false
-        },
-        {
-          "sha": "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2",
-          "subject": "fix(indexer): treat non-rate-limit 429s like billing_not_active as fatal",
-          "summary": "Embedding requests that fail with non-rate-limit 429 errors such as billing_not_active are now treated as fatal instead of being retried.",
-          "breaking": false
-        },
-        {
-          "sha": "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900",
-          "subject": "feat(ask-agent): grant read-only commands for folders of repositories",
-          "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-          "breaking": false
-        },
-        {
-          "sha": "208e471f50f769a32b24e8d82b4a670112933261",
-          "subject": "fix(mcp): let manual sign-in preempt background connects to the same server",
-          "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-          "breaking": false
-        },
-        {
-          "sha": "942e6c59727acef9be9478714e4b1c8b38097bc9",
-          "subject": "fix(core): stop replaying other providers' thinking as reasoning_content",
-          "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-          "breaking": false
-        },
-        {
-          "sha": "26e5587b85034161e106e15debf52110c14fd7bf",
-          "subject": "fix(worktree): run /review and /worktree from a brand new chat",
-          "summary": "The /review and /worktree slash commands now work from a brand new chat that has no session yet.",
-          "breaking": false
-        },
-        {
-          "sha": "2469f1e1956b7258e9968ce305fd708271bdab15",
-          "subject": "feat(mcp): identify AgentLink with a client ID metadata document",
-          "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-          "breaking": false
-        },
-        {
-          "sha": "35f4f29526aa931d0761c15f2b96bc7a91ab4f48",
-          "subject": "fix(mcp): show and recover a sign-in that never returns",
-          "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-          "breaking": false
-        },
-        {
-          "sha": "cf95dff78f9028544addcb47a77c064c32ab618e",
-          "subject": "feat(site): add product landing page and docs site on GitHub Pages",
-          "summary": "Adds a product landing page and generated docs site under site/ on GitHub Pages; this does not change any shipped product behavior.",
-          "breaking": false
-        },
-        {
-          "sha": "2dbed993bc6dc0ee08b688ad304b9229d2de40fa",
-          "subject": "feat(indexer): remove orphaned indexes in bulk from Manage Index Storage",
-          "summary": "Manage Index Storage can now remove all orphaned indexes (whose workspace folder no longer exists) in one confirmed action and marks them in the list.",
-          "breaking": false
-        },
-        {
-          "sha": "e5816f34bb8aab41469c8c85aa681ff801811f37",
-          "subject": "docs: lead installation with the VS Code Marketplace",
-          "summary": "Documentation, README and the bundled docs now lead installation with the VS Code Marketplace, with GitHub Releases as the alternative.",
-          "breaking": false
-        },
-        {
-          "sha": "97c922818c190a38cf01acb66d009ea25e675071",
-          "subject": "fix(webview): hide completed thinking blocks with no visible text",
-          "summary": "Completed Thinking blocks with no visible text are now hidden instead of rendering as an empty expandable box.",
+          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
+          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
           "breaking": false
         }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/condense-summary-history-framing.md",
+          "breaking": false,
+          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+        }
       ]
-    }
-  },
-  "decisions": {
-    "052ed6811fa6e3a313e1918665133dae215bb31a": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Protected-git recovery guidance now tells callers to omit terminal_id, terminal_name and split_from on the native retry, since the sandbox terminal cannot run native commands.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "542f13ae1032a47e1864076103a802dac460d042": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "The assistant server now kills leftover background jobs in a command's process group when the command exits, so commands no longer hang when a job keeps the output pipes open.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "eeea020e6b650fed38a7d1f20e9645cfa579446a": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Raises the memory limit of the egress gateway and runner manager containers from 256m to 512m so they no longer get OOM-killed at startup while loading the server bundle.}]}</br>",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "52b0b2fa0dc76f7c9611a9293b68808f9dfa6f55": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "The chat question card is now capped at half the viewport height and scrolls internally, so a tall card no longer pushes the transcript off screen, especially on small screens.'",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "f1143d52df0dc098ff82f77b415e286dc2bcbedd": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Updates the VSIX packaging tool @vscode/vsce from 4.1.0 to 4.1.1, a build-time dependency bump for the VS Code extension package.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "abc0c3af1cef1b919d6f1a4206476fda3ed143ad": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Ask Agent now shows the model's reasoning as Thinking blocks and folds completed runs into Activity groups, and a message sent mid-turn goes straight into the queue instead of appearing in the transcript first.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "38e390b925ba35c4c2ff312d7debd9b39df7c22f": {
-      "bump": "none",
-      "breakingUnits": [],
-      "summary": "Model bench evals gain an optional concurrency cap, unique tool-call IDs per probe, and Gemini 4 Neon; this affects developer eval tooling only.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "605158a47ebe60f25cd9abfa8879502e502f2441": {
-      "bump": "minor",
-      "breakingUnits": [],
-      "summary": "Adds an Embed Missing Chunks command and sidebar button that embeds only files lacking embeddings, without a full index rebuild.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "5a24d5a666b407f04a4462b1c04431718100946c": {
-      "bump": "minor",
-      "breakingUnits": [],
-      "summary": "Indexing now stops sending embedding requests after fatal OpenAI errors (bad key, no model access, no quota) and shows the error in the sidebar with Set API Key and Open Output actions.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "65ba9b07d462d4fec6b34e5fcd3279a87b994ac2": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Embedding requests that fail with non-rate-limit 429 errors such as billing_not_active are now treated as fatal instead of being retried.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "8330059be5682e99b1eb7b0bcc5e805c3e4bbbed": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Project MCP hub reloads now activate after a 5-second wait instead of waiting for the slowest server, so one slow remote server no longer hides the others.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "208e471f50f769a32b24e8d82b4a670112933261": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Manual MCP sign-in or reconnect now preempts background connects to the same server URL instead of waiting behind them or losing fresh tokens.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "942e6c59727acef9be9478714e4b1c8b38097bc9": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "OpenAI-compatible requests no longer replay another provider's thinking as reasoning_content, avoiding rejections after a mid-session model switch.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "26e5587b85034161e106e15debf52110c14fd7bf": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "The /review and /worktree slash commands now work from a brand new chat that has no session yet.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "2469f1e1956b7258e9968ce305fd708271bdab15": {
-      "bump": "minor",
-      "breakingUnits": [],
-      "summary": "AgentLink identifies itself to MCP authorization servers with a Client ID Metadata Document, so sign-in works where Dynamic Client Registration is disabled; Desktop and CLI use a fixed callback path and re-register older clients.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "35f4f29526aa931d0761c15f2b96bc7a91ab4f48": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "A reauthentication waiting for a browser sign-in that never returns now shows as connecting with a sign-in hint, and Reauthenticate can replace the stuck attempt.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "cf95dff78f9028544addcb47a77c064c32ab618e": {
-      "bump": "none",
-      "breakingUnits": [],
-      "summary": "Adds a product landing page and generated docs site under site/ on GitHub Pages; this does not change any shipped product behavior.",
-      "coverage": "partial",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "2dbed993bc6dc0ee08b688ad304b9229d2de40fa": {
-      "bump": "minor",
-      "breakingUnits": [],
-      "summary": "Manage Index Storage can now remove all orphaned indexes (whose workspace folder no longer exists) in one confirmed action and marks them in the list.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "e5816f34bb8aab41469c8c85aa681ff801811f37": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Documentation, README and the bundled docs now lead installation with the VS Code Marketplace, with GitHub Releases as the alternative.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "97c922818c190a38cf01acb66d009ea25e675071": {
-      "bump": "patch",
-      "breakingUnits": [],
-      "summary": "Completed Thinking blocks with no visible text are now hidden instead of rendering as an empty expandable box.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
-    },
-    "8aab4bf283ad3e7e8fe8f5ba6f3233dee0554900": {
-      "bump": "minor",
-      "breakingUnits": [],
-      "summary": "Ask Agent can now be granted read-only command access to a folder, so it can audit folders containing several Git repositories; edits and escalation are refused there and the command card says Read-only folder.",
-      "coverage": "full",
-      "model": "anthropic/claude-sonnet-5.5",
-      "promptVersion": 1
     }
   }
 }

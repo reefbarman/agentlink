@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.112.1
+
+- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a "User Corrections" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction.
+
 ## 1.112.0
 
 - The README, the website and the bundled documentation now lead with installing AgentLink from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=agentlink.agentlink) (`code --install-extension agentlink.agentlink`), which picks the right build for your extension host and keeps it updated. The GitHub install script and manual VSIX download remain documented as alternatives.
