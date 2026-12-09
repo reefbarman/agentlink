@@ -1,83 +1,67 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
-  "createdAt": "2026-12-09T05:11:33.925Z",
+  "sourceSha": "7703bad008614b6f1cc5a7a8cda5c06bd5d929f4",
+  "createdAt": "2026-12-09T05:44:49.794Z",
   "units": {
     "vscode": {
-      "published": "1.112.4",
-      "baselineRef": "v1.112.4",
-      "reserved": "1.112.4",
-      "commits": [
-        "e1c8619653e0efd0613366f657be2c8f24d4ad68",
-        "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813"
-      ],
-      "changes": [".release/changes/smaller-code-indexes.md"],
+      "published": "1.112.5",
+      "baselineRef": "v1.112.5",
+      "reserved": "1.112.5",
+      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
+      "changes": [".release/changes/skip-generated-files-in-index.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.112.5",
-      "effectiveBump": "patch",
+      "version": "1.113.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.112.5",
+      "tag": "v1.113.0",
       "notes": [
         {
-          "sha": "e1c8619653e0efd0613366f657be2c8f24d4ad68",
-          "subject": "fix(condense): cap debug dumps and shorten transcript tool output",
-          "breaking": false
-        },
-        {
-          "sha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
-          "subject": "fix(indexer): stop code indexes ballooning to tens of gigabytes",
+          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
+          "subject": "feat(indexer): skip linguist-generated files in the code index",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/smaller-code-indexes.md",
+          "file": ".release/changes/skip-generated-files-in-index.md",
           "breaking": false,
-          "note": "- Codebase indexes take far less disk space. Each chunk's embedding was stored twice, once as a vector and again as text, and every maintenance pass rewrote the whole index while keeping old copies for an hour, so a large repository's index could reach tens of gigabytes (one reached 120 GB). Embeddings are now stored once, existing indexes are slimmed in place on their next maintenance pass, old copies are kept for 10 minutes, and small incremental updates no longer trigger a full rewrite. \"Free up space\" now reports the space actually freed on disk. Before, it often showed 0 B."
+          "note": "- The codebase index now skips files marked `linguist-generated` in `.gitattributes`. Generated code (API clients, SQL bindings, protobuf output) can make up a large share of a repository and was bloating indexes and crowding search results. Skipped files are still found by exact-text search. Set `agentlink.indexGeneratedFiles` to `true` to index them again."
         }
       ]
     },
     "desktop": {
-      "published": "0.112.4",
-      "baselineRef": "desktop-v0.112.4",
-      "reserved": "0.112.4",
-      "commits": [
-        "e1c8619653e0efd0613366f657be2c8f24d4ad68",
-        "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813"
-      ],
-      "changes": [".release/changes/smaller-code-indexes.md"],
+      "published": "0.112.5",
+      "baselineRef": "desktop-v0.112.5",
+      "reserved": "0.112.5",
+      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
+      "changes": [".release/changes/skip-generated-files-in-index.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.112.5",
-      "effectiveBump": "patch",
+      "version": "0.113.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.112.5",
+      "tag": "desktop-v0.113.0",
       "notes": [
         {
-          "sha": "e1c8619653e0efd0613366f657be2c8f24d4ad68",
-          "subject": "fix(condense): cap debug dumps and shorten transcript tool output",
-          "breaking": false
-        },
-        {
-          "sha": "883f50b442d2d78f20fe0b0d5a4b4ac4fa8e1813",
-          "subject": "fix(indexer): stop code indexes ballooning to tens of gigabytes",
+          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
+          "subject": "feat(indexer): skip linguist-generated files in the code index",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/smaller-code-indexes.md",
+          "file": ".release/changes/skip-generated-files-in-index.md",
           "breaking": false,
-          "note": "- Codebase indexes take far less disk space. Each chunk's embedding was stored twice, once as a vector and again as text, and every maintenance pass rewrote the whole index while keeping old copies for an hour, so a large repository's index could reach tens of gigabytes (one reached 120 GB). Embeddings are now stored once, existing indexes are slimmed in place on their next maintenance pass, old copies are kept for 10 minutes, and small incremental updates no longer trigger a full rewrite. \"Free up space\" now reports the space actually freed on disk. Before, it often showed 0 B."
+          "note": "- The codebase index now skips files marked `linguist-generated` in `.gitattributes`. Generated code (API clients, SQL bindings, protobuf output) can make up a large share of a repository and was bloating indexes and crowding search results. Skipped files are still found by exact-text search. Set `agentlink.indexGeneratedFiles` to `true` to index them again."
         }
       ]
     },
@@ -85,14 +69,25 @@
       "published": "0.77.3",
       "baselineRef": "cli-v0.77.3",
       "reserved": "0.77.3",
-      "commits": [],
+      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.78.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.78.0",
+      "notes": [
+        {
+          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
+          "subject": "feat(indexer): skip linguist-generated files in the code index",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
@@ -113,14 +108,25 @@
       "published": "0.82.4",
       "baselineRef": "assistant-v0.82.4",
       "reserved": "0.82.4",
-      "commits": [],
+      "commits": ["54d92501ff3ced9f632aee2fae6d892f1f1d4bed"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.83.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.83.0",
+      "notes": [
+        {
+          "sha": "54d92501ff3ced9f632aee2fae6d892f1f1d4bed",
+          "subject": "feat(indexer): skip linguist-generated files in the code index",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     }
   }
