@@ -1,192 +1,300 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-  "createdAt": "2026-12-09T01:10:24.002Z",
+  "sourceSha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+  "createdAt": "2026-12-09T02:08:34.995Z",
   "units": {
     "vscode": {
-      "published": "1.112.0",
-      "baselineRef": "v1.112.0",
-      "reserved": "1.112.0",
+      "published": "1.112.1",
+      "baselineRef": "v1.112.1",
+      "reserved": "1.112.1",
       "commits": [
-        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
+        "0c96edde041d6532f537e0c23c7e050bb18ac270",
+        "084cd6858a45aba691db1934f48b917942eb8fef",
+        "5896a818b4158c968aead9a5b7221bc9436a9d4c",
+        "94443a5d561dab0079a13e481490e51203cfcef8",
+        "8678583e1e68057fad0a2a968a74d96ed4a40df7"
       ],
-      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "changes": [
+        ".release/changes/skill-catalog-stable-on-body-edits.md",
+        ".release/changes/index-emoji-split-fix.md",
+        ".release/changes/skip-noop-prompt-rebuilds.md",
+        ".release/changes/auto-embed-missing-chunks.md",
+        ".release/changes/condense-quoted-transcript.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.112.1",
+      "version": "1.112.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.112.1",
+      "tag": "v1.112.2",
       "notes": [
         {
-          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-          "subject": "ci(release): replace AI release classification with agent-written change files",
+          "sha": "0c96edde041d6532f537e0c23c7e050bb18ac270",
+          "subject": "fix(condense): send the transcript to the summarizer as quoted data",
           "breaking": false
         },
         {
-          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
+          "sha": "084cd6858a45aba691db1934f48b917942eb8fef",
+          "subject": "fix(indexer): retry embedding missing chunks automatically",
+          "breaking": false
+        },
+        {
+          "sha": "5896a818b4158c968aead9a5b7221bc9436a9d4c",
+          "subject": "fix(prompt): skip provider resets on identical hot-reload rebuilds",
+          "breaking": false
+        },
+        {
+          "sha": "94443a5d561dab0079a13e481490e51203cfcef8",
+          "subject": "fix(indexer): never split surrogate pairs when chunking long lines",
+          "breaking": false
+        },
+        {
+          "sha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+          "subject": "fix(skills): keep the prompt catalog stable across skill body edits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/condense-summary-history-framing.md",
+          "file": ".release/changes/skill-catalog-stable-on-body-edits.md",
           "breaking": false,
-          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+          "note": "- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt."
+        },
+        {
+          "file": ".release/changes/index-emoji-split-fix.md",
+          "breaking": false,
+          "note": "- Codebase indexing no longer fails with \"Staged chunk materialization verification failed\" on files that contain very long lines of emoji or other characters outside the Basic Multilingual Plane. Previously, splitting such a line could cut a character in half, the stored text no longer matched what was written, and every following index run reported the same error without publishing that file or the rest of its batch."
+        },
+        {
+          "file": ".release/changes/skip-noop-prompt-rebuilds.md",
+          "breaking": false,
+          "note": "- Editing skills, instruction files or MCP servers no longer forces open chats to resend their whole conversation when the rebuilt system prompt hasn't actually changed. Before, every file-watcher event (an editor save can fire several) rebuilt every chat's prompt and reset its provider state, which made Codex sessions resend the full history on their next request. Bursts of skill and instruction file events are now grouped into one rebuild, and the output log records what triggered each rebuild and how many prompts changed."
+        },
+        {
+          "file": ".release/changes/auto-embed-missing-chunks.md",
+          "breaking": false,
+          "note": "- Semantic search now retries indexed chunks that are missing embeddings on its own, after 2, 8 and then 32 minutes, and stops when a retry embeds nothing new. Previously, chunks whose embedding requests failed (for example from rate limits or network errors) stayed unembedded until you clicked **Embed Missing Chunks**."
+        },
+        {
+          "file": ".release/changes/condense-quoted-transcript.md",
+          "breaking": false,
+          "note": "- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written."
         }
       ]
     },
     "desktop": {
-      "published": "0.112.0",
-      "baselineRef": "desktop-v0.112.0",
-      "reserved": "0.112.0",
+      "published": "0.112.1",
+      "baselineRef": "desktop-v0.112.1",
+      "reserved": "0.112.1",
       "commits": [
-        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
+        "0c96edde041d6532f537e0c23c7e050bb18ac270",
+        "084cd6858a45aba691db1934f48b917942eb8fef",
+        "5896a818b4158c968aead9a5b7221bc9436a9d4c",
+        "94443a5d561dab0079a13e481490e51203cfcef8",
+        "8678583e1e68057fad0a2a968a74d96ed4a40df7"
       ],
-      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "changes": [
+        ".release/changes/skill-catalog-stable-on-body-edits.md",
+        ".release/changes/index-emoji-split-fix.md",
+        ".release/changes/condense-quoted-transcript.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.112.1",
+      "version": "0.112.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.112.1",
+      "tag": "desktop-v0.112.2",
       "notes": [
         {
-          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-          "subject": "ci(release): replace AI release classification with agent-written change files",
+          "sha": "0c96edde041d6532f537e0c23c7e050bb18ac270",
+          "subject": "fix(condense): send the transcript to the summarizer as quoted data",
           "breaking": false
         },
         {
-          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
+          "sha": "084cd6858a45aba691db1934f48b917942eb8fef",
+          "subject": "fix(indexer): retry embedding missing chunks automatically",
+          "breaking": false
+        },
+        {
+          "sha": "5896a818b4158c968aead9a5b7221bc9436a9d4c",
+          "subject": "fix(prompt): skip provider resets on identical hot-reload rebuilds",
+          "breaking": false
+        },
+        {
+          "sha": "94443a5d561dab0079a13e481490e51203cfcef8",
+          "subject": "fix(indexer): never split surrogate pairs when chunking long lines",
+          "breaking": false
+        },
+        {
+          "sha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+          "subject": "fix(skills): keep the prompt catalog stable across skill body edits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/condense-summary-history-framing.md",
+          "file": ".release/changes/skill-catalog-stable-on-body-edits.md",
           "breaking": false,
-          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+          "note": "- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt."
+        },
+        {
+          "file": ".release/changes/index-emoji-split-fix.md",
+          "breaking": false,
+          "note": "- Codebase indexing no longer fails with \"Staged chunk materialization verification failed\" on files that contain very long lines of emoji or other characters outside the Basic Multilingual Plane. Previously, splitting such a line could cut a character in half, the stored text no longer matched what was written, and every following index run reported the same error without publishing that file or the rest of its batch."
+        },
+        {
+          "file": ".release/changes/condense-quoted-transcript.md",
+          "breaking": false,
+          "note": "- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written."
         }
       ]
     },
     "cli": {
-      "published": "0.77.0",
-      "baselineRef": "cli-v0.77.0",
-      "reserved": "0.77.0",
+      "published": "0.77.1",
+      "baselineRef": "cli-v0.77.1",
+      "reserved": "0.77.1",
       "commits": [
-        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
+        "0c96edde041d6532f537e0c23c7e050bb18ac270",
+        "8678583e1e68057fad0a2a968a74d96ed4a40df7"
       ],
-      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "changes": [
+        ".release/changes/skill-catalog-stable-on-body-edits.md",
+        ".release/changes/condense-quoted-transcript.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.77.1",
+      "version": "0.77.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.77.1",
+      "tag": "cli-v0.77.2",
       "notes": [
         {
-          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-          "subject": "ci(release): replace AI release classification with agent-written change files",
+          "sha": "0c96edde041d6532f537e0c23c7e050bb18ac270",
+          "subject": "fix(condense): send the transcript to the summarizer as quoted data",
           "breaking": false
         },
         {
-          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
+          "sha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+          "subject": "fix(skills): keep the prompt catalog stable across skill body edits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/condense-summary-history-framing.md",
+          "file": ".release/changes/skill-catalog-stable-on-body-edits.md",
           "breaking": false,
-          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+          "note": "- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt."
+        },
+        {
+          "file": ".release/changes/condense-quoted-transcript.md",
+          "breaking": false,
+          "note": "- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written."
         }
       ]
     },
     "sdk": {
-      "published": "0.61.0",
-      "baselineRef": "sdk-v0.61.0",
-      "reserved": "0.61.0",
-      "commits": ["3187cf335ece872abd42ff4fc6d7827e4b9fdba3"],
-      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "published": "0.61.1",
+      "baselineRef": "sdk-v0.61.1",
+      "reserved": "0.61.1",
+      "commits": [
+        "0c96edde041d6532f537e0c23c7e050bb18ac270",
+        "8678583e1e68057fad0a2a968a74d96ed4a40df7"
+      ],
+      "changes": [
+        ".release/changes/skill-catalog-stable-on-body-edits.md",
+        ".release/changes/condense-quoted-transcript.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.61.1",
+      "version": "0.61.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.61.1",
+      "tag": "sdk-v0.61.2",
       "notes": [
         {
-          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
+          "sha": "0c96edde041d6532f537e0c23c7e050bb18ac270",
+          "subject": "fix(condense): send the transcript to the summarizer as quoted data",
+          "breaking": false
+        },
+        {
+          "sha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+          "subject": "fix(skills): keep the prompt catalog stable across skill body edits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/condense-summary-history-framing.md",
+          "file": ".release/changes/skill-catalog-stable-on-body-edits.md",
           "breaking": false,
-          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+          "note": "- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt."
+        },
+        {
+          "file": ".release/changes/condense-quoted-transcript.md",
+          "breaking": false,
+          "note": "- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written."
         }
       ]
     },
     "assistant": {
-      "published": "0.82.0",
-      "baselineRef": "assistant-v0.82.0",
-      "reserved": "0.82.0",
+      "published": "0.82.1",
+      "baselineRef": "assistant-v0.82.1",
+      "reserved": "0.82.1",
       "commits": [
-        "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-        "3187cf335ece872abd42ff4fc6d7827e4b9fdba3"
+        "0c96edde041d6532f537e0c23c7e050bb18ac270",
+        "8678583e1e68057fad0a2a968a74d96ed4a40df7"
       ],
-      "changes": [".release/changes/condense-summary-history-framing.md"],
+      "changes": [
+        ".release/changes/skill-catalog-stable-on-body-edits.md",
+        ".release/changes/condense-quoted-transcript.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.82.1",
+      "version": "0.82.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.82.1",
+      "tag": "assistant-v0.82.2",
       "notes": [
         {
-          "sha": "eba8db65e48492caaa6dfe89eb03c80ff46a7516",
-          "subject": "ci(release): replace AI release classification with agent-written change files",
+          "sha": "0c96edde041d6532f537e0c23c7e050bb18ac270",
+          "subject": "fix(condense): send the transcript to the summarizer as quoted data",
           "breaking": false
         },
         {
-          "sha": "3187cf335ece872abd42ff4fc6d7827e4b9fdba3",
-          "subject": "fix(condense): frame summaries as untrusted history with fixed sections",
+          "sha": "8678583e1e68057fad0a2a968a74d96ed4a40df7",
+          "subject": "fix(skills): keep the prompt catalog stable across skill body edits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/condense-summary-history-framing.md",
+          "file": ".release/changes/skill-catalog-stable-on-body-edits.md",
           "breaking": false,
-          "note": "- Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a \"User Corrections\" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction."
+          "note": "- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt."
+        },
+        {
+          "file": ".release/changes/condense-quoted-transcript.md",
+          "breaking": false,
+          "note": "- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written."
         }
       ]
     }

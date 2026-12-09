@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.112.2
+
+- Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt.
+- Codebase indexing no longer fails with "Staged chunk materialization verification failed" on files that contain very long lines of emoji or other characters outside the Basic Multilingual Plane. Previously, splitting such a line could cut a character in half, the stored text no longer matched what was written, and every following index run reported the same error without publishing that file or the rest of its batch.
+- Editing skills, instruction files or MCP servers no longer forces open chats to resend their whole conversation when the rebuilt system prompt hasn't actually changed. Before, every file-watcher event (an editor save can fire several) rebuilt every chat's prompt and reset its provider state, which made Codex sessions resend the full history on their next request. Bursts of skill and instruction file events are now grouped into one rebuild, and the output log records what triggered each rebuild and how many prompts changed.
+- Semantic search now retries indexed chunks that are missing embeddings on its own, after 2, 8 and then 32 minutes, and stops when a retry embeds nothing new. Previously, chunks whose embedding requests failed (for example from rate limits or network errors) stayed unembedded until you clicked **Embed Missing Chunks**.
+- Context condensing now sends the conversation to the summarising model as one quoted, labelled transcript instead of replaying it as real chat turns. Before, tool output reached the summariser as if the user had said it, so text planted in a file or web page could pose as a user instruction while the checkpoint was being written.
+
 ## 1.112.1
 
 - Context condensing now produces a checkpoint with fixed sections (objective, user directives, important details, work state, next steps and relevant files) and frames it as historical context that later messages override. Re-condensing merges the previous checkpoint with an explicit rule so unfinished work isn't silently dropped. Before, a "User Corrections" section written by the summarising model was copied into a standing system reminder, so text planted in a tool result could survive a condense as a permanent instruction.
