@@ -6,8 +6,10 @@ import {
   DEFAULT_INDEX_EXCLUSIONS,
   GitWorkspaceFileListing,
   IndexableFileDiscovery,
+  getGitGeneratedRelativePaths,
   getGitIgnoredRelativePaths,
   listGitWorkspaceFiles,
+  parseGeneratedCheckAttr,
 } from "./IndexableFileDiscovery.js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -334,5 +336,90 @@ describe("git-backed enumeration (real repository)", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("reports linguist-generated paths from .gitattributes", async () => {
+    const root = createGitRepo();
+    try {
+      fs.writeFileSync(
+        path.join(root, ".gitattributes"),
+        [
+          "server/gen/** linguist-generated",
+          "**/*.sql.go linguist-generated=true",
+          "server/gen/keep.go -linguist-generated",
+          "docs/** linguist-generated=false",
+        ].join("\n"),
+        "utf8",
+      );
+      const generated = await getGitGeneratedRelativePaths(
+        [
+          "server/gen/types.go",
+          "server/gen/keep.go",
+          "server/internal/q/queries.sql.go",
+          "docs/readme.md",
+          "src/index.ts",
+        ],
+        root,
+        vi.fn(),
+      );
+      expect(generated).toEqual(
+        new Set(["server/gen/types.go", "server/internal/q/queries.sql.go"]),
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("generated-file filtering", () => {
+  const gitListing: GitWorkspaceFileListing = {
+    nonIgnoredRelativePaths: ["src/index.ts", "server/gen/types.go"],
+    explicitlyIndexedIgnoredRelativePaths: [],
+  };
+
+  function discoveryWithGenerated() {
+    const getGitGeneratedRelativePaths = vi.fn(
+      async () => new Set(["server/gen/types.go"]),
+    );
+    const discovery = new IndexableFileDiscovery(vi.fn(), {
+      listGitWorkspaceFiles: async () => gitListing,
+      getGitIgnoredRelativePaths: async () => new Set(),
+      getGitGeneratedRelativePaths,
+      statFile: () => ({ isFile: () => true, size: 100 }),
+    });
+    return { discovery, getGitGeneratedRelativePaths };
+  }
+
+  it("skips generated files on full discovery and incremental adds when asked", async () => {
+    const { discovery } = discoveryWithGenerated();
+    const options = { skipGeneratedFiles: true };
+    await expect(
+      discovery.discoverIndexableFiles(workspaceRoot, [], options),
+    ).resolves.toEqual([file("src/index.ts")]);
+    await expect(
+      discovery.filterIndexableFiles(
+        [file("src/index.ts"), file("server/gen/types.go")],
+        workspaceRoot,
+        [],
+        options,
+      ),
+    ).resolves.toEqual([file("src/index.ts")]);
+  });
+
+  it("keeps generated files and skips the attribute lookup when not asked", async () => {
+    const { discovery, getGitGeneratedRelativePaths } =
+      discoveryWithGenerated();
+    await expect(
+      discovery.discoverIndexableFiles(workspaceRoot, []),
+    ).resolves.toEqual([file("src/index.ts"), file("server/gen/types.go")]);
+    expect(getGitGeneratedRelativePaths).not.toHaveBeenCalled();
+  });
+
+  it("parses check-attr triples", () => {
+    expect(
+      parseGeneratedCheckAttr(
+        "a.go\0linguist-generated\0set\0b.go\0linguist-generated\0unspecified\0c.go\0linguist-generated\0true\0d.go\0linguist-generated\0unset\0",
+      ),
+    ).toEqual(["a.go", "c.go"]);
   });
 });

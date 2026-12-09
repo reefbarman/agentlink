@@ -1093,6 +1093,12 @@
           ],
           "description": "Glob patterns for files to exclude from codebase indexing (in addition to .gitignore)."
         },
+        "agentlink.indexGeneratedFiles": {
+          "scope": "resource",
+          "type": "boolean",
+          "default": false,
+          "description": "Index files marked `linguist-generated` in `.gitattributes`. Off by default: generated code can be a large share of a repository's index. Skipped files remain searchable by exact text (regex search)."
+        },
         "agentlink.recentApprovalTtl": {
           "scope": "resource",
           "type": "number",

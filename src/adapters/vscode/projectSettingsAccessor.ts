@@ -17,6 +17,7 @@ export const PROJECT_SCOPED_AGENTLINK_SETTINGS = [
   "autoIndex",
   "chunkGranularity",
   "indexExclusions",
+  "indexGeneratedFiles",
   "recentApprovalTtl",
   "commandAutoApproveTier",
   "approveForMeByDefault",

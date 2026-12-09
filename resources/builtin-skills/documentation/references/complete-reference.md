@@ -629,6 +629,7 @@ Browser workspace chat mirrors native search. Projectless Browser Ask Agent has 
 
 - Code index data is stored under AgentLink's extension storage in a reusable store keyed by the canonical project/workspace-folder root. Windows and workspace compositions that reference the same project reuse that store; unrelated projects use separate stores and do not contend for one global code index.
 - `agentlink.indexExclusions` adds extra glob-based exclusions on top of `.gitignore`.
+- Files marked `linguist-generated` in `.gitattributes` are skipped by default; set `agentlink.indexGeneratedFiles` to `true` to index them. Skipped files remain searchable by exact text.
 - `agentlink.chunkGranularity` controls indexing detail: `standard` is cheaper, while `fine` provides more retrieval granularity.
 - Embeddings only run after `agentlink.semanticEmbeddingsEnabled` is explicitly enabled. Missing embedding credentials then degrade vector/hybrid requests to lexical ranking; they do not block local indexing or search.
 - Legacy Qdrant index contents and code rows from the previous global retrieval-store layout are not migrated in place. Rebuild each project index to publish fresh code and structural records into its project-specific LanceDB store. Compatibility aliases for old reset-state field names do not re-enable a live Qdrant integration.
@@ -2265,6 +2266,7 @@ Each VS Code window owns its own built-in agent sessions, approvals, terminals, 
 | `agentlink.autoIndex` | `true` | Automatically index each workspace folder on startup when semantic search is enabled |
 | `agentlink.chunkGranularity` | `fine` | Index chunking mode: `standard` or `fine` |
 | `agentlink.indexExclusions` | built-in defaults | Extra glob patterns to exclude from indexing in addition to `.gitignore` |
+| `agentlink.indexGeneratedFiles` | `false` | Index files marked `linguist-generated` in `.gitattributes` |
 | `agentlink.masterBypass` | `false` | Skip ordinary command and file-write prompts; native escalation, outside-path, MCP, protected-path, and read-only/delegation gates remain |
 | `agentlink.approvalPosition` | `panel` | Where to show approval dialogs: `beside` (split editor) or `panel` (bottom panel) |
 | `agentlink.diagnosticDelay` | `1500` | Max ms to wait for diagnostics after save |

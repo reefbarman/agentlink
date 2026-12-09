@@ -71,6 +71,19 @@ export interface IndexableFileDiscoveryOptions {
   listGitWorkspaceFiles?: (
     workspaceRoot: string,
   ) => Promise<GitWorkspaceFileListing | undefined>;
+  getGitGeneratedRelativePaths?: (
+    relPaths: string[],
+    workspaceRoot: string,
+  ) => Promise<Set<string>>;
+}
+
+export interface IndexableFileFilterOptions {
+  /**
+   * Skip files git marks `linguist-generated` in `.gitattributes`. Generated
+   * code is often a large share of a repository and rarely what a meaning
+   * search should return; it stays reachable through exact-text search.
+   */
+  skipGeneratedFiles?: boolean;
 }
 
 export class IndexableFileDiscovery {
@@ -85,6 +98,9 @@ export class IndexableFileDiscovery {
   >;
   private readonly listGitWorkspaceFiles: NonNullable<
     IndexableFileDiscoveryOptions["listGitWorkspaceFiles"]
+  >;
+  private readonly getGitGeneratedRelativePaths: NonNullable<
+    IndexableFileDiscoveryOptions["getGitGeneratedRelativePaths"]
   >;
 
   constructor(
@@ -101,11 +117,26 @@ export class IndexableFileDiscovery {
     this.listGitWorkspaceFiles =
       options.listGitWorkspaceFiles ??
       ((workspaceRoot) => listGitWorkspaceFiles(workspaceRoot, this.log));
+    this.getGitGeneratedRelativePaths =
+      options.getGitGeneratedRelativePaths ??
+      ((relPaths, workspaceRoot) =>
+        getGitGeneratedRelativePaths(relPaths, workspaceRoot, this.log));
   }
 
   async discoverIndexableFiles(
     workspaceRoot: string,
     exclusions: string[] = DEFAULT_INDEX_EXCLUSIONS,
+    filterOptions: IndexableFileFilterOptions = {},
+  ): Promise<string[]> {
+    const files = await this.discoverCandidateFiles(workspaceRoot, exclusions);
+    return filterOptions.skipGeneratedFiles
+      ? this.filterGeneratedFiles(files, workspaceRoot)
+      : files;
+  }
+
+  private async discoverCandidateFiles(
+    workspaceRoot: string,
+    exclusions: string[],
   ): Promise<string[]> {
     const flightOp = hostFlightRecorder.opStarted(
       "index-discovery",
@@ -134,7 +165,7 @@ export class IndexableFileDiscovery {
       this.log(
         `Git file listing unavailable for ${workspaceRoot}; filtering ${discovered.length} discovered candidates`,
       );
-      return this.filterIndexableFiles(discovered, workspaceRoot, exclusions);
+      return this.filterCandidateFiles(discovered, workspaceRoot, exclusions);
     } finally {
       flightOp.end();
     }
@@ -144,6 +175,49 @@ export class IndexableFileDiscovery {
     files: string[],
     workspaceRoot: string,
     exclusions: string[] = DEFAULT_INDEX_EXCLUSIONS,
+    filterOptions: IndexableFileFilterOptions = {},
+  ): Promise<string[]> {
+    const kept = await this.filterCandidateFiles(
+      files,
+      workspaceRoot,
+      exclusions,
+    );
+    return filterOptions.skipGeneratedFiles
+      ? this.filterGeneratedFiles(kept, workspaceRoot)
+      : kept;
+  }
+
+  private async filterGeneratedFiles(
+    files: string[],
+    workspaceRoot: string,
+  ): Promise<string[]> {
+    if (files.length === 0) return files;
+    const entries = files.flatMap((filePath) => {
+      const identity = resolveContainedCodeIndexPath(workspaceRoot, filePath);
+      return identity
+        ? [{ filePath, relPath: identity.portableRelativePath }]
+        : [];
+    });
+    const generated = await this.getGitGeneratedRelativePaths(
+      entries.map((entry) => entry.relPath),
+      workspaceRoot,
+    );
+    if (generated.size === 0) return files;
+    this.log(
+      `Skipping ${generated.size} generated files (linguist-generated) in ${workspaceRoot}`,
+    );
+    const skipped = new Set(
+      entries
+        .filter((entry) => generated.has(entry.relPath))
+        .map((entry) => entry.filePath),
+    );
+    return files.filter((filePath) => !skipped.has(filePath));
+  }
+
+  private async filterCandidateFiles(
+    files: string[],
+    workspaceRoot: string,
+    exclusions: string[],
   ): Promise<string[]> {
     const flightOp = hostFlightRecorder.opStarted(
       "index-filter",
@@ -437,6 +511,78 @@ export async function getGitIgnoredRelativePaths(
     for (const relPath of chunkIgnored) ignored.add(relPath);
   }
   return ignored;
+}
+
+/**
+ * Paths whose `linguist-generated` attribute is set (`linguist-generated` or
+ * `linguist-generated=true`), as resolved by git from `.gitattributes`.
+ * Returns an empty set when git is unavailable, so nothing extra is skipped.
+ */
+export async function getGitGeneratedRelativePaths(
+  relPaths: string[],
+  workspaceRoot: string,
+  log: (message: string) => void,
+): Promise<Set<string>> {
+  const generated = new Set<string>();
+  for (
+    let start = 0;
+    start < relPaths.length;
+    start += CHECK_IGNORE_CHUNK_SIZE
+  ) {
+    const chunk = relPaths.slice(start, start + CHECK_IGNORE_CHUNK_SIZE);
+    const output = await runGitStdin(
+      ["check-attr", "--stdin", "-z", "linguist-generated"],
+      chunk,
+      workspaceRoot,
+    );
+    if (output === undefined) {
+      log(
+        `Generated-file detection unavailable for ${workspaceRoot}; indexing generated files.`,
+      );
+      return new Set();
+    }
+    for (const relPath of parseGeneratedCheckAttr(output)) {
+      generated.add(relPath);
+    }
+  }
+  return generated;
+}
+
+/** Parses `git check-attr -z` output: `path\0attribute\0value\0` triples. */
+export function parseGeneratedCheckAttr(output: string): string[] {
+  const fields = output.split("\0");
+  const generated: string[] = [];
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    const value = fields[index + 2];
+    if (value === "set" || value === "true") generated.push(fields[index]!);
+  }
+  return generated;
+}
+
+function runGitStdin(
+  args: string[],
+  relPaths: string[],
+  workspaceRoot: string,
+): Promise<string | undefined> {
+  if (relPaths.length === 0) return Promise.resolve("");
+  return new Promise((resolve) => {
+    const child = spawn("git", args, {
+      cwd: workspaceRoot,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    const stdoutChunks: Buffer[] = [];
+    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
+    child.on("error", () => resolve(undefined));
+    child.stdin.on("error", () => {
+      // git may exit before consuming all stdin; ignore broken-pipe errors.
+    });
+    child.on("close", (code) => {
+      resolve(
+        code === 0 ? Buffer.concat(stdoutChunks).toString("utf8") : undefined,
+      );
+    });
+    child.stdin.end(Buffer.from(relPaths.join("\0") + "\0"));
+  });
 }
 
 function runCheckIgnore(

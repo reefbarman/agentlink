@@ -83,7 +83,8 @@ MCP servers are configured in `mcp.json` files, not VS Code settings — see `re
 
 ## Semantic codebase search
 
-- `semanticSearchEnabled`, `semanticEmbeddingsEnabled`, `autoIndex`, `indexExclusions`, `chunkGranularity`
+- `semanticSearchEnabled`, `semanticEmbeddingsEnabled`, `autoIndex`, `indexExclusions`, `indexGeneratedFiles`, `chunkGranularity`
+- Files marked `linguist-generated` in `.gitattributes` are left out of the code index by default, because generated code can be a large share of an index. They stay searchable by exact text. Set `indexGeneratedFiles` to `true` to index them.
 - Embedded local LanceDB stores support lexical and structural indexing/search without credentials and are enabled by default. `semanticEmbeddingsEnabled` remains off until explicitly set to `true`; only then can AgentLink send indexed source chunks and search queries to OpenAI for vector and hybrid ranking. Configuring credentials alone never enables embeddings. Each canonical project/workspace-folder root has a reusable code store, isolating unrelated projects while allowing windows that reference the same project to share its index. Current production retrieval does not require Qdrant; legacy Qdrant data and code rows in the former global store require a per-project rebuild rather than in-place migration.
 
 ## OpenAI-compatible connections

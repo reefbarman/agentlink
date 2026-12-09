@@ -41,6 +41,7 @@ import { loadIndexCache } from "./workerLib.js";
 import {
   DEFAULT_INDEX_EXCLUSIONS,
   IndexableFileDiscovery,
+  type IndexableFileFilterOptions,
 } from "./IndexableFileDiscovery.js";
 import {
   createWorkerJobWatchdog,
@@ -221,6 +222,7 @@ export class IndexerManager implements vscode.Disposable {
         const files = await this.fileDiscovery.discoverIndexableFiles(
           workspaceRoot,
           this.getIndexExclusions(config),
+          this.getFileFilterOptions(config),
         );
         discoveredByRoot.set(workspaceRoot, files);
         totalFiles += files.length;
@@ -1177,6 +1179,7 @@ export class IndexerManager implements vscode.Disposable {
           changes.added,
           workspaceRoot,
           exclusions,
+          this.getFileFilterOptions(config),
         );
         const removed =
           await this.fileDiscovery.filterExplicitlyIncludedRemovedPaths(
@@ -1379,6 +1382,14 @@ export class IndexerManager implements vscode.Disposable {
 
   private getIndexExclusions(config: vscode.WorkspaceConfiguration): string[] {
     return config.get<string[]>("indexExclusions", DEFAULT_INDEX_EXCLUSIONS);
+  }
+
+  private getFileFilterOptions(
+    config: vscode.WorkspaceConfiguration,
+  ): IndexableFileFilterOptions {
+    return {
+      skipGeneratedFiles: !config.get<boolean>("indexGeneratedFiles", false),
+    };
   }
 
   private updateStatus(partial: Partial<IndexStatus>): void {
