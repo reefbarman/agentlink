@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.112.3
+
+- Steering an ACP-backed background agent now fails with a clear explanation instead of appearing to succeed. Before, `steer_background_agent` reported the message as accepted, but ACP agents run a single prompt per process and never received it. ACP agents now report `canSteer: false` in their status, and the Agent Fleet steering control follows that. To change direction, wait for the result or kill the agent and start a replacement.
+
 ## 1.112.2
 
 - Editing the body of a skill no longer changes the system prompt of open chats, so their prompt cache survives the edit. Before, each skill entry in the prompt included a hash of the whole `SKILL.md` and its exact length, so any edit (even whitespace) changed the prompt. The hash is no longer shown to the model (AgentLink still checks it when the skill is loaded), and the `deferred-chars` size hint is rounded to the nearest 1,000 characters. Changing a skill's name, description, `allowed-tools` or `invocation` still updates the prompt.
