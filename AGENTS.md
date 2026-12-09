@@ -99,10 +99,12 @@ All must pass cleanly (zero exit code, no warnings).
 
 Changes go straight to `main`, so CI is the first place a bad push is caught, and every red `main` blocks releases. Focused tests and a passing working tree are **not** enough: most CI failures came from full-suite tests nobody ran (hardcoded feature lists and model counts), CI-only gates (`cli:bundle`, `test:core-sdk-consumer`, a clean `npm ci`), or a commit that differed from the validated working tree.
 
+Run it when the commit could plausibly fail CI: code, tests, build or test config, dependencies, workflows, tool/model/package catalogues, or generated docs inputs. Skip it for commits that only touch Markdown docs, `.release/changes/` files, or other text no gate reads; run `npm run fmt:check` (and `npm run docs:check` for bundled docs) instead, and say you skipped preflight.
+
 1. Commit the change, then run `npm run preflight` (about 3 to 4 minutes on an idle machine). It checks out the exact `HEAD` commit in a temporary worktree, so uncommitted files and other agents' work in this checkout are excluded, then runs `npm ci`, `lint`, `build` and `npm test`, plus `test:core-sdk-consumer` when SDK packages or dependencies changed, `cli:bundle` with the packaged CLI smoke test when CLI, package, or dependency files changed, and `actionlint` when workflows changed. Its `npm test` includes the storage tests only when the paths listed above (or the test runner) changed.
 2. On failure it prints the failing tests or errors and the full log path. Fix, commit, and rerun. A pass is recorded against the commit's tree, so rerunning an unchanged tree returns immediately.
 3. Add `--linux` when touching platform-specific code (terminals, shells, sandbox, keychain, paths): it reruns lint, build and test in a `node:<.nvmrc major>` container through Docker/Colima, which catches Linux-only failures.
-4. If someone else pushed first, rebase and rerun preflight: the rebased tree is a different tree.
+4. If someone else pushed first, rebase and rerun preflight. When the rebase applied cleanly and no upstream commit touched the same files, it recognises the same change and reuses the earlier pass in seconds. It runs in full when you resolved a conflict, upstream edited one of your files, or you pass `--force`. Do not use `--force` just because you rebased.
 
 The opt-in `.githooks/pre-push` hook refuses a push whose branch tip has no passing preflight. Enable it with `git config core.hooksPath .githooks`; skip once with `git push --no-verify`.
 

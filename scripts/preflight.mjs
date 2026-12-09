@@ -10,11 +10,16 @@
 // CI still runs them on every push. A pass is recorded against the
 // commit's tree so the opt-in pre-push hook (.githooks/pre-push) can check it.
 //
+// After a rebase the tree is new, but the change usually is not. If the diff
+// against the base is identical to one that already passed and no upstream
+// commit since that pass touched the same files, the earlier pass is reused
+// instead of rerunning everything. Use --force to rerun anyway.
+//
 // Usage:
 //   npm run preflight                  check HEAD against origin/main
 //   npm run preflight -- --linux       also run lint/build/test in a Linux container
 //   npm run preflight -- --base <ref>  choose the ref used to select extra checks
-//   npm run preflight -- --force       rerun even if this tree already passed
+//   npm run preflight -- --force       rerun even if this tree or change already passed
 //   npm run preflight -- --keep        keep the temporary worktree for debugging
 //   node scripts/preflight.mjs --check-push   (pre-push hook; reads git's stdin)
 
@@ -173,6 +178,138 @@ function readStamp(directory, tree) {
   }
 }
 
+function readStamps(directory) {
+  let names;
+  try {
+    names = fs.readdirSync(directory);
+  } catch {
+    return [];
+  }
+  const stamps = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    const stamp = readStamp(directory, name.slice(0, -".json".length));
+    if (stamp) stamps.push(stamp);
+  }
+  return stamps;
+}
+
+/**
+ * An earlier pass that still covers a rebased change: same diff (patch id),
+ * Linux coverage when asked for, and no upstream change since the base it was
+ * validated on touches the files it changed. `upstreamFilesSince(base)`
+ * returns the files changed from `base` to the current merge base, or
+ * undefined when `base` is not an ancestor of it.
+ */
+export function selectReusablePass({
+  stamps,
+  patchId,
+  linux,
+  upstreamFilesSince,
+}) {
+  if (!patchId) return undefined;
+  const candidates = stamps
+    .filter(
+      (stamp) =>
+        stamp.passed &&
+        stamp.patchId === patchId &&
+        stamp.mergeBase &&
+        Array.isArray(stamp.changedFiles) &&
+        (!linux || stamp.linux),
+    )
+    .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
+  for (const stamp of candidates) {
+    const upstream = upstreamFilesSince(stamp.mergeBase);
+    if (!upstream) continue;
+    const touched = new Set(stamp.changedFiles);
+    if (upstream.some((file) => touched.has(file))) continue;
+    return { stamp, upstreamFiles: upstream.length };
+  }
+  return undefined;
+}
+
+/** Stable id of the change from `base` to `sha`, unaffected by rebasing. */
+function patchIdOf(repoRoot, base, sha) {
+  const result = spawnSync(
+    "bash",
+    [
+      "-o",
+      "pipefail",
+      "-c",
+      'git diff --binary "$1" "$2" | git patch-id --stable',
+      "_",
+      base,
+      sha,
+    ],
+    { cwd: repoRoot, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 },
+  );
+  if (result.status !== 0) return undefined;
+  return result.stdout.trim().split(/\s+/)[0] || undefined;
+}
+
+/** The change from `base`'s merge base to `sha`: files and patch id. */
+function describeChange(repoRoot, base, sha) {
+  const mergeBase = tryGit(["merge-base", base, sha], { cwd: repoRoot });
+  if (!mergeBase) return undefined;
+  const changedFiles = git(["diff", "--name-only", mergeBase, sha], {
+    cwd: repoRoot,
+  })
+    .split("\n")
+    .filter(Boolean);
+  return {
+    mergeBase,
+    changedFiles,
+    patchId: patchIdOf(repoRoot, mergeBase, sha),
+  };
+}
+
+/**
+ * Reuses a pass from before a rebase and records it against `tree`, so the
+ * pre-push hook accepts it too. Returns the new stamp, or undefined.
+ */
+function reusePass(repoRoot, directory, { sha, tree, change, linux }) {
+  if (!change?.patchId) return undefined;
+  const match = selectReusablePass({
+    stamps: readStamps(directory),
+    patchId: change.patchId,
+    linux,
+    upstreamFilesSince: (base) => {
+      const isAncestor =
+        spawnSync(
+          "git",
+          ["merge-base", "--is-ancestor", base, change.mergeBase],
+          {
+            cwd: repoRoot,
+          },
+        ).status === 0;
+      if (!isAncestor) return undefined;
+      return git(["diff", "--name-only", base, change.mergeBase], {
+        cwd: repoRoot,
+      })
+        .split("\n")
+        .filter(Boolean);
+    },
+  });
+  if (!match) return undefined;
+  const { stamp: earlier, upstreamFiles } = match;
+  const stamp = {
+    ...earlier,
+    head: sha,
+    tree,
+    // Kept from the original run, so a chain of rebases is always compared
+    // with the base the checks actually ran on.
+    mergeBase: earlier.mergeBase,
+    reusedFrom: earlier.reusedFrom ?? earlier.head,
+    reusedAt: new Date().toISOString(),
+    upstreamFiles,
+  };
+  fs.writeFileSync(
+    path.join(directory, `${tree}.json`),
+    `${JSON.stringify(stamp, null, 2)}\n`,
+  );
+  return stamp;
+}
+
 function formatDuration(ms) {
   const seconds = Math.round(ms / 1000);
   return seconds >= 60
@@ -204,7 +341,7 @@ function parseArgs(argv) {
 }
 
 /** The pre-push hook: every pushed branch tip needs a passing preflight. */
-function checkPush(repoRoot) {
+function checkPush(repoRoot, options) {
   const updates = parsePrePushInput(fs.readFileSync(0, "utf8"));
   const directory = stampDirectory(repoRoot);
   const missing = [];
@@ -212,7 +349,21 @@ function checkPush(repoRoot) {
     const tree = tryGit(["rev-parse", `${update.localSha}^{tree}`], {
       cwd: repoRoot,
     });
-    const stamp = tree && readStamp(directory, tree);
+    let stamp = tree && readStamp(directory, tree);
+    if (tree && !stamp?.passed) {
+      const reused = reusePass(repoRoot, directory, {
+        sha: update.localSha,
+        tree,
+        change: describeChange(repoRoot, options.base, update.localSha),
+        linux: false,
+      });
+      if (reused) {
+        console.error(
+          `pre-push: ${update.localSha.slice(0, 10)} reuses the preflight pass of ${reused.reusedFrom.slice(0, 10)} (same change, rebased).`,
+        );
+        stamp = reused;
+      }
+    }
     if (!stamp?.passed)
       missing.push({ ...update, failed: stamp?.passed === false });
   }
@@ -360,6 +511,22 @@ async function preflight(repoRoot, options) {
     return 0;
   }
 
+  const change = describeChange(repoRoot, options.base, head);
+  if (!options.force) {
+    const reused = reusePass(repoRoot, directory, {
+      sha: head,
+      tree,
+      change,
+      linux: options.linux,
+    });
+    if (reused) {
+      console.log(
+        `preflight: HEAD ${head.slice(0, 10)} has the same change as ${reused.reusedFrom.slice(0, 10)}, which passed at ${reused.finishedAt}, and none of the ${reused.upstreamFiles} file(s) changed upstream since then overlap it. Reusing that pass; use --force to rerun.`,
+      );
+      return 0;
+    }
+  }
+
   const warnings = [];
   const dirty = git(["status", "--porcelain", "--untracked-files=no"], {
     cwd: repoRoot,
@@ -378,17 +545,9 @@ async function preflight(repoRoot, options) {
     );
   }
 
-  const mergeBase = tryGit(["merge-base", options.base, "HEAD"], {
-    cwd: repoRoot,
-  });
-  let changedFiles = [];
-  if (mergeBase) {
-    changedFiles = git(["diff", "--name-only", mergeBase, "HEAD"], {
-      cwd: repoRoot,
-    })
-      .split("\n")
-      .filter(Boolean);
-  } else {
+  const mergeBase = change?.mergeBase;
+  const changedFiles = change?.changedFiles ?? [];
+  if (!mergeBase) {
     warnings.push(
       `Could not find a merge base with ${options.base}; running every path-triggered check.`,
     );
@@ -472,6 +631,9 @@ async function preflight(repoRoot, options) {
     linux: options.linux && passed,
     node: process.versions.node,
     base: options.base,
+    mergeBase,
+    changedFiles: mergeBase ? changedFiles : undefined,
+    patchId: change?.patchId,
     finishedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
     steps: results,
@@ -508,7 +670,7 @@ async function main() {
     return 0;
   }
   const repoRoot = git(["rev-parse", "--show-toplevel"]);
-  if (options.checkPush) return checkPush(repoRoot);
+  if (options.checkPush) return checkPush(repoRoot, options);
   return preflight(repoRoot, options);
 }
 

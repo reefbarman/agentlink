@@ -2,6 +2,7 @@ import {
   buildSteps,
   nvmrcMajor,
   parsePrePushInput,
+  selectReusablePass,
   selectTriggeredChecks,
   summarizeFailure,
 } from "./preflight.mjs";
@@ -149,6 +150,49 @@ test("runs Linux verification as the unprivileged container user", () => {
   assert.match(linux.command, /chown -R node:node \/work \/home\/node\/\.npm/u);
   assert.match(linux.command, /agentlink-preflight-npm:\/home\/node\/\.npm/u);
   assert.equal(linux.cwd, "/fixture");
+});
+
+test("reuses a pass after a rebase only when the change and its files are untouched", () => {
+  const pass = {
+    head: "old-head",
+    passed: true,
+    linux: false,
+    patchId: "patch-1",
+    mergeBase: "base-1",
+    changedFiles: ["src/a.ts", "src/a.test.ts"],
+    finishedAt: "2026-12-09T01:00:00.000Z",
+  };
+  const upstream = { "base-1": ["README.md", "src/b.ts"] };
+  const select = (overrides = {}) =>
+    selectReusablePass({
+      stamps: [pass],
+      patchId: "patch-1",
+      linux: false,
+      upstreamFilesSince: (base) => upstream[base],
+      ...overrides,
+    });
+
+  assert.deepEqual(select(), { stamp: pass, upstreamFiles: 2 });
+  // The change itself differs, for example after resolving a conflict.
+  assert.equal(select({ patchId: "patch-2" }), undefined);
+  assert.equal(select({ patchId: undefined }), undefined);
+  // Upstream edited a file the change also touches.
+  assert.equal(
+    select({ upstreamFilesSince: () => ["src/a.test.ts"] }),
+    undefined,
+  );
+  // The old base is not an ancestor of the new one.
+  assert.equal(select({ upstreamFilesSince: () => undefined }), undefined);
+  // Linux coverage was asked for but the earlier pass did not have it.
+  assert.equal(select({ linux: true }), undefined);
+  // Failed runs and stamps written before reuse existed never count.
+  assert.equal(select({ stamps: [{ ...pass, passed: false }] }), undefined);
+  assert.equal(
+    select({
+      stamps: [{ ...pass, mergeBase: undefined, changedFiles: undefined }],
+    }),
+    undefined,
+  );
 });
 
 test("reads the major version from .nvmrc", () => {
