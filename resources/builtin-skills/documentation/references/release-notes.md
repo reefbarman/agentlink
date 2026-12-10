@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.115.0
+
+- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request.
+
 ## 1.114.0
 
 - The sidebar's **Codebase Index** section now shows how much disk space the current window's index uses, updated after each indexing run or **Free Up Space**. **AgentLink: Manage Index Storage** > **Compact and prune** now also removes the duplicate embedding copies that indexes built by older versions still carry. Before, only the open workspace's index was slimmed, so other workspaces stayed at their full size until they were opened again.

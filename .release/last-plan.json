@@ -1,138 +1,162 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-  "createdAt": "2026-12-09T06:08:55.365Z",
+  "sourceSha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+  "createdAt": "2026-12-10T06:59:54.062Z",
   "units": {
     "vscode": {
-      "published": "1.113.0",
-      "baselineRef": "v1.113.0",
-      "reserved": "1.113.0",
-      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
-      "changes": [".release/changes/index-disk-usage-in-sidebar.md"],
+      "published": "1.114.0",
+      "baselineRef": "v1.114.0",
+      "reserved": "1.114.0",
+      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
+      "changes": [".release/changes/non-blocking-waits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.114.0",
+      "version": "1.115.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.114.0",
+      "tag": "v1.115.0",
       "notes": [
         {
-          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/index-disk-usage-in-sidebar.md",
+          "file": ".release/changes/non-blocking-waits.md",
           "breaking": false,
-          "note": "- The sidebar's **Codebase Index** section now shows how much disk space the current window's index uses, updated after each indexing run or **Free Up Space**. **AgentLink: Manage Index Storage** > **Compact and prune** now also removes the duplicate embedding copies that indexes built by older versions still carry. Before, only the open workspace's index was slimmed, so other workspaces stayed at their full size until they were opened again."
+          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
         }
       ]
     },
     "desktop": {
-      "published": "0.113.0",
-      "baselineRef": "desktop-v0.113.0",
-      "reserved": "0.113.0",
-      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
-      "changes": [],
+      "published": "0.114.0",
+      "baselineRef": "desktop-v0.114.0",
+      "reserved": "0.114.0",
+      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
+      "changes": [".release/changes/non-blocking-waits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.114.0",
+      "version": "0.115.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.114.0",
+      "tag": "desktop-v0.115.0",
       "notes": [
         {
-          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/non-blocking-waits.md",
+          "breaking": false,
+          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
+        }
+      ]
     },
     "cli": {
-      "published": "0.78.0",
-      "baselineRef": "cli-v0.78.0",
-      "reserved": "0.78.0",
-      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
-      "changes": [],
+      "published": "0.79.0",
+      "baselineRef": "cli-v0.79.0",
+      "reserved": "0.79.0",
+      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
+      "changes": [".release/changes/non-blocking-waits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.79.0",
+      "version": "0.80.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.79.0",
+      "tag": "cli-v0.80.0",
       "notes": [
         {
-          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/non-blocking-waits.md",
+          "breaking": false,
+          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
+        }
+      ]
     },
     "sdk": {
-      "published": "0.61.3",
-      "baselineRef": "sdk-v0.61.3",
-      "reserved": "0.61.3",
-      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
-      "changes": [],
+      "published": "0.62.0",
+      "baselineRef": "sdk-v0.62.0",
+      "reserved": "0.62.0",
+      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
+      "changes": [".release/changes/non-blocking-waits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.62.0",
+      "version": "0.63.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.62.0",
+      "tag": "sdk-v0.63.0",
       "notes": [
         {
-          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/non-blocking-waits.md",
+          "breaking": false,
+          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
+        }
+      ]
     },
     "assistant": {
-      "published": "0.83.0",
-      "baselineRef": "assistant-v0.83.0",
-      "reserved": "0.83.0",
-      "commits": ["e60da4444d137b55f851a5df5366f99c631bcc2c"],
-      "changes": [],
+      "published": "0.84.0",
+      "baselineRef": "assistant-v0.84.0",
+      "reserved": "0.84.0",
+      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
+      "changes": [".release/changes/non-blocking-waits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.84.0",
+      "version": "0.85.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.84.0",
+      "tag": "assistant-v0.85.0",
       "notes": [
         {
-          "sha": "e60da4444d137b55f851a5df5366f99c631bcc2c",
-          "subject": "feat(indexer): show index disk usage in the sidebar and slim other workspaces' indexes",
+          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
+          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/non-blocking-waits.md",
+          "breaking": false,
+          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
+        }
+      ]
     }
   }
 }
