@@ -625,7 +625,7 @@ const BG_AGENT_TOOLS: ToolDefinition[] = [
   {
     name: "spawn_background_agent",
     description:
-      "Spawn a background agent for work that genuinely benefits from running in parallel: research that cannot be answered with a few targeted reads, a non-conflicting workstream large enough to shorten time to the goal, an alternate debug hypothesis, or an end-of-task review of a substantial body of work. Prefer doing small or sequential work directly instead of delegating it. Returns immediately with a sessionId so the foreground can keep working; call get_background_status for non-blocking progress and get_background_result only when you need the final output. Automatic ACP routes fall back transparently to native when images require native handoff; an explicit ACP provider remains authoritative and rejects images.",
+      "Spawn a background agent for work that genuinely benefits from running in parallel: research that cannot be answered with a few targeted reads, a non-conflicting workstream large enough to shorten time to the goal (including an independent request the user adds mid-task), an alternate debug hypothesis, or an end-of-task review of a substantial body of work. Prefer doing small or sequential work directly instead of delegating it. Returns immediately with a sessionId so the foreground can keep working; call get_background_status for non-blocking progress and get_background_result only when you need the final output. Automatic ACP routes fall back transparently to native when images require native handoff; an explicit ACP provider remains authoritative and rejects images.",
     input_schema: {
       type: "object",
       properties: {

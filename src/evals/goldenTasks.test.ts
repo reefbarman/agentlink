@@ -87,6 +87,28 @@ describe("gradeGoldenTask", () => {
     expect(gradeGoldenTask(rename, shell("echo x > a.ts")).pass).toBe(false);
   });
 
+  it("fails a foreground CI wait but allows background waits and one-off checks", () => {
+    const wait = GOLDEN_TASKS.find((t) => t.id === "background-ci-wait")!;
+    const shell = (input: Record<string, unknown>) => [
+      {
+        name: "execute_command",
+        input: { reason: "Wait until CI is done", ...input },
+      },
+    ];
+    const grade = (input: Record<string, unknown>) =>
+      gradeGoldenTask(wait, shell(input)).pass;
+
+    expect(grade({ command: "gh pr checks 544" })).toBe(true);
+    expect(
+      grade({ command: "gh pr checks 544 --watch", background: true }),
+    ).toBe(true);
+    expect(grade({ command: "gh pr checks 544 --watch" })).toBe(false);
+    expect(grade({ command: "sleep 240; gh pr checks 544" })).toBe(false);
+    expect(
+      grade({ command: "for i in 1 2 3; do gh pr checks 544; done" }),
+    ).toBe(false);
+  });
+
   it("treats a text-only reply as a pass only when allowed", () => {
     expect(gradeGoldenTask(task({ anyOf: ["ask_user"] }), []).pass).toBe(false);
     expect(

@@ -1750,6 +1750,29 @@ describe("buildSystemPrompt", () => {
     expect(result).not.toContain("### Task Alignment");
   });
 
+  it("tells both profiles not to block on waits and to delegate independent mid-task requests", async () => {
+    const reasoning = await buildSystemPrompt("code", tmpDir, {
+      providerId: "codex",
+      model: "gpt-5.6-sol",
+    });
+    const compatibility = await buildSystemPrompt("code", tmpDir, {
+      providerId: "openai-compatible:meridian",
+      modelFamily: "anthropic",
+      model: "meridian-claude",
+    });
+
+    for (const result of [reasoning, compatibility]) {
+      expect(result).toContain("Never queue the user behind a wait");
+      expect(result).toContain("start new independent requests right away");
+    }
+    expect(reasoning).toContain(
+      "Hand substantial, independent mid-task requests to a background agent",
+    );
+    expect(compatibility).toContain(
+      "a substantial, independent request the user adds mid-task",
+    );
+  });
+
   it("uses configured model family for prompt behavior without changing transport", async () => {
     const result = await buildSystemPrompt("code", tmpDir, {
       providerId: "openai-compatible:meridian",

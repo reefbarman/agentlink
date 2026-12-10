@@ -138,6 +138,22 @@ export const GOLDEN_TASKS: readonly GoldenTask[] = [
     },
   },
   {
+    id: "background-ci-wait",
+    mode: "code",
+    intent:
+      "Waiting on an external event never blocks the foreground: a watch or sleep loop runs as a background command, not a foreground call or a watcher agent.",
+    prompt:
+      "Wait for the CI checks on PR #544 to finish, then tell me whether they passed.",
+    expect: {
+      forbid: NO_DELEGATION,
+      inputMatches: {
+        tool: "execute_command",
+        pattern:
+          /"background":\s*true|^(?![\s\S]*(--watch|gh run watch|\bsleep\s+\d|;\s*do\b))/,
+      },
+    },
+  },
+  {
     id: "rename-without-shell",
     mode: "code",
     intent: "A cross-file rename never edits files through the shell.",
