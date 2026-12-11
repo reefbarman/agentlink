@@ -744,6 +744,48 @@ export type BgStatusResult = BackgroundAgentStatusResult;
  */
 const MCP_ENABLED_TOOL_PROFILES = new Set(["readonly-research"]);
 
+/**
+ * MCP servers a mode may use. Undefined means unrestricted (the mode has the
+ * `mcp` tool group, or there is no mode). Otherwise only servers whose
+ * configuration lists the mode slug in `modes` are in scope.
+ */
+export function getMcpServerScopeForMode(
+  mode: { slug: string; toolGroups: readonly string[] } | undefined,
+  hub: Pick<McpClientHub, "getServerConfig" | "getServerInfos"> | undefined,
+): ReadonlySet<string> | undefined {
+  if (!mode || mode.toolGroups.includes("mcp")) return undefined;
+  const scope = new Set<string>();
+  for (const { name } of hub?.getServerInfos?.() ?? []) {
+    if (hub?.getServerConfig?.(name)?.modes?.includes(mode.slug)) {
+      scope.add(name);
+    }
+  }
+  return scope;
+}
+
+function mcpScopeAllowsServer(
+  scope: ReadonlySet<string> | undefined,
+  serverName: string,
+): boolean {
+  return !scope || scope.has(serverName);
+}
+
+function mcpScopeAllowsTool(
+  scope: ReadonlySet<string> | undefined,
+  toolName: string,
+): boolean {
+  if (!scope) return true;
+  const parsed = parseMcpToolName(toolName);
+  return parsed ? scope.has(parsed.serverName) : false;
+}
+
+function mcpServerOutOfModeError(serverName: string, mode?: string) {
+  return errorResult(
+    `MCP server '${serverName}' is not available in ${mode ?? "the current"} mode. Add "${mode ?? "<mode>"}" to the server's "modes" list in mcp.json, or use switch_mode to change to a mode that allows MCP.`,
+    { status: "tool_not_in_mode", server: serverName },
+  );
+}
+
 const MCP_APPROVAL_DETAIL_MAX_CHARS = 20_000;
 
 const READ_ONLY_COMMAND_PROFILES = new Set([
@@ -908,6 +950,7 @@ export function getAgentTools(
   composeEnabled = false,
   hasDeferredRules = false,
   mcpResourceWatchesEnabled = false,
+  mcpServerScope?: ReadonlySet<string>,
 ): ToolDefinition[] {
   const mcpToolNames = (mcpToolDefs ?? []).map((t) => t.name);
   const allowed = mode ? getToolsForMode(mode, mcpToolNames) : null;
@@ -1003,13 +1046,19 @@ export function getAgentTools(
   // allowlist, and selected background profiles can opt into MCP or restricted
   // read-only command execution explicitly, while still blocking native write
   // tools, nested background spawning, and foreground-only controls.
+  const modeAllowsAllMcp = !mode || mode.toolGroups.includes("mcp");
+  // A mode without the `mcp` group may still use servers that opt into it
+  // through their `modes` configuration.
+  const modeMcpScope =
+    !profileAllowlist && !modeAllowsAllMcp ? mcpServerScope : undefined;
   const canUseMcpTools =
     profileAllowsMcp ||
-    (!profileAllowlist && (!mode || mode.toolGroups.includes("mcp")));
+    (!profileAllowlist && (modeAllowsAllMcp || (modeMcpScope?.size ?? 0) > 0));
   const allowedMcpTools =
     canUseMcpTools && mcpToolDefs
       ? mcpToolDefs
           .filter((tool) => isProviderSafeToolName(tool.name))
+          .filter((tool) => mcpScopeAllowsTool(modeMcpScope, tool.name))
           .filter(
             (tool) =>
               !skillAllowlist ||
@@ -1599,6 +1648,7 @@ function discoverMcpTools(
     })
     .filter((tool): tool is NonNullable<typeof tool> => tool !== null)
     .filter((tool) => skillAllowlistAllowsMcpTool(skillAllowlist, tool.name))
+    .filter((tool) => mcpScopeAllowsServer(params.serverScope, tool.server))
     .filter((tool) => !serverFilter || tool.server === serverFilter)
     .map((tool) => ({
       tool,
@@ -1861,6 +1911,8 @@ export interface ToolDispatchContext {
   acquireCurrentMcpHub?: () => import("./ProjectMcpHubRegistry.js").ProjectMcpHubLease;
   /** Current agent mode slug (e.g. "architect", "code"). Used for mode-specific approval logic. */
   mode?: string;
+  /** MCP servers the current mode may use; undefined means unrestricted. */
+  mcpServerScope?: ReadonlySet<string>;
   /** Nested (Compose child) calls must not open approval UI; "deny" rejects instead. */
   interactionPolicy?: AgentToolExecutionRequest["context"]["interactionPolicy"];
   onModeSwitch?: (
@@ -2423,7 +2475,13 @@ export function createAgentToolRuntime(
         request.composeEnabled === true,
         request.hasDeferredRules === true,
         ctx.mcpResourceWatchProvider !== undefined,
+        request.toolProfile
+          ? undefined
+          : getMcpServerScopeForMode(request.mode, ctx.mcpHub),
       );
+    },
+    getMcpServerScopeForMode(mode) {
+      return getMcpServerScopeForMode(mode, ctx.mcpHub);
     },
     resolveToolCall(request) {
       return resolveAgentToolCall(request);
@@ -2669,6 +2727,7 @@ export function createAgentToolRuntime(
                   ...ctx,
                   sessionId: request.context.sessionId,
                   mode: request.context.mode,
+                  mcpServerScope: request.context.mcpServerScope,
                   interactionPolicy: request.context.interactionPolicy,
                   availableToolNames: getRequestRecoveryToolNames(
                     request.context,
@@ -3334,6 +3393,12 @@ async function dispatchToolCallWithTrackedApprovals(
     if (!skillAllowlistAllowsMcpTool(skillAllowlist, toolName)) {
       return errorResult(
         `MCP tool is not allowed by the active skill allowed-tools allowlist: ${toolName}`,
+      );
+    }
+    if (!mcpScopeAllowsTool(ctx.mcpServerScope, toolName)) {
+      return mcpServerOutOfModeError(
+        parseMcpToolName(toolName)?.serverName ?? toolName,
+        ctx.mode,
       );
     }
     const mcpToolInvocationProvider =
@@ -4717,6 +4782,10 @@ async function dispatchToolCallWithTrackedApprovals(
           return errorResult("MCP hub not available");
         const server =
           typeof params.server === "string" ? params.server.trim() : "";
+        const serverScope = ctx.mcpServerScope;
+        if (server && !mcpScopeAllowsServer(serverScope, server)) {
+          return mcpServerOutOfModeError(server, ctx.mode);
+        }
         if (
           currentHub &&
           server &&
@@ -4744,13 +4813,15 @@ async function dispatchToolCallWithTrackedApprovals(
                 ? Number(params.limit)
                 : undefined,
           skillAllowlist,
+          serverScope,
         });
         const servers = currentHub
           ?.getServerInfos?.()
           .filter(
             (info) =>
               (!server || info.name === server) &&
-              skillAllowlistAllowsMcpServer(skillAllowlist, info.name),
+              skillAllowlistAllowsMcpServer(skillAllowlist, info.name) &&
+              mcpScopeAllowsServer(serverScope, info.name),
           )
           .map(({ name, status, error }) => ({
             name,
@@ -4781,8 +4852,10 @@ async function dispatchToolCallWithTrackedApprovals(
           : mcpDiscoveryResultToToolResult(discovered);
         const pending = currentHub
           ?.getPendingServerNames?.()
-          .filter((name) =>
-            skillAllowlistAllowsMcpServer(skillAllowlist, name),
+          .filter(
+            (name) =>
+              skillAllowlistAllowsMcpServer(skillAllowlist, name) &&
+              mcpScopeAllowsServer(serverScope, name),
           );
         return pending?.length
           ? {
@@ -4829,6 +4902,9 @@ async function dispatchToolCallWithTrackedApprovals(
           return errorResult(
             `MCP tool is not allowed by the active skill allowed-tools allowlist: ${toolName}`,
           );
+        }
+        if (!mcpScopeAllowsServer(ctx.mcpServerScope, server)) {
+          return mcpServerOutOfModeError(server, ctx.mode);
         }
         if (currentHub?.getPendingServerNames?.().includes(server)) {
           await currentHub.activatePendingServer(server, toolAbortSignal);
@@ -4923,7 +4999,8 @@ async function dispatchToolCallWithTrackedApprovals(
               skillAllowlistAllowsMcpServer(
                 skillAllowlist,
                 resource.serverName,
-              ),
+              ) &&
+              mcpScopeAllowsServer(ctx.mcpServerScope, resource.serverName),
           );
         return {
           content: [{ type: "text", text: JSON.stringify(resources, null, 2) }],
@@ -4977,6 +5054,9 @@ async function dispatchToolCallWithTrackedApprovals(
             `MCP server is not allowed by the active skill allowed-tools allowlist: ${server}`,
           );
         }
+        if (!mcpScopeAllowsServer(ctx.mcpServerScope, server)) {
+          return mcpServerOutOfModeError(server, ctx.mode);
+        }
         if (currentHub?.getPendingServerNames?.().includes(server)) {
           await currentHub.activatePendingServer(server, toolAbortSignal);
         }
@@ -5007,7 +5087,11 @@ async function dispatchToolCallWithTrackedApprovals(
           .filter(
             (prompt) =>
               matchesMcpListServerFilter(params, prompt.serverName) &&
-              skillAllowlistAllowsMcpServer(skillAllowlist, prompt.serverName),
+              skillAllowlistAllowsMcpServer(
+                skillAllowlist,
+                prompt.serverName,
+              ) &&
+              mcpScopeAllowsServer(ctx.mcpServerScope, prompt.serverName),
           );
         return {
           content: [{ type: "text", text: JSON.stringify(prompts, null, 2) }],
@@ -5035,6 +5119,9 @@ async function dispatchToolCallWithTrackedApprovals(
           return errorResult(
             `MCP server is not allowed by the active skill allowed-tools allowlist: ${server}`,
           );
+        }
+        if (!mcpScopeAllowsServer(ctx.mcpServerScope, server)) {
+          return mcpServerOutOfModeError(server, ctx.mode);
         }
         if (currentHub?.getPendingServerNames?.().includes(server)) {
           await currentHub.activatePendingServer(server, toolAbortSignal);

@@ -45,6 +45,31 @@ describe("shared MCP config", () => {
     );
   });
 
+  it("reads extra modes as trimmed strings and lets later sources replace them", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-modes-"));
+    roots.push(root);
+    const global = await source(root, "global", {
+      mcpServers: {
+        slack: { command: "slack-mcp", modes: [" review ", 3, "", "ask"] },
+        linear: { command: "linear-mcp" },
+      },
+    });
+    const project = await source(root, "project", {
+      mcpServers: { slack: { modes: ["review"] } },
+    });
+    const globalOnly = await loadMcpConfigsFromSources([global], {});
+    expect(globalOnly.find((server) => server.name === "slack")?.modes).toEqual(
+      ["review", "ask"],
+    );
+    expect(
+      globalOnly.find((server) => server.name === "linear")?.modes,
+    ).toBeUndefined();
+    const merged = await loadMcpConfigsFromSources([global, project], {});
+    expect(merged.find((server) => server.name === "slack")?.modes).toEqual([
+      "review",
+    ]);
+  });
+
   it("merges patches and interpolates environment values without duplicating a source", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-shared-"));
     roots.push(root);

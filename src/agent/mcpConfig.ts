@@ -887,6 +887,7 @@ const MANAGER_PRESERVED_FIELDS = [
   "protocol",
   "promptPolicy",
   "allowedPrompts",
+  "modes",
 ] as const;
 
 function applyNormalizedOperations(

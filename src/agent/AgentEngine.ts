@@ -1523,6 +1523,11 @@ export class AgentEngine {
           useUnionToolAdvertisement && currentModeTools
             ? new Set(currentModeTools.map((tool) => tool.name))
             : undefined;
+        // Restrictive tool profiles govern MCP access on their own; modes
+        // without the `mcp` group are limited to servers that opt into them.
+        const mcpServerScope = opts?.toolProfile
+          ? undefined
+          : this.toolRuntime?.getMcpServerScopeForMode?.(session.agentMode);
         const preservedContext = {
           toolNames: rawTools?.map((t) => t.name) ?? [],
           mcpServerNames: [
@@ -3103,6 +3108,7 @@ export class AgentEngine {
           toolProfile: opts?.toolProfile,
           availableToolNames: new Set(rawTools?.map((tool) => tool.name) ?? []),
           modeAllowedToolNames,
+          mcpServerScope,
           nativeToolDisclosure,
           skillAllowedTools: requestSkillAllowedTools,
           skillAuthority: requestSkillAuthority,

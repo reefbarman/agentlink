@@ -64,6 +64,8 @@ export interface McpToolDiscoveryRequest {
   schemaLimit?: number;
   limit?: number;
   skillAllowlist?: ReadonlySet<string>;
+  /** When set, only these servers' tools are discoverable. */
+  serverScope?: ReadonlySet<string>;
 }
 
 export interface McpToolDiscoveryResult {

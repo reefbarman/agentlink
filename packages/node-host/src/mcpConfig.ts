@@ -39,6 +39,11 @@ export interface McpServerConfig {
   promptPolicy?: "ask" | "allow";
   /** Prompts that may be added to a chat without an approval card. */
   allowedPrompts?: string[];
+  /**
+   * Extra agent mode slugs whose sessions may use this server even though the
+   * mode itself has no `mcp` tool group (for example `["review"]`).
+   */
+  modes?: string[];
   disabled?: boolean;
   /**
    * MCP protocol negotiation: `auto` (default) probes for 2026-07-28 and
@@ -188,6 +193,7 @@ export async function loadMcpConfigsFromSources(
         allowedTools: existing?.allowedTools,
         promptPolicy: existing?.promptPolicy,
         allowedPrompts: existing?.allowedPrompts,
+        modes: existing?.modes,
         disabled: existing?.disabled ?? false,
         protocol: existing?.protocol,
         cwd: existing?.cwd,
@@ -229,6 +235,12 @@ export async function loadMcpConfigsFromSources(
         next.allowedPrompts = raw.allowedPrompts.filter(
           (item): item is string => typeof item === "string",
         );
+      }
+      if (Array.isArray(raw.modes)) {
+        next.modes = raw.modes
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0);
       }
       if (projectSource) {
         next.sourceServerName = name;

@@ -147,6 +147,12 @@ export interface AgentToolExecutionContext {
    * Dispatch rejects advertised-but-out-of-mode tools with a structured error.
    */
   modeAllowedToolNames?: ReadonlySet<string>;
+  /**
+   * MCP servers the session's current mode may use. Undefined means the mode
+   * does not restrict servers; a set limits MCP discovery, calls, resources
+   * and prompts to those servers.
+   */
+  mcpServerScope?: ReadonlySet<string>;
   /** Exact deferred native catalog authorized for this provider request. */
   nativeToolDisclosure?: NativeToolDisclosureSnapshot;
   /** Original provider-facing identity when a generic bridge resolved this call. */
@@ -302,4 +308,11 @@ export interface AgentToolRuntime {
   getMcpToolDisclosureMode?(
     serverName: string,
   ): McpToolDisclosureMode | undefined;
+  /**
+   * MCP servers a mode may use. Undefined when the mode grants all MCP
+   * servers; otherwise the servers whose configuration opts into the mode.
+   */
+  getMcpServerScopeForMode?(
+    mode: AgentToolMode,
+  ): ReadonlySet<string> | undefined;
 }

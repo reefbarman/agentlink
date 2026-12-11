@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
   BENCHMARK_LANGUAGE_TOOLS,
   getAgentTools,
+  getMcpServerScopeForMode,
   getNativeTargetSchema,
   dispatchToolCall,
   createAgentToolRuntime,
@@ -2968,6 +2969,175 @@ describe("getAgentTools", () => {
     expect(askNames).not.toContain("call_mcp_tool");
     expect(reviewNames).not.toContain("find_mcp_tools");
     expect(reviewNames).not.toContain("call_mcp_tool");
+  });
+
+  it("exposes only MCP servers that opt into a mode without the mcp group", () => {
+    const review = BUILT_IN_MODES.find((mode) => mode.slug === "review")!;
+    const code = BUILT_IN_MODES.find((mode) => mode.slug === "code")!;
+    const mcpTools = [
+      {
+        name: "slack__search",
+        description: "Search Slack",
+        input_schema: { type: "object", properties: {} },
+      },
+      {
+        name: "linear__list_issues",
+        description: "List issues",
+        input_schema: { type: "object", properties: {} },
+      },
+    ];
+    const hub = {
+      getServerInfos: () => [{ name: "slack" }, { name: "linear" }],
+      getServerConfig: (name: string) =>
+        name === "slack" ? { name, modes: ["review", "ask"] } : { name },
+    };
+
+    const scope = getMcpServerScopeForMode(review, hub as any);
+    expect(scope).toEqual(new Set(["slack"]));
+    expect(getMcpServerScopeForMode(code, hub as any)).toBeUndefined();
+
+    const reviewNames = getAgentTools(
+      review,
+      mcpTools,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      false,
+      false,
+      false,
+      scope,
+    ).map((tool) => tool.name);
+    expect(reviewNames).toContain("slack__search");
+    expect(reviewNames).not.toContain("linear__list_issues");
+    expect(reviewNames).toContain("find_mcp_tools");
+    expect(reviewNames).toContain("call_mcp_tool");
+
+    const emptyScopeNames = getAgentTools(
+      review,
+      mcpTools,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      false,
+      false,
+      false,
+      new Set(),
+    ).map((tool) => tool.name);
+    expect(emptyScopeNames).not.toContain("find_mcp_tools");
+    expect(emptyScopeNames).not.toContain("slack__search");
+
+    // Restrictive background profiles keep their own MCP policy.
+    const profileNames = getAgentTools(
+      review,
+      mcpTools,
+      true,
+      "review",
+      undefined,
+      undefined,
+      undefined,
+      [],
+      false,
+      false,
+      false,
+      scope,
+    ).map((tool) => tool.name);
+    expect(profileNames).not.toContain("slack__search");
+    expect(profileNames).not.toContain("call_mcp_tool");
+  });
+
+  it("enforces the mode's MCP server scope at dispatch", async () => {
+    const callTool = vi.fn();
+    const mcpHub = {
+      getToolDefs: () => [
+        {
+          name: "slack__search",
+          description: "Search Slack",
+          input_schema: { type: "object", properties: {} },
+        },
+        {
+          name: "linear__list_issues",
+          description: "List issues",
+          input_schema: { type: "object", properties: {} },
+        },
+      ],
+      getServerInfos: () => [
+        { name: "slack", status: "connected" },
+        { name: "linear", status: "connected" },
+      ],
+      getAllResources: () => [
+        { serverName: "slack", uri: "slack://a" },
+        { serverName: "linear", uri: "linear://b" },
+      ],
+      getAllPrompts: () => [
+        { serverName: "slack", name: "p1" },
+        { serverName: "linear", name: "p2" },
+      ],
+      readResource: vi.fn(),
+      getPrompt: vi.fn(),
+      callTool,
+    };
+    const context = {
+      ...mockCtx,
+      mode: "review",
+      mcpServerScope: new Set(["slack"]),
+      mcpHub: mcpHub as any,
+    };
+
+    const discovered = JSON.parse(
+      (
+        (await dispatchToolCall("find_mcp_tools", {}, context)).content[0] as {
+          text: string;
+        }
+      ).text,
+    );
+    expect(discovered.tools.map((tool: { name: string }) => tool.name)).toEqual(
+      ["slack__search"],
+    );
+    expect(
+      discovered.servers.map((server: { name: string }) => server.name),
+    ).toEqual(["slack"]);
+
+    const outOfScope = [
+      await dispatchToolCall("find_mcp_tools", { server: "linear" }, context),
+      await dispatchToolCall(
+        "call_mcp_tool",
+        { server: "linear", tool: "list_issues", input: {} },
+        context,
+      ),
+      await dispatchToolCall("linear__list_issues", {}, context),
+      await dispatchToolCall(
+        "read_mcp_resource",
+        { server: "linear", uri: "linear://b" },
+        context,
+      ),
+      await dispatchToolCall(
+        "get_mcp_prompt",
+        { server: "linear", name: "p2" },
+        context,
+      ),
+    ];
+    for (const result of outOfScope) {
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(
+        "MCP server 'linear' is not available in review mode",
+      );
+    }
+    expect(callTool).not.toHaveBeenCalled();
+    expect(mcpHub.readResource).not.toHaveBeenCalled();
+    expect(mcpHub.getPrompt).not.toHaveBeenCalled();
+
+    const resources = await dispatchToolCall("list_mcp_resources", {}, context);
+    expect(JSON.stringify(resources.content)).toContain("slack://a");
+    expect(JSON.stringify(resources.content)).not.toContain("linear://b");
+    const prompts = await dispatchToolCall("list_mcp_prompts", {}, context);
+    expect(JSON.stringify(prompts.content)).toContain("p1");
+    expect(JSON.stringify(prompts.content)).not.toContain("p2");
   });
 
   it("includes structural repo map tools in all built-in mode-filtered tool sets", () => {
