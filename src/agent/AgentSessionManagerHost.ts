@@ -292,6 +292,10 @@ export function createDefaultAgentSessionManagerHost(args: {
           defaultAgent: config.get<unknown>("background.defaultAgent"),
           reviewAgent: config.get<unknown>("background.reviewAgent"),
           reviewTarget: config.get<unknown>("background.reviewTarget"),
+          usageFallback: config.get<unknown>("background.usageFallback"),
+          preferredFallbacks: config.get<unknown>(
+            "background.preferredFallbacks",
+          ),
 
           acpAgents: config.get<unknown>("background.acpAgents"),
         };

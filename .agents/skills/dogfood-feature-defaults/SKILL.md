@@ -28,4 +28,6 @@ This policy is temporary. When Tristan says AgentLink has public users or that b
 
 ## Experimental defaults currently on
 
+- `agentlink.background.usageFallback`: continues native background requests on another provider after usage limits. Check the fleet routing reason, fallback flag and effective provider.
+
 - `agentlink.backgroundCondense`: prepares the auto-condense summary in the background before the threshold (`src/agent/condensePreparation.ts`). Measure it with `npm run telemetry:context` (Condense timing section).

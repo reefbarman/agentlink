@@ -36,6 +36,7 @@ import {
   getAgentErrorActions,
   getAgentErrorCode,
   getAgentRetryDecision,
+  isProviderUsageLimit,
   hasAgentRetryableErrorFlag,
   isAgentAuthError,
   type AgentRetryCategory,
@@ -1223,6 +1224,12 @@ export class AgentEngine {
         requestedModel: string;
         effectiveModel: string;
       }) => void | Promise<void>;
+      resolveUsageFallback?: (request: {
+        providerId: string;
+        inputTokens: number;
+        requiresImages: boolean;
+        requiresDocuments: boolean;
+      }) => Promise<string | undefined>;
       /** Time to first raw transport activity (normally response headers). */
       providerFirstEventTimeoutMs?: number;
       /** Maximum silence between raw response body chunks/provider events. */
@@ -1699,6 +1706,7 @@ export class AgentEngine {
         let retrievedMemoryTokens = 0;
         let modelStopReason: CoreModelStopReason | undefined;
         let firstTokenReceived = false;
+        let dispatchedMessages: MessageParam[] | undefined;
         let openThinkingId: string | undefined;
         let usedPreviousResponseId = false;
         let promptCacheKey: string | undefined;
@@ -2012,6 +2020,7 @@ export class AgentEngine {
           // entered permanent history or a condensation request.
           mcpAdmission?.commit();
           if (mcpAdmission) externalDataSubmitted = true;
+          dispatchedMessages = apiMessages;
           const streamGen = provider.stream({
             model: activeModel,
             systemPrompt: requestSystemPrompt,
@@ -2433,6 +2442,71 @@ export class AgentEngine {
             }
           }
 
+          // Switch only at a clean request boundary. Re-entering the loop keeps
+          // committed tool results and budgets, without replaying partial output.
+          if (
+            opts?.isBackground &&
+            opts.resolveUsageFallback &&
+            opts.onModelFallback &&
+            dispatchedMessages &&
+            !firstTokenReceived &&
+            !visibleTextFromRetriedStream &&
+            !nonReplayable &&
+            !isContextTooLong &&
+            modelFallbackRestarts < MAX_MODEL_FALLBACK_RESTARTS &&
+            isProviderUsageLimit(streamErr)
+          ) {
+            requestPermit?.release();
+            requestPermit = undefined;
+            const messages = dispatchedMessages;
+            const containsMedia = (kind: "image" | "document") =>
+              messages.some(
+                (message) =>
+                  Array.isArray(message.content) &&
+                  message.content.some(
+                    (block) =>
+                      block.type === kind ||
+                      (block.type === "tool_result" &&
+                        Array.isArray(block.content) &&
+                        block.content.some((item) => item.type === kind)),
+                  ),
+              );
+            const effectiveModel = await opts.resolveUsageFallback({
+              providerId: provider.id,
+              inputTokens: contextLedger?.allocatedInputTokens ?? 0,
+              requiresImages: containsMedia("image"),
+              requiresDocuments: containsMedia("document"),
+            });
+            if (signal.aborted) break;
+            if (
+              session.modelSelectionRevision !== requestModelSelectionRevision
+            )
+              continue;
+            if (effectiveModel && effectiveModel !== activeModel) {
+              const requestedModel = activeModel;
+              const nextProvider =
+                this.registry.resolveProvider(effectiveModel);
+              await opts.onModelFallback({ requestedModel, effectiveModel });
+              if (signal.aborted) break;
+              if (
+                session.modelSelectionRevision !== requestModelSelectionRevision
+              )
+                continue;
+              modelFallbackRestarts++;
+              activeModel = effectiveModel;
+              provider = nextProvider;
+              session.resetProviderResponseState();
+              codexTurnState.dispose();
+              codexTurnState = new CodexTurnState();
+              requestRetryCount = streamRetryCount = 0;
+              yield {
+                type: "warning",
+                message: `${requestedModel} reached a usage limit. Switched to ${effectiveModel} (${provider.id}).`,
+                modelFallback: { requestedModel, effectiveModel },
+              };
+              continue requestLoop;
+            }
+          }
           const retry = getAgentRetryDecision(streamErr);
           if (isCodex && dispatchEvidence) {
             const phase = dispatchEvidence.transport;

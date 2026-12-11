@@ -47,6 +47,8 @@ export interface BackgroundAgentSettings {
   defaultAgent: string;
   reviewAgent: string;
   reviewTarget: BackgroundReviewTargetSetting;
+  usageFallback?: boolean;
+  preferredFallbacks?: Record<string, string[]>;
 
   acpAgents: AcpBackgroundAgentConfig[];
 }
@@ -55,6 +57,8 @@ export interface RawBackgroundAgentSettings {
   defaultAgent?: unknown;
   reviewAgent?: unknown;
   reviewTarget?: unknown;
+  usageFallback?: unknown;
+  preferredFallbacks?: unknown;
 
   acpAgents?: unknown;
 }
@@ -319,7 +323,25 @@ export function normalizeBackgroundAgentSettings(
     seen.add(agent.id);
   }
 
-  return { defaultAgent, reviewAgent, reviewTarget, acpAgents };
+  const preferredFallbacks: Record<string, string[]> = Object.create(null);
+  const hints = raw.preferredFallbacks;
+  if (hints && typeof hints === "object" && !Array.isArray(hints)) {
+    for (const [id, values] of Object.entries(hints)) {
+      if (Array.isArray(values)) {
+        preferredFallbacks[id] = values
+          .filter((v): v is string => typeof v === "string")
+          .map((v) => v.trim());
+      }
+    }
+  }
+  return {
+    defaultAgent,
+    reviewAgent,
+    reviewTarget,
+    acpAgents,
+    ...(raw.usageFallback === false ? { usageFallback: false } : {}),
+    ...(Object.keys(preferredFallbacks).length ? { preferredFallbacks } : {}),
+  };
 }
 
 export function resolveAcpBackgroundAgent(

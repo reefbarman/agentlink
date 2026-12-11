@@ -918,6 +918,26 @@
           "pattern": "^(native:auto|acp:[A-Za-z0-9_.-]+)$",
           "description": "Legacy backend preference for adversarial review task classes (review_*). Use native:auto for AgentLink's built-in cross-provider review routing, or acp:<id> to use a provider-tagged ACP agent only when it differs from the foreground provider. Ignored when agentlink.background.reviewTarget is set. An explicit model or provider on the spawn request takes precedence."
         },
+        "agentlink.background.usageFallback": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Experimental: On a usage or rate limit before a response starts, continue native background work on another signed-in provider. This may send context to a metered provider. Disable to restore same-provider retries only."
+        },
+        "agentlink.background.preferredFallbacks": {
+          "type": "object",
+          "scope": "machine",
+          "default": {},
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "description": "Ordered fallback model IDs by original local model ID for native background usage limits. Preferences can cross tiers. If none qualify, AgentLink tries the original tier. Explicit task model, provider and foreground pins stay strict."
+        },
         "agentlink.background.reviewTarget": {
           "scope": "machine",
           "type": "object",

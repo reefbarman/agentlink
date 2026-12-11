@@ -284,6 +284,72 @@ function tierError(args: {
   );
 }
 
+/** Keep the initial task policy and tier even when a preferred substitute crosses tiers. */
+export async function resolveUsageFallback(
+  registry: ProviderRegistry,
+  primary: BackgroundRouteResolution,
+  request: SpawnBackgroundRequest,
+  options: {
+    foregroundProvider?: string;
+    unavailable: ReadonlySet<string>;
+    preferred: readonly string[];
+    inputTokens: number;
+    requiresImages?: boolean;
+    requiresDocuments?: boolean;
+    effort?: SpawnBackgroundRequest["reasoningEffort"];
+  },
+): Promise<BackgroundRouteResolution | undefined> {
+  if (request.model || request.provider || request.modelTier === "foreground")
+    return;
+  const models = registry.listAllModels();
+  const memberships = buildTierMemberships(models);
+  const auth = await registry.getAuthStatus();
+  const { rule } = getTaskRule(primary.taskClass);
+  const { effort, preferred, foregroundProvider } = options;
+  const eligible = models.filter(
+    ({ provider, capabilities: caps }) =>
+      provider !== primary.resolvedProvider &&
+      !options.unavailable.has(provider) &&
+      auth[provider] &&
+      caps.supportsToolUse &&
+      (!(request.images?.length || options.requiresImages) ||
+        caps.supportsImages) &&
+      (!options.requiresDocuments || caps.supportsDocuments) &&
+      (caps.maxInputTokens ?? caps.contextWindow - caps.maxOutputTokens) >
+        options.inputTokens &&
+      (!(rule.requireReviewCapableModel || (effort && effort !== "none")) ||
+        caps.supportsThinking) &&
+      (!effort ||
+        !caps.reasoningEfforts?.length ||
+        caps.reasoningEfforts.includes(effort)),
+  );
+  const tier = primary.modelTier;
+  const peers = eligible.filter(
+    (model) => tier && classifyModel(model, memberships).tier === tier,
+  );
+  const hinted = preferred
+    .map((id) => eligible.find((model) => model.id === id))
+    .find(Boolean);
+  const picked =
+    hinted ??
+    (isReviewTaskClass(primary.taskClass)
+      ? peers.find((model) => model.provider !== foregroundProvider)
+      : undefined) ??
+    peers[0];
+  if (!picked) return;
+  const classification = classifyModel(picked, memberships);
+  return {
+    ...primary,
+    resolvedModel: picked.id,
+    resolvedProvider: picked.provider,
+    resolvedModelTier: classification.tier,
+    resolvedModelTierSource: classification.source,
+    modelGroup: classification.group,
+    fallbackUsed: true,
+    routingReason: `Usage limit on ${primary.resolvedModel}; ${hinted ? "preferred" : "same-tier"} fallback to ${picked.provider}/${picked.id}`,
+  };
+}
+
 export async function resolveBackgroundRoute(
   registry: ProviderRegistry,
   request: SpawnBackgroundRequest,

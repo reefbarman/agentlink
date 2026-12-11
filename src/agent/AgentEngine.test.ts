@@ -7264,6 +7264,82 @@ describe("AgentEngine", () => {
       },
     );
 
+    it("redispatches a limited background request through the replacement provider", async () => {
+      const primary = makeMockProvider();
+      primary.stream = () => {
+        throw new Error(
+          "Claude Max rate limit reached. Wait a moment and try again.",
+        );
+      };
+      const registry = makeRegistry(primary);
+      const replacement = makeMockProvider();
+      const stream = vi.fn(replacement.stream);
+      registry.register({
+        ...replacement,
+        id: "antigravity",
+        stream,
+        listModels: () => [
+          {
+            ...replacement.listModels()[0]!,
+            id: "neon",
+            provider: "antigravity",
+          },
+        ],
+      });
+      const session = await makeSession();
+      session.addUserMessage("review this");
+      const events = await collectEvents(
+        new AgentEngine(registry).run(session, {
+          isBackground: true,
+          resolveUsageFallback: async ({ providerId }) =>
+            providerId === "mock" ? "neon" : undefined,
+          onModelFallback: ({ effectiveModel }) => {
+            session.model = effectiveModel;
+            session.providerId = "antigravity";
+            session.systemPrompt = "replacement prompt";
+          },
+        }),
+      );
+      expect(stream).toHaveBeenCalledOnce();
+      expect(stream.mock.calls[0]![0]).toMatchObject({
+        model: "neon",
+        systemPrompt: "replacement prompt",
+      });
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "warning",
+          modelFallback: { requestedModel: TEST_MODEL, effectiveModel: "neon" },
+        }),
+      );
+      expect(events.some((event) => event.type === "error")).toBe(false);
+    });
+
+    it.each(["partial", "foreground", "nonReplayable", "auth"])(
+      "does not redirect %s requests",
+      async (kind) => {
+        const provider = makeMockProvider();
+        provider.stream = async function* () {
+          if (kind === "partial") yield { type: "text_delta", text: "started" };
+          throw Object.assign(new Error("Claude Max rate limit reached"), {
+            nonReplayable: kind === "nonReplayable",
+            status: kind === "auth" ? 401 : undefined,
+            shouldRetry: false,
+          });
+        };
+        const session = await makeSession();
+        session.addUserMessage("review this");
+        const resolveUsageFallback = vi.fn(async () => undefined);
+        await collectEvents(
+          new AgentEngine(makeRegistry(provider)).run(session, {
+            isBackground: kind !== "foreground",
+            resolveUsageFallback,
+            onModelFallback: vi.fn(),
+          }),
+        );
+        expect(resolveUsageFallback).not.toHaveBeenCalled();
+      },
+    );
+
     it("surfaces model fallback and records the effective model", async () => {
       const provider = makeMockProvider();
       provider.stream = async function* (request: StreamRequest) {

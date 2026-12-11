@@ -186,7 +186,8 @@ vi.mock("vscode", async () => {
   };
 });
 
-vi.mock("./backgroundModelRouter.js", () => ({
+vi.mock("./backgroundModelRouter.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./backgroundModelRouter.js")>()),
   resolveBackgroundRoute: (
     registry: unknown,
     request: unknown,
@@ -3460,6 +3461,107 @@ describe("AgentSessionManager background agents", () => {
       reasoningEffort: "max",
       routingReason:
         "configured review model target (custom-claude-opus-4-8, effort=max)",
+    });
+  });
+
+  it("routes a configured review to its preferred fallback and avoids the limited provider on the next spawn", async () => {
+    const providers = new ProviderRegistry();
+    providers.register(makeReviewProvider("codex", [{ id: "gpt-5.6-sol" }]));
+    providers.register(makeReviewProvider("claude", [{ id: "opus" }]));
+    const executeNativeWebTool = vi.fn(async () => ({
+      provider: "antigravity",
+    }));
+    providers.register({
+      ...makeReviewProvider("antigravity", [{ id: "neon" }]),
+      getCapabilities: () => ({
+        ...reviewCaps(true),
+        hostedWeb: { search: { supported: true, supportsPageAccess: true } },
+      }),
+      executeNativeWebTool,
+    });
+    const createToolRuntime = vi.fn(createAgentToolRuntime);
+    const settings = {
+      reviewTarget: { default: { target: "model:opus" } },
+      preferredFallbacks: { opus: ["neon"] },
+    };
+    configHost.getBackgroundAgentSettings.mockReturnValue(settings);
+    const mgr = new AgentSessionManager(
+      { ...config, model: "gpt-5.6-sol" },
+      "/tmp",
+      undefined,
+      false,
+      undefined,
+      undefined,
+      { maxConcurrent: 3 },
+      {
+        host: {
+          config: {
+            ...configHost,
+            getWebAccessSettings: () => ({
+              searchBackend: "native",
+              fetchBackend: "disabled",
+            }),
+          },
+          providers,
+          createToolRuntime,
+        },
+      },
+    );
+    mgr.setToolContext(toolCtx);
+    const request = {
+      task: "review",
+      message: "review this",
+      taskClass: "review_code",
+    };
+    const real = await vi.importActual<
+      typeof import("./backgroundModelRouter.js")
+    >("./backgroundModelRouter.js");
+    for (let i = 0; i < 3; i++) {
+      mocks.resolveBackgroundRoute.mockImplementationOnce(
+        real.resolveBackgroundRoute as never,
+      );
+    }
+    const spawn = await mgr.spawnBackground(request);
+    await waitFor(
+      () => mocks.runArgs.mock.calls.length,
+      (n) => n > 0,
+    );
+    const [child, opts] = mocks.runArgs.mock.calls.at(-1)!;
+    const effectiveModel = await opts.resolveUsageFallback({
+      providerId: "claude",
+      inputTokens: 123,
+    });
+    expect(effectiveModel).toBe("neon");
+    await opts.onModelFallback({ requestedModel: "opus", effectiveModel });
+    expect(opts.webAccessPolicy.enabledKinds).toContain("search");
+    const context = createToolRuntime.mock.calls.at(-1)![0];
+    expect(context.nativeWebToolKinds).toContain("search");
+    await context.nativeWebToolProvider!.execute({
+      kind: "search",
+      input: { query: "test" },
+    });
+    expect(executeNativeWebTool).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "neon" }),
+    );
+    expect(child.fleetMetadata).toMatchObject({
+      resolvedProvider: "antigravity",
+      resolvedModel: "neon",
+      fallbackUsed: true,
+    });
+    expect(mgr.getBackgroundStatus(spawn.sessionId)).toMatchObject({
+      resolvedProvider: "antigravity",
+      resolvedModel: "neon",
+    });
+    expect(await mgr.spawnBackground(request)).toMatchObject({
+      resolvedModel: "neon",
+      fallbackUsed: true,
+    });
+    configHost.getBackgroundAgentSettings.mockReturnValue({
+      ...settings,
+      usageFallback: false,
+    });
+    expect(await mgr.spawnBackground(request)).toMatchObject({
+      resolvedModel: "opus",
     });
   });
 

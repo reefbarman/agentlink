@@ -201,7 +201,10 @@ import {
   isSharedBudgetMemberTaskClass,
 } from "./background/backgroundBudgetPolicy.js";
 import { isReviewTaskClass } from "./background/reviewTaskClass.js";
-import { resolveBackgroundRoute } from "./backgroundModelRouter.js";
+import {
+  resolveBackgroundRoute,
+  resolveUsageFallback,
+} from "./backgroundModelRouter.js";
 import {
   assessDelegatedWriteScopes,
   formatUnavailableDelegatedWriteScopes,
@@ -618,6 +621,7 @@ When the configuration is ready, briefly summarize it and end with exactly one m
 Only task and prompt are required. Omit optional JSON properties to use AgentLink defaults. Do not emit the envelope until all necessary user questions have been answered. When asking a question, do not emit the envelope.`;
 
 interface PreparedTurnExecution {
+  refreshWebAccess: (provider: ModelProvider) => Promise<void>;
   context: Readonly<ToolDispatchContext> | undefined;
   policy: Readonly<CoreResolvedWebAccessPolicy>;
   hookRuntime?: HookRuntime;
@@ -1058,6 +1062,9 @@ export class AgentSessionManager {
    * a working provider instead of repeating the same zero-turn failure.
    */
   private backgroundProviderCooldowns = new Map<string, number>();
+  // Unlike startup failures, usage limits can be bypassed even for a configured
+  // review target. Resolve the primary first so its preference list still applies.
+  private backgroundUsageLimits = new Map<string, number>();
   /** Human-friendly status detail (e.g. active file path) per background session. */
   private bgStatusDetail = new Map<string, string>();
   /** Set of bg session IDs that were explicitly cancelled by the user. */
@@ -2751,13 +2758,12 @@ export class AgentSessionManager {
         this.notifySessionsChanged();
       }
       const mcpTools = this.cloneMcpToolDefinitions(context);
-      const { policy, webProvider } = await this.resolveWebAccess(
-        session,
-        provider,
-        settings,
-      );
-      const webProviderIsLent =
-        webProvider !== undefined && webProvider !== provider;
+      const web = await this.resolveWebAccess(session, provider, settings);
+      let binding = {
+        owner: provider,
+        policy: deepFreeze(web.policy),
+        webProvider: web.webProvider,
+      };
 
       const serverNames = new Set(
         mcpTools
@@ -2776,9 +2782,13 @@ export class AgentSessionManager {
         context && provider
           ? Object.freeze({
               ...context,
-              nativeWebToolKinds: [...policy.enabledKinds],
+              nativeWebToolKinds: [...binding.policy.enabledKinds],
               nativeWebToolProvider: {
                 execute: async (request: NativeWebToolExecutionRequest) => {
+                  const { owner: provider, policy, webProvider } = binding;
+                  if (!provider) throw new Error("Web provider unavailable");
+                  const webProviderIsLent =
+                    webProvider !== undefined && webProvider !== provider;
                   const route = policy.routes[request.kind];
                   if (!route.available || !route.hostedTool) {
                     throw new Error(
@@ -2973,7 +2983,21 @@ export class AgentSessionManager {
         : requestContext;
       const preparedTurn: PreparedTurnExecution = Object.freeze({
         context: hookedContext,
-        policy: deepFreeze(policy),
+        get policy() {
+          return binding.policy;
+        },
+        refreshWebAccess: async (next: ModelProvider) => {
+          const refreshed = await this.resolveWebAccess(
+            session,
+            next,
+            settings,
+          );
+          binding = {
+            owner: next,
+            policy: deepFreeze(refreshed.policy),
+            webProvider: refreshed.webProvider,
+          };
+        },
         hookRuntime,
         hookTurnId,
         mcpToolDisclosure: deepFreeze(mcpToolDisclosure),
@@ -12616,7 +12640,7 @@ export class AgentSessionManager {
         )
       : undefined;
 
-    const route = await resolveBackgroundRoute(
+    const primary = await resolveBackgroundRoute(
       this.host.providers,
       configuredReviewModel
         ? { ...request, model: configuredReviewModel }
@@ -12627,6 +12651,41 @@ export class AgentSessionManager {
         unavailableProviders: this.getCoolingBackgroundProviders(),
       },
     );
+    const allowFallback =
+      backgroundSettings.usageFallback !== false &&
+      !request.model &&
+      !request.provider &&
+      request.modelTier !== "foreground";
+    const attempted = new Set<string>();
+    const findFallback = async (
+      inputTokens: number,
+      requiresImages = false,
+      requiresDocuments = false,
+    ) => {
+      const unavailable = new Set([
+        ...attempted,
+        ...this.getCoolingBackgroundProviders(),
+      ]);
+      for (const [id, until] of this.backgroundUsageLimits) {
+        if (until <= Date.now()) this.backgroundUsageLimits.delete(id);
+        else unavailable.add(id);
+      }
+      return resolveUsageFallback(this.host.providers, primary, request, {
+        foregroundProvider,
+        unavailable,
+        inputTokens,
+        requiresImages,
+        requiresDocuments,
+        preferred:
+          backgroundSettings.preferredFallbacks?.[primary.resolvedModel] ?? [],
+        effort: requestedEffort ?? backendRoute.configuredReviewEffort,
+      });
+    };
+    const cooling =
+      (this.backgroundUsageLimits.get(primary.resolvedProvider) ?? 0) >
+      Date.now();
+    const route =
+      allowFallback && cooling ? ((await findFallback(0)) ?? primary) : primary;
     const configuredReviewEffort =
       requestedEffort === undefined && backendRoute.configuredReviewEffort
         ? this.resolvePinnedBackgroundEffort(
@@ -12661,13 +12720,14 @@ export class AgentSessionManager {
     const routeReason = readOnlyLeaseFallback
       ? `${route.routingReason}; ran read-only (readonly-research tools, read-only commands) because the parent session holds the workspace write lease and no ownedPaths were declared`
       : route.routingReason;
-    const backendFallbackReason = configuredReviewDetail
-      ? `configured review model target (${configuredReviewDetail})`
-      : backendRoute.fallback
-        ? backendRoute.fallback.reason === "images_unsupported"
-          ? `configured ACP agent ${backendRoute.fallback.reference} does not support image handoff; routed to native background agent; ${routeReason}`
-          : `configured ACP agent ${backendRoute.fallback.reference} was unavailable; ${routeReason}`
-        : routeReason;
+    const backendFallbackReason =
+      configuredReviewDetail && route === primary
+        ? `configured review model target (${configuredReviewDetail})`
+        : backendRoute.fallback
+          ? backendRoute.fallback.reason === "images_unsupported"
+            ? `configured ACP agent ${backendRoute.fallback.reference} does not support image handoff; routed to native background agent; ${routeReason}`
+            : `configured ACP agent ${backendRoute.fallback.reference} was unavailable; ${routeReason}`
+          : routeReason;
     const backendFallbackUsed =
       Boolean(backendRoute.fallback) || route.fallbackUsed;
     const isReviewTask = isReviewTaskClass(route.taskClass);
@@ -12871,7 +12931,7 @@ export class AgentSessionManager {
       inheritedContext: parentRequestContext,
       toolProfile: effectiveToolProfile,
     });
-    const bgCtx = this.bindPreparedEngineToSession(
+    let bgCtx = this.bindPreparedEngineToSession(
       bgEngine,
       session,
       preparedTurn,
@@ -12891,6 +12951,7 @@ export class AgentSessionManager {
     // Reviews receive an automatic bounded budget unless the caller supplies
     // one; other task classes retain foreground-style open-ended execution.
     const runNativeBackground = async () => {
+      let pendingFallback: typeof primary | undefined;
       let lastPersistedActiveAt = session.lastActiveAt;
       let lastPersistedPartialResult = session.fleetMetadata?.partialResult;
       let terminalEngineError: (AgentEvent & { type: "error" }) | undefined;
@@ -12943,14 +13004,81 @@ export class AgentSessionManager {
             engineBudget?.maxApiTurns,
             route.taskClass,
           ),
-          webAccessPolicy: preparedTurn.policy,
+          get webAccessPolicy() {
+            return preparedTurn.policy;
+          },
           mcpToolDisclosure: preparedTurn.mcpToolDisclosure,
           mcpToolDefinitions: preparedTurn.mcpToolDefinitions,
           hookRuntime: preparedTurn.hookRuntime,
           hookTurnId: preparedTurn.hookTurnId,
           inheritedSkillAuthority: inheritedSkillAuthoritySnapshot,
-          onModelFallback: ({ effectiveModel }) =>
-            this.reconcileRuntimeModelFallback(session, effectiveModel),
+          resolveUsageFallback: allowFallback
+            ? async ({
+                providerId,
+                inputTokens,
+                requiresImages,
+                requiresDocuments,
+              }) => {
+                if (attempted.has(providerId)) return;
+                attempted.add(providerId);
+                const next = await findFallback(
+                  inputTokens,
+                  requiresImages,
+                  requiresDocuments,
+                );
+                if (!next) return;
+                this.backgroundUsageLimits.set(
+                  providerId,
+                  Date.now() +
+                    AgentSessionManager.BACKGROUND_PROVIDER_COOLDOWN_MS,
+                );
+                pendingFallback = next;
+                return next.resolvedModel;
+              }
+            : undefined,
+          onModelFallback: async ({ effectiveModel }) => {
+            await this.reconcileRuntimeModelFallback(session, effectiveModel);
+            if (pendingFallback?.resolvedModel !== effectiveModel) return;
+            await preparedTurn.refreshWebAccess(
+              this.host.providers.resolveProvider(effectiveModel),
+            );
+            if (bgCtx) {
+              // Keep the same leases and approvals; replace only model-bound tools.
+              const updated = Object.freeze({
+                ...bgCtx,
+                hookModel: effectiveModel,
+                nativeWebToolKinds: [...preparedTurn.policy.enabledKinds],
+              });
+              bgEngine.setToolRuntime(this.host.createToolRuntime(updated));
+              this.activeRequestToolContexts.set(session.id, updated);
+              bgCtx = updated;
+            }
+            const {
+              resolvedModel,
+              resolvedProvider,
+              resolvedModelTier,
+              resolvedModelTierSource,
+              modelGroup,
+              routingReason,
+            } = pendingFallback;
+            for (const meta of [
+              this.bgMeta.get(session.id),
+              session.fleetMetadata,
+            ]) {
+              if (meta)
+                Object.assign(meta, {
+                  resolvedModel,
+                  resolvedProvider,
+                  resolvedModelTier,
+                  resolvedModelTierSource,
+                  modelGroup,
+                  routingReason,
+                  fallbackUsed: true,
+                });
+            }
+            this.log?.(`[bg-route] ${routingReason}`);
+            pendingFallback = undefined;
+          },
         })) {
           this.noteBackgroundAgentEvent(session.id, event);
           if (event.type === "text_delta") {
@@ -13008,7 +13136,7 @@ export class AgentSessionManager {
           // first API turn cools the provider down so an immediate retry
           // routes to a different one, and is safe for the agent to retry.
           const availabilityRetryable = this.noteBackgroundProviderFailure(
-            route.resolvedProvider,
+            session.providerId ?? route.resolvedProvider,
             terminalEngineError.error,
             { apiTurns: this.bgMeta.get(session.id)?.apiTurns ?? 0 },
           );

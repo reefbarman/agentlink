@@ -11,7 +11,10 @@ import { describe, expect, it } from "vitest";
 
 import { ProviderRegistry } from "./providers/index.js";
 import type { SpawnBackgroundRequest } from "./backgroundTypes.js";
-import { resolveBackgroundRoute } from "./backgroundModelRouter.js";
+import {
+  resolveBackgroundRoute,
+  resolveUsageFallback,
+} from "./backgroundModelRouter.js";
 
 const CAPS: ModelCapabilities = {
   supportsThinking: true,
@@ -91,6 +94,96 @@ function generalRequest(
     ...overrides,
   };
 }
+
+describe("resolveUsageFallback", () => {
+  const registry = makeRegistry([
+    makeProvider("claude", [
+      tieredModel("opus", "claude", "balanced"),
+      tieredModel("sonnet", "claude", "balanced"),
+    ]),
+    makeProvider("foreground", [
+      tieredModel("author", "foreground", "balanced"),
+    ]),
+    makeProvider(
+      "offline",
+      [tieredModel("missing", "offline", "balanced")],
+      false,
+    ),
+    makeProvider("other", [
+      tieredModel("tiny", "other", "balanced", { contextWindow: 10 }),
+      tieredModel("chat", "other", "balanced", { supportsToolUse: false }),
+      tieredModel("blind", "other", "balanced", { supportsImages: false }),
+      tieredModel("low", "other", "balanced", { reasoningEfforts: ["low"] }),
+      tieredModel("peer", "other", "balanced"),
+      tieredModel("neon", "other", "deep_reasoning"),
+    ]),
+  ]);
+  const request = generalRequest({
+    taskClass: "review_code",
+    images: [{ name: "sample", mimeType: "image/png", base64: "AA==" }],
+  });
+  const primary = {
+    resolvedMode: "review",
+    taskClass: "review_code",
+    resolvedProvider: "claude",
+    resolvedModel: "opus",
+    modelTier: "balanced",
+    routingReason: "configured",
+    fallbackUsed: false,
+  } as const;
+  const options = {
+    foregroundProvider: "foreground",
+    unavailable: new Set<string>(),
+    inputTokens: 100,
+    effort: "high",
+    preferred: [
+      "sonnet",
+      "missing",
+      "tiny",
+      "chat",
+      "blind",
+      "low",
+      "neon",
+      "peer",
+    ],
+  } as const;
+  it("honours compatible cross-tier hints, otherwise prefers an independent same-tier reviewer", async () => {
+    expect(
+      await resolveUsageFallback(registry, primary, request, options),
+    ).toMatchObject({
+      resolvedModel: "neon",
+      resolvedModelTier: "deep_reasoning",
+      modelTier: "balanced",
+      fallbackUsed: true,
+    });
+    expect(
+      await resolveUsageFallback(registry, primary, request, {
+        ...options,
+        preferred: [],
+      }),
+    ).toMatchObject({ resolvedModel: "peer" });
+    expect(
+      await resolveUsageFallback(registry, primary, request, {
+        ...options,
+        unavailable: new Set(["other", "foreground"]),
+      }),
+    ).toBeUndefined();
+  });
+  it.each([
+    { model: "opus" },
+    { provider: "claude" },
+    { modelTier: "foreground" as const },
+  ])("respects explicit pins %o", async (pin) => {
+    expect(
+      await resolveUsageFallback(
+        registry,
+        primary,
+        { ...request, ...pin },
+        options,
+      ),
+    ).toBeUndefined();
+  });
+});
 
 describe("resolveBackgroundRoute", () => {
   it.each([

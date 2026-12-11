@@ -10,6 +10,28 @@ export {
   type AgentRuntimeErrorPresentation,
 } from "@agentlink/protocol/agent-error-presentation";
 
+export function isProviderUsageLimit(err: unknown): boolean {
+  const chain = getErrorChain(err);
+  if (chain.some(isNonReplayableResponsesError)) return false;
+  const status = firstNumberProperty(chain, ["status", "statusCode"]);
+  if (status === 429 || status === 402) return true;
+  if (status === 401 || status === 403) return false;
+  const codes = chain.flatMap((value) =>
+    ["code", "providerCode", "providerType"].map((key) =>
+      getObjectProperty(value, key),
+    ),
+  );
+  const message = [
+    buildAgentErrorMessage(err),
+    ...codes.filter((code) => typeof code === "string"),
+  ]
+    .join(" ")
+    .replace(/[_-]/g, " ");
+  return /\b(?:rate limit(?:ed|ing|s)?|usage limit|insufficient (?:quota|credits?)|quota (?:exceeded|exhausted|reached)|exceeded (?:your )?(?:current )?quota|credit balance is too low|billing hard limit|resource exhausted|too many requests)\b/i.test(
+    message,
+  );
+}
+
 export type AgentRetryCategory =
   | "rate_limit"
   | "overloaded"

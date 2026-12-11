@@ -52,6 +52,8 @@ export const MACHINE_SCOPED_AGENTLINK_SETTINGS = [
   "terminal.environmentPolicy",
   "openaiCompatible.connections",
   "background.reviewTarget",
+  "background.usageFallback",
+  "background.preferredFallbacks",
 
   "guardian.typeSafeShadow.enabled",
   "guardian.typeSafeShadow.model",
