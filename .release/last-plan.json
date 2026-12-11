@@ -1,162 +1,138 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-  "createdAt": "2026-12-10T06:59:54.062Z",
+  "sourceSha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+  "createdAt": "2026-12-11T01:48:03.224Z",
   "units": {
     "vscode": {
-      "published": "1.114.0",
-      "baselineRef": "v1.114.0",
-      "reserved": "1.114.0",
-      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
-      "changes": [".release/changes/non-blocking-waits.md"],
+      "published": "1.115.0",
+      "baselineRef": "v1.115.0",
+      "reserved": "1.115.0",
+      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
+      "changes": [".release/changes/mcp-server-modes.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.115.0",
+      "version": "1.116.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.115.0",
+      "tag": "v1.116.0",
       "notes": [
         {
-          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
+          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/non-blocking-waits.md",
+          "file": ".release/changes/mcp-server-modes.md",
           "breaking": false,
-          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
+          "note": "- MCP servers can now opt into modes that have no MCP access. Add `\"modes\": [\"review\"]` (or any mode slug) to a server in `mcp.json`, and that server's tools, discovery, resources and prompts become available in those modes, while other servers stay blocked. Normal MCP approval rules still apply. Before, MCP access was all or nothing per mode, so Review and Ask could not use any MCP server."
         }
       ]
     },
     "desktop": {
-      "published": "0.114.0",
-      "baselineRef": "desktop-v0.114.0",
-      "reserved": "0.114.0",
-      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
-      "changes": [".release/changes/non-blocking-waits.md"],
+      "published": "0.115.0",
+      "baselineRef": "desktop-v0.115.0",
+      "reserved": "0.115.0",
+      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.115.0",
+      "version": "0.116.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.115.0",
+      "tag": "desktop-v0.116.0",
       "notes": [
         {
-          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
+          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/non-blocking-waits.md",
-          "breaking": false,
-          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.79.0",
-      "baselineRef": "cli-v0.79.0",
-      "reserved": "0.79.0",
-      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
-      "changes": [".release/changes/non-blocking-waits.md"],
+      "published": "0.80.0",
+      "baselineRef": "cli-v0.80.0",
+      "reserved": "0.80.0",
+      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.80.0",
+      "version": "0.81.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.80.0",
+      "tag": "cli-v0.81.0",
       "notes": [
         {
-          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
+          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/non-blocking-waits.md",
-          "breaking": false,
-          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
-        }
-      ]
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.62.0",
-      "baselineRef": "sdk-v0.62.0",
-      "reserved": "0.62.0",
-      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
-      "changes": [".release/changes/non-blocking-waits.md"],
+      "published": "0.63.0",
+      "baselineRef": "sdk-v0.63.0",
+      "reserved": "0.63.0",
+      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.63.0",
+      "version": "0.64.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.63.0",
+      "tag": "sdk-v0.64.0",
       "notes": [
         {
-          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
+          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/non-blocking-waits.md",
-          "breaking": false,
-          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
-        }
-      ]
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.84.0",
-      "baselineRef": "assistant-v0.84.0",
-      "reserved": "0.84.0",
-      "commits": ["7ed3634057aed0b972248b3f89b1dd53a11a2c66"],
-      "changes": [".release/changes/non-blocking-waits.md"],
+      "published": "0.85.0",
+      "baselineRef": "assistant-v0.85.0",
+      "reserved": "0.85.0",
+      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.85.0",
+      "version": "0.86.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.85.0",
+      "tag": "assistant-v0.86.0",
       "notes": [
         {
-          "sha": "7ed3634057aed0b972248b3f89b1dd53a11a2c66",
-          "subject": "feat(prompt): stop the agent queueing new requests behind waits",
+          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
+          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/non-blocking-waits.md",
-          "breaking": false,
-          "note": "- The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

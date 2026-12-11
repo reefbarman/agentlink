@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.116.0
+
+- MCP servers can now opt into modes that have no MCP access. Add `"modes": ["review"]` (or any mode slug) to a server in `mcp.json`, and that server's tools, discovery, resources and prompts become available in those modes, while other servers stay blocked. Normal MCP approval rules still apply. Before, MCP access was all or nothing per mode, so Review and Ask could not use any MCP server.
+
 ## 1.115.0
 
 - The agent no longer makes you wait behind a wait. When it is waiting on CI, PR checks, deploys or reviewers, it now runs the poll in the background and checks back later, instead of sitting in a long foreground sleep or watch loop. A new, independent request you send mid-task is started straight away, and substantial independent work can go to a background agent. Previously the agent would usually finish the wait before looking at your new request.
