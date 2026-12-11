@@ -1,169 +1,208 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-  "createdAt": "2026-12-11T22:56:27.532Z",
+  "sourceSha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
+  "createdAt": "2026-12-11T23:57:17.894Z",
   "units": {
     "vscode": {
-      "published": "1.116.0",
-      "baselineRef": "v1.116.0",
-      "reserved": "1.116.0",
-      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
-      "changes": [".release/changes/gpt-6-3-astra.md"],
+      "published": "1.117.0",
+      "baselineRef": "v1.117.0",
+      "reserved": "1.117.0",
+      "commits": [
+        "abf896da8f1ad284a08fae99f8cb1163427839f9",
+        "f45fe54ce0e6d4570b285507eff53e90daeef897"
+      ],
+      "changes": [
+        ".release/changes/background-usage-fallback.md",
+        ".release/changes/replace-astra-6-2.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.117.0",
+      "version": "1.118.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.117.0",
+      "tag": "v1.118.0",
       "notes": [
         {
-          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-          "subject": "feat(codex): add GPT-6.3 Astra",
+          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
+          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
+          "breaking": false
+        },
+        {
+          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
+          "subject": "feat(agent): continue native background runs across provider usage limits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/gpt-6-3-astra.md",
+          "file": ".release/changes/background-usage-fallback.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+          "note": "- Native background runs in VS Code sessions can now continue on another signed-in provider when a usage limit blocks a response, including reviews with a configured target. Set `agentlink.background.preferredFallbacks` to choose substitutes before same-tier routing, or turn off `agentlink.background.usageFallback` to prevent automatic switching to a potentially metered provider."
+        },
+        {
+          "file": ".release/changes/replace-astra-6-2.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
         }
       ]
     },
     "desktop": {
-      "published": "0.115.0",
-      "baselineRef": "desktop-v0.115.0",
+      "published": "0.116.0",
+      "baselineRef": "desktop-v0.116.0",
       "reserved": "0.116.0",
       "commits": [
-        "619054f96fd2dc5e2eec45c043f447761da2f960",
-        "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"
+        "abf896da8f1ad284a08fae99f8cb1163427839f9",
+        "f45fe54ce0e6d4570b285507eff53e90daeef897"
       ],
-      "changes": [".release/changes/gpt-6-3-astra.md"],
+      "changes": [
+        ".release/changes/background-usage-fallback.md",
+        ".release/changes/replace-astra-6-2.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.116.0",
+      "version": "0.117.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.116.0",
-      "pendingBump": "minor",
+      "tag": "desktop-v0.117.0",
       "notes": [
         {
-          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
+          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
+          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
           "breaking": false
         },
         {
-          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-          "subject": "feat(codex): add GPT-6.3 Astra",
+          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
+          "subject": "feat(agent): continue native background runs across provider usage limits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/gpt-6-3-astra.md",
+          "file": ".release/changes/background-usage-fallback.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+          "note": "- Native background runs in VS Code sessions can now continue on another signed-in provider when a usage limit blocks a response, including reviews with a configured target. Set `agentlink.background.preferredFallbacks` to choose substitutes before same-tier routing, or turn off `agentlink.background.usageFallback` to prevent automatic switching to a potentially metered provider."
+        },
+        {
+          "file": ".release/changes/replace-astra-6-2.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
         }
       ]
     },
     "cli": {
-      "published": "0.81.0",
-      "baselineRef": "cli-v0.81.0",
-      "reserved": "0.81.0",
-      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
-      "changes": [".release/changes/gpt-6-3-astra.md"],
+      "published": "0.82.0",
+      "baselineRef": "cli-v0.82.0",
+      "reserved": "0.82.0",
+      "commits": [
+        "abf896da8f1ad284a08fae99f8cb1163427839f9",
+        "f45fe54ce0e6d4570b285507eff53e90daeef897"
+      ],
+      "changes": [".release/changes/replace-astra-6-2.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.82.0",
+      "version": "0.83.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.82.0",
+      "tag": "cli-v0.83.0",
       "notes": [
         {
-          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-          "subject": "feat(codex): add GPT-6.3 Astra",
+          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
+          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
+          "breaking": false
+        },
+        {
+          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
+          "subject": "feat(agent): continue native background runs across provider usage limits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/gpt-6-3-astra.md",
+          "file": ".release/changes/replace-astra-6-2.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
         }
       ]
     },
     "sdk": {
-      "published": "0.64.0",
-      "baselineRef": "sdk-v0.64.0",
-      "reserved": "0.64.0",
-      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
-      "changes": [".release/changes/gpt-6-3-astra.md"],
+      "published": "0.65.0",
+      "baselineRef": "sdk-v0.65.0",
+      "reserved": "0.65.0",
+      "commits": ["abf896da8f1ad284a08fae99f8cb1163427839f9"],
+      "changes": [".release/changes/replace-astra-6-2.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.65.0",
-      "effectiveBump": "minor",
+      "version": "0.65.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.65.0",
+      "tag": "sdk-v0.65.1",
       "notes": [
         {
-          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-          "subject": "feat(codex): add GPT-6.3 Astra",
+          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
+          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/gpt-6-3-astra.md",
+          "file": ".release/changes/replace-astra-6-2.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
         }
       ]
     },
     "assistant": {
-      "published": "0.86.0",
-      "baselineRef": "assistant-v0.86.0",
-      "reserved": "0.86.0",
-      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
-      "changes": [".release/changes/gpt-6-3-astra.md"],
+      "published": "0.87.0",
+      "baselineRef": "assistant-v0.87.0",
+      "reserved": "0.87.0",
+      "commits": [
+        "abf896da8f1ad284a08fae99f8cb1163427839f9",
+        "f45fe54ce0e6d4570b285507eff53e90daeef897"
+      ],
+      "changes": [".release/changes/replace-astra-6-2.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.87.0",
+      "version": "0.88.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.87.0",
+      "tag": "assistant-v0.88.0",
       "notes": [
         {
-          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
-          "subject": "feat(codex): add GPT-6.3 Astra",
+          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
+          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
+          "breaking": false
+        },
+        {
+          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
+          "subject": "feat(agent): continue native background runs across provider usage limits",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/gpt-6-3-astra.md",
+          "file": ".release/changes/replace-astra-6-2.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
         }
       ]
     }
