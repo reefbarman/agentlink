@@ -790,6 +790,8 @@ describe("Codex translation", () => {
     it.each([
       ["gpt-6.2-sol", "oauth", true],
       ["gpt-6.2-astra", "oauth", true],
+      ["gpt-6.3-astra", "oauth", true],
+      ["gpt-6.3-astra", "apiKey", false],
       ["gpt-6.1-sol", "oauth", false],
       ["gpt-6.2-sol", "apiKey", false],
     ] as const)(
@@ -820,6 +822,34 @@ describe("Codex translation", () => {
       },
     );
   });
+
+  it.each(["apiKey", "oauth"] as const)(
+    "sends Astra Fast but drops unsupported Ultrafast and Pro over %s",
+    (authMethod) => {
+      const args = {
+        authMethod,
+        model: "gpt-6.3-astra",
+        input: [],
+        instructions: "system",
+        reasoningMode: "pro" as const,
+      };
+      const fast = buildCodexResolvedRequestBody({
+        ...args,
+        serviceTier: "fast",
+      });
+      expect(fast.body).toMatchObject({
+        model: args.model,
+        service_tier: "priority",
+        reasoning: { effort: "low" },
+      });
+      expect(fast.body.reasoning).not.toHaveProperty("mode");
+      const unsupported = buildCodexResolvedRequestBody({
+        ...args,
+        serviceTier: "ultrafast",
+      });
+      expect(unsupported.body).not.toHaveProperty("service_tier");
+    },
+  );
 
   it("sends premium service tiers only for models that support them", () => {
     const caps = {

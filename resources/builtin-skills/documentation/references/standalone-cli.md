@@ -124,6 +124,8 @@ Append `no-auth` only for an endpoint that genuinely requires no API key. API ke
 
 ### Instruction profiles
 
+GPT-6.3 Astra is included in the CLI's default model list for Codex sign-in and OpenAI API keys. If you already have a `~/.agentlink/cli/config.json`, add `"gpt-6.3-astra"` to `codexModels`, `openAiModels`, or both, depending on how you sign in. The CLI preserves the model lists in an existing config.
+
 Each compatible provider's model object in `~/.agentlink/cli/config.json` can set `"promptProfile": "compatibility"` or `"promptProfile": "reasoning"`. Omit the field for automatic selection; invalid values are rejected. This changes local instructions, not endpoint routing, reasoning effort, permissions, or upstream request parameters. The CLI does not read VS Code's `modelPromptProfiles` setting or the shared compatible connection file.
 
 The CLI uses the shared maintained model policy for foreground and native child sessions, with terminal-appropriate instructions. Unknown and smaller models stay on compatibility; an explicit model setting can opt into compact guidance or roll back. See [Instruction profiles](providers.md#instruction-profiles) for maintained defaults and behavioural-evaluation limits.

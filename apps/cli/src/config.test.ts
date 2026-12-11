@@ -41,7 +41,7 @@ describe("parseCliConfig", () => {
     expect(DEFAULT_CODEX_MODELS).toEqual(
       expect.arrayContaining(["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]),
     );
-    expect(DEFAULT_CODEX_MODELS).toHaveLength(CODEX_PICKER_MODEL_IDS.length);
+    expect(DEFAULT_CODEX_MODELS).toEqual(CODEX_PICKER_MODEL_IDS);
     expect(DEFAULT_OPENAI_MODELS).toEqual(DEFAULT_CODEX_MODELS);
   });
 

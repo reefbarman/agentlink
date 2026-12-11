@@ -1898,7 +1898,13 @@ describe("CodexProvider ChatGPT-backend model gating", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it.each(["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"])(
+  it.each([
+    "gpt-6.3-astra",
+    "gpt-6.2-astra",
+    "gpt-6.2-sol",
+    "gpt-6-astra",
+    "gpt-6.1-sol",
+  ])(
     "sends OAuth %s through full Responses so tool calls can run in parallel",
     async (model) => {
       const captured = captureBodyOnce();
@@ -1921,8 +1927,8 @@ describe("CodexProvider ChatGPT-backend model gating", () => {
         // drain
       }
 
-      if (model.startsWith("gpt-6.2-")) {
-        // GPT-6.2 sends tools and instructions as leading input items so the
+      if (model === "gpt-6.3-astra" || model.startsWith("gpt-6.2-")) {
+        // These models send tools and instructions as leading input items so the
         // backend caches the whole prompt prefix.
         expect(captured.current).not.toHaveProperty("instructions");
         expect(captured.current).not.toHaveProperty("tools");

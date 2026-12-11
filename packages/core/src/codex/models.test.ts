@@ -18,7 +18,8 @@ import { describe, expect, it } from "vitest";
 
 describe("Codex routing tiers", () => {
   it("prefers the strongest current model first in each tier", () => {
-    expect(CODEX_ROUTING_TIER_GROUPS.deep_reasoning.slice(0, 2)).toEqual([
+    expect(CODEX_ROUTING_TIER_GROUPS.deep_reasoning.slice(0, 3)).toEqual([
+      "gpt-6.3-astra",
       "gpt-6.2-astra",
       "gpt-6-astra",
     ]);
@@ -50,6 +51,7 @@ describe("Codex-aligned condense", () => {
   it("matches flagged models and their dated snapshots only", () => {
     expect(usesCodexAlignedCondense("gpt-6.1-terra")).toBe(true);
     expect(usesCodexAlignedCondense("gpt-6.2-astra")).toBe(true);
+    expect(usesCodexAlignedCondense("gpt-6.3-astra")).toBe(true);
     expect(usesCodexAlignedCondense("gpt-6.2-sol")).toBe(true);
     expect(usesCodexAlignedCondense("GPT-5.6-Sol-2026-06-25")).toBe(true);
     expect(usesCodexAlignedCondense("gpt-6-luna")).toBe(false);
@@ -212,6 +214,32 @@ describe("Codex model resolution", () => {
     ).toBe("GPT-6.1 Terra");
     expect(resolveCodexTextVerbosity("gpt-6.1-terra")).toBe("low");
     expect(getCodexUnavailableModelFallback("gpt-6.1-terra")).toBeUndefined();
+  });
+
+  it("uses GPT-6.3 Astra's API limits and Codex sign-in capabilities", () => {
+    const model = "gpt-6.3-astra";
+    const reasoningEfforts = ["low", "medium", "high", "xhigh", "max"];
+    const shared = {
+      maxOutputTokens: 128_000,
+      defaultReasoningEffort: "low",
+      serviceTiers: ["fast"],
+    };
+    expect(getCodexModelCapabilities(model, "apiKey")).toMatchObject({
+      ...shared,
+      contextWindow: 1_050_000,
+      maxInputTokens: 922_000,
+      reasoningEfforts,
+    });
+    const oauth = getCodexModelCapabilities(model, "oauth");
+    expect(oauth).toMatchObject({
+      ...shared,
+      contextWindow: 872_000,
+      reasoningEfforts: [...reasoningEfforts, "ultra"],
+    });
+    expect(oauth.maxInputTokens).toBeUndefined();
+    expect(oauth.condenseTargetInputTokens).toBeUndefined();
+    expect(resolveCodexTextVerbosity(model)).toBe("low");
+    expect(getCodexModelMigration(model)).toBeUndefined();
   });
 
   it("uses GPT-6.2's documented API limits and Codex catalog OAuth shape", () => {
@@ -383,8 +411,9 @@ describe("Codex model resolution", () => {
     );
   });
 
-  it("shows the same official ten models in order for both auth methods", () => {
+  it("shows the same maintained models in order for both auth methods", () => {
     const expected = [
+      "gpt-6.3-astra",
       "gpt-6.2-astra",
       "gpt-6.2-sol",
       "gpt-6-astra",

@@ -14,7 +14,7 @@ describe("shared prompt profile policy", () => {
     }
   });
 
-  it.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-5.6-sol"])(
+  it.each(["gpt-6.3-astra", "gpt-6-astra", "gpt-6.1-sol", "gpt-5.6-sol"])(
     "uses the same automatic profile for both provider identities: %s",
     (modelId) => {
       for (const providerId of ["codex", "openai-codex", "openai"]) {

@@ -87,7 +87,7 @@ const GPT_6_API_REASONING_EFFORTS = [
   "max",
 ] as const satisfies readonly CoreReasoningEffort[];
 
-/** GPT-6.1 Sol and GPT-6.2 Astra/Sol: the API rejects `none`. */
+/** GPT-6.1 Sol, GPT-6.2 Astra/Sol, and GPT-6.3 Astra: no `none` effort. */
 const GPT_6_1_SOL_REASONING_EFFORTS = [
   "low",
   "medium",
@@ -128,12 +128,14 @@ const CODEX_OAUTH_RESPONSES_LITE_MODELS = new Set<string>();
  * full-prefix caching and still allows parallel tool calls.
  */
 const CODEX_OAUTH_INPUT_PREFIX_MODELS = new Set<string>([
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
 ]);
 
 /** OAuth models whose Codex catalog exposes the local `ultra` preset. */
 const CODEX_OAUTH_ULTRA_PRESET_MODELS = new Set<string>([
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6-astra",
@@ -210,6 +212,7 @@ export interface ResponsesCaps {
 
 /** Models shown in both Codex OAuth and OpenAI API-key pickers. */
 export const CODEX_PICKER_MODEL_IDS = [
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6-astra",
@@ -244,6 +247,8 @@ export const CODEX_PICKER_MODEL_IDS = [
  * on 2026-10-27 from OpenAI's launch announcement (Codex and API). GPT-6.2
  * Astra and Sol were added on 2026-11-18 from OpenAI's launch announcement and
  * Codex's bundled catalog (Plus, Pro, Enterprise and Edu at launch).
+ * GPT-6.3 Astra was added from OpenAI's 2026-12-11 launch announcement and
+ * Codex's bundled catalog (Plus, Pro, Business, Enterprise and Edu rollout).
  */
 export const CODEX_CHATGPT_BACKEND_MODEL_IDS = [
   ...CODEX_PICKER_MODEL_IDS,
@@ -446,6 +451,22 @@ const CODEX_OAUTH_GPT_6_1_SOL_DEFAULT_WINDOW_TOKENS = 500_000;
  */
 export const CODEX_MODELS: CodexModelDef[] = [
   // Current models, strongest first within each tier.
+  {
+    id: "gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    routingTier: "deep_reasoning",
+    promptProfile: "reasoning",
+    codexAlignedCondense: true,
+    contextWindow: CODEX_1M_CONTEXT_TOKENS,
+    maxInputTokens: 922_000,
+    maxOutputTokens: 128_000,
+    supportsImages: true,
+    supportsThinking: true,
+    defaultReasoningEffort: "low",
+    reasoningEfforts: [...GPT_6_1_SOL_REASONING_EFFORTS],
+    defaultTextVerbosity: "low",
+    serviceTiers: CODEX_FAST_TIER,
+  },
   {
     // Documented 1.05M window with a 922K input cap; no none/minimal effort.
     id: "gpt-6.2-astra",
@@ -861,6 +882,11 @@ const CODEX_OAUTH_MODEL_OVERRIDES: Record<
   // Codex's bundled catalog: 872K max window (272K default,
   // so the host's default condense target already fits), `ultra` preset, and
   // a low default effort over the ChatGPT backend.
+  "gpt-6.3-astra": {
+    contextWindow: CODEX_OAUTH_GPT_6_ASTRA_CONTEXT_TOKENS,
+    maxInputTokens: undefined,
+    reasoningEfforts: [...GPT_6_1_SOL_OAUTH_REASONING_EFFORTS],
+  },
   "gpt-6.2-astra": {
     contextWindow: CODEX_OAUTH_GPT_6_ASTRA_CONTEXT_TOKENS,
     maxInputTokens: undefined,
