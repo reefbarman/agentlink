@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.82.0
+
+- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same.
+
 ## 0.81.0
 
 - feat(mcp): let servers opt into extra modes via mcp.json modes

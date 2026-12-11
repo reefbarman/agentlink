@@ -1,45 +1,48 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-  "createdAt": "2026-12-11T01:48:03.224Z",
+  "sourceSha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+  "createdAt": "2026-12-11T22:56:27.532Z",
   "units": {
     "vscode": {
-      "published": "1.115.0",
-      "baselineRef": "v1.115.0",
-      "reserved": "1.115.0",
-      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
-      "changes": [".release/changes/mcp-server-modes.md"],
+      "published": "1.116.0",
+      "baselineRef": "v1.116.0",
+      "reserved": "1.116.0",
+      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
+      "changes": [".release/changes/gpt-6-3-astra.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.116.0",
+      "version": "1.117.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.116.0",
+      "tag": "v1.117.0",
       "notes": [
         {
-          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
+          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+          "subject": "feat(codex): add GPT-6.3 Astra",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/mcp-server-modes.md",
+          "file": ".release/changes/gpt-6-3-astra.md",
           "breaking": false,
-          "note": "- MCP servers can now opt into modes that have no MCP access. Add `\"modes\": [\"review\"]` (or any mode slug) to a server in `mcp.json`, and that server's tools, discovery, resources and prompts become available in those modes, while other servers stay blocked. Normal MCP approval rules still apply. Before, MCP access was all or nothing per mode, so Review and Ask could not use any MCP server."
+          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
         }
       ]
     },
     "desktop": {
       "published": "0.115.0",
       "baselineRef": "desktop-v0.115.0",
-      "reserved": "0.115.0",
-      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
-      "changes": [],
+      "reserved": "0.116.0",
+      "commits": [
+        "619054f96fd2dc5e2eec45c043f447761da2f960",
+        "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"
+      ],
+      "changes": [".release/changes/gpt-6-3-astra.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
@@ -47,92 +50,122 @@
       "version": "0.116.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "desktop-v0.116.0",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
           "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
           "breaking": false
+        },
+        {
+          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+          "subject": "feat(codex): add GPT-6.3 Astra",
+          "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/gpt-6-3-astra.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+        }
+      ]
     },
     "cli": {
-      "published": "0.80.0",
-      "baselineRef": "cli-v0.80.0",
-      "reserved": "0.80.0",
-      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
-      "changes": [],
+      "published": "0.81.0",
+      "baselineRef": "cli-v0.81.0",
+      "reserved": "0.81.0",
+      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
+      "changes": [".release/changes/gpt-6-3-astra.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.81.0",
+      "version": "0.82.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.81.0",
+      "tag": "cli-v0.82.0",
       "notes": [
         {
-          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
+          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+          "subject": "feat(codex): add GPT-6.3 Astra",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/gpt-6-3-astra.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+        }
+      ]
     },
     "sdk": {
-      "published": "0.63.0",
-      "baselineRef": "sdk-v0.63.0",
-      "reserved": "0.63.0",
-      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
-      "changes": [],
+      "published": "0.64.0",
+      "baselineRef": "sdk-v0.64.0",
+      "reserved": "0.64.0",
+      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
+      "changes": [".release/changes/gpt-6-3-astra.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.64.0",
+      "version": "0.65.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.64.0",
+      "tag": "sdk-v0.65.0",
       "notes": [
         {
-          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
+          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+          "subject": "feat(codex): add GPT-6.3 Astra",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/gpt-6-3-astra.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+        }
+      ]
     },
     "assistant": {
-      "published": "0.85.0",
-      "baselineRef": "assistant-v0.85.0",
-      "reserved": "0.85.0",
-      "commits": ["619054f96fd2dc5e2eec45c043f447761da2f960"],
-      "changes": [],
+      "published": "0.86.0",
+      "baselineRef": "assistant-v0.86.0",
+      "reserved": "0.86.0",
+      "commits": ["416d2c6c7eeb4f2553063ebc6fac2b632e9b0109"],
+      "changes": [".release/changes/gpt-6-3-astra.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.86.0",
+      "version": "0.87.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.86.0",
+      "tag": "assistant-v0.87.0",
       "notes": [
         {
-          "sha": "619054f96fd2dc5e2eec45c043f447761da2f960",
-          "subject": "feat(mcp): let servers opt into extra modes via mcp.json modes",
+          "sha": "416d2c6c7eeb4f2553063ebc6fac2b632e9b0109",
+          "subject": "feat(codex): add GPT-6.3 Astra",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/gpt-6-3-astra.md",
+          "breaking": false,
+          "note": "- GPT-6.3 Astra is available through ChatGPT/Codex sign-in and OpenAI API keys, with Fast mode where eligible. AgentLink prefers it for deep-reasoning Codex tasks. Your default model and saved selections stay the same."
+        }
+      ]
     }
   }
 }
