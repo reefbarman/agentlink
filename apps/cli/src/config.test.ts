@@ -37,6 +37,24 @@ describe("parseCliConfig", () => {
       parseCliConfig({ ...base, codexUseWebSocket: "false" }),
     ).toThrow("must be a boolean");
   });
+  it.each(["codex", "openai"])(
+    "migrates the saved Astra selection for %s",
+    (providerId) => {
+      const config = parseCliConfig({
+        ...base,
+        defaultModel: { providerId, modelId: "gpt-6.2-astra" },
+        codexModels: ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra"],
+        openAiModels: ["gpt-6.2-astra"],
+      });
+      expect(config.defaultModel).toEqual({
+        providerId,
+        modelId: "gpt-6.3-astra",
+      });
+      expect(config.codexModels).toEqual(["gpt-6.3-astra", "gpt-6.2-sol"]);
+      expect(config.openAiModels).toEqual(["gpt-6.3-astra"]);
+    },
+  );
+
   it("uses the maintained extension model catalogues for fresh CLI config", () => {
     expect(DEFAULT_CODEX_MODELS).toEqual(
       expect.arrayContaining(["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]),

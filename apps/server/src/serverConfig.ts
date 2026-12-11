@@ -4,6 +4,7 @@ import {
   listCodexModels,
   type CoreModelCapabilities,
 } from "@agentlink/core";
+import { resolveCodexModelReplacement } from "@agentlink/core/codex";
 import {
   isCoreReasoningEffort,
   type CoreReasoningEffort,
@@ -501,13 +502,21 @@ export function parseAssistantServerConfig(
   ): AssistantServerModelReference => {
     const item = record(input, label);
     allowKeys(item, label, ["providerId", "modelId"]);
-    const reference = {
-      providerId: identifier(item.providerId, `${label}.providerId`),
-      modelId: text(item.modelId, `${label}.modelId`),
-    };
-    if (!providerIds.has(reference.providerId)) {
+    const providerId = identifier(item.providerId, `${label}.providerId`);
+    const modelId = text(item.modelId, `${label}.modelId`);
+    const provider = providers.find(
+      (entry) => (entry.id ?? entry.type) === providerId,
+    );
+    if (!provider) {
       throw new Error(`${label}.providerId does not match a provider`);
     }
+    const reference = {
+      providerId,
+      modelId:
+        provider.type === "codex" || provider.type === "openai"
+          ? resolveCodexModelReplacement(modelId)
+          : modelId,
+    };
     if (
       !declared.some(
         (choice) =>
@@ -938,15 +947,19 @@ function parseProvider(
       ...(item.modelIds === undefined
         ? {}
         : {
-            modelIds: (item.modelIds as unknown[]).map((id, index) => {
-              const modelId = text(id, `${label}.modelIds[${index}]`);
-              if (!CODEX_MODEL_MAP.has(modelId)) {
-                throw new Error(
-                  `${label}.modelIds[${index}] "${modelId}" is not a known model`,
+            modelIds: (item.modelIds as unknown[])
+              .map((id, index) => {
+                const modelId = resolveCodexModelReplacement(
+                  text(id, `${label}.modelIds[${index}]`),
                 );
-              }
-              return modelId;
-            }),
+                if (!CODEX_MODEL_MAP.has(modelId)) {
+                  throw new Error(
+                    `${label}.modelIds[${index}] "${modelId}" is not a known model`,
+                  );
+                }
+                return modelId;
+              })
+              .filter((id, index, ids) => ids.indexOf(id) === index),
           }),
     };
     return item.type === "codex"

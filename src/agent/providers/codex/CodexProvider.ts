@@ -242,7 +242,7 @@ export class CodexProvider implements ModelProvider {
    * requested model the backend doesn't serve to one it does (the default, or
    * the cheap model for mini/nano tiers). Without this, an unsupported model id
    * comes back as a bare `400 status code (no body)` and fails the run. The
-   * API-key endpoint serves the full set, so it is never remapped.
+   * API-key requests only remap IDs that AgentLink has explicitly replaced.
    */
   private resolveEffectiveModel(
     model: string,
@@ -252,7 +252,7 @@ export class CodexProvider implements ModelProvider {
     const resolution = resolveCodexEffectiveModel(model, auth.method);
     if (resolution.remapped) {
       this.log(
-        `[codex] ${context}: model "${model}" is not served on the ChatGPT/Codex OAuth backend; using "${resolution.model}" instead`,
+        `[codex] ${context}: model "${model}" was remapped to "${resolution.model}" (${auth.method})`,
       );
     }
     return resolution.model;

@@ -64,6 +64,31 @@ const withChange = (change: (config: Record<string, unknown>) => void) => {
 };
 
 describe("parseAssistantServerConfig", () => {
+  it("migrates first-party Astra model lists, defaults and roles", () => {
+    const old = { providerId: "work-codex", modelId: "gpt-6.2-astra" };
+    const config = parseAssistantServerConfig(
+      withChange((value) => {
+        value.defaultModel = old;
+        value.modelRoles = { review: old };
+        value.providers = [
+          {
+            type: "codex",
+            id: old.providerId,
+            modelIds: [old.modelId, "gpt-6.3-astra", "gpt-6.2-sol"],
+          },
+        ];
+      }),
+      "/etc/agentlink",
+    );
+    const replacement = { ...old, modelId: "gpt-6.3-astra" };
+    expect(config.defaultModel).toEqual(replacement);
+    expect(config.modelRoles?.review).toEqual(replacement);
+    expect(configuredModels(config).map(({ modelId }) => modelId)).toEqual([
+      "gpt-6.3-astra",
+      "gpt-6.2-sol",
+    ]);
+  });
+
   it("parses session runners with defaults, and refuses public hosts", () => {
     const config = parseAssistantServerConfig(
       withChange((value) => {

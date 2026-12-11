@@ -129,14 +129,12 @@ const CODEX_OAUTH_RESPONSES_LITE_MODELS = new Set<string>();
  */
 const CODEX_OAUTH_INPUT_PREFIX_MODELS = new Set<string>([
   "gpt-6.3-astra",
-  "gpt-6.2-astra",
   "gpt-6.2-sol",
 ]);
 
 /** OAuth models whose Codex catalog exposes the local `ultra` preset. */
 const CODEX_OAUTH_ULTRA_PRESET_MODELS = new Set<string>([
   "gpt-6.3-astra",
-  "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6-astra",
   "gpt-6.1-sol",
@@ -213,7 +211,6 @@ export interface ResponsesCaps {
 /** Models shown in both Codex OAuth and OpenAI API-key pickers. */
 export const CODEX_PICKER_MODEL_IDS = [
   "gpt-6.3-astra",
-  "gpt-6.2-astra",
   "gpt-6.2-sol",
   "gpt-6-astra",
   "gpt-6.1-sol",
@@ -301,6 +298,7 @@ export function isCodexModelServedOnChatgptBackend(modelId: string): boolean {
  * default.
  */
 export function remapToChatgptBackendModel(modelId: string): string {
+  modelId = resolveCodexModelReplacement(modelId);
   if (isCodexModelServedOnChatgptBackend(modelId)) return modelId;
   const migration =
     SUPERSEDED_MODEL_MIGRATIONS[modelId] ??
@@ -338,7 +336,18 @@ export function getCodexUnavailableModelFallback(
   }
 }
 
+/** AgentLink replacements that apply to both first-party authentication paths. */
+export const CODEX_MODEL_REPLACEMENTS: ReadonlyMap<string, string> = new Map([
+  ["gpt-6.2-astra", "gpt-6.3-astra"],
+]);
+
+export function resolveCodexModelReplacement(modelId: string): string {
+  return CODEX_MODEL_REPLACEMENTS.get(modelId) ?? modelId;
+}
+
 export function getCodexModelMigration(modelId: string): string | undefined {
+  const replacement = resolveCodexModelReplacement(modelId);
+  if (replacement !== modelId) return replacement;
   return (
     SUPERSEDED_MODEL_MIGRATIONS[modelId] ??
     CHATGPT_BACKEND_MODEL_MIGRATIONS[modelId] ??
@@ -350,6 +359,8 @@ export function resolveCodexEffectiveModel(
   modelId: string,
   authMethod: CodexAuthMethod,
 ): CodexEffectiveModelResolution {
+  const replacement = resolveCodexModelReplacement(modelId);
+  if (replacement !== modelId) return { model: replacement, remapped: true };
   if (authMethod !== "oauth" || isCodexModelServedOnChatgptBackend(modelId)) {
     return { model: modelId, remapped: false };
   }
@@ -405,7 +416,8 @@ export function resolveCodexReasoningEffort(params: {
   requestedEffort?: CoreReasoningEffort;
 }): CoreReasoningEffort | undefined {
   if (params.requestedEffort === "none") return undefined;
-  const def = getAuthAdjustedModelDef(params.modelId, params.authMethod);
+  const modelId = resolveCodexModelReplacement(params.modelId);
+  const def = getAuthAdjustedModelDef(modelId, params.authMethod);
   const defaultEffort = def?.defaultReasoningEffort ?? "medium";
   const resolvedEffort = params.requestedEffort
     ? resolveSupportedReasoningEffort(
@@ -417,7 +429,7 @@ export function resolveCodexReasoningEffort(params: {
   // `ultra` is a Codex client preset. The Astra and Sol catalogs map that
   // local preset to xhigh for the actual Responses request.
   return params.authMethod === "oauth" &&
-    CODEX_OAUTH_ULTRA_PRESET_MODELS.has(params.modelId) &&
+    CODEX_OAUTH_ULTRA_PRESET_MODELS.has(modelId) &&
     resolvedEffort === "ultra"
     ? "xhigh"
     : resolvedEffort;
@@ -467,23 +479,7 @@ export const CODEX_MODELS: CodexModelDef[] = [
     defaultTextVerbosity: "low",
     serviceTiers: CODEX_FAST_TIER,
   },
-  {
-    // Documented 1.05M window with a 922K input cap; no none/minimal effort.
-    id: "gpt-6.2-astra",
-    displayName: "GPT-6.2 Astra",
-    routingTier: "deep_reasoning",
-    promptProfile: "reasoning",
-    codexAlignedCondense: true,
-    contextWindow: CODEX_1M_CONTEXT_TOKENS,
-    maxInputTokens: 922_000,
-    maxOutputTokens: 128_000,
-    supportsImages: true,
-    supportsThinking: true,
-    defaultReasoningEffort: "medium",
-    reasoningEfforts: [...GPT_6_1_SOL_REASONING_EFFORTS],
-    defaultTextVerbosity: "low",
-    serviceTiers: CODEX_FAST_AND_ULTRAFAST_TIERS,
-  },
+
   {
     id: "gpt-6-astra",
     displayName: "GPT-6 Astra",
@@ -811,7 +807,10 @@ function findCodexModelFamily(modelId: string): CodexModelDef | undefined {
 
 /** Whether the model (or its snapshot) condenses at the Codex-aligned default. */
 export function usesCodexAlignedCondense(modelId: string): boolean {
-  return findCodexModelFamily(modelId)?.codexAlignedCondense === true;
+  return (
+    findCodexModelFamily(resolveCodexModelReplacement(modelId))
+      ?.codexAlignedCondense === true
+  );
 }
 
 export function getEndpointCaps(auth: CodexResolvedAuthShape): ResponsesCaps {
@@ -887,12 +886,7 @@ const CODEX_OAUTH_MODEL_OVERRIDES: Record<
     maxInputTokens: undefined,
     reasoningEfforts: [...GPT_6_1_SOL_OAUTH_REASONING_EFFORTS],
   },
-  "gpt-6.2-astra": {
-    contextWindow: CODEX_OAUTH_GPT_6_ASTRA_CONTEXT_TOKENS,
-    maxInputTokens: undefined,
-    reasoningEfforts: [...GPT_6_1_SOL_OAUTH_REASONING_EFFORTS],
-    defaultReasoningEffort: "low",
-  },
+
   // Same Codex catalog shape as GPT-6.1 Sol, including the 500K default window.
   "gpt-6.2-sol": {
     contextWindow: CODEX_OAUTH_GPT_6_ASTRA_CONTEXT_TOKENS,
@@ -925,9 +919,10 @@ const CODEX_OAUTH_MODEL_OVERRIDES: Record<
 };
 
 function getAuthAdjustedModelDef(
-  model: string,
+  modelId: string,
   authMethod?: CodexAuthMethod,
 ): CodexModelDef | undefined {
+  const model = resolveCodexModelReplacement(modelId);
   const def = CODEX_MODEL_MAP.get(model);
   if (!def || authMethod !== "oauth") return def;
   const override = CODEX_OAUTH_MODEL_OVERRIDES[model];

@@ -1898,13 +1898,7 @@ describe("CodexProvider ChatGPT-backend model gating", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it.each([
-    "gpt-6.3-astra",
-    "gpt-6.2-astra",
-    "gpt-6.2-sol",
-    "gpt-6-astra",
-    "gpt-6.1-sol",
-  ])(
+  it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol"])(
     "sends OAuth %s through full Responses so tool calls can run in parallel",
     async (model) => {
       const captured = captureBodyOnce();

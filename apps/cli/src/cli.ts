@@ -12,6 +12,7 @@ import {
 } from "@agentlink/node-host";
 import {
   ResponsesTransportPolicy,
+  resolveCodexModelReplacement,
   type CodexCredentialProvider,
 } from "@agentlink/core/codex";
 import { validateAndCoerceMcpElicitationValues } from "@agentlink/protocol/mcp-elicitation";
@@ -392,11 +393,25 @@ export async function runCli(
   const sharedCodeReasoningEffort =
     sessionPreferences?.modeReasoningEfforts.code;
   if (sharedCodeModel) {
-    const providerId = resolveConfiguredProviderId(config, sharedCodeModel);
+    const exactProviderId = resolveConfiguredProviderId(
+      config,
+      sharedCodeModel,
+    );
+    const replacement = resolveCodexModelReplacement(sharedCodeModel);
+    const providerId =
+      exactProviderId ??
+      (config.codexModels.includes(replacement)
+        ? "codex"
+        : config.openAiModels.includes(replacement)
+          ? "openai"
+          : undefined);
     if (providerId) {
       config = {
         ...config,
-        defaultModel: { providerId, modelId: sharedCodeModel },
+        defaultModel: {
+          providerId,
+          modelId: exactProviderId ? sharedCodeModel : replacement,
+        },
       };
     }
   }

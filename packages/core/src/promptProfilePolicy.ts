@@ -4,7 +4,7 @@ import {
   type PromptProfile,
   type PromptProfileResolution,
 } from "@agentlink/protocol/prompt-profile";
-import { CODEX_MODELS } from "./codex/models.js";
+import { CODEX_MODELS, resolveCodexModelReplacement } from "./codex/models.js";
 
 /**
  * Deliberate defaults for the maintained Codex roster, independent of auth
@@ -39,7 +39,9 @@ export function resolvePromptProfile(
     providerId === "codex" ||
     providerId === "openai-codex" ||
     providerId === "openai";
-  const automatic = codex ? CODEX_MODEL_PROMPT_PROFILES[modelId] : undefined;
+  const automatic = codex
+    ? CODEX_MODEL_PROMPT_PROFILES[resolveCodexModelReplacement(modelId)]
+    : undefined;
   const profile = isPromptProfile(override)
     ? override
     : isPromptProfile(configured)

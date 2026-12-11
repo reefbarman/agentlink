@@ -32,10 +32,12 @@ import {
 import {
   CODEX_CONDENSE_MODEL,
   CODEX_MODEL_MAP,
+  CODEX_MODEL_REPLACEMENTS,
   getCodexModelCapabilities,
   getEndpointCaps,
   isCodexModelServedOnChatgptBackend,
   listCodexModels,
+  resolveCodexModelReplacement,
   type CodexAuthMethod,
 } from "./models.js";
 import {
@@ -203,7 +205,13 @@ class ResponsesModelBackend<
   }
 
   listRoutableModelIds(): string[] {
-    return [...this.modelIds];
+    // Keep persisted IDs routable through the SDK registry, but out of the picker.
+    return [
+      ...this.modelIds,
+      ...[...CODEX_MODEL_REPLACEMENTS]
+        .filter(([, replacement]) => this.modelIds.includes(replacement))
+        .map(([oldId]) => oldId),
+    ];
   }
 
   getCapabilities(modelId: string): CoreModelCapabilities {
@@ -560,7 +568,7 @@ class ResponsesModelBackend<
   }
 
   private assertKnownModel(modelId: string): void {
-    if (!this.modelIds.includes(modelId)) {
+    if (!this.modelIds.includes(resolveCodexModelReplacement(modelId))) {
       throw new Error(
         `Unknown model "${modelId}" for provider "${this.providerId}"`,
       );
@@ -588,11 +596,12 @@ function resolveModelIds(
   const defaults = listCodexModels("responses", authMethod).map(
     (model) => model.id,
   );
-  const modelIds = requested ? [...requested] : defaults;
+  const modelIds = requested ?? defaults;
   if (modelIds.length === 0)
     throw new Error("Responses provider models cannot be empty");
   const unique = new Set<string>();
-  for (const modelId of modelIds) {
+  for (const requestedId of modelIds) {
+    const modelId = resolveCodexModelReplacement(requestedId);
     if (!CODEX_MODEL_MAP.has(modelId)) {
       throw new Error(`Unknown maintained OpenAI model "${modelId}"`);
     }
@@ -610,11 +619,11 @@ function resolveModelIds(
     ) {
       throw new Error(`Model "${modelId}" is not available on the OpenAI API`);
     }
-    if (unique.has(modelId))
-      throw new Error(`Duplicate Responses model "${modelId}"`);
-    unique.add(modelId);
+    if (unique.has(requestedId))
+      throw new Error(`Duplicate Responses model "${requestedId}"`);
+    unique.add(requestedId);
   }
-  return [...unique];
+  return [...new Set([...unique].map(resolveCodexModelReplacement))];
 }
 
 function apiKeyCredentialProvider(

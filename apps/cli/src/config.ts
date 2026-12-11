@@ -1,6 +1,7 @@
 import {
   isCodexModelServedOnChatgptBackend,
   listCodexModels,
+  resolveCodexModelReplacement,
 } from "@agentlink/core/codex";
 import {
   ENVIRONMENT_VARIABLE_NAME,
@@ -137,18 +138,26 @@ export function parseCliConfig(value: unknown): CliConfig {
   ) {
     throw new Error("AgentLink CLI defaultModel is invalid");
   }
+  const providerId = requiredText(
+    defaultModel.providerId,
+    "defaultModel.providerId",
+  );
+  const modelId = requiredText(defaultModel.modelId, "defaultModel.modelId");
+  const readFirstPartyModels = (input: unknown, label: string) => [
+    ...new Set(stringArray(input, label).map(resolveCodexModelReplacement)),
+  ];
   return {
     schemaVersion: 1,
     updateAutomaticChecks: value.updateAutomaticChecks ?? true,
     defaultModel: {
-      providerId: requiredText(
-        defaultModel.providerId,
-        "defaultModel.providerId",
-      ),
-      modelId: requiredText(defaultModel.modelId, "defaultModel.modelId"),
+      providerId,
+      modelId:
+        providerId === "codex" || providerId === "openai"
+          ? resolveCodexModelReplacement(modelId)
+          : modelId,
     },
-    openAiModels: stringArray(value.openAiModels, "openAiModels"),
-    codexModels: stringArray(value.codexModels, "codexModels"),
+    openAiModels: readFirstPartyModels(value.openAiModels, "openAiModels"),
+    codexModels: readFirstPartyModels(value.codexModels, "codexModels"),
     codexUseWebSocket: value.codexUseWebSocket ?? true,
     compatibleProviders: compatibleProviders(value.compatibleProviders),
     ...(value.web === undefined ? {} : { web: webConfig(value.web) }),

@@ -47,6 +47,37 @@ function responsesSse(
 }
 
 describe("standalone Responses provider factories", () => {
+  it("advertises and sends Astra 6.3 for a saved first-party Astra 6.2 ID", async () => {
+    let wireBody: Record<string, unknown> | undefined;
+    const provider = createOpenAIProvider({
+      apiKey: "test-key",
+      modelIds: ["gpt-6.2-astra", "gpt-6.3-astra"],
+      fetch: async (_input, init) => {
+        wireBody = JSON.parse(String(init?.body));
+        return responsesSse("migrated");
+      },
+    });
+    expect(provider.listModels().map(({ id }) => id)).toEqual([
+      "gpt-6.3-astra",
+    ]);
+    expect(provider.listRoutableModelIds?.()).toEqual([
+      "gpt-6.3-astra",
+      "gpt-6.2-astra",
+    ]);
+    await provider.complete(
+      {
+        model: "gpt-6.2-astra",
+        systemPrompt: "system",
+        messages: [{ role: "user", content: "ping" }],
+        maxTokens: 64,
+        serviceTier: "ultrafast",
+      },
+      { principal, authContext: undefined },
+    );
+    expect(wireBody?.model).toBe("gpt-6.3-astra");
+    expect(wireBody).not.toHaveProperty("service_tier");
+  });
+
   it("translates media only once in the initial provider-replay request", async () => {
     const readImageData = vi.fn(() => "abc123");
     let wireBody: Record<string, unknown> | undefined;
