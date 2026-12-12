@@ -24,7 +24,7 @@ If **Could not reach the Assistant** appears while a browser on the same Mac ope
 
 - Ask Agent confirms delivery when it accepts your message, without waiting for the agent to finish. Long-running turns continue normally after that acknowledgement.
 - If delivery stalls, Desktop and Browser Ask Agent retry the acknowledgement once using the same message ID. This checks the original submission rather than starting another turn.
-- If **Delivery not confirmed** appears, your draft stays in the composer. Retry that unchanged draft in the same open chat to reuse its message ID. The earlier request may already have been accepted, so do not copy it into a new chat as a workaround.
+- Ask Agent clears sent text and attachments when the send response, live transcript or queue confirms delivery. It keeps edits made while waiting. If **Delivery not confirmed** appears, retry the unchanged draft in the same open chat to reuse its message ID. The earlier request may already have been accepted, so do not copy it into a new chat as a workaround.
 - Ask Agent's pending messages do not show a **Remote** badge. That badge identifies messages sent to a VS Code session, not delivery status.
 
 ## The chat says a model needs setup

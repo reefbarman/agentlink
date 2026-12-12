@@ -21,7 +21,33 @@ export class AskAgentSendUnconfirmedError extends Error {
 
 /** Retry delivery, never the model turn. Uncertain retries retain their message id. */
 export class AskAgentSendTransport {
-  private readonly messages = new Map<string, { id: string; body?: string }>();
+  private readonly messages = new Map<
+    string,
+    {
+      id: string;
+      body?: string;
+      sessionId?: string;
+      confirm?: (queued: boolean) => void;
+      late?: (accepted: boolean) => void;
+    }
+  >();
+
+  // Only authoritative snapshots count, never local optimistic rows or text matches.
+  observe(foreground: GatewaySnapshot["session"]["foreground"]): void {
+    if (!foreground) return;
+    for (const { id, sessionId, confirm } of this.messages.values()) {
+      if (!confirm || sessionId !== foreground.sessionId) continue;
+      if (
+        foreground.projectedMessages.some(
+          (m) => m.role === "user" && m.id === id,
+        )
+      ) {
+        confirm(false);
+      } else if (foreground.messageQueue.some((m) => m.id === id)) {
+        confirm(true);
+      }
+    }
+  }
   private readonly requests = new Map<
     string,
     Promise<{ status: number; body: AskAgentSendResponse }>
@@ -30,7 +56,23 @@ export class AskAgentSendTransport {
   discardDraft(): void {
     // In-flight requests retain their own frozen payload. Editing the draft
     // starts a new submission, even if its text later matches an older one.
+    for (const message of this.messages.values()) message.late?.(false);
     this.messages.clear();
+  }
+
+  // If both HTTP attempts failed, the live feed may still catch up. A retry
+  // takes over this wait; changing drafts stops it without claiming delivery.
+  waitForSnapshot(key: string, id: string): Promise<boolean> {
+    const message = this.messages.get(key);
+    if (!message || message.id !== id) return Promise.resolve(false);
+    message.late?.(false);
+    return new Promise((resolve) => {
+      message.late = resolve;
+      message.confirm = () => {
+        this.messages.delete(key);
+        resolve(true);
+      };
+    });
   }
 
   reserveMessageId(key: string): string {
@@ -53,13 +95,33 @@ export class AskAgentSendTransport {
     if (existing) return existing;
     if (this.requests.size >= 16) throw new AskAgentSendUnconfirmedError();
     const message = this.messages.get(key)!;
+    message.late?.(false);
+    message.late = undefined;
     message.body ??= JSON.stringify({ ...payload, id, acknowledge: true });
-    const request = this.deliver(message.body, authToken).then((result) => {
-      // A network failure or server error is not proof of non-delivery. Keep
-      // the id so retrying the restored draft cannot start a second turn.
-      if (this.messages.get(key) === message) this.messages.delete(key);
-      return result;
+    message.sessionId =
+      typeof payload.sessionId === "string" ? payload.sessionId : undefined;
+    const observed = new Promise<{
+      status: number;
+      body: AskAgentSendResponse;
+    }>((resolve) => {
+      message.confirm = (queued) =>
+        resolve({
+          status: 200,
+          body: {
+            ok: true,
+            queued,
+            interjected: queued && payload.interject === true,
+          },
+        });
     });
+    const request = this.deliver(message.body, authToken, observed).then(
+      (result) => {
+        // A network failure or server error is not proof of non-delivery. Keep
+        // the id so retrying the restored draft cannot start a second turn.
+        if (this.messages.get(key) === message) this.messages.delete(key);
+        return result;
+      },
+    );
     this.requests.set(id, request);
     void request.finally(() => this.requests.delete(id)).catch(() => {});
     return request;
@@ -68,12 +130,14 @@ export class AskAgentSendTransport {
   private async deliver(
     body: string,
     authToken: string,
+    observed: Promise<{ status: number; body: AskAgentSendResponse }>,
   ): Promise<{ status: number; body: AskAgentSendResponse }> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         return await Promise.race([
+          observed,
           (async () => {
             const response = await fetch("/api/ask-agent/send", {
               method: "POST",
@@ -99,8 +163,9 @@ export class AskAgentSendTransport {
       } catch {
         // The helper deduplicates this exact session/message id, including
         // requests still preparing a turn. Never generate a new id here.
-        controller.abort();
       } finally {
+        // Stop reading a stalled HTTP response once the stream confirms delivery.
+        controller.abort();
         clearTimeout(timer);
       }
     }

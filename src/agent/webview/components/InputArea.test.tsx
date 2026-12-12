@@ -187,28 +187,41 @@ describe("send acceptance", () => {
     },
   );
 
-  it("retains pasted media when delivery is unconfirmed", async () => {
-    const onSend = vi.fn(async () => false);
-    const { container } = renderInputArea([], {
-      onSend,
-      sendAcceptanceScope: "chat-a",
-    });
-    const input = container.querySelector(".chat-input") as HTMLTextAreaElement;
-    const image = new File(["image"], "screenshot.png", { type: "image/png" });
-    fireEvent.paste(input, {
-      clipboardData: {
-        items: [{ kind: "file", type: "image/png", getAsFile: () => image }],
-        files: [],
-      },
-    });
-    await waitFor(() =>
-      expect(container.querySelector(".image-attachment-chip")).toBeTruthy(),
-    );
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
-    expect(container.querySelector(".image-attachment-chip")).toBeTruthy();
-    expect(onSend.mock.calls[0]).toBeDefined();
-  });
+  it.each([true, false])(
+    "clears text and pasted media only on acceptance (%s)",
+    async (accepted) => {
+      const onSend = vi.fn(async () => accepted);
+      const { container } = renderInputArea([], {
+        onSend,
+        sendAcceptanceScope: "chat-a",
+      });
+      const input = container.querySelector(
+        ".chat-input",
+      ) as HTMLTextAreaElement;
+      const image = new File(["image"], "screenshot.png", {
+        type: "image/png",
+      });
+      fireEvent.paste(input, {
+        clipboardData: {
+          items: [{ kind: "file", type: "image/png", getAsFile: () => image }],
+          files: [],
+        },
+      });
+      await waitFor(() =>
+        expect(container.querySelector(".image-attachment-chip")).toBeTruthy(),
+      );
+      input.value = "See screenshot";
+      fireEvent.input(input);
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+      });
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(input.value).toBe(accepted ? "" : "See screenshot");
+      expect(Boolean(container.querySelector(".image-attachment-chip"))).toBe(
+        !accepted,
+      );
+    },
+  );
 
   it("retains a custom slash-command draft when delivery is unconfirmed", async () => {
     const onSend = vi.fn(async () => false);

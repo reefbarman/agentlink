@@ -2004,6 +2004,11 @@ export function BrowserGatewayApp({
         generation,
         snapshot: normalizedNext,
       });
+      if (tabId === BROWSER_GATEWAY_ASK_AGENT_TAB_ID) {
+        askAgentSendTransportRef.current.observe(
+          normalizedNext.session.foreground,
+        );
+      }
       setOwnerSnapshotRevision((revision) => revision + 1);
       const currentSelectedTabId = selectedTabIdRef.current;
       const currentLogicalSelection = selectedLogicalTabRef.current;
@@ -6103,16 +6108,23 @@ export function BrowserGatewayApp({
       removeOptimisticUserMessage();
       removeOptimisticQueuedMessage();
       if (err instanceof AskAgentSendUnconfirmedError) {
-        setSendDeliveryError({
+        const warning = {
           sessionId: sendForeground.sessionId,
           message: err.message,
-        });
+        };
+        setSendDeliveryError(warning);
+        setSendStatus("Delivery not confirmed");
+        const accepted = await askAgentSendTransportRef.current.waitForSnapshot(
+          askAgentSendKey,
+          userMessageId,
+        );
+        setSendDeliveryError((current) =>
+          current === warning ? null : current,
+        );
+        if (accepted) setSendStatus("Sent");
+        return accepted;
       }
-      setSendStatus(
-        err instanceof AskAgentSendUnconfirmedError
-          ? "Delivery not confirmed"
-          : `Send error: ${String(err)}`,
-      );
+      setSendStatus(`Send error: ${String(err)}`);
       return false;
     }
   }

@@ -93,7 +93,7 @@ vi.mock("../../agent/webview/components/InputArea", () => ({
       slashCommandLabel?: string,
       media?: unknown[],
       skillSelection?: { skillId: string; skillRevision: string },
-    ) => void;
+    ) => Promise<boolean>;
     sendAcceptanceScope?: string;
     onDraftChanged?: () => void;
     onSetReasoningEffort?: (effort: "none" | "low" | "medium" | "high") => void;
@@ -249,7 +249,10 @@ vi.mock("../../agent/webview/components/InputArea", () => ({
         {
           type: "button",
           "data-testid": "trigger-send",
-          onClick: () => onSend?.("Ship it", []),
+          onClick: async (event: MouseEvent) => {
+            const button = event.currentTarget as HTMLButtonElement;
+            button.dataset.accepted = String(await onSend?.("Ship it", []));
+          },
         },
         "Trigger send",
       ),
@@ -2324,6 +2327,45 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     expect(screen.queryByText("Remote")).toBeNull();
   });
 
+  it("accepts a late queue confirmation after both send responses are lost", async () => {
+    const fallbackFetch = globalThis.fetch;
+    let id = "";
+    globalThis.fetch = vi.fn(async (input, init) => {
+      if (String(input).includes("/api/ask-agent/send")) {
+        id = JSON.parse(String(init?.body)).id;
+        throw new TypeError("connection lost");
+      }
+      return fallbackFetch(input, init);
+    });
+    render(
+      h(BrowserGatewayApp, {
+        authToken: "test-token",
+        currentInstanceId: "instance-1",
+        workspaceName: "Workspace",
+        routeByInstance: true,
+        dataPlaneMode: "off",
+      }),
+    );
+    await screen.findByText("Ask Agent");
+    const button = await screen.findByTestId("trigger-send");
+    fireEvent.click(button);
+    const warning = await screen.findByText(/Delivery not confirmed\. Retry/);
+    const snapshot = createAskAgentSessionResponse().snapshot;
+    const queued = { id: "different", text: "Ship it", timestamp: 1 };
+    Object.assign(snapshot.session.foreground, { messageQueue: [queued] });
+    await act(async () =>
+      MockEventSource.instances[0].emit("snapshot", snapshot),
+    );
+    expect(button.dataset.accepted).toBeUndefined();
+    expect(warning.isConnected).toBe(true);
+    queued.id = id;
+    await act(async () =>
+      MockEventSource.instances[0].emit("snapshot", snapshot),
+    );
+    await waitFor(() => expect(button.dataset.accepted).toBe("true"));
+    expect(warning.isConnected).toBe(false);
+  });
+
   it("releases an unconfirmed id when the composer draft changes", async () => {
     const fallbackFetch = globalThis.fetch;
     const ids: string[] = [];
@@ -2401,6 +2443,7 @@ describe("BrowserGatewayApp /mcp behavior", () => {
       MockEventSource.instances[0].emit("snapshot", completed),
     );
     expect(await screen.findByText("Completed research")).toBeTruthy();
+    expect(screen.getByTestId("trigger-send").dataset.accepted).toBe("true");
     const accepted = structuredClone(completed);
     accepted.session.foreground.streaming = true;
     accepted.session.foreground.projectedMessages.pop();
