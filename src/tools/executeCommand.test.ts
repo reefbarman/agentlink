@@ -5640,6 +5640,19 @@ describe("handleExecuteCommand", () => {
       },
     },
     {
+      name: "Xcode macro plugin failure inside the macOS sandbox",
+      command: "xcodebuild -scheme Demo build",
+      output:
+        "external macro implementation type 'ObservationMacros.ObservableMacro' could not be found for macro 'Observable()'; /usr/bin/swift-plugin-server produced malformed response",
+      action: "reviewed_native_retry",
+      code: "sandbox_host_integration",
+      option: {
+        sandbox_permissions: "require_escalated",
+        reason_required: true,
+        reviewed_native_execution: true,
+      },
+    },
+    {
       name: "host process inspection denial",
       command: "ps aux",
       output: "/bin/ps: operation not permitted",
@@ -5871,6 +5884,18 @@ describe("handleExecuteCommand", () => {
 
   it.each([
     {
+      name: "missing macro without plugin failure",
+      command: "xcodebuild -scheme Demo build",
+      output:
+        "external macro implementation type 'Demo.Macro' could not be found",
+    },
+    {
+      name: "macro diagnostics from an unrelated command",
+      command: "cat build.log",
+      output:
+        "external macro implementation type 'Demo.Macro' could not be found; swift-plugin-server produced malformed response",
+    },
+    {
       name: "ordinary Swift compiler error",
       command: "swift test",
       output: "error: cannot find 'Foo' in scope",
@@ -5913,7 +5938,7 @@ describe("handleExecuteCommand", () => {
       timedOut: true,
     },
   ])(
-    "does not attach SwiftPM nested sandbox guidance for $name",
+    "does not attach Swift sandbox guidance for $name",
     async ({ command, output, route = "sandbox", timedOut = false }) => {
       const execute = vi.fn(async () => ({
         exit_code: 1,
@@ -5961,6 +5986,7 @@ describe("handleExecuteCommand", () => {
       expect(payload.retry_guidance?.code).not.toBe(
         "sandbox_swiftpm_nested_sandbox",
       );
+      expect(payload.retry_guidance?.code).not.toBe("sandbox_host_integration");
       expect(execute).toHaveBeenCalledTimes(1);
     },
   );

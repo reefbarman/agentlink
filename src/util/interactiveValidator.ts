@@ -114,7 +114,14 @@ const REPL_COMMANDS: Record<
     suggestion: "Use: python3 -c \"print('hello')\" or python3 script.py",
   },
   node: {
-    nonInteractiveFlags: ["-e", "--eval", "-p", "--print", "--input-type"],
+    nonInteractiveFlags: [
+      "-e",
+      "--eval",
+      "-p",
+      "--print",
+      "--input-type",
+      "--test",
+    ],
     suggestion: "Use: node -e \"console.log('hello')\" or node script.js",
   },
   ruby: {

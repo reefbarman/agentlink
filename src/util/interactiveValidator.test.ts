@@ -133,6 +133,19 @@ describe("validateInteractiveCommand", () => {
       expect(validateInteractiveCommand("node")).not.toBeNull();
     });
 
+    it.each([
+      "node --test",
+      "cd trisdocs/klb-review-fixes && git diff --check && node --test --test-reporter=dot",
+    ])("allows Node test discovery without paths: %s", (command) => {
+      expect(validateInteractiveCommand(command)).toBeNull();
+    });
+
+    it("does not treat a reporter flag alone as test mode", () => {
+      expect(
+        validateInteractiveCommand("node --test-reporter=dot"),
+      ).not.toBeNull();
+    });
+
     it("allows node script.js", () => {
       expect(validateInteractiveCommand("node script.js")).toBeNull();
     });

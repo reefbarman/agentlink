@@ -1715,6 +1715,13 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
         classification.code === "project_toolchain" &&
         classification.tier !== "dangerous",
     );
+  const isSwiftMacroFailure =
+    result.security.routeReason === "verified-local-macos" &&
+    tokens?.[0] === "xcodebuild" &&
+    /external macro implementation type [^\r\n]*could not be found/i.test(
+      output,
+    ) &&
+    /\bswift-plugin-server['"]? produced malformed response/i.test(output);
   const isPsInspection =
     tokens?.[0] === "ps" &&
     PROCESS_INSPECTION_DENIAL_PATTERNS.some((pattern) => pattern.test(output));
@@ -1749,6 +1756,7 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
   if (result.security.permissionIntent !== "default" && !isTsxUnixIpcDenial)
     return;
   if (
+    !isSwiftMacroFailure &&
     !isPsInspection &&
     !isProcessSignal &&
     !isContainerRuntimeDenial &&
@@ -1759,21 +1767,25 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
     return;
 
   const compound = segments.length > 1;
-  const capability = isPsInspection
-    ? "host_process_inspection"
-    : isProcessSignal
-      ? "host_process_signal"
-      : isContainerRuntimeDenial
-        ? "container_runtime_socket"
-        : isTsxUnixIpcDenial
-          ? "unix_ipc_socket"
-          : isMiseTrustDenial
-            ? "mise_trusted_config"
-            : "host_credential_store";
+  const capability = isSwiftMacroFailure
+    ? "swift_macro_plugin"
+    : isPsInspection
+      ? "host_process_inspection"
+      : isProcessSignal
+        ? "host_process_signal"
+        : isContainerRuntimeDenial
+          ? "container_runtime_socket"
+          : isTsxUnixIpcDenial
+            ? "unix_ipc_socket"
+            : isMiseTrustDenial
+              ? "mise_trusted_config"
+              : "host_credential_store";
   const message =
-    capability === "host_credential_store"
-      ? "gh could not use its host keyring credentials inside the sandbox. The sandbox cannot read the host credential store, so this result does not establish that the host GitHub login is invalid; do not ask the user to re-authenticate on this evidence alone. Use the exact reviewed native check only when host credentials are needed. AgentLink will not retry or weaken the sandbox automatically."
-      : `The sandbox denied ${capability.replaceAll("_", " ")}. This workflow cannot be granted narrowly; use the exact reviewed native retry only when host access is necessary. AgentLink will not retry or weaken the sandbox automatically.`;
+    capability === "swift_macro_plugin"
+      ? "Xcode's Swift macro plugin returned a malformed response. The macOS sandbox can prevent Swift from starting its own nested sandbox. This does not prove the macro is missing. The build may have produced artifacts. Use a reviewed native retry of the same command to check before changing source or compiler flags. AgentLink will not retry automatically."
+      : capability === "host_credential_store"
+        ? "gh could not use its host keyring credentials inside the sandbox. The sandbox cannot read the host credential store, so this result does not establish that the host GitHub login is invalid; do not ask the user to re-authenticate on this evidence alone. Use the exact reviewed native check only when host credentials are needed. AgentLink will not retry or weaken the sandbox automatically."
+        : `The sandbox denied ${capability.replaceAll("_", " ")}. This workflow cannot be granted narrowly; use the exact reviewed native retry only when host access is necessary. AgentLink will not retry or weaken the sandbox automatically.`;
   if (capability === "host_credential_store") {
     Object.assign(result, {
       credential_failure_evidence: {

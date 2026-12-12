@@ -191,17 +191,20 @@ export class ProjectMcpHubRegistry<
     options: McpConnectOptions,
   ): Promise<ProjectMcpHubGeneration<THub>> {
     this.assertScopeMatchesEntry(scope, entry);
-    // Compare inside the reload queue so a burst of watcher events sees the
-    // generation activated by the preceding reload, even during startup.
-    const watched =
-      options.trigger === "config-watcher" || options.trigger === "startup"
+    // A Manager save and its file notification can arrive in either order.
+    // Compare inside the queue to reuse the generation that applied the save,
+    // even if that generation is still connecting. Manual refresh stays forced.
+    const syncConfigs =
+      options.trigger === "config-watcher" ||
+      options.trigger === "config-mutation" ||
+      options.trigger === "startup"
         ? await this.loadConfigs(scope)
         : undefined;
     if (
-      watched &&
+      syncConfigs &&
       entry.current &&
       !entry.retired &&
-      isDeepStrictEqual(entry.activeConfigs, watched)
+      isDeepStrictEqual(entry.activeConfigs, syncConfigs)
     ) {
       return {
         projectId: scope.projectId,
@@ -214,7 +217,7 @@ export class ProjectMcpHubRegistry<
     this.options.configureHub?.(hub, scope, generation);
 
     try {
-      const configs = watched ?? (await this.loadConfigs(scope));
+      const configs = syncConfigs ?? (await this.loadConfigs(scope));
       const snapshot = structuredClone(configs);
       const interactiveServerNames = options.interactiveServerNames;
       const connecting = hub.connect(configs, {

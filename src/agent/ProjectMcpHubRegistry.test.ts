@@ -129,6 +129,64 @@ describe("ProjectMcpHubRegistry", () => {
     expect(manual.hub).not.toBe(changed.hub);
   });
 
+  it.each(["config-watcher", "config-mutation"] as const)(
+    "keeps one replacement for a settings save when %s runs first",
+    async (firstTrigger) => {
+      vi.useFakeTimers();
+      const project = scope("project-a", "/workspace/a");
+      const connecting = Promise.withResolvers<undefined>();
+      const hubs: FakeHub[] = [];
+      let configs: McpServerConfig[] = [{ name: "local", command: "old" }];
+      const registry = new ProjectMcpHubRegistry<FakeHub>({
+        createHub: (p, generation) => {
+          const hub = new FakeHub(p.projectId, generation);
+          if (generation === 2) {
+            hub.connect.mockReturnValueOnce(connecting.promise);
+          }
+          hubs.push(hub);
+          return hub;
+        },
+        loadConfigs: async () => configs,
+        activationTimeoutMs: 5_000,
+      });
+
+      try {
+        await registry.reload(project, { trigger: "startup" });
+        configs = [{ name: "local", command: "new" }];
+        const watcher = { trigger: "config-watcher" } as const;
+        const mutation = {
+          trigger: "config-mutation",
+          userInitiated: true,
+        } as const;
+        const [first, second] =
+          firstTrigger === "config-watcher"
+            ? [watcher, mutation]
+            : [mutation, watcher];
+        const firstReload = registry.reload(project, first);
+        const secondReload = registry.reload(project, second);
+
+        // The first replacement becomes active while the server is still
+        // connecting, before the second trigger is processed.
+        await vi.advanceTimersByTimeAsync(5_000);
+        const [replacement, repeated] = await Promise.all([
+          firstReload,
+          secondReload,
+        ]);
+
+        expect(repeated.hub).toBe(replacement.hub);
+        expect(hubs).toHaveLength(2);
+        expect(replacement.hub.connect).toHaveBeenCalledExactlyOnceWith(
+          configs,
+          { ...first, interactiveForNewServers: false },
+        );
+        expect(replacement.hub.disconnectAll).not.toHaveBeenCalled();
+      } finally {
+        connecting.resolve(undefined);
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("remembers configured servers after a failed first connect", async () => {
     const project = scope("project-a", "/workspace/a");
     const configs: McpServerConfig[] = [

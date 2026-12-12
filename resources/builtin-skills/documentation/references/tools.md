@@ -143,6 +143,8 @@ VS Code can save generated PNG, JPEG, and WebP files and use workspace-local edi
 
 ## Run and inspect commands
 
+`execute_command` accepts `node --test` without file paths, including reporter options such as `--test-reporter=dot`. Node discovers the tests. Bare `node` still opens an interactive prompt and is rejected.
+
 When using `execute_command` with inline `files`, keep the command simple. Plain variables such as `$HOME` are fine, but command substitutions (`$(...)`), arithmetic expansions (`$((...))`), braced expansions and heredocs are rejected anywhere in the command. Put that logic inside an inline script instead, for example `bash $AL_FILE(run.sh) $AL_FILE(data)` with the data path available as `$1`.
 
 Command diagnostics expose bounded categories, not raw host errors or environment values:
@@ -214,6 +216,8 @@ On macOS, sandboxed commands with network access can reach the system certificat
 Recognised Go dependency-download TLS failures (including `proxy.golang.org` certificate errors during `go test`) return `managed_network_tls_trust` guidance on the sandbox route. The underlying trust cause remains undetermined. Inspect partial changes and test output before choosing an exact separately reviewed retry: snapshot-updating tests may already have written files. Go recovery never offers blind same-command replay or disables certificate verification.
 
 A sandboxed direct `swift build` or `swift test` whose output shows SwiftPM's nested manifest sandbox failing (`sandbox-exec: sandbox_apply: Operation not permitted`) returns `sandbox_swiftpm_nested_sandbox` guidance. It offers the exact command with `--disable-sandbox` added, using `sandbox_permissions: "require_managed_network"` so the retry stays inside AgentLink's sandbox (keep Approve for Me enabled), and keeps `temporary_home` if the original used it. Only SwiftPM's inner sandbox is disabled; the guidance never suggests native escalation and is never run automatically. Compound, env-prefixed, substituted, already `--disable-sandbox`, native, timed-out and ordinary compiler failures do not receive it.
+
+For a direct `xcodebuild` failure in the default macOS sandbox, a missing external macro implementation together with a malformed `swift-plugin-server` response can indicate a nested sandbox conflict. `sandbox_host_integration` offers a reviewed native retry of the same command, not an automatic retry or a change to compiler flags.
 
 A managed `curl` exit 28 with reported HTTP status `000`, zero connection time and zero TLS-handshake time returns `managed_network_connect_timeout` and bounded evidence. This distinguishes an unestablished connection from a response delay without claiming the proxy is at fault. Inspect managed connectivity or request a separately approved native connectivity diagnostic; do not replay mutating requests blindly or disable TLS checks.
 
