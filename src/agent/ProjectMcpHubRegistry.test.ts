@@ -134,14 +134,17 @@ describe("ProjectMcpHubRegistry", () => {
     async (firstTrigger) => {
       vi.useFakeTimers();
       const project = scope("project-a", "/workspace/a");
-      const connecting = Promise.withResolvers<undefined>();
+      let finishConnect!: () => void;
+      const connecting = new Promise<undefined>((resolve) => {
+        finishConnect = () => resolve(undefined);
+      });
       const hubs: FakeHub[] = [];
       let configs: McpServerConfig[] = [{ name: "local", command: "old" }];
       const registry = new ProjectMcpHubRegistry<FakeHub>({
         createHub: (p, generation) => {
           const hub = new FakeHub(p.projectId, generation);
           if (generation === 2) {
-            hub.connect.mockReturnValueOnce(connecting.promise);
+            hub.connect.mockReturnValueOnce(connecting);
           }
           hubs.push(hub);
           return hub;
@@ -181,7 +184,7 @@ describe("ProjectMcpHubRegistry", () => {
         );
         expect(replacement.hub.disconnectAll).not.toHaveBeenCalled();
       } finally {
-        connecting.resolve(undefined);
+        finishConnect();
         vi.useRealTimers();
       }
     },
