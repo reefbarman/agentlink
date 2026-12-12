@@ -1467,7 +1467,7 @@ export const executeCommandSchema = {
     .max(8)
     .optional()
     .describe(
-      "Throwaway temp files created before the command runs. Reference each path in command with $AL_FILE(name). Files live in the OS temp dir and are deleted after the command completes. Not a replacement for write_file; large or diff-worthy content should use write_file.",
+      "Temp files deleted after execution. Use $AL_FILE(name) in command without $(...), $((...)), braced expansions or heredocs. Move shell logic into a script: bash $AL_FILE(run.sh) $AL_FILE(data). Use write_file for large or diff-worthy content.",
     ),
   output_head: z.coerce
     .number()

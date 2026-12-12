@@ -186,6 +186,17 @@ describe("commandInlineFiles", () => {
     );
   });
 
+  it("reports distinct unsupported constructs together and suggests an inline script", () => {
+    expect(() =>
+      validateInlineCommandFiles(
+        "echo $(date) $((1+2)) $(pwd) $AL_FILE(body)",
+        [{ name: "body", content: "x" }],
+      ),
+    ).toThrow(
+      /command-substitution, arithmetic-expansion in the same command.*bash \$AL_FILE\(run.sh\)/,
+    );
+  });
+
   it.each([
     ["escaped token", String.raw`cat \$AL_FILE(body)`],
     ["comment token", "echo ok # $AL_FILE(body)"],

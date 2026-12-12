@@ -187,6 +187,7 @@ An npm denial under `~/.npm/_cacache/tmp` is a host-HOME write denial, not a sys
 
 ## An approved edit failed to save or conflicts with unsaved work
 
+- If an accepted exact write warns that VS Code has not reloaded the file, the disk content was verified. Don't repeat the edit. Check the file on disk before acting on old text in the editor.
 - Auto-approved edits avoid VS Code's "file is newer" Compare/Overwrite dialog by never saving through a copy of the file that is out of date with disk; they write to disk directly instead (`commit_path: "direct_write_stale_editor"`, without format-on-save). If that dialog still appears for a file the agent edited, prefer **Compare** to inspect both versions. **Overwrite** replaces the disk file with VS Code's copy and can discard changes made by another program or agent. The AgentLink output channel logs each `[edit-commit]` decision, which helps report the cause.
 - Auto-approved edits recover their own failed saves first. They check for a late save, retry once, and finally revert a buffer that holds only that edit to disk (`auto_recovery: "buffer_reverted_to_disk"`). When the file changed on disk meanwhile, they skip the retry and revert straight away. After a revert, re-read the file and retry the edit. The steps below apply when that recovery could not run, for example because the buffer changed during the save.
 - Do not overwrite or discard the dirty editor to clear the error. Both `read_file` views (content and context) show disk content, which can differ from the unsaved buffer.

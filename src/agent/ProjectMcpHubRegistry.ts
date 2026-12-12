@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { SessionProjectScope } from "@agentlink/protocol/workspace-project";
 import { McpClientHub, type McpConnectOptions } from "./McpClientHub.js";
 import { loadMcpConfigs, type McpServerConfig } from "./mcpConfig.js";
@@ -74,7 +75,7 @@ interface ProjectEntry<THub extends ManagedProjectMcpHub> {
   current?: HubGeneration<THub>;
   reloadQueue: Promise<ProjectMcpHubGeneration<THub>>;
   retired: boolean;
-  knownServerNames: Set<string>;
+  activeConfigs?: McpServerConfig[];
 }
 
 export class ProjectMcpHubRegistry<
@@ -190,17 +191,32 @@ export class ProjectMcpHubRegistry<
     options: McpConnectOptions,
   ): Promise<ProjectMcpHubGeneration<THub>> {
     this.assertScopeMatchesEntry(scope, entry);
+    // Compare inside the reload queue so a burst of watcher events sees the
+    // generation activated by the preceding reload, even during startup.
+    const watched =
+      options.trigger === "config-watcher" || options.trigger === "startup"
+        ? await this.loadConfigs(scope)
+        : undefined;
+    if (
+      watched &&
+      entry.current &&
+      !entry.retired &&
+      isDeepStrictEqual(entry.activeConfigs, watched)
+    ) {
+      return {
+        projectId: scope.projectId,
+        generation: entry.current.generation,
+        hub: entry.current.hub,
+      };
+    }
     const generation = entry.nextGeneration++;
     const hub = this.createHub(scope, generation);
     this.options.configureHub?.(hub, scope, generation);
 
     try {
-      const configs = await this.loadConfigs(scope);
+      const configs = watched ?? (await this.loadConfigs(scope));
+      const snapshot = structuredClone(configs);
       const interactiveServerNames = options.interactiveServerNames;
-      // Server identity is config state, not connection success. Remember the
-      // snapshot before connecting so a failed first attempt is not repeatedly
-      // reclassified as a newly added interactive server on later reloads.
-      entry.knownServerNames = new Set(configs.map((config) => config.name));
       const connecting = hub.connect(configs, {
         ...options,
         interactiveForNewServers: false,
@@ -219,6 +235,7 @@ export class ProjectMcpHubRegistry<
           `MCP project '${scope.displayName}' was retired during reload.`,
         );
       }
+      entry.activeConfigs = snapshot;
     } catch (error) {
       try {
         await hub.disconnectAll();
@@ -316,7 +333,6 @@ export class ProjectMcpHubRegistry<
       nextGeneration: 1,
       reloadQueue: Promise.resolve(undefined as never),
       retired: false,
-      knownServerNames: new Set<string>(),
     };
     this.entries.set(scope.projectId, entry);
     return entry;

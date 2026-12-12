@@ -35,6 +35,7 @@ const applyEdit = vi.hoisted(() => vi.fn(async () => true));
 const settleBaseline = vi.hoisted(() => vi.fn(async (_delay: number) => {}));
 const executeCommand = vi.hoisted(() => vi.fn());
 const stat = vi.hoisted(() => vi.fn());
+const afterDiskRead = vi.hoisted(() => vi.fn());
 /** Disk content overrides for fake paths, consulted before the real fs. */
 const fakeDiskFiles = vi.hoisted(() => new Map<string, string>());
 const resolveAndValidatePath = vi.hoisted(() =>
@@ -74,10 +75,11 @@ vi.mock("fs/promises", async (importOriginal) => {
     const fake =
       typeof target === "string" ? fakeDiskFiles.get(target) : undefined;
     if (fake !== undefined) return fake;
-    return (actual.readFile as (...args: unknown[]) => Promise<unknown>)(
-      target,
-      ...rest,
-    );
+    const content = await (
+      actual.readFile as (...args: unknown[]) => Promise<unknown>
+    )(target, ...rest);
+    afterDiskRead(target, content);
+    return content;
   }) as typeof actual.readFile;
   return {
     ...actual,
@@ -1467,34 +1469,108 @@ describe("createVscodeEditReviewProvider", () => {
     }
   });
 
-  it("verifies an exact disk write even before VS Code reloads the buffer", async () => {
-    const { filePath, cleanup } = makeAutoTempFile("old");
-    const doc = {
-      getText: vi.fn(() => "old"),
-      positionAt: vi.fn((offset: number) => ({ line: 0, character: offset })),
-      uri: { scheme: "file", fsPath: filePath },
-      encoding: "utf8",
-      isDirty: false,
-      save: vi.fn(async () => true),
-    };
-    openTextDocument.mockResolvedValue(doc);
+  it.each([false, true])(
+    "verifies an exact disk write with a clean baseline buffer (transient reload notification: %s)",
+    async (notified) => {
+      const { filePath, cleanup } = makeAutoTempFile("old");
+      let buffer = "old";
+      const doc = {
+        getText: vi.fn(() => buffer),
+        positionAt: vi.fn((offset: number) => ({ line: 0, character: offset })),
+        uri: { scheme: "file", fsPath: filePath },
+        encoding: "utf8",
+        isDirty: false,
+        save: vi.fn(async () => true),
+      };
+      const vscodeWorkspace = (await import("vscode")).workspace as unknown as {
+        onDidChangeTextDocument?: (
+          listener: (event: { document: typeof doc }) => void,
+        ) => { dispose(): void };
+      };
+      if (notified) {
+        vscodeWorkspace.onDidChangeTextDocument = (listener) => {
+          // The wait sees the new text momentarily, but the clean baseline
+          // is still what VS Code reports when the direct write is verified.
+          buffer = "new";
+          listener({ document: doc });
+          buffer = "old";
+          return { dispose: vi.fn() };
+        };
+      }
+      openTextDocument.mockResolvedValue(doc);
 
-    try {
-      const result = await createVscodeEditReviewProvider().reviewAndApply(
-        autoParams(filePath, { saveWithoutFormatting: true }),
-      );
-      expect(result).toMatchObject({
-        status: "accepted",
-        finalContent: "new",
-        durability: { status: "durable", outcome: "exact" },
-        warnings: [expect.stringContaining("had not reloaded")],
+      try {
+        const result = await createVscodeEditReviewProvider().reviewAndApply(
+          autoParams(filePath, { saveWithoutFormatting: true }),
+        );
+        expect(result).toMatchObject({
+          status: "accepted",
+          commit_path: "direct_write",
+          finalContent: "new",
+          durability: {
+            status: "durable",
+            outcome: "exact",
+            requires_reread: false,
+          },
+          warnings: [expect.stringContaining("had not reloaded")],
+        });
+        expect(result.durability?.final_content_hash).toBe(
+          result.durability?.approved_content_hash,
+        );
+        expect(fs.readFileSync(filePath, "utf-8")).toBe("new");
+        expect(showTextDocument).not.toHaveBeenCalled();
+        expect(executeCommand).not.toHaveBeenCalled();
+        expect(doc.save).not.toHaveBeenCalled();
+      } finally {
+        if (notified) delete vscodeWorkspace.onDidChangeTextDocument;
+        cleanup();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "reports editor divergence that appears during post-write verification (dirty: %s)",
+    async (dirty) => {
+      const { filePath, cleanup } = makeAutoTempFile("old");
+      let buffer = "old";
+      const doc = {
+        getText: () => buffer,
+        uri: { scheme: "file", fsPath: filePath },
+        encoding: "utf8",
+        isDirty: false,
+        save: vi.fn(async () => true),
+      };
+      openTextDocument.mockResolvedValue(doc);
+      afterDiskRead.mockImplementation((target, content) => {
+        if (target !== filePath || String(content) !== "new") return;
+        buffer = "concurrent editor change";
+        doc.isDirty = dirty;
       });
-      expect(fs.readFileSync(filePath, "utf-8")).toBe("new");
-      expect(showTextDocument).not.toHaveBeenCalled();
-    } finally {
-      cleanup();
-    }
-  });
+
+      try {
+        const result = await createVscodeEditReviewProvider().reviewAndApply(
+          autoParams(filePath, { saveWithoutFormatting: true }),
+        );
+        expect(result).toMatchObject({
+          status: "error",
+          commit_path: "direct_write",
+          reason: "editor_disk_diverged",
+          durability: {
+            status: "failed",
+            outcome: "diverged",
+            requires_reread: true,
+          },
+        });
+        expect(result).not.toHaveProperty("warnings");
+        expect(buffer).toBe("concurrent editor change");
+        expect(doc.save).not.toHaveBeenCalled();
+        expect(fs.readFileSync(filePath, "utf-8")).toBe("new");
+      } finally {
+        afterDiskRead.mockReset();
+        cleanup();
+      }
+    },
+  );
 
   it("does not overwrite a file another process changed before the exact write", async () => {
     const { filePath, cleanup } = makeAutoTempFile("old");

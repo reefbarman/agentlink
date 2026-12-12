@@ -211,8 +211,8 @@ export async function commitAndVerifyEdit(
 /**
  * Persist an exact (no save participant) edit straight to disk without
  * routing it through the editor buffer or an active editor, then verify it.
- * The document must be clean and match the disk baseline; VS Code reloads the
- * clean document from disk. Callers must hold the per-file edit lock.
+ * The document must be clean and disk must still match the captured baseline.
+ * VS Code reloads the clean document from disk. Callers must hold the file lock.
  */
 export async function commitExactEditToDisk(
   request: CommitAndVerifyEditRequest,
@@ -414,27 +414,29 @@ async function commitAndVerifyEditUnrecorded(
     await fs.writeFile(request.absolutePath, expectedDiskContent, "utf-8");
   }
 
+  const editorContent = request.document.getText();
+  const disk = await observeDisk(request.absolutePath);
   const verified = await verifyCommittedEdit(
     request,
     policy,
     expectedDiskContent,
-    request.document.getText(),
+    editorContent,
+    disk,
   );
   return autoRecovery ? { ...verified, auto_recovery: autoRecovery } : verified;
 }
 
 /**
- * Observe and classify the committed disk state. Pass `editorContent` as
- * undefined only when the editor buffer is known not to reflect the commit
- * yet (an exact disk write VS Code has not reloaded).
+ * Classify the observed disk state and recover invalid save transformations.
+ * Omit `editorContent` only when a clean document still shows pre-write text.
  */
 async function verifyCommittedEdit(
   request: CommitAndVerifyEditRequest,
   policy: EditDurabilityPolicy,
   expectedDiskContent: string,
   editorContent: string | undefined,
+  disk: EditDiskObservation,
 ): Promise<CommitAndVerifyEditResult> {
-  const disk = await observeDisk(request.absolutePath);
   let classification = classifyEditDurability({
     relativePath: request.relativePath,
     baselineExists: request.baselineExists,
@@ -867,6 +869,7 @@ async function commitExactEditToDiskUnrecorded(
       ],
     };
   }
+  const editorBeforeWrite = document.getText();
   const normalizedApproved = normalizeEditorText(request.approvedContent);
   const editorReloaded = () =>
     documentMatchesTarget(document, request.absolutePath) &&
@@ -874,7 +877,7 @@ async function commitExactEditToDiskUnrecorded(
     normalizeEditorText(document.getText()) === normalizedApproved;
   let writeError: unknown;
   // Subscribe before writing so a fast reload cannot be missed.
-  const reloaded = await waitForDocumentState(
+  await waitForDocumentState(
     document,
     editorReloaded,
     request.editorKnownStale
@@ -915,22 +918,23 @@ async function commitExactEditToDiskUnrecorded(
     };
   }
 
-  // A clean document that VS Code has not reloaded yet still shows an older
-  // disk version (the baseline, or something earlier when it was already out
-  // of date); verify disk alone rather than report a false divergence. A
-  // clean document holds no unsaved work. A buffer that became dirty
-  // meanwhile will not reload, so it is verified against disk and reported
-  // if it diverges.
+  // A reload notification is not a snapshot: the editor can change again
+  // before verification. Recheck it after reading disk, then ignore only a
+  // clean copy of the baseline or the unchanged, already stale pre-write text.
+  const disk = await observeDisk(request.absolutePath);
+  const editorContent = document.getText();
   const editorStale =
-    !reloaded &&
     documentMatchesTarget(document, request.absolutePath) &&
     !document.isDirty &&
-    normalizeEditorText(document.getText()) !== normalizedApproved;
+    normalizeEditorText(editorContent) !== normalizedApproved &&
+    (editorContent === editorBeforeWrite ||
+      documentTextMatchesDisk(editorContent, request.baselineContent));
   const verified = await verifyCommittedEdit(
     request,
     "preserve_exact",
     expectedDiskContent,
-    editorStale ? undefined : document.getText(),
+    editorStale ? undefined : editorContent,
+    disk,
   );
   if (!editorStale || verified.status !== "accepted") return verified;
   return {

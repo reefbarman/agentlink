@@ -841,16 +841,16 @@
     {
       "mode": "code",
       "toolCount": 67,
-      "chars": 109097,
-      "estimatedTokens": 27275,
-      "sha256": "ba9cf8b25853f17eb3f429014802dc331d6c1f48f1ff7bd65280a00c6c504fbe"
+      "chars": 109072,
+      "estimatedTokens": 27268,
+      "sha256": "5183e58a1e0a5855b6d57e40b7721900181670075ca12839e06e526955a81cea"
     },
     {
       "mode": "architect",
       "toolCount": 62,
-      "chars": 102469,
-      "estimatedTokens": 25618,
-      "sha256": "dc52ace3a311467b1c1dcd875749ac982f4611eaf79f1c128d2d3da39ef133d3"
+      "chars": 102444,
+      "estimatedTokens": 25611,
+      "sha256": "028a72d3c18dad597a019670adc8b1ebfb9683cc7922d3996573a8dd377cef82"
     },
     {
       "mode": "orchestrate",
@@ -869,16 +869,16 @@
     {
       "mode": "debug",
       "toolCount": 59,
-      "chars": 89900,
-      "estimatedTokens": 22475,
-      "sha256": "864d982c3657d965ab3b75576ae4a6deb91e05d0ef14922420c6133669a7fc41"
+      "chars": 89875,
+      "estimatedTokens": 22469,
+      "sha256": "478e626428c73dd825c49391692a7949e10fd5a382401cffb2b4cc1c0482486b"
     },
     {
       "mode": "review",
       "toolCount": 53,
-      "chars": 85965,
-      "estimatedTokens": 21492,
-      "sha256": "4a6eddcefb3fcaf99c5282e3d5aef678639de4a12b29d80395a1231c67a564c3"
+      "chars": 85940,
+      "estimatedTokens": 21485,
+      "sha256": "d1cbf2467ff819e96f3c49d08258559ad0de68dadf18aeded889905e8bb0f465"
     }
   ],
   "projectedToolsByMode": [
@@ -886,17 +886,17 @@
       "mode": "code",
       "toolCount": 27,
       "deferredToolCount": 40,
-      "chars": 65899,
-      "estimatedTokens": 16475,
-      "sha256": "bc1fdf35e6c13a1200b43ea7cbec5565abf261b3cf38694123f7d8f76db6a963"
+      "chars": 65874,
+      "estimatedTokens": 16469,
+      "sha256": "0ff1763e6705bc5c86ba60c25fb1130ee679131f752a8bcfd746c5eeedcf3ebe"
     },
     {
       "mode": "architect",
       "toolCount": 26,
       "deferredToolCount": 36,
-      "chars": 64156,
-      "estimatedTokens": 16039,
-      "sha256": "0edfa37555ba7cbe549a2270e892a58f62f2c9f1e43dbf76bd78abb4fe017e41"
+      "chars": 64131,
+      "estimatedTokens": 16033,
+      "sha256": "db3d8a1c01c95d90beeda39aa13fed5c834b7e4428600aabea4cdeb8092738cf"
     },
     {
       "mode": "orchestrate",
@@ -918,17 +918,17 @@
       "mode": "debug",
       "toolCount": 24,
       "deferredToolCount": 35,
-      "chars": 58790,
-      "estimatedTokens": 14698,
-      "sha256": "a840ab137bd42dbf9f4fe0a074969667c7c7946350c5f3fed960389b8ff28da8"
+      "chars": 58765,
+      "estimatedTokens": 14692,
+      "sha256": "ceee01823a0eef7ef37c48fdc7f4c7bebf3b424e6b118f7a533c9444541ed164"
     },
     {
       "mode": "review",
       "toolCount": 23,
       "deferredToolCount": 30,
-      "chars": 57988,
-      "estimatedTokens": 14497,
-      "sha256": "f39afe669078fedd070dfaa9a059216ce7c53562628d6d867eabc03a89e8c9ae"
+      "chars": 57963,
+      "estimatedTokens": 14491,
+      "sha256": "92751ccecb89342678f6c0fa34ca7e88a533f0dfcaf929edf45b4e1f6e17c8b3"
     }
   ],
   "profileMatrix": {

@@ -86,8 +86,8 @@ describe("ProjectMcpHubRegistry", () => {
       interactiveForNewServers: true,
       trigger: "config-watcher",
     });
-    const secondOptions = hubs[1].connect.mock.calls[0]?.[1];
-    expect(secondOptions?.interactiveServerNames).toBeUndefined();
+    expect(hubs).toHaveLength(1);
+    expect(hubs[0].disconnectAll).not.toHaveBeenCalled();
 
     configs = [
       ...configs,
@@ -97,8 +97,36 @@ describe("ProjectMcpHubRegistry", () => {
       interactiveForNewServers: true,
       trigger: "config-watcher",
     });
-    const thirdOptions = hubs[2].connect.mock.calls[0]?.[1];
-    expect(thirdOptions?.interactiveServerNames).toBeUndefined();
+    expect(hubs).toHaveLength(2);
+    expect(
+      hubs[1].connect.mock.calls[0]?.[1]?.interactiveServerNames,
+    ).toBeUndefined();
+  });
+
+  it("coalesces equivalent automatic reloads but honours changed settings and manual reconnects", async () => {
+    const project = scope("project-a", "/workspace/a");
+    const config = { name: "local", command: "server", args: ["one"] };
+    const registry = new ProjectMcpHubRegistry<FakeHub>({
+      createHub: (p, generation) => new FakeHub(p.projectId, generation),
+      loadConfigs: async () => [config],
+    });
+    const [first, startup, watcher] = await Promise.all([
+      registry.reload(project, { trigger: "startup" }),
+      registry.reload(project, { trigger: "startup" }),
+      registry.reload(project, { trigger: "config-watcher" }),
+    ]);
+    expect(startup.hub).toBe(first.hub);
+    expect(watcher.hub).toBe(first.hub);
+    expect(first.hub.connect).toHaveBeenCalledOnce();
+    config.args[0] = "two";
+    const changed = await registry.reload(project, {
+      trigger: "config-watcher",
+    });
+    expect(changed.hub).not.toBe(first.hub);
+    const manual = await registry.reload(project, {
+      trigger: "manual-reconnect",
+    });
+    expect(manual.hub).not.toBe(changed.hub);
   });
 
   it("remembers configured servers after a failed first connect", async () => {

@@ -91,7 +91,7 @@ function scanInlineFileTokens(command: string): InlineFileTokenOccurrence[] {
     const kinds = [...new Set(blockingSyntax.map(({ kind }) => kind))];
     throw new InlineCommandFileError(
       "unsupported_context",
-      `Inline command files do not support ${kinds.join(", ")} in the same command. Use a simpler direct command.`,
+      `Inline command files do not support ${kinds.join(", ")} in the same command. Move shell logic into an inline script and pass other files as arguments, e.g. bash $AL_FILE(run.sh) $AL_FILE(data).`,
     );
   }
 
