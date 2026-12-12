@@ -1,238 +1,184 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "151e5c907cf73663ecff0fe23c1b28ef86d6b167",
-  "createdAt": "2026-12-12T00:56:16.140Z",
+  "sourceSha": "d24017e218bf73060d06b34ddab6db22ef16487a",
+  "createdAt": "2026-12-12T01:23:05.030Z",
   "units": {
     "vscode": {
-      "published": "1.118.1",
-      "baselineRef": "v1.118.1",
-      "reserved": "1.118.1",
+      "published": "1.119.0",
+      "baselineRef": "v1.119.0",
+      "reserved": "1.119.0",
       "commits": [
-        "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-        "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-        "1419d9efc8c13ce5727815bdd958b78424c0180c",
-        "151e5c907cf73663ecff0fe23c1b28ef86d6b167"
+        "d887f0fb219aa21f3199f6205fad06d9bf774475",
+        "d24017e218bf73060d06b34ddab6db22ef16487a"
       ],
       "changes": [
-        ".release/changes/ask-agent-streamed-acceptance.md",
-        ".release/changes/background-pr-reads.md",
-        ".release/changes/mcp-stale-discovery.md"
+        ".release/changes/editor-refresh.md",
+        ".release/changes/inline-file-guidance.md",
+        ".release/changes/mcp-automatic-reloads.md",
+        ".release/changes/review-instructions.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.119.0",
+      "version": "1.120.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.119.0",
+      "tag": "v1.120.0",
       "notes": [
         {
-          "sha": "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-          "subject": "fix(mcp): reject stale named discovery and report failed workspace refreshes",
+          "sha": "d887f0fb219aa21f3199f6205fad06d9bf774475",
+          "subject": "fix: avoid redundant MCP reloads, recheck exact writes and clarify inline file errors",
           "breaking": false
         },
         {
-          "sha": "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-          "subject": "feat(agent): allow scoped GitHub PR reads for native background research and review",
-          "breaking": false
-        },
-        {
-          "sha": "1419d9efc8c13ce5727815bdd958b78424c0180c",
-          "subject": "fix(ask-agent): clear sent drafts on live delivery confirmation",
-          "breaking": false
-        },
-        {
-          "sha": "151e5c907cf73663ecff0fe23c1b28ef86d6b167",
-          "subject": "fix(agent): keep scoped PR guidance out of the static tool budget",
+          "sha": "d24017e218bf73060d06b34ddab6db22ef16487a",
+          "subject": "feat(agent): accept free-form instructions in /review",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/ask-agent-streamed-acceptance.md",
+          "file": ".release/changes/editor-refresh.md",
           "breaking": false,
-          "note": "- Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls."
+          "note": "- Fixed direct file edits sometimes reporting a save failure even though the approved content was written to disk. If VS Code's clean editor still shows the pre-edit text, AgentLink verifies the disk write and warns that the editor has not reloaded yet. Unsaved or conflicting editor changes still surface as errors."
         },
         {
-          "file": ".release/changes/background-pr-reads.md",
+          "file": ".release/changes/inline-file-guidance.md",
           "breaking": false,
-          "note": "- Native background reviewers and read-only researchers in VS Code sessions can now fetch metadata and diffs for GitHub pull requests explicitly named in your request and in their assignment under Approve for Me. Normal command approval rules still apply. Turn off `agentlink.background.githubPrReads` to keep remote PR reads with the foreground coordinator."
+          "note": "- `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead."
         },
         {
-          "file": ".release/changes/mcp-stale-discovery.md",
+          "file": ".release/changes/mcp-automatic-reloads.md",
           "breaking": false,
-          "note": "- In VS Code-backed chats, `find_mcp_tools` now reports a stale connection instead of listing a named server's old tools after its configuration changes. `/mcp-refresh` warns when a project fails to reload."
+          "note": "- Repeated startup and file notifications no longer restart a VS Code workspace's MCP connections when the effective configuration hasn't changed. Explicit refresh still reconnects."
+        },
+        {
+          "file": ".release/changes/review-instructions.md",
+          "breaking": false,
+          "note": "- `/review` now accepts free-form instructions, so you can ask for related PRs to be reviewed together. A GitHub PR URL on its own still checks out that PR's head."
         }
       ]
     },
     "desktop": {
-      "published": "0.117.1",
-      "baselineRef": "desktop-v0.117.1",
-      "reserved": "0.117.1",
+      "published": "0.118.0",
+      "baselineRef": "desktop-v0.118.0",
+      "reserved": "0.118.0",
       "commits": [
-        "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-        "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-        "1419d9efc8c13ce5727815bdd958b78424c0180c",
-        "151e5c907cf73663ecff0fe23c1b28ef86d6b167"
+        "d887f0fb219aa21f3199f6205fad06d9bf774475",
+        "d24017e218bf73060d06b34ddab6db22ef16487a"
       ],
       "changes": [
-        ".release/changes/ask-agent-streamed-acceptance.md",
-        ".release/changes/background-pr-reads.md",
-        ".release/changes/mcp-stale-discovery.md"
+        ".release/changes/editor-refresh.md",
+        ".release/changes/inline-file-guidance.md",
+        ".release/changes/mcp-automatic-reloads.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.118.0",
+      "version": "0.119.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.118.0",
+      "tag": "desktop-v0.119.0",
       "notes": [
         {
-          "sha": "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-          "subject": "fix(mcp): reject stale named discovery and report failed workspace refreshes",
+          "sha": "d887f0fb219aa21f3199f6205fad06d9bf774475",
+          "subject": "fix: avoid redundant MCP reloads, recheck exact writes and clarify inline file errors",
           "breaking": false
         },
         {
-          "sha": "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-          "subject": "feat(agent): allow scoped GitHub PR reads for native background research and review",
-          "breaking": false
-        },
-        {
-          "sha": "1419d9efc8c13ce5727815bdd958b78424c0180c",
-          "subject": "fix(ask-agent): clear sent drafts on live delivery confirmation",
-          "breaking": false
-        },
-        {
-          "sha": "151e5c907cf73663ecff0fe23c1b28ef86d6b167",
-          "subject": "fix(agent): keep scoped PR guidance out of the static tool budget",
+          "sha": "d24017e218bf73060d06b34ddab6db22ef16487a",
+          "subject": "feat(agent): accept free-form instructions in /review",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/ask-agent-streamed-acceptance.md",
+          "file": ".release/changes/editor-refresh.md",
           "breaking": false,
-          "note": "- Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls."
+          "note": "- Fixed direct file edits sometimes reporting a save failure even though the approved content was written to disk. If VS Code's clean editor still shows the pre-edit text, AgentLink verifies the disk write and warns that the editor has not reloaded yet. Unsaved or conflicting editor changes still surface as errors."
         },
         {
-          "file": ".release/changes/background-pr-reads.md",
+          "file": ".release/changes/inline-file-guidance.md",
           "breaking": false,
-          "note": "- Native background reviewers and read-only researchers in VS Code sessions can now fetch metadata and diffs for GitHub pull requests explicitly named in your request and in their assignment under Approve for Me. Normal command approval rules still apply. Turn off `agentlink.background.githubPrReads` to keep remote PR reads with the foreground coordinator."
+          "note": "- `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead."
         },
         {
-          "file": ".release/changes/mcp-stale-discovery.md",
+          "file": ".release/changes/mcp-automatic-reloads.md",
           "breaking": false,
-          "note": "- In VS Code-backed chats, `find_mcp_tools` now reports a stale connection instead of listing a named server's old tools after its configuration changes. `/mcp-refresh` warns when a project fails to reload."
+          "note": "- Repeated startup and file notifications no longer restart a VS Code workspace's MCP connections when the effective configuration hasn't changed. Explicit refresh still reconnects."
         }
       ]
     },
     "cli": {
-      "published": "0.83.0",
-      "baselineRef": "cli-v0.83.0",
-      "reserved": "0.83.0",
-      "commits": [
-        "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-        "95b0bacf66ab63a75fc449a167e0a3144e1feef5"
-      ],
+      "published": "0.84.0",
+      "baselineRef": "cli-v0.84.0",
+      "reserved": "0.84.0",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.84.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.84.0",
-      "notes": [
-        {
-          "sha": "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-          "subject": "fix(mcp): reject stale named discovery and report failed workspace refreshes",
-          "breaking": false
-        },
-        {
-          "sha": "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-          "subject": "feat(agent): allow scoped GitHub PR reads for native background research and review",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.65.1",
-      "baselineRef": "sdk-v0.65.1",
-      "reserved": "0.65.1",
-      "commits": ["b139d7c3423cceb26b35f13d2d08d7a0c341309b"],
+      "published": "0.65.2",
+      "baselineRef": "sdk-v0.65.2",
+      "reserved": "0.65.2",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.65.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.65.2",
-      "notes": [
-        {
-          "sha": "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-          "subject": "fix(mcp): reject stale named discovery and report failed workspace refreshes",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.88.1",
-      "baselineRef": "assistant-v0.88.1",
-      "reserved": "0.88.1",
+      "published": "0.89.0",
+      "baselineRef": "assistant-v0.89.0",
+      "reserved": "0.89.0",
       "commits": [
-        "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-        "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-        "1419d9efc8c13ce5727815bdd958b78424c0180c"
+        "d887f0fb219aa21f3199f6205fad06d9bf774475",
+        "d24017e218bf73060d06b34ddab6db22ef16487a"
       ],
-      "changes": [".release/changes/ask-agent-streamed-acceptance.md"],
+      "changes": [".release/changes/inline-file-guidance.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.89.0",
+      "version": "0.90.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.89.0",
+      "tag": "assistant-v0.90.0",
       "notes": [
         {
-          "sha": "b139d7c3423cceb26b35f13d2d08d7a0c341309b",
-          "subject": "fix(mcp): reject stale named discovery and report failed workspace refreshes",
+          "sha": "d887f0fb219aa21f3199f6205fad06d9bf774475",
+          "subject": "fix: avoid redundant MCP reloads, recheck exact writes and clarify inline file errors",
           "breaking": false
         },
         {
-          "sha": "95b0bacf66ab63a75fc449a167e0a3144e1feef5",
-          "subject": "feat(agent): allow scoped GitHub PR reads for native background research and review",
-          "breaking": false
-        },
-        {
-          "sha": "1419d9efc8c13ce5727815bdd958b78424c0180c",
-          "subject": "fix(ask-agent): clear sent drafts on live delivery confirmation",
+          "sha": "d24017e218bf73060d06b34ddab6db22ef16487a",
+          "subject": "feat(agent): accept free-form instructions in /review",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/ask-agent-streamed-acceptance.md",
+          "file": ".release/changes/inline-file-guidance.md",
           "breaking": false,
-          "note": "- Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls."
+          "note": "- `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead."
         }
       ]
     }

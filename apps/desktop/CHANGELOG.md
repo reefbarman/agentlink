@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.119.0
+
+- Fixed direct file edits sometimes reporting a save failure even though the approved content was written to disk. If VS Code's clean editor still shows the pre-edit text, AgentLink verifies the disk write and warns that the editor has not reloaded yet. Unsaved or conflicting editor changes still surface as errors.
+- `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead.
+- Repeated startup and file notifications no longer restart a VS Code workspace's MCP connections when the effective configuration hasn't changed. Explicit refresh still reconnects.
+
 ## 0.118.0
 
 - Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls.

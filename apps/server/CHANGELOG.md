@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.90.0
+
+- `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead.
+
 ## 0.89.0
 
 - Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls.
