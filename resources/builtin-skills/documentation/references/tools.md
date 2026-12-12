@@ -145,6 +145,8 @@ VS Code can save generated PNG, JPEG, and WebP files and use workspace-local edi
 
 `execute_command` accepts `node --test` without file paths, including reporter options such as `--test-reporter=dot`. Node discovers the tests. Bare `node` still opens an interactive prompt and is rejected.
 
+For a local-only workspace test with Approve for Me, use `sandbox_permissions: "with_additional_permissions"`, a `reason`, and `additional_permissions: { network: { allow_local_binding: true, disable_public_network: true } }`. This requests binding without the public proxy grant. Omit `disable_public_network` if the test needs mediated downloads.
+
 When using `execute_command` with inline `files`, keep the command simple. Plain variables such as `$HOME` are fine, but command substitutions (`$(...)`), arithmetic expansions (`$((...))`), braced expansions and heredocs are rejected anywhere in the command. Put that logic inside an inline script instead, for example `bash $AL_FILE(run.sh) $AL_FILE(data)` with the data path available as `$1`.
 
 Command diagnostics expose bounded categories, not raw host errors or environment values:

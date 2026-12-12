@@ -2183,6 +2183,25 @@ describe("getAgentTools", () => {
       );
       expect(command.description).toContain("temporary_home=true");
       expect(command.description).toContain("allow_local_binding=true");
+      expect(
+        command.input_schema.properties?.additional_permissions,
+      ).toMatchObject({
+        properties: {
+          network: {
+            properties: {
+              allow_local_binding: {
+                description: expect.stringContaining("UDP"),
+              },
+              disable_public_network: {
+                description: expect.stringContaining("public proxy"),
+              },
+            },
+          },
+        },
+      });
+      expect(command.input_schema.properties?.files).toMatchObject({
+        description: expect.stringContaining("anywhere in the command"),
+      });
       expect(command.description).toContain(
         "every non-default intent requires authority from a matching native command rule or fresh approval",
       );

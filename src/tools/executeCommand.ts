@@ -2482,7 +2482,7 @@ async function executeCommandWithAudit(
       | "require_managed_network"
       | "require_escalated";
     additional_permissions?: {
-      network?: { allow_local_binding?: true };
+      network?: { allow_local_binding?: true; disable_public_network?: true };
     };
     files?: InlineCommandFileInput[];
     output_head?: number;
@@ -2616,6 +2616,14 @@ async function executeCommandWithAudit(
       params.sandbox_permissions === "with_additional_permissions";
     const requestedLocalBinding =
       params.additional_permissions?.network?.allow_local_binding === true;
+    const disablePublicNetwork =
+      params.additional_permissions?.network?.disable_public_network === true;
+    if (disablePublicNetwork && !requestedLocalBinding) {
+      return rejectedCommandResult(
+        params.command,
+        "disable_public_network requires allow_local_binding=true.",
+      );
+    }
     const temporaryHome = params.temporary_home === true;
     if (requestedAdditionalPermissions !== requestedLocalBinding) {
       return rejectedCommandResult(
@@ -2703,6 +2711,12 @@ async function executeCommandWithAudit(
         additionalPermissions ||
         providers.commandExecutionPolicy === "read-only",
     );
+    if (disablePublicNetwork && routeContext.requiredAuthority !== "sandbox") {
+      return rejectedCommandResult(
+        params.command,
+        "disable_public_network requires a sandbox route with Approve for Me. Native execution cannot enforce it.",
+      );
+    }
     const readOnlyPolicy =
       routeContext.commandExecutionPolicySnapshot === "read-only";
     if (
@@ -2914,10 +2928,12 @@ async function executeCommandWithAudit(
         };
       }
 
-      const mediatedPublicNetwork =
-        routeContext.requiredAuthority === "sandbox" &&
-        routeContext.commandExecutionPolicySnapshot !== "read-only" &&
+      const usesManagedNetwork = (route: typeof routeContext) =>
+        !disablePublicNetwork &&
+        route.requiredAuthority === "sandbox" &&
+        route.commandExecutionPolicySnapshot !== "read-only" &&
         approvalMode.commandApprovalPolicy === "approve-for-me";
+      const mediatedPublicNetwork = usesManagedNetwork(routeContext);
       const directGitNetworkTokens = mediatedPublicNetwork
         ? directGitNetworkCommandTokens(commandToRun)
         : undefined;
@@ -2943,11 +2959,9 @@ async function executeCommandWithAudit(
       const terminalOptions = (
         executionRouteContext = routeContext,
       ): TerminalExecuteOptions => {
-        const routeUsesManagedNetwork =
-          executionRouteContext.requiredAuthority === "sandbox" &&
-          executionRouteContext.commandExecutionPolicySnapshot !==
-            "read-only" &&
-          approvalMode.commandApprovalPolicy === "approve-for-me";
+        const routeUsesManagedNetwork = usesManagedNetwork(
+          executionRouteContext,
+        );
         return {
           owner: undefined,
           command: commandToRun,
@@ -3727,7 +3741,8 @@ async function executeCommandWithAudit(
           "GOLANGCI_LINT_CACHE",
         ].some((name) => Object.hasOwn(params.env!, name)),
       );
-      if (result.output) {
+      // Existing retry templates cannot preserve a binding-only network request.
+      if (result.output && !disablePublicNetwork) {
         await attachProtectedGitMetadataRetryGuidance({
           result,
           command: commandToRun,
@@ -3797,40 +3812,44 @@ async function executeCommandWithAudit(
             retry_guidance?: ExecuteCommandRetryGuidance;
           }
         ).retry_guidance;
-        const retryUnsupportedReason = hasRetryGuidance(result)
-          ? retryGuidance?.code === "sandbox_npm_cache_write"
-            ? "npm cache configuration needs inspection and repair before fresh failed-step review; native retry was not attempted."
-            : "A narrower reviewed sandbox retry is available; native retry was not attempted."
-          : temporaryHome
-            ? "Commands using temporary_home cannot switch to native execution because native execution cannot preserve the disposable HOME contract."
-            : !isNativeRetryEligibleDenial(
-                  capabilityDenial,
-                  retryClassification,
-                )
-              ? capabilityDenial.operation === "network-connect"
-                ? "Managed network capability review is required; native retry was not attempted."
-                : capabilityDenial.operation === "resource-limit"
-                  ? "Resource-limit denials are not retried outside the sandbox."
-                  : `Native retry was not attempted because the command is not a recognized read-only, version, or project-toolchain operation (${
-                      retryClassification.perSubCommand
-                        .map(
-                          ({ command, result }) => `${command}: ${result.code}`,
-                        )
-                        .join("; ") || "no classified command"
-                    }).`
-              : routeContext.commandApprovalPolicySnapshot !== "approve-for-me"
-                ? "Automatic native retry requires Approve for Me."
-                : readOnlyPolicy
-                  ? "Read-only execution policy does not permit native retry."
-                  : inlineFiles
-                    ? "Commands with temporary inline files cannot be replayed after sandbox completion."
-                    : commandEditedByUser
-                      ? "Commands edited during approval require a new explicit invocation before native retry."
-                      : params.terminal_id ||
-                          params.terminal_name ||
-                          params.split_from
-                        ? "Commands pinned to a terminal target cannot switch execution authority automatically."
-                        : undefined;
+        const retryUnsupportedReason = disablePublicNetwork
+          ? "Native retry cannot preserve disable_public_network."
+          : hasRetryGuidance(result)
+            ? retryGuidance?.code === "sandbox_npm_cache_write"
+              ? "npm cache configuration needs inspection and repair before fresh failed-step review; native retry was not attempted."
+              : "A narrower reviewed sandbox retry is available; native retry was not attempted."
+            : temporaryHome
+              ? "Commands using temporary_home cannot switch to native execution because native execution cannot preserve the disposable HOME contract."
+              : !isNativeRetryEligibleDenial(
+                    capabilityDenial,
+                    retryClassification,
+                  )
+                ? capabilityDenial.operation === "network-connect"
+                  ? "Managed network capability review is required; native retry was not attempted."
+                  : capabilityDenial.operation === "resource-limit"
+                    ? "Resource-limit denials are not retried outside the sandbox."
+                    : `Native retry was not attempted because the command is not a recognized read-only, version, or project-toolchain operation (${
+                        retryClassification.perSubCommand
+                          .map(
+                            ({ command, result }) =>
+                              `${command}: ${result.code}`,
+                          )
+                          .join("; ") || "no classified command"
+                      }).`
+                : routeContext.commandApprovalPolicySnapshot !==
+                    "approve-for-me"
+                  ? "Automatic native retry requires Approve for Me."
+                  : readOnlyPolicy
+                    ? "Read-only execution policy does not permit native retry."
+                    : inlineFiles
+                      ? "Commands with temporary inline files cannot be replayed after sandbox completion."
+                      : commandEditedByUser
+                        ? "Commands edited during approval require a new explicit invocation before native retry."
+                        : params.terminal_id ||
+                            params.terminal_name ||
+                            params.split_from
+                          ? "Commands pinned to a terminal target cannot switch execution authority automatically."
+                          : undefined;
 
         if (retryUnsupportedReason) {
           result.capability_denial = { ...capabilityDenial };
@@ -4224,7 +4243,7 @@ async function executeCommandWithAudit(
         result.output_complete = true;
         result.output_finalized = !result.is_running;
       }
-      if (result.output) {
+      if (result.output && !disablePublicNetwork) {
         if (mediatedPublicNetwork && result.security?.route === "sandbox") {
           attachManagedNetworkFailureGuidance({
             result,

@@ -6636,6 +6636,57 @@ describe("handleExecuteCommand", () => {
     },
   );
 
+  it.each(["manual", "approve-for-me"] as const)(
+    "keeps binding-only commands off native and public routes under %s",
+    async (policy) => {
+      const prepareExecution = vi.fn(async () => {
+        throw new SandboxAvailabilityError("runtime-unavailable", "offline");
+      });
+      const { handleExecuteCommand } = await import("./executeCommand.js");
+      const result = await handleExecuteCommand(
+        {
+          command: "npm test",
+          sandbox_permissions: "with_additional_permissions",
+          additional_permissions: {
+            network: {
+              allow_local_binding: true,
+              disable_public_network: true,
+            },
+          },
+          reason: "Run loopback tests without the public proxy.",
+        },
+        { isCommandApproved: () => true } as never,
+        { enqueueCommandApproval: vi.fn() } as never,
+        "session-binding-only",
+        undefined,
+        {
+          terminalProvider: { ...terminalProvider, prepareExecution },
+          getCommandApprovalPolicy: () => policy,
+        },
+      );
+      if (policy === "manual") {
+        expect(textPayload(result)).toMatchObject({
+          status: "rejected",
+          command_sent: false,
+        });
+        expect(prepareExecution).not.toHaveBeenCalled();
+      } else {
+        expect(prepareExecution).toHaveBeenCalledOnce();
+        expect(prepareExecution).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sandboxCapabilityRequest: { allowLocalBinding: true },
+            onManagedNetworkRequest: undefined,
+          }),
+          expect.objectContaining({
+            requiredAuthority: "sandbox",
+            approvalRequirement: "explicit-permissions",
+          }),
+        );
+        expect(textPayload(result)).toMatchObject({ status: "blocked" });
+      }
+    },
+  );
+
   it("uses an explicit Allow rule for disposable-HOME and local-binding capabilities without Guardian review", async () => {
     const execute = vi.fn(async () => ({
       exit_code: 0,

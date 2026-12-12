@@ -1425,7 +1425,13 @@ export const executeCommandSchema = {
             .literal(true)
             .optional()
             .describe(
-              "Allow this exact sandboxed command to bind TCP listeners. On macOS Seatbelt, bind authorization cannot be restricted to loopback addresses even though outbound traffic remains loopback/proxy constrained.",
+              "Allow TCP listeners and, on macOS, UDP binds for loopback tests such as QUIC. Bind explicitly to localhost: macOS Seatbelt cannot limit bind authorization to loopback addresses.",
+            ),
+          disable_public_network: z
+            .literal(true)
+            .optional()
+            .describe(
+              "With allow_local_binding=true, omit the public proxy grant for local-only tests. Loopback remains available. Requires Approve for Me; no native fallback.",
             ),
         })
         .strict()
@@ -1467,7 +1473,7 @@ export const executeCommandSchema = {
     .max(8)
     .optional()
     .describe(
-      "Temp files deleted after execution. Use $AL_FILE(name) in command without $(...), $((...)), braced expansions or heredocs. Move shell logic into a script: bash $AL_FILE(run.sh) $AL_FILE(data). Use write_file for large or diff-worthy content.",
+      "Temp files deleted after execution. Use $AL_FILE(name). No $(...), $((...)), braced expansions or heredocs anywhere in the command, even outside the marker segment. Move shell logic into a script: bash $AL_FILE(run.sh) $AL_FILE(data) (data path is $1). Use write_file for large or diff-worthy content.",
     ),
   output_head: z.coerce
     .number()
