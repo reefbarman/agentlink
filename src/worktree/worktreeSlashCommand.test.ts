@@ -1,5 +1,5 @@
 import {
-  createGitHubReviewWorktreeDraft,
+  createReviewWorktreeDraft,
   extractWorktreeSetupConfig,
   parseGitHubPullRequestUrl,
   parseWorktreeSlashCommand,
@@ -64,10 +64,29 @@ describe("parseWorktreeSlashCommand", () => {
   });
 });
 
-describe("GitHub pull request review drafts", () => {
+describe("review worktree drafts", () => {
+  it.each([
+    "Check PRs #12 and #13 together",
+    "https://github.com/org/repo/pull/12\nhttps://github.com/org/repo/pull/13\nCheck rollout order",
+    "Focus on the migration's rollback path",
+  ])("preserves instructions without selecting a PR head: %s", (message) => {
+    const draft = createReviewWorktreeDraft(`  ${message}  `);
+    expect(draft).toMatchObject({ mode: "review", autoSubmit: true });
+    expect(draft.prompt).toContain(message);
+    expect(draft.task!.length).toBeLessThanOrEqual(72);
+    expect(draft.fetchRef).toBeUndefined();
+  });
+
+  it("rejects empty input and invalid standalone URLs", () => {
+    expect(() => createReviewWorktreeDraft("  ")).toThrow("instructions");
+    expect(() =>
+      createReviewWorktreeDraft("https://github.com/org/repo/issues/12"),
+    ).toThrow("github.com");
+  });
+
   it("creates a review-mode autosubmit draft for the exact PR head ref", () => {
     expect(
-      createGitHubReviewWorktreeDraft(
+      createReviewWorktreeDraft(
         "https://github.com/AgentLinkHQ/agentlink/pull/123",
       ),
     ).toEqual({

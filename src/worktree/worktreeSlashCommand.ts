@@ -82,7 +82,7 @@ export function parseGitHubPullRequestUrl(
 ): ParsedGitHubPullRequestUrl {
   const raw = input.trim();
   if (!raw) {
-    throw new Error("Usage: /review <github-pr-url>");
+    throw new Error("Usage: /review <github-pr-url> or /review <instructions>");
   }
   if (/\s/.test(raw)) {
     throw new Error("/review accepts exactly one GitHub pull request URL.");
@@ -141,10 +141,19 @@ export function parseGitHubPullRequestUrl(
   };
 }
 
-export function createGitHubReviewWorktreeDraft(
-  input: string,
-): WorktreeSlashDraft {
-  const pullRequest = parseGitHubPullRequestUrl(input);
+export function createReviewWorktreeDraft(input: string): WorktreeSlashDraft {
+  const message = input.trim();
+  // Only a standalone URL selects a checkout. Links in prose are review context.
+  if (message && !/^[a-z][a-z\d+.-]*:\/\/\S+$/i.test(message)) {
+    return {
+      task: deriveTask(`Review: ${message}`),
+      prompt: `Review the changes described below. This worktree starts at the current HEAD, not a fetched PR. Inspect all requested changes together, including interactions between PRs, and flag anything you cannot access. Report actionable findings with file and line references. Do not modify the code unless explicitly asked for fixes.\n\n${message}`,
+      mode: "review",
+      autoSubmit: true,
+    };
+  }
+
+  const pullRequest = parseGitHubPullRequestUrl(message);
   const repository = `${pullRequest.owner}/${pullRequest.repository}`;
   return {
     task: `Review ${repository}#${pullRequest.number}`,

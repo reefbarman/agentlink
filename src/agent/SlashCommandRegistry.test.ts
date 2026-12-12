@@ -63,7 +63,7 @@ describe("SlashCommandRegistry", () => {
     expect(
       registry.getAll().find((cmd) => cmd.name === "review"),
     ).toMatchObject({
-      description: expect.stringContaining("/review <url>"),
+      description: expect.stringContaining("/review <instructions>"),
       source: "builtin",
       builtin: true,
     });

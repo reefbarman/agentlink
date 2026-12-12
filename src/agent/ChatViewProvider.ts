@@ -335,7 +335,7 @@ import {
 import type { MemoryHealthSnapshot } from "@agentlink/protocol/autonomous-memory";
 import type { RetrievalHealthSnapshot } from "../core/retrieval/contracts.js";
 import {
-  createGitHubReviewWorktreeDraft,
+  createReviewWorktreeDraft,
   extractWorktreeSetupConfig,
   parseWorktreeSlashCommand,
   type WorktreeSlashDraft,
@@ -14208,7 +14208,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       parsed =
         command === "review"
           ? {
-              draft: createGitHubReviewWorktreeDraft(rawArgs),
+              draft: createReviewWorktreeDraft(rawArgs),
               needsConfiguration: false,
             }
           : parseWorktreeSlashCommand(rawArgs);
