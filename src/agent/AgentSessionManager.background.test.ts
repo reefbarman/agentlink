@@ -4653,6 +4653,74 @@ describe("AgentSessionManager background agents", () => {
     (mgr as any).releaseWorkspaceMutationLease(leaseHolder);
   });
 
+  it.each(["readonly-research", "review_code"])(
+    "binds %s PR reads to the child, delegation and live human instruction",
+    async (taskClass) => {
+      const mgr = new AgentSessionManager(
+        config,
+        "/tmp",
+        undefined,
+        false,
+        undefined,
+        undefined,
+        { maxConcurrent: 3 },
+        { host: { config: configHost } },
+      );
+      mgr.setToolContext(toolCtx);
+      const parent = await mgr.createSession("code");
+      Object.assign(parent, {
+        humanInputRevision: 1,
+        getPendingHumanInterjections: () => [],
+        getHumanDecisionRecord: () => ({
+          entries: [
+            { kind: "instruction", text: "Review org/repo#3" },
+            {
+              kind: "instruction",
+              text: "Review https://github.com/org/repo/pull/1 and org/repo#2",
+            },
+          ],
+        }),
+      });
+      mocks.resolveBackgroundRoute.mockResolvedValueOnce({
+        resolvedMode: taskClass === "review_code" ? "review" : "ask",
+        resolvedModel: "claude-sonnet-4-6",
+        resolvedProvider: "anthropic",
+        taskClass,
+        toolProfile:
+          taskClass === "review_code" ? "review" : "readonly-research",
+        routingReason: "test route",
+        fallbackUsed: false,
+      });
+      const createToolRuntime = vi.fn((_ctx: ToolDispatchContext) => ({
+        executeTool: vi.fn(),
+      }));
+      (mgr as any).host.createToolRuntime = createToolRuntime;
+      const { sessionId } = await mgr.spawnBackground(
+        {
+          task: "Read PR",
+          message: "Check org/repo#1 and org/repo#3",
+          taskClass,
+        },
+        parent.id,
+      );
+      const ctx = createToolRuntime.mock.calls.at(-1)![0];
+      expect(ctx.commandExecutionPolicy).toBe("read-only");
+      const check = (id: string, target: string) =>
+        ctx.backgroundPrReadParent?.(id, target) === parent.id;
+      expect(check(sessionId, "org/repo#1")).toBe(true);
+      expect(check(parent.id, "org/repo#1")).toBe(false);
+      expect(check(sessionId, "org/repo#2")).toBe(false);
+      expect(check(sessionId, "org/repo#3")).toBe(false);
+      configHost.getBackgroundAgentSettings.mockReturnValue({
+        githubPrReads: false,
+      });
+      expect(check(sessionId, "org/repo#1")).toBe(false);
+      configHost.getBackgroundAgentSettings.mockReturnValue({});
+      Object.assign(parent, { humanInputRevision: 2 });
+      expect(check(sessionId, "org/repo#1")).toBe(false);
+    },
+  );
+
   it("runs an unscoped research child read-only while its parent owns the mutation lease", async () => {
     const coordinator = new WorkspaceMutationCoordinator();
     const mgr = new AgentSessionManager(

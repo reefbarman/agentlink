@@ -48,6 +48,7 @@ export interface BackgroundAgentSettings {
   reviewAgent: string;
   reviewTarget: BackgroundReviewTargetSetting;
   usageFallback?: boolean;
+  githubPrReads?: boolean;
   preferredFallbacks?: Record<string, string[]>;
 
   acpAgents: AcpBackgroundAgentConfig[];
@@ -58,6 +59,7 @@ export interface RawBackgroundAgentSettings {
   reviewAgent?: unknown;
   reviewTarget?: unknown;
   usageFallback?: unknown;
+  githubPrReads?: unknown;
   preferredFallbacks?: unknown;
 
   acpAgents?: unknown;
@@ -340,6 +342,7 @@ export function normalizeBackgroundAgentSettings(
     reviewTarget,
     acpAgents,
     ...(raw.usageFallback === false ? { usageFallback: false } : {}),
+    ...(raw.githubPrReads === false ? { githubPrReads: false } : {}),
     ...(Object.keys(preferredFallbacks).length ? { preferredFallbacks } : {}),
   };
 }

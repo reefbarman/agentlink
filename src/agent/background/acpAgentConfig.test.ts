@@ -21,6 +21,21 @@ describe("ACP background agent config", () => {
     expect(parseBackgroundReviewTarget(settings)).toEqual({ kind: "native" });
   });
 
+  it("only includes the GitHub PR reads setting when explicitly disabled", () => {
+    expect(normalizeBackgroundAgentSettings({})).not.toHaveProperty(
+      "githubPrReads",
+    );
+    expect(
+      normalizeBackgroundAgentSettings({ githubPrReads: true }),
+    ).not.toHaveProperty("githubPrReads");
+    expect(
+      normalizeBackgroundAgentSettings({ githubPrReads: "false" }),
+    ).not.toHaveProperty("githubPrReads");
+    expect(
+      normalizeBackgroundAgentSettings({ githubPrReads: false }),
+    ).toHaveProperty("githubPrReads", false);
+  });
+
   it("normalizes configured ACP agents", () => {
     const settings = normalizeBackgroundAgentSettings({
       defaultAgent: "acp:claude",

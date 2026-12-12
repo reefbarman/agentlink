@@ -4781,6 +4781,8 @@ describe("dispatchToolCall", () => {
     const runtime = createAgentToolRuntime({
       ...mockCtx,
       commandExecutionPolicy: "read-only",
+      backgroundPrReadParent: (id, target) =>
+        id === "session-a" && target === "a/b#42" ? "parent" : undefined,
       prepareWorkspaceMutation,
     });
 
@@ -4792,6 +4794,11 @@ describe("dispatchToolCall", () => {
 
     expect(prepareWorkspaceMutation).not.toHaveBeenCalled();
     expect(handleExecuteCommand).toHaveBeenCalledOnce();
+    const providers = vi.mocked(handleExecuteCommand).mock.calls[0]![5]!;
+    expect(providers.backgroundPrReadParent?.("session-a", "a/b#42")).toBe(
+      "parent",
+    );
+    expect(providers.commandExecutionPolicy).toBe("read-only");
   });
 
   it("forwards session review context and human-input revision to command review", async () => {

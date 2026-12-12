@@ -62,6 +62,7 @@ MCP servers are configured in `mcp.json` files, not VS Code settings — see `re
 
 ## Background agents
 
+- `background.githubPrReads` (machine, default `true`): let a foreground chat's direct native background review and read-only research agents read explicitly scoped GitHub PRs under Approve for Me. Set to `false` to make the foreground coordinator fetch remote PR metadata and diffs instead. See [the command limits](tools.md#scoped-github-pr-reads).
 - `background.defaultAgent` — backend for `spawn_background_agent` (`native:auto` or `acp:<id>`)
 - `background.usageFallback` (machine, default `true`): if a native background request hits a rate or usage limit before output starts, continue the same run on another signed-in provider. This includes configured review targets. The replacement receives the conversation and may charge for usage. Set to `false` to keep normal same-provider retries. Foreground chats, ACP, and explicit task model, provider or `foreground` pins do not switch.
 - `background.preferredFallbacks` (machine): ordered local model IDs by original model. For example, `"agentlink.background.preferredFallbacks": { "claude-opus-5-5": ["antigravity-gemini-4-neon"] }` tries Neon first, even across tiers. Without an eligible preference, AgentLink uses the original routing tier in catalogue order, preferring a different provider from the foreground for reviews. A preference is not an allowlist.

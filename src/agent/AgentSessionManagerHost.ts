@@ -293,6 +293,7 @@ export function createDefaultAgentSessionManagerHost(args: {
           reviewAgent: config.get<unknown>("background.reviewAgent"),
           reviewTarget: config.get<unknown>("background.reviewTarget"),
           usageFallback: config.get<unknown>("background.usageFallback"),
+          githubPrReads: config.get<unknown>("background.githubPrReads"),
           preferredFallbacks: config.get<unknown>(
             "background.preferredFallbacks",
           ),

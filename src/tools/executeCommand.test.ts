@@ -7734,6 +7734,178 @@ describe("handleExecuteCommand", () => {
     );
   });
 
+  describe("scoped background PR reads", () => {
+    const run = async (
+      command: string,
+      canReadBackgroundPr?: (sessionId: string, target: string) => boolean,
+      extra: Record<string, unknown> = {},
+      decision = "run-once",
+      rules: Parameters<typeof evaluateCommandRulePolicy>[0] = {
+        session: [],
+        project: [],
+        global: [],
+      },
+    ) => {
+      const { handleExecuteCommand } = await import("./executeCommand.js");
+      const enqueueCommandApproval = vi.fn(() => ({
+        promise: Promise.resolve({ decision }),
+      }));
+      const result = await handleExecuteCommand(
+        { command, ...extra },
+        {
+          evaluateCommandRules: (_id: string, value: string) =>
+            evaluateCommandRulePolicy(rules, value),
+          isCommandApproved: () => false,
+          findMatchingCommandRule: vi.fn(),
+        } as never,
+        { enqueueCommandApproval } as never,
+        "child",
+        undefined,
+        {
+          terminalProvider,
+          getCommandApprovalPolicy: () => "approve-for-me",
+          commandExecutionPolicy: "read-only",
+          backgroundPrReadParent: (id, target) =>
+            canReadBackgroundPr?.(id, target) ? "parent" : undefined,
+        },
+      );
+      return { payload: textPayload(result), enqueueCommandApproval };
+    };
+    const allowed = (id: string, target: string) =>
+      id === "child" && target === "org/repo#42";
+
+    it.each(["view", "diff"])(
+      "reviews the rebuilt %s command before native dispatch",
+      async (action) => {
+        const { payload, enqueueCommandApproval } = await run(
+          `gh pr ${action} 42 --repo org/repo`,
+          allowed,
+        );
+        expect(enqueueCommandApproval).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.any(String),
+          expect.objectContaining({
+            humanOnlyReason: expect.stringContaining("GitHub login"),
+            bypassRecentApproval: true,
+            skipApprovalRecording: true,
+          }),
+        );
+        expect(payload).toMatchObject({
+          approval: { by: "human" },
+          security: { permissionIntent: "native-escalation" },
+        });
+        expect(terminalProvider.prepareExecution).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: `gh pr ${action} https://github.com/org/repo/pull/42`,
+          }),
+          expect.objectContaining({ requiredAuthority: "native-agent" }),
+        );
+      },
+    );
+
+    it.each(["prompt", "forbidden"] as const)(
+      "honours an original %s rule even when the rebuilt URL is allowed",
+      async (decision) => {
+        const command = "gh pr diff 42 -R org/repo";
+        const { payload, enqueueCommandApproval } = await run(
+          command,
+          allowed,
+          {},
+          "reject",
+          {
+            session: [
+              { pattern: command, mode: "exact", decision },
+              {
+                pattern: "gh pr diff https://github.com/org/repo/pull/42",
+                mode: "exact",
+                decision: "allow",
+              },
+            ],
+            project: [],
+            global: [],
+          },
+        );
+        expect(enqueueCommandApproval).toHaveBeenCalledTimes(
+          decision === "prompt" ? 1 : 0,
+        );
+        expect(payload.command_sent).toBe(false);
+        expect(executeCommand).not.toHaveBeenCalled();
+      },
+    );
+
+    it("reviews the foreground user's request, not the delegation", async () => {
+      const { handleExecuteCommand } = await import("./executeCommand.js");
+      const review = vi.fn(async () => ({
+        outcome: "allow" as const,
+        risk: "low" as const,
+        userAuthorization: "high" as const,
+        rationale: "Scoped",
+        model: "test",
+        status: "reviewed" as const,
+      }));
+      await handleExecuteCommand(
+        { command: "gh pr view 42 -R org/repo", reason: "delegated reason" },
+        {
+          isCommandApproved: () => false,
+          findMatchingCommandRule: vi.fn(),
+        } as never,
+        {} as never,
+        "child",
+        undefined,
+        {
+          terminalProvider,
+          commandExecutionPolicy: "read-only",
+          getCommandApprovalPolicy: () => "approve-for-me",
+          backgroundPrReadParent: () => "parent",
+          commandApprovalReviewer: { review },
+          getUserObjective: (id) => `objective ${id}`,
+          getReviewContext: (id) => [{ role: "user", content: id }],
+          getHumanInputRevision: (id) => (id === "parent" ? 42 : 7),
+        },
+      );
+      expect(review).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: "child",
+          userObjective: "objective parent",
+          context: [{ role: "user", content: "parent" }],
+          humanInputRevision: 42,
+        }),
+      );
+    });
+
+    it("does not run denied or revoked reads", async () => {
+      const command = "gh pr diff 42 -R org/repo";
+      expect(
+        (await run(command, allowed, {}, "reject")).payload.command_sent,
+      ).toBe(false);
+      const revoked = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+      expect((await run(command, revoked)).payload.command_sent).toBe(false);
+      expect(executeCommand).not.toHaveBeenCalled();
+    });
+
+    it("keeps out-of-scope reads, execution overrides, and unrelated commands behind the static gate", async () => {
+      const command = "gh pr view 42 -R org/repo";
+      for (const request of [
+        run(command),
+        run("gh pr diff 43 -R org/repo", allowed),
+        run("gh pr diff 42 -R org/other", allowed),
+        run("gh api user", allowed),
+        run(command, allowed, { env: { GH_HOST: "other.example" } }),
+        run(command, allowed, { cwd: "." }),
+        run(command, allowed, { terminal_id: "existing" }),
+        run(command, allowed, {
+          sandbox_permissions: "require_escalated",
+          reason: "no",
+        }),
+      ]) {
+        const { payload, enqueueCommandApproval } = await request;
+        expect(payload.command_sent).toBe(false);
+        expect(enqueueCommandApproval).not.toHaveBeenCalled();
+      }
+      expect(terminalProvider.prepareExecution).not.toHaveBeenCalled();
+    });
+  });
+
   it("rejects native escalation in read-only command mode", async () => {
     const prepareExecution = vi.fn();
     const enqueueCommandApproval = vi.fn();

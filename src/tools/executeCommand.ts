@@ -49,6 +49,7 @@ import {
   type CommandRulePolicyEvaluation,
 } from "../approvals/commandRulePolicy.js";
 import type { ApprovalManager } from "../approvals/ApprovalManager.js";
+import { parseBackgroundPrRead } from "../approvals/backgroundPrRead.js";
 import type {
   ApprovalPanelProvider,
   NetworkApprovalResponse,
@@ -228,6 +229,10 @@ export interface ExecuteCommandProviders {
   /** Advances on every direct human input, including input queued mid-run. */
   getHumanInputRevision?: (sessionId: string) => number | undefined;
   commandExecutionPolicy?: CommandExecutionPolicy;
+  backgroundPrReadParent?: (
+    childId: string,
+    target: string,
+  ) => string | undefined;
   /** Tools allowed in the originating provider request, for rejection guidance only. */
   availableToolNames?: ReadonlySet<string>;
 }
@@ -2485,12 +2490,15 @@ async function executeCommandWithAudit(
   authorizationAudit: AuthorizationAudit,
 ): Promise<ToolResult> {
   let commandToRun = params.command;
+  let prReadIsCurrent: (() => boolean) | undefined;
+  let originalRequiresPrompt = false;
   // Set only for automatic reviewer approvals: the human-input revision that
   // review saw. Dispatch is revoked if newer human input has arrived since.
   let reviewedHumanInputRevision: number | undefined;
   let reviewedPublicationContext: ReviewPublicationContext | undefined;
   let publicationDiagnostic: PublicationDiagnostic | undefined;
   const humanInputIsStale = () =>
+    (prReadIsCurrent !== undefined && !prReadIsCurrent()) ||
     (reviewedHumanInputRevision !== undefined &&
       providers.getHumanInputRevision?.(sessionId) !==
         reviewedHumanInputRevision) ||
@@ -2514,10 +2522,6 @@ async function executeCommandWithAudit(
       };
     }
 
-    if (!providers.terminalProvider) {
-      return unavailableExecuteCommandResult(params.command);
-    }
-
     const workspaceRoot = tryGetFirstWorkspaceRoot();
 
     // Resolve cwd
@@ -2529,6 +2533,69 @@ async function executeCommandWithAudit(
     }
 
     const workspaceRoots = getWorkspaceRoots();
+    const approvalMode = approvalModeFor(providers, sessionId);
+    const readParent = providers.backgroundPrReadParent;
+    if (
+      readParent &&
+      providers.commandExecutionPolicy === "read-only" &&
+      approvalMode.commandApprovalPolicy === "approve-for-me" &&
+      isCommandPathInsideWorkspace(cwd, workspaceRoots) &&
+      Object.keys(params).every((key) =>
+        [
+          "command",
+          "reason",
+          "output_head",
+          "output_tail",
+          "output_offset",
+          "output_grep",
+          "output_grep_context",
+        ].includes(key),
+      )
+    ) {
+      const read = parseBackgroundPrRead(params.command);
+      const parentId = read && readParent(sessionId, read.target);
+      if (read && parentId) {
+        // Only a rebuilt literal command enters the ordinary native approval
+        // pipeline. Never carry terminal selection, env, files or other input.
+        const original = params.command;
+        const originalPolicy = () =>
+          commandRulePolicyFor(approvalManager, sessionId, original, cwd);
+        const policy = originalPolicy();
+        if (policy.decision === "forbidden")
+          return rejectedCommandResult(
+            original,
+            "Command execution is forbidden by an applicable command policy rule.",
+          );
+        originalRequiresPrompt = policy.decision === "prompt";
+        const fingerprint = commandRulePolicyFingerprint(policy);
+        prReadIsCurrent = () =>
+          readParent(sessionId, read.target) === parentId &&
+          commandRulePolicyFingerprint(originalPolicy()) === fingerprint;
+        commandToRun = read.command;
+        params = {
+          ...params,
+          command: read.command,
+          sandbox_permissions: "require_escalated",
+          reason: `Read ${read.target} using the host GitHub login for this background task.`,
+        };
+        // Keep execution and audit on the child, but review against the human
+        // request, never the model-authored delegation or its scope hint.
+        const host = providers;
+        providers = {
+          ...host,
+          commandExecutionPolicy: undefined,
+          getUserObjective: () => host.getUserObjective?.(parentId),
+          getReviewContext: () => host.getReviewContext?.(parentId) ?? [],
+          getReviewContextWithMetadata: host.getReviewContextWithMetadata
+            ? () => host.getReviewContextWithMetadata!(parentId)
+            : undefined,
+          getHumanInputRevision: () => host.getHumanInputRevision?.(parentId),
+        };
+      }
+    }
+    if (!providers.terminalProvider) {
+      return unavailableExecuteCommandResult(params.command);
+    }
     const requestedNativeEscalation =
       params.sandbox_permissions === "require_escalated";
     const requestedManagedNetwork =
@@ -2557,7 +2624,6 @@ async function executeCommandWithAudit(
         `sandbox_permissions="${params.sandbox_permissions}" requires a non-empty reason explaining why the additional authority is needed.`,
       );
     }
-    const approvalMode = approvalModeFor(providers, sessionId);
     const manualExecutionPreset =
       approvalMode.executionPreset === "native-manual";
     const nativeEscalation =
@@ -3263,13 +3329,15 @@ async function executeCommandWithAudit(
             {
               displayCommand: commandToRun,
               inlineFiles,
-              requireHumanApproval: inlineFiles !== undefined,
+              requireHumanApproval:
+                inlineFiles !== undefined || originalRequiresPrompt,
               requireFreshReview: managedNetwork || additionalPermissions,
               rulePolicy: gatedRulePolicy,
               commandPolicyFingerprint:
                 commandRulePolicyFingerprint(gatedRulePolicy),
               explicitNativeEscalation: nativeEscalation,
-              ruleFastPathAllowed: true,
+              ruleFastPathAllowed: !originalRequiresPrompt,
+              scopedPrRead: Boolean(prReadIsCurrent),
               hasEnvOverrides:
                 temporaryHome ||
                 Boolean(params.env && Object.keys(params.env).length > 0),
@@ -3369,6 +3437,11 @@ async function executeCommandWithAudit(
           }
 
           if (approvalResult.editedCommand) {
+            if (prReadIsCurrent)
+              return rejectedCommandResult(
+                params.command,
+                "Scoped background PR reads cannot be edited during approval.",
+              );
             commandEditedByUser = true;
             commandToRun = approvalResult.editedCommand;
             try {
@@ -3486,6 +3559,7 @@ async function executeCommandWithAudit(
             cwd,
           );
           if (
+            (prReadIsCurrent && !prReadIsCurrent()) ||
             preCommitRulePolicy.decision === "forbidden" ||
             (!commandEditedByUser &&
               commandRulePolicyFingerprint(preCommitRulePolicy) !==
@@ -5203,6 +5277,7 @@ async function approveSubCommands(
     commandPolicyFingerprint?: string;
     explicitNativeEscalation?: boolean;
     ruleFastPathAllowed?: boolean;
+    scopedPrRead?: boolean;
     allowRuleChanges?: boolean;
 
     skipAutomaticReviewer?: boolean;
@@ -5715,7 +5790,11 @@ async function approveSubCommands(
         reason,
         cwd,
         commandReview,
-        humanOnlyReason,
+        humanOnlyReason:
+          humanOnlyReason ??
+          (options?.scopedPrRead
+            ? "This background PR read needs your approval to use the host GitHub login."
+            : undefined),
         ...(automaticReviewPaused ? { automaticReviewPaused: true } : {}),
         recoveryAttempt: options?.recoveryAttempt,
         commandPolicyFingerprint,
@@ -5724,13 +5803,16 @@ async function approveSubCommands(
         signal: reviewProviders?.toolAbortSignal,
         deferApprovalRecording: true,
         bypassRecentApproval:
+          options?.scopedPrRead ||
           circuitInterrupted ||
           options?.requireFreshReview ||
           options?.requireHumanApproval ||
           Boolean(options?.inlineFiles?.length) ||
           options?.hasEnvOverrides ||
           options?.forceRequested,
-        skipApprovalRecording: Boolean(options?.recoveryAttempt),
+        skipApprovalRecording: Boolean(
+          options?.recoveryAttempt || options?.scopedPrRead,
+        ),
         onHumanApprovalRequested: () => {
           humanApprovalRequested = true;
           if (options?.security && options.providers?.terminalProvider) {

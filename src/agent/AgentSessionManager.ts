@@ -101,6 +101,7 @@ import {
   createCommandReviewTurnCircuit,
   createRetainedCommandReviewDenials,
 } from "../approvals/commandApprovalReview.js";
+import { backgroundPrTargets } from "../approvals/backgroundPrRead.js";
 import { isCommandEligibleForReadOnlyExecution } from "../approvals/commandTierClassifier.js";
 import {
   createGuardianDenialCircuit,
@@ -12908,7 +12909,45 @@ export class AgentSessionManager {
       task,
       baseCtx,
     );
+    // Neither the model's delegation nor a review diff is human authority.
+    // Bind the intersection to this child and revoke it on new parent input.
+    const delegated = backgroundPrTargets(message);
+    const instruction =
+      delegated.size &&
+      parent &&
+      !parent.background &&
+      parent.id === parentSessionId &&
+      backgroundSettings.githubPrReads !== false &&
+      (effectiveToolProfile === "review" ||
+        effectiveToolProfile === "readonly-research" ||
+        (route.taskClass === "research" && route.resolvedMode === "ask"))
+        ? parent.getHumanDecisionRecord().entries.at(-1)
+        : undefined;
+    const revision = parent?.humanInputRevision;
+    const targets = new Set<string>();
+    if (instruction?.kind === "instruction" && !instruction.truncated) {
+      for (const target of backgroundPrTargets(instruction.text)) {
+        if (delegated.has(target)) targets.add(target);
+      }
+    }
+    const backgroundPrReadParent =
+      parent && targets.size
+        ? (childId: string, target: string) =>
+            childId === session.id &&
+            this.sessions.get(childId) === session &&
+            this.sessions.get(parent.id) === parent &&
+            !parent.background &&
+            !parent.isAborted &&
+            parent.humanInputRevision === revision &&
+            !parent.getPendingHumanInterjections().length &&
+            targets.has(target) &&
+            this.getBackgroundAgentSettings(inheritedScope).githubPrReads !==
+              false
+              ? parent.id
+              : undefined
+        : undefined;
     const bgContextOverrides: Partial<ToolDispatchContext> = {
+      backgroundPrReadParent,
       commandExecutionPolicy:
         effectiveToolProfile === "review" ||
         effectiveToolProfile === "readonly-research"
@@ -12937,10 +12976,15 @@ export class AgentSessionManager {
       preparedTurn,
     );
 
+    const childMessage =
+      backgroundPrReadParent &&
+      this.getCommandApprovalPolicy(session.id) === "approve-for-me"
+        ? `${executionMessage}\n\nScoped GitHub reads: for ${[...targets].join(", ")} only, execute_command can request normal native approval for gh pr view N --repo OWNER/REPO [--json FIELDS] or gh pr diff N --repo OWNER/REPO. Pass only command and output filters.`
+        : executionMessage;
     if (request.images?.length) {
-      session.addUserMessage(executionMessage, { images: request.images });
+      session.addUserMessage(childMessage, { images: request.images });
     } else {
-      session.addUserMessage(executionMessage);
+      session.addUserMessage(childMessage);
     }
     const automaticMemoryContext = await this.prepareAutomaticMemoryContext(
       session,

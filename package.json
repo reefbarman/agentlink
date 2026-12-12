@@ -924,6 +924,12 @@
           "default": true,
           "description": "Experimental: On a usage or rate limit before a response starts, continue native background work on another signed-in provider. This may send context to a metered provider. Disable to restore same-provider retries only."
         },
+        "agentlink.background.githubPrReads": {
+          "type": "boolean",
+          "scope": "machine",
+          "default": true,
+          "description": "Experimental: Let eligible native background review and read-only research agents read explicitly requested GitHub pull requests under Approve for Me. Disable to have the foreground coordinator fetch PR metadata and diffs instead."
+        },
         "agentlink.background.preferredFallbacks": {
           "type": "object",
           "scope": "machine",
