@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.119.0
+
+- Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls.
+- Native background reviewers and read-only researchers in VS Code sessions can now fetch metadata and diffs for GitHub pull requests explicitly named in your request and in their assignment under Approve for Me. Normal command approval rules still apply. Turn off `agentlink.background.githubPrReads` to keep remote PR reads with the foreground coordinator.
+- In VS Code-backed chats, `find_mcp_tools` now reports a stale connection instead of listing a named server's old tools after its configuration changes. `/mcp-refresh` warns when a project fails to reload.
+
 ## 1.118.1
 
 - `git merge --ff-only <ref>` now requests review before launch when the sandbox protects Git metadata. `call_mcp_tool` now reports a disconnected server’s connection error instead of saying the tool was not found.

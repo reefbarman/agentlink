@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.89.0
+
+- Ask Agent now clears sent text and attachments when the live transcript or queue confirms delivery, even if the send response stalls.
+
 ## 0.88.1
 
 - fix(tools): preflight fast-forward merges and report unavailable MCP servers
