@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.117.1
+
+- `git merge --ff-only <ref>` now requests review before launch when the sandbox protects Git metadata. `call_mcp_tool` now reports a disconnected server’s connection error instead of saying the tool was not found.
+
 ## 0.117.0
 
 - Native background runs in VS Code sessions can now continue on another signed-in provider when a usage limit blocks a response, including reviews with a configured target. Set `agentlink.background.preferredFallbacks` to choose substitutes before same-tier routing, or turn off `agentlink.background.usageFallback` to prevent automatic switching to a potentially metered provider.

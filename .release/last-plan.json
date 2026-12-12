@@ -1,210 +1,122 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
-  "createdAt": "2026-12-11T23:57:17.894Z",
+  "sourceSha": "c703a673af352c0c39b897b6c9da5285ae87f7b9",
+  "createdAt": "2026-12-12T00:24:15.690Z",
   "units": {
     "vscode": {
-      "published": "1.117.0",
-      "baselineRef": "v1.117.0",
-      "reserved": "1.117.0",
-      "commits": [
-        "abf896da8f1ad284a08fae99f8cb1163427839f9",
-        "f45fe54ce0e6d4570b285507eff53e90daeef897"
-      ],
-      "changes": [
-        ".release/changes/background-usage-fallback.md",
-        ".release/changes/replace-astra-6-2.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "1.118.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.118.0",
-      "notes": [
-        {
-          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
-          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
-          "breaking": false
-        },
-        {
-          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
-          "subject": "feat(agent): continue native background runs across provider usage limits",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/background-usage-fallback.md",
-          "breaking": false,
-          "note": "- Native background runs in VS Code sessions can now continue on another signed-in provider when a usage limit blocks a response, including reviews with a configured target. Set `agentlink.background.preferredFallbacks` to choose substitutes before same-tier routing, or turn off `agentlink.background.usageFallback` to prevent automatic switching to a potentially metered provider."
-        },
-        {
-          "file": ".release/changes/replace-astra-6-2.md",
-          "breaking": false,
-          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
-        }
-      ]
-    },
-    "desktop": {
-      "published": "0.116.0",
-      "baselineRef": "desktop-v0.116.0",
-      "reserved": "0.116.0",
-      "commits": [
-        "abf896da8f1ad284a08fae99f8cb1163427839f9",
-        "f45fe54ce0e6d4570b285507eff53e90daeef897"
-      ],
-      "changes": [
-        ".release/changes/background-usage-fallback.md",
-        ".release/changes/replace-astra-6-2.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.117.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.117.0",
-      "notes": [
-        {
-          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
-          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
-          "breaking": false
-        },
-        {
-          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
-          "subject": "feat(agent): continue native background runs across provider usage limits",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/background-usage-fallback.md",
-          "breaking": false,
-          "note": "- Native background runs in VS Code sessions can now continue on another signed-in provider when a usage limit blocks a response, including reviews with a configured target. Set `agentlink.background.preferredFallbacks` to choose substitutes before same-tier routing, or turn off `agentlink.background.usageFallback` to prevent automatic switching to a potentially metered provider."
-        },
-        {
-          "file": ".release/changes/replace-astra-6-2.md",
-          "breaking": false,
-          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.82.0",
-      "baselineRef": "cli-v0.82.0",
-      "reserved": "0.82.0",
-      "commits": [
-        "abf896da8f1ad284a08fae99f8cb1163427839f9",
-        "f45fe54ce0e6d4570b285507eff53e90daeef897"
-      ],
-      "changes": [".release/changes/replace-astra-6-2.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.83.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.83.0",
-      "notes": [
-        {
-          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
-          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
-          "breaking": false
-        },
-        {
-          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
-          "subject": "feat(agent): continue native background runs across provider usage limits",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/replace-astra-6-2.md",
-          "breaking": false,
-          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
-        }
-      ]
-    },
-    "sdk": {
-      "published": "0.65.0",
-      "baselineRef": "sdk-v0.65.0",
-      "reserved": "0.65.0",
-      "commits": ["abf896da8f1ad284a08fae99f8cb1163427839f9"],
-      "changes": [".release/changes/replace-astra-6-2.md"],
+      "published": "1.118.0",
+      "baselineRef": "v1.118.0",
+      "reserved": "1.118.0",
+      "commits": ["c703a673af352c0c39b897b6c9da5285ae87f7b9"],
+      "changes": [".release/changes/git-merge-mcp-diagnostics.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.65.1",
+      "version": "1.118.1",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.65.1",
+      "tag": "v1.118.1",
       "notes": [
         {
-          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
-          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
+          "sha": "c703a673af352c0c39b897b6c9da5285ae87f7b9",
+          "subject": "fix(tools): preflight fast-forward merges and report unavailable MCP servers",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/replace-astra-6-2.md",
+          "file": ".release/changes/git-merge-mcp-diagnostics.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
+          "note": "- `git merge --ff-only <ref>` now requests review before launch when the sandbox protects Git metadata. `call_mcp_tool` now reports a disconnected server’s connection error instead of saying the tool was not found."
         }
       ]
     },
-    "assistant": {
-      "published": "0.87.0",
-      "baselineRef": "assistant-v0.87.0",
-      "reserved": "0.87.0",
-      "commits": [
-        "abf896da8f1ad284a08fae99f8cb1163427839f9",
-        "f45fe54ce0e6d4570b285507eff53e90daeef897"
-      ],
-      "changes": [".release/changes/replace-astra-6-2.md"],
+    "desktop": {
+      "published": "0.117.0",
+      "baselineRef": "desktop-v0.117.0",
+      "reserved": "0.117.0",
+      "commits": ["c703a673af352c0c39b897b6c9da5285ae87f7b9"],
+      "changes": [".release/changes/git-merge-mcp-diagnostics.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.88.0",
-      "effectiveBump": "minor",
+      "version": "0.117.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.88.0",
+      "tag": "desktop-v0.117.1",
       "notes": [
         {
-          "sha": "abf896da8f1ad284a08fae99f8cb1163427839f9",
-          "subject": "fix(codex): replace GPT-6.2 Astra with GPT-6.3 Astra",
-          "breaking": false
-        },
-        {
-          "sha": "f45fe54ce0e6d4570b285507eff53e90daeef897",
-          "subject": "feat(agent): continue native background runs across provider usage limits",
+          "sha": "c703a673af352c0c39b897b6c9da5285ae87f7b9",
+          "subject": "fix(tools): preflight fast-forward merges and report unavailable MCP servers",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/replace-astra-6-2.md",
+          "file": ".release/changes/git-merge-mcp-diagnostics.md",
           "breaking": false,
-          "note": "- GPT-6.3 Astra replaces GPT-6.2 Astra in the first-party model list and takes over saved GPT-6.2 Astra selections. GPT-6.2 Sol remains available. Since GPT-6.3 Astra does not support Ultrafast, sessions with that speed selected run at Standard."
+          "note": "- `git merge --ff-only <ref>` now requests review before launch when the sandbox protects Git metadata. `call_mcp_tool` now reports a disconnected server’s connection error instead of saying the tool was not found."
         }
       ]
+    },
+    "cli": {
+      "published": "0.83.0",
+      "baselineRef": "cli-v0.83.0",
+      "reserved": "0.83.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.65.1",
+      "baselineRef": "sdk-v0.65.1",
+      "reserved": "0.65.1",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.88.0",
+      "baselineRef": "assistant-v0.88.0",
+      "reserved": "0.88.0",
+      "commits": ["c703a673af352c0c39b897b6c9da5285ae87f7b9"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.88.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.88.1",
+      "notes": [
+        {
+          "sha": "c703a673af352c0c39b897b6c9da5285ae87f7b9",
+          "subject": "fix(tools): preflight fast-forward merges and report unavailable MCP servers",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
     }
   }
 }
