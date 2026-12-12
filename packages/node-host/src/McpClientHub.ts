@@ -3623,6 +3623,38 @@ export class McpClientHub {
     ];
   }
 
+  /** Check a named discovery target without connecting it or executing a tool. */
+  async validateServerForDiscovery(name: string): Promise<void> {
+    const server = this.servers.get(name);
+    if (server?.status === "connected") await this.checkServerConfig(server);
+  }
+
+  private async checkServerConfig(
+    server: ConnectedServer,
+  ): Promise<string | undefined> {
+    if (
+      (server.config.provenance?.kind !== "agent-plugin" ||
+        this.options.isConfigCurrent) &&
+      (await this.configIsCurrent(server.config))
+    )
+      return undefined;
+
+    const error =
+      server.config.provenance?.kind === "agent-plugin"
+        ? `MCP server '${server.name}' is no longer authorized by the current plugin catalog`
+        : `MCP server '${server.name}' configuration changed or was disabled. Reconnect using the current configuration.`;
+    // A replacement may have connected during the asynchronous config check.
+    if (
+      this.servers.get(server.name) === server &&
+      server.status === "connected"
+    ) {
+      server.status = "error";
+      server.error = error;
+      this.onStatusChange?.(this.getServerInfos());
+    }
+    return error;
+  }
+
   /**
    * Dispatch a tool call to the appropriate MCP server.
    * Returns full ToolResult including image content where applicable.
@@ -3673,22 +3705,8 @@ export class McpClientHub {
       };
     }
 
-    if (
-      (server.config.provenance?.kind === "agent-plugin" &&
-        !this.options.isConfigCurrent) ||
-      !(await this.configIsCurrent(server.config))
-    ) {
-      const error =
-        server.config.provenance?.kind === "agent-plugin"
-          ? `MCP server '${serverName}' is no longer authorized by the current plugin catalog`
-          : `MCP server '${serverName}' configuration changed or was disabled. Reconnect using the current configuration.`;
-      // The async configuration check can finish after a replacement connects.
-      // Invalidate only the rejected connection, never its current successor.
-      if (this.servers.get(serverName) === server) {
-        server.status = "error";
-        server.error = error;
-        this.onStatusChange?.(this.getServerInfos());
-      }
+    const error = await this.checkServerConfig(server);
+    if (error) {
       return {
         content: [
           {

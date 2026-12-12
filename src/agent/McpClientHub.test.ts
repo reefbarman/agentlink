@@ -1153,6 +1153,84 @@ describe("McpClientHub protocol correctness", () => {
     expect(mocks.stdioTransportOptions).toBeUndefined();
   });
 
+  it("does not advertise stale stdio tools in an existing chat after a failed HTTP refresh", async () => {
+    const { ProjectMcpHubRegistry } =
+      await import("./ProjectMcpHubRegistry.js");
+    const { dispatchToolCall } = await import("./toolAdapter.js");
+    const scope = {
+      schemaVersion: 1,
+      kind: "project",
+      projectId: "fixture",
+      workspaceFolderUri: "file:///workspace/fixture",
+      displayName: "fixture",
+      rootPath: "/workspace/fixture",
+    } as const;
+    let current = config;
+    const loadConfigs = vi.fn(async () => [current]);
+    const registry = new ProjectMcpHubRegistry({
+      loadConfigs,
+      createHub: () =>
+        new McpClientHub(undefined, "unknown", {
+          isConfigCurrent: async (candidate) => candidate.type === current.type,
+        }),
+    });
+    setCatalogPages(mocks.listTools, "tools", {
+      first: { items: [tool("old_tool")] },
+    });
+    await registry.reload(scope);
+    const chat = registry.acquire(scope);
+    const discover = async () => {
+      const result = await dispatchToolCall(
+        "find_mcp_tools",
+        { server: "fixture" },
+        {
+          sessionId: "existing-chat",
+          projectRoot: scope.rootPath,
+          approvalManager: {} as never,
+          approvalPanel: {} as never,
+          extensionUri: {} as never,
+          terminalProvider: {} as never,
+          onApprovalRequest: vi.fn(),
+          mcpHub: chat.hub,
+          acquireCurrentMcpHub: () => registry.acquire(scope),
+        },
+      );
+      return JSON.parse((result.content[0] as { text: string }).text);
+    };
+    try {
+      expect((await discover()).tools).toMatchObject([
+        { name: "fixture__old_tool" },
+      ]);
+      current = {
+        name: "fixture",
+        type: "streamable-http",
+        url: "https://example.test/mcp",
+      };
+      loadConfigs.mockRejectedValueOnce(new Error("refresh failed"));
+      await expect(registry.reload(scope)).rejects.toThrow("refresh failed");
+      expect(await discover()).toMatchObject({
+        tools: [],
+        servers: [
+          {
+            status: "error",
+            error: expect.stringContaining("configuration changed"),
+          },
+        ],
+      });
+      expect(mocks.callTool).not.toHaveBeenCalled();
+      setCatalogPages(mocks.listTools, "tools", {
+        first: { items: [tool("request_access")] },
+      });
+      await registry.reload(scope);
+      expect((await discover()).tools).toMatchObject([
+        { name: "fixture__request_access" },
+      ]);
+    } finally {
+      chat.release();
+      await registry.dispose();
+    }
+  });
+
   it.each([false, true])(
     "publishes stale configuration errors and hides catalogs (plugin=%s)",
     async (plugin) => {

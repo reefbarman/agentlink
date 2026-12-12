@@ -3413,6 +3413,51 @@ describe("ChatViewProvider session state sync", () => {
     }
   });
 
+  it("warns instead of claiming a reconnect when /mcp-refresh cannot replace a project hub", async () => {
+    const { ChatViewProvider } = await import("./ChatViewProvider.js");
+    const vscode = await import("vscode");
+    const provider = new ChatViewProvider(
+      { fsPath: "/tmp/ext" } as never,
+      { get: vi.fn(), update: vi.fn() } as never,
+    );
+    const internals = provider as unknown as {
+      getWorkspaceProjects(): unknown[];
+      postMcpManagerSnapshot(): Promise<void>;
+      handleWebviewMessage(message: Record<string, unknown>): Promise<void>;
+    };
+    internals.getWorkspaceProjects = () => [
+      {
+        id: "fixture",
+        rootPath: "/workspace/fixture",
+        name: "fixture",
+        workspaceFolderUri: "file:///workspace/fixture",
+        availability: { status: "available" },
+      },
+    ];
+    internals.postMcpManagerSnapshot = vi.fn(async () => undefined);
+    provider.setSessionManager({
+      getForegroundSession: () => ({ id: "existing-chat" }),
+    } as never);
+    const reload = vi
+      .spyOn(provider.getProjectMcpHubRegistry(), "reload")
+      .mockRejectedValue(new Error("refresh failed"));
+    try {
+      await internals.handleWebviewMessage({
+        command: "agentSlashCommand",
+        name: "mcp-refresh",
+      });
+      expect(reload).toHaveBeenCalledOnce();
+      expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
+        expect.stringContaining("retry /mcp-refresh"),
+      );
+      expect(mockShowInformationMessage).not.toHaveBeenCalledWith(
+        "MCP servers reconnected.",
+      );
+    } finally {
+      provider.dispose();
+    }
+  });
+
   it("retries failed and configured-only MCP servers with interactive auth on Refresh", async () => {
     const projectRoot = fs.mkdtempSync(
       path.join(os.tmpdir(), "agentlink-mcp-refresh-"),

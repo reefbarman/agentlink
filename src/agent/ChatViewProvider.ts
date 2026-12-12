@@ -2948,9 +2948,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private async refreshMcpConnections(
     options?: McpConnectOptions,
     explicitScope?: SessionProjectScope,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const scope = explicitScope ?? this.getCurrentProjectScope();
-    if (!scope?.rootPath) return;
+    if (!scope?.rootPath) return false;
     try {
       const currentStatuses = new Map(
         this.getCurrentProjectMcpHub(scope)
@@ -2996,8 +2996,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         generation.hub.getServerInfos(),
         scope.projectId,
       );
+      return true;
     } catch (err) {
       this.log(`[mcp:${scope.projectId}] connection error: ${err}`);
+      return false;
     }
   }
 
@@ -3008,14 +3010,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (current && current.generation > 0) return Promise.resolve();
     const existing = this.startupMcpRefreshes.get(scope.projectId);
     if (existing) return existing;
-    const refresh = this.refreshMcpConnections(
-      { trigger: "startup" },
-      scope,
-    ).finally(() => {
-      if (this.startupMcpRefreshes.get(scope.projectId) === refresh) {
-        this.startupMcpRefreshes.delete(scope.projectId);
-      }
-    });
+    const refresh = this.refreshMcpConnections({ trigger: "startup" }, scope)
+      .then(() => undefined)
+      .finally(() => {
+        if (this.startupMcpRefreshes.get(scope.projectId) === refresh) {
+          this.startupMcpRefreshes.delete(scope.projectId);
+        }
+      });
     this.startupMcpRefreshes.set(scope.projectId, refresh);
     return refresh;
   }
@@ -3029,8 +3030,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   private async refreshAllWorkspaceMcpConnections(
     options?: McpConnectOptions,
-  ): Promise<void> {
-    await Promise.all(
+  ): Promise<boolean> {
+    const results = await Promise.all(
       this.getWorkspaceProjects().flatMap((project) => {
         if (!project.rootPath || project.availability.status !== "available")
           return [];
@@ -3039,6 +3040,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         return [this.refreshMcpConnections(options, projectScope)];
       }),
     );
+    return results.length > 0 && results.every(Boolean);
   }
 
   private getCurrentProjectScope(): SessionProjectScope | undefined {
@@ -10679,14 +10681,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           }
         } else if (name === "mcp-refresh") {
           const projectScope = sourceSession?.projectScope;
-          await this.refreshAllWorkspaceMcpConnections();
+          const refreshed = await this.refreshAllWorkspaceMcpConnections();
           await this.postMcpManagerSnapshot({
             profile: "main",
             projectScope,
             mainHub: this.getCurrentProjectMcpHub(projectScope),
             connection: context?.connection,
           });
-          vscode.window.showInformationMessage("MCP servers reconnected.");
+          if (refreshed) {
+            vscode.window.showInformationMessage(
+              "MCP configuration refreshed. Check /mcp for connection status.",
+            );
+          } else {
+            vscode.window.showWarningMessage(
+              "Could not refresh all MCP configurations. Check the AgentLink output and retry /mcp-refresh.",
+            );
+          }
         } else if (name === "btw") {
           const question = String(msg.args ?? "").trim();
           if (question && sourceSessionId) {

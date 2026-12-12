@@ -6,7 +6,7 @@ This is the owning guide for configuring and using MCP servers. See [Tools](tool
 
 - `/mcp` — open the shared MCP Manager (connection status, tools/resources/prompts counts)
 - `/mcp-config` — configuration-oriented view (guided setup, JSON import, sources)
-- `/mcp-refresh` — explicitly reconnect configured servers (ordinary catalog changes load automatically)
+- `/mcp-refresh`: explicitly reconnect configured servers (ordinary catalog changes load automatically). If a workspace refresh fails, check the MCP manager and configuration, then retry. In an existing VS Code chat, `find_mcp_tools` with a server name checks for a stale connection without needing a tool call first.
 - `/mcp-watches`: reopen this chat's resource-watch controls in VS Code or its browser remote view
 
 The MCP Manager has four views: **Overview** (config + status + enabled/disabled state), **Sources** (each layered file in precedence order, with read health and editability), **Guided setup** (stdio, HTTP, legacy SSE), and **Import JSON** (paste one or many servers; conflicts require explicit Skip/Replace/Rename). A multi-project workspace uses one Manager with a project selector. The Manager in both sidebar and editor chat panes updates after MCP config file changes. **Connect** starts an enabled server shown as "Configured · not connected" and may open sign-in. **Refresh** retries connections for the selected project and can initiate sign-in for configured servers without a runtime entry; **Reconnect** retries a server already in the runtime without forcing sign-in; **Reauthenticate** starts a fresh OAuth flow. Enable/disable changes remain configuration mutations. Actions return updated status to the pane where they were requested.

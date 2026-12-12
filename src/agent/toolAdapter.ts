@@ -4810,6 +4810,9 @@ async function dispatchToolCallWithTrackedApprovals(
         ) {
           await currentHub.activatePendingServer(server, toolAbortSignal);
         }
+        if (server && skillAllowlistAllowsMcpServer(skillAllowlist, server)) {
+          await currentHub?.validateServerForDiscovery?.(server);
+        }
         const discovered = mcpToolDiscoveryProvider.discoverTools({
           query: params.query !== undefined ? String(params.query) : undefined,
           server:
