@@ -1,95 +1,95 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "c512653914e8a0ea74230d15e220616cd59ef0bb",
-  "createdAt": "2026-12-12T04:35:05.306Z",
+  "sourceSha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
+  "createdAt": "2026-12-12T11:26:58.925Z",
   "units": {
     "vscode": {
-      "published": "1.120.0",
-      "baselineRef": "v1.120.0",
-      "reserved": "1.120.0",
-      "commits": ["442461c3022f780f8266389bc6eff7e30f6f67b2"],
-      "changes": [
-        ".release/changes/mcp-connection-overlap.md",
-        ".release/changes/node-test-discovery.md",
-        ".release/changes/xcode-macro-guidance.md"
+      "published": "1.120.1",
+      "baselineRef": "v1.120.1",
+      "reserved": "1.120.1",
+      "commits": [
+        "b73b27c9730c7af7058314908abdc1dd384184c6",
+        "829fd716ec1870a595ad045510b95639b21e470a",
+        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
       ],
+      "changes": [".release/changes/local-test-network.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.120.1",
-      "effectiveBump": "patch",
+      "version": "1.121.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.120.1",
+      "tag": "v1.121.0",
       "notes": [
         {
-          "sha": "442461c3022f780f8266389bc6eff7e30f6f67b2",
-          "subject": "fix: deduplicate MCP saves, allow Node test discovery and explain Xcode macro failures",
+          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
+          "subject": "feat: support sandboxed local tests without a public network grant",
+          "breaking": false
+        },
+        {
+          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
+          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "breaking": false
+        },
+        {
+          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
+          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/mcp-connection-overlap.md",
+          "file": ".release/changes/local-test-network.md",
           "breaking": false,
-          "note": "- Saving MCP settings in a VS Code workspace no longer starts a second round of connections when the file watcher has already applied the save. Explicit refresh still reconnects."
-        },
-        {
-          "file": ".release/changes/node-test-discovery.md",
-          "breaking": false,
-          "note": "- `execute_command` now lets `node --test` discover tests without a file list instead of rejecting it as an interactive Node session."
-        },
-        {
-          "file": ".release/changes/xcode-macro-guidance.md",
-          "breaking": false,
-          "note": "- When a sandboxed `xcodebuild` reports missing Swift macros and a malformed plugin response, AgentLink explains the possible sandbox conflict and offers a reviewed retry without changing compiler flags."
+          "note": "- Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions."
         }
       ]
     },
     "desktop": {
-      "published": "0.119.0",
-      "baselineRef": "desktop-v0.119.0",
-      "reserved": "0.119.0",
-      "commits": ["442461c3022f780f8266389bc6eff7e30f6f67b2"],
-      "changes": [
-        ".release/changes/mcp-connection-overlap.md",
-        ".release/changes/node-test-discovery.md",
-        ".release/changes/xcode-macro-guidance.md"
+      "published": "0.119.1",
+      "baselineRef": "desktop-v0.119.1",
+      "reserved": "0.119.1",
+      "commits": [
+        "b73b27c9730c7af7058314908abdc1dd384184c6",
+        "829fd716ec1870a595ad045510b95639b21e470a",
+        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
       ],
+      "changes": [".release/changes/local-test-network.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.119.1",
-      "effectiveBump": "patch",
+      "version": "0.120.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.119.1",
+      "tag": "desktop-v0.120.0",
       "notes": [
         {
-          "sha": "442461c3022f780f8266389bc6eff7e30f6f67b2",
-          "subject": "fix: deduplicate MCP saves, allow Node test discovery and explain Xcode macro failures",
+          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
+          "subject": "feat: support sandboxed local tests without a public network grant",
+          "breaking": false
+        },
+        {
+          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
+          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "breaking": false
+        },
+        {
+          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
+          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/mcp-connection-overlap.md",
+          "file": ".release/changes/local-test-network.md",
           "breaking": false,
-          "note": "- Saving MCP settings in a VS Code workspace no longer starts a second round of connections when the file watcher has already applied the save. Explicit refresh still reconnects."
-        },
-        {
-          "file": ".release/changes/node-test-discovery.md",
-          "breaking": false,
-          "note": "- `execute_command` now lets `node --test` discover tests without a file list instead of rejecting it as an interactive Node session."
-        },
-        {
-          "file": ".release/changes/xcode-macro-guidance.md",
-          "breaking": false,
-          "note": "- When a sandboxed `xcodebuild` reports missing Swift macros and a malformed plugin response, AgentLink explains the possible sandbox conflict and offers a reviewed retry without changing compiler flags."
+          "note": "- Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions."
         }
       ]
     },
@@ -122,25 +122,39 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.90.0",
-      "baselineRef": "assistant-v0.90.0",
-      "reserved": "0.90.0",
-      "commits": ["442461c3022f780f8266389bc6eff7e30f6f67b2"],
+      "published": "0.90.1",
+      "baselineRef": "assistant-v0.90.1",
+      "reserved": "0.90.1",
+      "commits": [
+        "b73b27c9730c7af7058314908abdc1dd384184c6",
+        "829fd716ec1870a595ad045510b95639b21e470a",
+        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.90.1",
-      "effectiveBump": "patch",
+      "version": "0.91.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.90.1",
+      "tag": "assistant-v0.91.0",
       "notes": [
         {
-          "sha": "442461c3022f780f8266389bc6eff7e30f6f67b2",
-          "subject": "fix: deduplicate MCP saves, allow Node test discovery and explain Xcode macro failures",
+          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
+          "subject": "feat: support sandboxed local tests without a public network grant",
+          "breaking": false
+        },
+        {
+          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
+          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "breaking": false
+        },
+        {
+          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
+          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
           "breaking": false
         }
       ],

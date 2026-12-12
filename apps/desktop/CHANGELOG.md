@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.120.0
+
+- Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions.
+
 ## 0.119.1
 
 - Saving MCP settings in a VS Code workspace no longer starts a second round of connections when the file watcher has already applied the save. Explicit refresh still reconnects.

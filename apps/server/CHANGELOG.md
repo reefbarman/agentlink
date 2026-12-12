@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.91.0
+
+- feat: support sandboxed local tests without a public network grant
+- fix: preserve binding-only restrictions in retry guidance and trim tool context
+- fix: retain protected-tree recovery guidance within the tool budget
+
 ## 0.90.1
 
 - fix: deduplicate MCP saves, allow Node test discovery and explain Xcode macro failures
