@@ -127,6 +127,7 @@ const positives: Array<[PredictableGitMetadataWriterSubcommand, string[]]> = [
     [
       "git merge --no-edit feature",
       "git merge --ff-only --no-edit main",
+      "git merge --ff-only origin/main",
       "git merge --abort",
       "git merge --quit",
     ],
@@ -315,6 +316,9 @@ const negatives = [
   "git checkout --conflict=diff3 -- src/a.ts",
   "git checkout --pathspec-from-file=list -- src/a.ts",
   "git merge feature",
+  "git merge --ff-only --ff feature",
+  "git merge --ff-only --no-ff feature",
+  "git merge --ff-only main feature",
   "git merge-tree main feature",
   "git merge-tree --trivial-merge main feature",
   "git merge-tree --write-tree main",

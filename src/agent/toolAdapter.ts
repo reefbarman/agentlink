@@ -1619,6 +1619,22 @@ function getMcpToolDefs(
     : mcpHub.getToolDefs();
 }
 
+function mcpServerUnavailable({
+  name,
+  status,
+  error,
+}: {
+  name: string;
+  status: string;
+  error?: string;
+}) {
+  return {
+    status: "mcp_server_unavailable",
+    error: `MCP server '${name}' is configured but ${status}${error ? `: ${error}` : ""}`,
+    hint: "Report this connection diagnostic, not that the server is missing. Do not repeatedly retry paused authentication. Inspect the server error and configuration in the MCP panel before another manual reconnect.",
+  };
+}
+
 function discoverMcpTools(
   mcpHub: McpClientHub,
   params: McpToolDiscoveryRequest,
@@ -4837,13 +4853,7 @@ async function dispatchToolCallWithTrackedApprovals(
                   ...discovered,
                   count: discovered.tools.length,
                   servers,
-                  ...(unavailable
-                    ? {
-                        status: "mcp_server_unavailable",
-                        error: `MCP server '${server}' is configured but ${unavailable.status}${unavailable.error ? `: ${unavailable.error}` : ""}`,
-                        hint: "Report this connection diagnostic, not that the server is missing. Do not repeatedly retry paused authentication. Inspect the server error and configuration in the MCP panel before another manual reconnect.",
-                      }
-                    : {}),
+                  ...(unavailable ? mcpServerUnavailable(unavailable) : {}),
                 },
                 true,
               ),
@@ -4914,6 +4924,17 @@ async function dispatchToolCallWithTrackedApprovals(
             .getToolDefs()
             .some((toolDef) => toolDef.name === toolName)
         ) {
+          const unavailable = currentHub
+            ?.getServerInfos?.()
+            .find(
+              (info) => info.name === server && info.status !== "connected",
+            );
+          if (unavailable) {
+            return {
+              ...jsonResult(mcpServerUnavailable(unavailable), true),
+              isError: true,
+            };
+          }
           return errorResult(
             `MCP tool not found: ${toolName}. Use find_mcp_tools to discover available tools.`,
           );

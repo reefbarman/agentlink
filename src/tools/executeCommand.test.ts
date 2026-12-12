@@ -553,37 +553,42 @@ describe("handleExecuteCommand", () => {
     }
   });
 
-  it("recognizes piped exact-hunk staging through the production classifier before launch", async () => {
-    const actual = await vi.importActual<
-      typeof import("../util/gitMetadataWriterClassifier.js")
-    >("../util/gitMetadataWriterClassifier.js");
-    classifyPredictableGitMetadataWriter.mockImplementation(
-      actual.classifyPredictableGitMetadataWriter,
-    );
-    resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue({
-      marker: "/workspace/.git",
-    });
-    const command =
-      "printf 'y\\nn\\n' | git -c color.ui=false add --patch -- src/a.ts && printf 'n\\ny\\n' | git -c color.ui=false add --patch -- src/b.ts";
-    const { handleExecuteCommand } = await import("./executeCommand.js");
-    const result = await handleExecuteCommand(
-      { command, cwd: "/workspace" },
-      { isCommandApproved: () => true } as never,
-      { isRecentlyApproved: () => true } as never,
-      "session-patch-prelaunch",
-      undefined,
-      { terminalProvider, getCommandApprovalPolicy: () => "approve-for-me" },
-    );
-    expect(textPayload(result)).toMatchObject({
-      status: "retry_required",
-      capability_code: "protected_git_metadata",
-      command,
-      command_sent: false,
-      process_launched: false,
-      required_sandbox_permissions: "require_escalated",
-    });
-    expect(executeCommand).not.toHaveBeenCalled();
-  });
+  it.each([
+    "git merge --ff-only origin/main",
+    "printf 'y\\nn\\n' | git -c color.ui=false add --patch -- src/a.ts && printf 'n\\ny\\n' | git -c color.ui=false add --patch -- src/b.ts",
+  ])(
+    "recognizes %s through the production classifier before launch",
+    async (command) => {
+      const actual = await vi.importActual<
+        typeof import("../util/gitMetadataWriterClassifier.js")
+      >("../util/gitMetadataWriterClassifier.js");
+      classifyPredictableGitMetadataWriter.mockImplementation(
+        actual.classifyPredictableGitMetadataWriter,
+      );
+      resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue({
+        marker: "/workspace/.git",
+      });
+
+      const { handleExecuteCommand } = await import("./executeCommand.js");
+      const result = await handleExecuteCommand(
+        { command, cwd: "/workspace" },
+        { isCommandApproved: () => true } as never,
+        { isRecentlyApproved: () => true } as never,
+        "session-patch-prelaunch",
+        undefined,
+        { terminalProvider, getCommandApprovalPolicy: () => "approve-for-me" },
+      );
+      expect(textPayload(result)).toMatchObject({
+        status: "retry_required",
+        capability_code: "protected_git_metadata",
+        command,
+        command_sent: false,
+        process_launched: false,
+        required_sandbox_permissions: "require_escalated",
+      });
+      expect(executeCommand).not.toHaveBeenCalled();
+    },
+  );
 
   it("preserves internal Git failure evidence despite a zero shell exit code", async () => {
     resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue({

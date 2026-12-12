@@ -534,7 +534,13 @@ function classifyMerge(args: readonly string[]): boolean {
     new Set(),
   );
   return Boolean(
-    parsed && parsed.options.has("--no-edit") && parsed.operands.length > 0,
+    parsed &&
+    parsed.operands.length > 0 &&
+    (parsed.options.has("--no-edit") ||
+      (parsed.options.has("--ff-only") &&
+        !parsed.options.has("--ff") &&
+        !parsed.options.has("--no-ff") &&
+        parsed.operands.length === 1)),
   );
 }
 

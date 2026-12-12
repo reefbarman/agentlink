@@ -10620,9 +10620,37 @@ describe("dispatchToolCall", () => {
     );
   });
 
+  it("reports the requested server's disconnect before approval or invocation", async () => {
+    const onApprovalRequest = vi.fn();
+    const mcpHub = {
+      getToolDefs: () => [],
+      getServerInfos: () => [
+        { name: "other", status: "error", error: "unrelated" },
+        { name: "linear", status: "disconnected", error: "process exited" },
+      ],
+      callTool: vi.fn(),
+    };
+    const result = await dispatchToolCall(
+      "call_mcp_tool",
+      { server: "linear", tool: "list_issues", input: {} },
+      { ...mockCtx, onApprovalRequest, mcpHub: mcpHub as any },
+    );
+    expect(result.isError).toBe(true);
+    expect(
+      JSON.parse((result.content[0] as { text: string }).text),
+    ).toMatchObject({
+      status: "mcp_server_unavailable",
+      error:
+        "MCP server 'linear' is configured but disconnected: process exited",
+    });
+    expect(onApprovalRequest).not.toHaveBeenCalled();
+    expect(mcpHub.callTool).not.toHaveBeenCalled();
+  });
+
   it("rejects unknown call_mcp_tool targets before requesting approval", async () => {
     const onApprovalRequest = vi.fn().mockResolvedValue("allow-once");
     const mcpHub = {
+      getServerInfos: () => [{ name: "linear", status: "connected" }],
       getToolDefs: vi.fn().mockReturnValue([
         {
           name: "linear__list_issues",
