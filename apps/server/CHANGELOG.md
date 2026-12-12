@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.90.1
+
+- fix: deduplicate MCP saves, allow Node test discovery and explain Xcode macro failures
+
 ## 0.90.0
 
 - `execute_command` now warns about shell syntax that conflicts with inline files before the agent runs a command and shows how to pass files to an inline script instead.

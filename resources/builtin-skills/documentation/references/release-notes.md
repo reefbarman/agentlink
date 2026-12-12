@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.120.1
+
+- Saving MCP settings in a VS Code workspace no longer starts a second round of connections when the file watcher has already applied the save. Explicit refresh still reconnects.
+- `execute_command` now lets `node --test` discover tests without a file list instead of rejecting it as an interactive Node session.
+- When a sandboxed `xcodebuild` reports missing Swift macros and a malformed plugin response, AgentLink explains the possible sandbox conflict and offers a reviewed retry without changing compiler flags.
+
 ## 1.120.0
 
 - Fixed direct file edits sometimes reporting a save failure even though the approved content was written to disk. If VS Code's clean editor still shows the pre-edit text, AgentLink verifies the disk write and warns that the editor has not reloaded yet. Unsaved or conflicting editor changes still surface as errors.
