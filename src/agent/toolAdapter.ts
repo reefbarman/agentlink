@@ -636,7 +636,7 @@ const BG_AGENT_TOOLS: ToolDefinition[] = [
         message: {
           type: "string",
           description:
-            "Full instruction for the background agent. Be specific and self-contained. For native review or read-only research needing GitHub PR reads, repeat the exact OWNER/REPO#N or GitHub PR URL from the latest user instruction for each assigned PR. If missing, ask for the refs together or supply the data. For writable work, include explicit owned files/directories, files to avoid, allowed commands/tests, and how to report conflicts. For review work, keep this to a concise intent/risk summary and use reviewScope for the live working tree, current files, or a commit range; use kind=diff only for small exact hunks that must remain immutable.",
+            "Full instruction for the background agent. Be specific and self-contained. For writable work, include explicit owned files/directories, files to avoid, allowed commands/tests, and how to report conflicts. For review work, keep this to a concise intent/risk summary and use reviewScope for the live working tree, current files, or a commit range; use kind=diff only for small exact hunks that must remain immutable.",
         },
         mode: {
           type: "string",
@@ -1089,7 +1089,7 @@ export function getAgentTools(
     name,
     description:
       name === "execute_command" && usesReadOnlyCommand
-        ? "Run a recognized read-only command synchronously inside the workspace. Unknown, mutating, redirected, networked, privileged, opaque, background, timed, environment-bearing, forced, and inline-file commands are rejected. The only network exception is a host-scoped background gh pr view or gh pr diff read, subject to native approval. AgentLink disables interactive pagers; do not add routine `--no-pager`. Use `rg --no-config <pattern> [path ...]`. Place Git helper guards after the subcommand: `git diff --no-ext-diff --no-textconv ...`, `git show --no-ext-diff --no-textconv ...`, `git log --no-ext-diff --no-textconv ...`, and `git blame --no-textconv ...`. Plain commands such as `git status` and `git grep` need none of these flags."
+        ? "Run a recognized read-only command synchronously inside the workspace. Unknown, mutating, redirected, networked, privileged, opaque, background, timed, environment-bearing, forced, and inline-file commands are rejected. AgentLink disables interactive pagers; do not add routine `--no-pager`. Use `rg --no-config <pattern> [path ...]`. Place Git helper guards after the subcommand: `git diff --no-ext-diff --no-textconv ...`, `git show --no-ext-diff --no-textconv ...`, `git log --no-ext-diff --no-textconv ...`, and `git blame --no-textconv ...`. Plain commands such as `git status` and `git grep` need none of these flags."
         : name === "compose"
           ? `${TOOL_REGISTRY.compose.description} Current children and constraints: ${composableConstraints || "none"}.`
           : name === "read_file"

@@ -13280,7 +13280,10 @@ export class AgentSessionManager {
       ...(childCommandsAreReadOnly
         ? {
             commandPolicy: "read-only" as const,
-            commandPolicyNote: READ_ONLY_CHILD_COMMAND_NOTE,
+            commandPolicyNote:
+              childMessage === executionMessage
+                ? READ_ONLY_CHILD_COMMAND_NOTE
+                : `${READ_ONLY_CHILD_COMMAND_NOTE} Scoped gh pr view/diff reads require native approval for ${[...targets].join(", ")}.`,
           }
         : {}),
       reasoningEffort: session.reasoningEffort,
