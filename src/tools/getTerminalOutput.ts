@@ -247,8 +247,13 @@ export async function handleGetTerminalOutput(
   };
 
   const context = state.executionContext;
+  const grant = context?.security?.sandbox?.capabilityRequest;
+  // Native recovery cannot preserve a binding-only network grant.
+  const bindingOnly =
+    grant?.allowLocalBinding && !grant.unrestrictedPublicNetwork;
   if (
     context &&
+    !bindingOnly &&
     context.commandId === state.command_id &&
     state.output_captured &&
     !state.termination_reason &&

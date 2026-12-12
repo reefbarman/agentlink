@@ -2207,6 +2207,7 @@ async function protectedGitMetadataRetryResult(input: {
   hasEnvironmentOverrides: boolean;
   inlineFiles: readonly InlineCommandFilePreview[] | undefined;
   commandTemplate: string | undefined;
+  disablePublicNetwork: boolean;
 }): Promise<ToolResult | undefined> {
   const classification = classifyPredictableGitMetadataWriter({
     command: input.command,
@@ -2287,6 +2288,12 @@ async function protectedGitMetadataRetryResult(input: {
     };
   }
   if (!protection) return undefined;
+  if (input.disablePublicNetwork) {
+    return rejectedCommandResult(
+      input.command,
+      "Protected Git metadata requires native access, which cannot preserve disable_public_network.",
+    );
+  }
   const suggestedReason = `Git ${subcommandDescription} requires access to protected repository metadata and reviewed native execution.`;
   return {
     content: [
@@ -2501,6 +2508,8 @@ async function executeCommandWithAudit(
   providers: ExecuteCommandProviders,
   authorizationAudit: AuthorizationAudit,
 ): Promise<ToolResult> {
+  const disablePublicNetwork =
+    params.additional_permissions?.network?.disable_public_network === true;
   let commandToRun = params.command;
   let prReadIsCurrent: (() => boolean) | undefined;
   let originalRequiresPrompt = false;
@@ -2616,8 +2625,6 @@ async function executeCommandWithAudit(
       params.sandbox_permissions === "with_additional_permissions";
     const requestedLocalBinding =
       params.additional_permissions?.network?.allow_local_binding === true;
-    const disablePublicNetwork =
-      params.additional_permissions?.network?.disable_public_network === true;
     if (disablePublicNetwork && !requestedLocalBinding) {
       return rejectedCommandResult(
         params.command,
@@ -2711,7 +2718,11 @@ async function executeCommandWithAudit(
         additionalPermissions ||
         providers.commandExecutionPolicy === "read-only",
     );
-    if (disablePublicNetwork && routeContext.requiredAuthority !== "sandbox") {
+    if (
+      disablePublicNetwork &&
+      (routeContext.requiredAuthority !== "sandbox" ||
+        approvalMode.commandApprovalPolicy !== "approve-for-me")
+    ) {
       return rejectedCommandResult(
         params.command,
         "disable_public_network requires a sandbox route with Approve for Me. Native execution cannot enforce it.",
@@ -3302,6 +3313,7 @@ async function executeCommandWithAudit(
       }
       if (preparedExecution.security.route === "sandbox") {
         const gitRetry = await protectedGitMetadataRetryResult({
+          disablePublicNetwork,
           command: commandToRun,
           cwd,
           workspaceRoots,
@@ -3508,6 +3520,7 @@ async function executeCommandWithAudit(
             const editedGitRetry =
               preparedExecution.security.route === "sandbox"
                 ? await protectedGitMetadataRetryResult({
+                    disablePublicNetwork,
                     command: commandToRun,
                     originalCommand: params.command,
                     cwd,
@@ -4754,6 +4767,7 @@ async function executeCommandWithAudit(
         );
       const allowReviewedWorktreeRetry =
         worktreeLock &&
+        !disablePublicNetwork &&
         providers.commandExecutionPolicy !== "read-only" &&
         !params.temporary_home &&
         !params.files?.length;

@@ -6636,6 +6636,37 @@ describe("handleExecuteCommand", () => {
     },
   );
 
+  it("does not suggest a native Git retry for a binding-only command", async () => {
+    classifyPredictableGitMetadataWriter.mockReturnValue({
+      subcommands: ["add"],
+    });
+    resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue({
+      marker: "/workspace/.git",
+    });
+    const { handleExecuteCommand } = await import("./executeCommand.js");
+    const result = await handleExecuteCommand(
+      {
+        command: "git add file.txt",
+        sandbox_permissions: "with_additional_permissions",
+        additional_permissions: {
+          network: { allow_local_binding: true, disable_public_network: true },
+        },
+        reason: "Keep the command offline.",
+      },
+      { isCommandApproved: () => true } as never,
+      { isRecentlyApproved: () => true } as never,
+      "session-binding-git",
+      undefined,
+      { terminalProvider, getCommandApprovalPolicy: () => "approve-for-me" },
+    );
+    expect(textPayload(result)).toMatchObject({
+      status: "rejected",
+      command_sent: false,
+      reason: expect.stringContaining("disable_public_network"),
+    });
+    expect(executeCommand).not.toHaveBeenCalled();
+  });
+
   it.each(["manual", "approve-for-me"] as const)(
     "keeps binding-only commands off native and public routes under %s",
     async (policy) => {
