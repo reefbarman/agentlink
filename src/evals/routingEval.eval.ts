@@ -17,7 +17,10 @@
 import { describe, expect, it } from "vitest";
 import {
   evalConfig,
-  evalPromptProfile,
+  evalError,
+  type EvalTrace,
+  selectEvalTasks,
+  summarizeTrials,
   runWithConcurrency,
   startEvalConversation,
   writeEvalReport,
@@ -32,9 +35,11 @@ import {
   type ObservedToolCall,
 } from "./goldenTasks.js";
 
-const { configured, runs, minPassRate, selectedIds, model } = evalConfig;
+const { configured, runs, minPassRate, model } = evalConfig;
+if (!configured)
+  throw new Error("Missing eval model or provider configuration");
 
-interface RunResult extends GoldenTaskGrade {
+interface RunResult extends GoldenTaskGrade, EvalTrace {
   taskId: string;
   run: number;
   text: string;
@@ -48,11 +53,17 @@ interface RunResult extends GoldenTaskGrade {
 
 async function runTask(task: GoldenTask, run: number): Promise<RunResult> {
   const startedAt = Date.now();
-  const base = { taskId: task.id, run, text: "", calls: [] };
+  const base: EvalTrace & { taskId: string; run: number } = {
+    taskId: task.id,
+    run,
+    usage: [],
+  };
   try {
-    const first = await startEvalConversation(task.mode, [
-      { role: "user", content: task.prompt },
-    ]);
+    const first = await startEvalConversation(
+      task.mode,
+      [{ role: "user", content: task.prompt }],
+      base,
+    );
     // A reply that only opens the TODO list is following the prompt; grade
     // the first real action, which single-call models can't put in the same
     // reply.
@@ -76,22 +87,22 @@ async function runTask(task: GoldenTask, run: number): Promise<RunResult> {
   } catch (error) {
     return {
       ...base,
+      calls: [],
+      text: "",
       pass: false,
       tools: [],
       reasons: ["request failed"],
       durationMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
+      error: evalError(error),
     };
   }
 }
 
-describe.skipIf(!configured)("first-turn routing eval", () => {
+describe("first-turn routing eval", () => {
   it(
     "routes golden tasks to the expected tools",
     async () => {
-      const tasks = GOLDEN_TASKS.filter(
-        (task) => !selectedIds || selectedIds.includes(task.id),
-      );
+      const tasks = selectEvalTasks(GOLDEN_TASKS);
       const results = await runWithConcurrency(
         tasks.flatMap((task) =>
           Array.from(
@@ -106,7 +117,9 @@ describe.skipIf(!configured)("first-turn routing eval", () => {
         const passed = taskResults.filter((r) => r.pass).length;
         return {
           task: task.id,
-          pass: `${passed}/${taskResults.length}`,
+          pass: `${passed}/${taskResults.filter((r) => r.error === undefined).length}`,
+          infrastructure: taskResults.filter((r) => r.error !== undefined)
+            .length,
           tools: taskResults.map((r) => r.tools.join("+") || "-").join(" | "),
           failures: [
             ...new Set(
@@ -117,19 +130,18 @@ describe.skipIf(!configured)("first-turn routing eval", () => {
       });
       console.table(rows);
 
-      const passRate =
-        results.filter((r) => r.pass).length / Math.max(1, results.length);
+      const summary = summarizeTrials(tasks, results);
       const reportPath = await writeEvalReport("routing", {
+        ...summary,
         followUps: results.filter((r) => r.followUp).length,
-        passRate,
         rows,
-        results,
       });
       console.log(
-        `Routing pass rate ${(passRate * 100).toFixed(1)}% (${model}, ${evalPromptProfile()} prompt); report: ${reportPath}`,
+        `Routing (${model}, ${summary.promptProfile} prompt); report: ${reportPath}`,
+        summary.counts,
       );
-
-      expect(passRate).toBeGreaterThanOrEqual(minPassRate);
+      expect(summary.counts.valid).toBe(summary.counts.scheduled);
+      expect(summary.passRate).toBeGreaterThanOrEqual(minPassRate);
     },
     10 * 60_000,
   );

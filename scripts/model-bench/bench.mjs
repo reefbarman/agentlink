@@ -29,6 +29,9 @@
 //   codex-login [--force]             Check or add the Codex (ChatGPT subscription)
 //                                     sign-in shared with AgentLink in VS Code.
 //   report [--out <dir>]              Write report/index.html, summary.md, data.json.
+//   compare-probes <before.json> <after.json>
+//                                     Offline eligibility and coverage for one paired
+//                                     routing or TODO report. Exits 1 if ineligible.
 //   compare <before> <after> [--out <file>] [--backfill]
 //                                     Before/after tables per model and per task for
 //                                     two bench folders (paths, or folder names under
@@ -69,6 +72,7 @@ import {
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { writeReport } from "./report.mjs";
+import { compareProbeReports } from "./probeComparison.mjs";
 
 const BENCH_DIR = path.resolve(
   REPO_ROOT,
@@ -116,6 +120,7 @@ async function main() {
     todos: (args) => runLiveEval(args, LIVE_EVALS.todos),
     "codex-login": runCodexLogin,
     report: runReport,
+    "compare-probes": runCompareProbes,
     compare: runCompare,
   };
   const handler = commands[command];
@@ -635,6 +640,23 @@ function runReport(args) {
   console.log(
     `  ${path.relative(REPO_ROOT, path.join(written, "summary.md"))}`,
   );
+}
+
+function runCompareProbes(args) {
+  if (args._.length !== 2 || Object.keys(args).length !== 1) {
+    throw new Error(
+      "Usage: node scripts/model-bench/bench.mjs compare-probes <before.json> <after.json>",
+    );
+  }
+  const [beforeFile, afterFile] = args._.map((file) => fs.realpathSync(file));
+  if (beforeFile === afterFile)
+    throw new Error("Expected two distinct probe report files");
+  const [before, after] = [beforeFile, afterFile].map((file) =>
+    JSON.parse(fs.readFileSync(file, "utf8")),
+  );
+  const comparison = compareProbeReports(before, after);
+  console.log(JSON.stringify(comparison, null, 2));
+  if (!comparison.eligible) process.exitCode = 1;
 }
 
 function runCompare(args) {

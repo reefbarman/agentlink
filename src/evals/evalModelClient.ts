@@ -32,7 +32,9 @@
  *                            backend.
  */
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { isPromptProfile } from "@agentlink/protocol/prompt-profile";
+import { measureContextItem } from "../agent/contextBreakdown.js";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import {
@@ -42,7 +44,10 @@ import {
   translateCodexMessages,
 } from "@agentlink/core/codex";
 import type { CoreModelMessage } from "@agentlink/core/model-runtime";
-import { translateOpenAiCompatibleMessages } from "@agentlink/core/openai-compatible";
+import {
+  translateOpenAiCompatibleMessages,
+  type OpenAiCompatibleUsage,
+} from "@agentlink/core/openai-compatible";
 import type { CoreReasoningEffort } from "@agentlink/protocol/model-catalog";
 import {
   buildModeInstructionBlock,
@@ -55,15 +60,16 @@ import { createNativeToolDisclosureSnapshot } from "../core/tools/nativeToolDisc
 import type { ObservedToolCall } from "./goldenTasks.js";
 
 const env = process.env;
-const baseUrl = env.AGENTLINK_EVAL_BASE_URL?.replace(/\/+$/, "");
-const transport =
-  env.AGENTLINK_EVAL_TRANSPORT === "codex" ? "codex" : "chat-completions";
-const forcedProfile =
-  env.AGENTLINK_EVAL_PROMPT_PROFILE === "reasoning" ||
-  env.AGENTLINK_EVAL_PROMPT_PROFILE === "compatibility"
-    ? env.AGENTLINK_EVAL_PROMPT_PROFILE
-    : undefined;
-const model = env.AGENTLINK_EVAL_MODEL;
+const baseUrl = env.AGENTLINK_EVAL_BASE_URL?.trim().replace(/\/+$/, "");
+const transport = env.AGENTLINK_EVAL_TRANSPORT ?? "chat-completions";
+if (transport !== "codex" && transport !== "chat-completions") {
+  throw new Error("Invalid AGENTLINK_EVAL_TRANSPORT");
+}
+const forcedProfile = env.AGENTLINK_EVAL_PROMPT_PROFILE;
+if (forcedProfile !== undefined && !isPromptProfile(forcedProfile)) {
+  throw new Error("Invalid AGENTLINK_EVAL_PROMPT_PROFILE");
+}
+const model = env.AGENTLINK_EVAL_MODEL?.trim();
 
 export const evalConfig = {
   model,
@@ -78,7 +84,7 @@ export const evalConfig = {
     (transport === "codex"
       ? Boolean(env.AGENTLINK_EVAL_API_KEY)
       : Boolean(baseUrl)),
-  runs: Math.max(1, Number(env.AGENTLINK_EVAL_RUNS ?? 2) || 2),
+  runs: Number(env.AGENTLINK_EVAL_RUNS ?? 2),
   concurrency: Math.max(
     1,
     Number(env.AGENTLINK_EVAL_CONCURRENCY) || Number.POSITIVE_INFINITY,
@@ -87,6 +93,20 @@ export const evalConfig = {
   selectedIds: env.AGENTLINK_EVAL_TASKS?.split(",").map((id) => id.trim()),
   label: env.AGENTLINK_EVAL_LABEL || model,
 };
+
+export function selectEvalTasks<T extends { id: string }>(
+  tasks: readonly T[],
+  ids = evalConfig.selectedIds,
+) {
+  if (!Number.isSafeInteger(evalConfig.runs) || evalConfig.runs < 1) {
+    throw new Error("AGENTLINK_EVAL_RUNS must be a positive integer");
+  }
+  const selected = tasks.filter(({ id }) => !ids || ids.includes(id));
+  if (!selected.length || (ids && selected.length !== ids.length)) {
+    throw new Error("Empty, duplicate or unknown eval task selection");
+  }
+  return selected;
+}
 
 /** Runs the jobs with at most `limit` in flight, preserving result order. */
 export async function runWithConcurrency<T>(
@@ -110,11 +130,28 @@ export async function runWithConcurrency<T>(
 // Vitest runs from the repository root; the root tsconfig emits CommonJS, so
 // import.meta is unavailable here.
 const repoRoot = process.cwd();
-let resolvedProfile = "unknown";
 
-/** The prompt profile AgentLink chose for the last built prompt. */
-export function evalPromptProfile(): string {
-  return resolvedProfile;
+function hash(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+interface RequestUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheCreationTokens: number | null;
+}
+
+/** One slot per dispatch. A failed request or absent usage is not free. */
+export interface EvalTrace {
+  evidence?: Awaited<ReturnType<typeof buildPromptAndTools>>["evidence"];
+  usage: (RequestUsage | null)[];
+}
+
+function tokens(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
 }
 
 /** One model reply, plus a way to answer its calls and get the next reply. */
@@ -124,26 +161,32 @@ export interface EvalTurn {
   answer(results: string[]): Promise<EvalTurn>;
 }
 
-async function buildPromptAndTools(mode: string) {
-  const { systemPrompt, promptProfile } = await buildPromptArtifacts(
-    mode,
-    repoRoot,
-    {
+async function buildPromptAndTools(mode: string, cwd: string) {
+  const agentMode = BUILT_IN_MODES.find((entry) => entry.slug === mode);
+  if (!agentMode) throw new Error(`Unknown eval mode: ${mode}`);
+  const modeOptions = {
+    agentMode,
+    approveForMe: true,
+    initialArchitectReviewPending: mode === "architect",
+  };
+  const { systemPrompt, promptProfile, promptBreakdown } =
+    await buildPromptArtifacts(mode, cwd, {
+      ...modeOptions,
       // The real provider ID, so prompt profile and provider tuning match
       // what a Codex session in VS Code gets.
       providerId: transport === "codex" ? "codex" : "openai-compatible:eval",
       modelFamily: evalConfig.family,
       model,
-      ...(forcedProfile && model
+      ...(isPromptProfile(forcedProfile) && model
         ? { promptProfileOverrides: { [model]: forcedProfile } }
         : {}),
       modeInstructionPlacement: "conversation",
       composeEnabled: true,
-      approveForMe: true,
-    },
-  );
-  resolvedProfile = promptProfile.profile;
-  const modeBlock = await buildModeInstructionBlock(mode, repoRoot);
+    });
+  const modeBlock = await buildModeInstructionBlock(mode, cwd, {
+    ...modeOptions,
+    promptProfile: promptProfile.profile,
+  });
   const unionMode = buildUnionAgentMode(BUILT_IN_MODES);
   const tools = createNativeToolDisclosureSnapshot([
     ...getAgentTools(
@@ -159,7 +202,24 @@ async function buildPromptAndTools(mode: string) {
     ),
     todoTool,
   ]).inlineTools;
-  return { systemPrompt, modeBlock, tools };
+  const catalog = JSON.stringify(tools);
+  const evidence = {
+    mode,
+    profile: promptProfile.profile,
+    profileSource: promptProfile.source,
+    transport,
+    reasoningEffort: null as string | null,
+    effectiveModel: model,
+    systemHash: hash(systemPrompt),
+    modeHash: hash(modeBlock),
+    toolsHash: hash(catalog),
+    sections: [
+      ...promptBreakdown.sections,
+      measureContextItem("conversation mode", modeBlock),
+      measureContextItem("inline tools", catalog),
+    ],
+  };
+  return { systemPrompt, modeBlock, tools, evidence };
 }
 
 /**
@@ -210,8 +270,10 @@ async function sendCodex(
   tools: Awaited<ReturnType<typeof buildPromptAndTools>>["tools"],
   client: ReturnType<typeof createOpenAiResponsesClient>,
   messages: CoreModelMessage[],
+  trace: EvalTrace,
 ): Promise<EvalTurn> {
   const result = await executeCodexResolvedCompletion({
+    onProviderRequestAttempt: () => trace.usage.push(null),
     client,
     authMethod: "oauth",
     model,
@@ -224,6 +286,35 @@ async function sendCodex(
       : {}),
     maxRetries: 1,
   });
+  if (trace.evidence) {
+    trace.evidence.reasoningEffort =
+      result.request.body.reasoning?.effort ?? null;
+    trace.evidence.effectiveModel = result.request.model;
+  }
+  const usage = result.usage;
+  // Codex emits an all-zero usage event even when the response omitted usage.
+  if (
+    usage &&
+    (usage.inputTokens ||
+      usage.outputTokens ||
+      usage.inputTokenBreakdownReported)
+  ) {
+    // Core separates fresh tokens from reads and writes; chat reports total input.
+    trace.usage[trace.usage.length - 1] = {
+      inputTokens: tokens(
+        usage.inputTokens +
+          (usage.cacheReadTokens ?? 0) +
+          (usage.cacheCreationTokens ?? 0),
+      ),
+      outputTokens: tokens(usage.outputTokens),
+      cacheReadTokens: usage.inputTokenBreakdownReported
+        ? tokens(usage.cacheReadTokens)
+        : null,
+      cacheCreationTokens: usage.inputTokenBreakdownReported
+        ? tokens(usage.cacheCreationTokens)
+        : null,
+    };
+  }
   return {
     calls: result.toolCalls.map((call) => ({
       name: call.name,
@@ -231,12 +322,18 @@ async function sendCodex(
     })),
     text: result.text,
     answer: async (results) =>
-      await sendCodex(systemPrompt, tools, client, [
-        ...messages,
-        // Carries the provider's replay items, as a real session would.
-        result.assistantMessage as CoreModelMessage,
-        toolResultsMessage(result.toolCalls, results),
-      ]),
+      await sendCodex(
+        systemPrompt,
+        tools,
+        client,
+        [
+          ...messages,
+          // Carries the provider's replay items, as a real session would.
+          result.assistantMessage as CoreModelMessage,
+          toolResultsMessage(result.toolCalls, results),
+        ],
+        trace,
+      ),
   };
 }
 
@@ -244,7 +341,9 @@ async function sendChatCompletions(
   systemPrompt: string,
   tools: Awaited<ReturnType<typeof buildPromptAndTools>>["tools"],
   messages: CoreModelMessage[],
+  trace: EvalTrace,
 ): Promise<EvalTurn> {
+  trace.usage.push(null);
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -276,11 +375,11 @@ async function sendChatCompletions(
     }),
   });
   if (!response.ok) {
-    throw new Error(
-      `HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`,
-    );
+    throw new Error(`HTTP ${response.status}`);
   }
   const body = (await response.json()) as {
+    model?: string;
+    usage?: OpenAiCompatibleUsage;
     choices?: {
       message?: {
         content?: string | null;
@@ -291,33 +390,84 @@ async function sendChatCompletions(
       };
     }[];
   };
+  if (body.usage) {
+    const usage = body.usage;
+    // Follow the compatible provider's accounting: nested writes partition
+    // prompt_tokens, while top-level compatibility counters are additive.
+    const input = usage.input_tokens_details;
+    const prompt = usage.prompt_tokens_details;
+    const nestedWrites = tokens(
+      input?.cache_creation_tokens ??
+        input?.cache_write_tokens ??
+        prompt?.cache_creation_tokens ??
+        prompt?.cache_write_tokens,
+    );
+    const writes =
+      nestedWrites ??
+      tokens(
+        usage.cache_creation_input_tokens ??
+          usage.cache_write_input_tokens ??
+          usage.cache_write_tokens,
+      );
+    const total = tokens(usage.prompt_tokens);
+    trace.usage[trace.usage.length - 1] = {
+      inputTokens:
+        total === null
+          ? null
+          : total + (nestedWrites === null ? (writes ?? 0) : 0),
+      outputTokens: tokens(usage.completion_tokens),
+      cacheReadTokens: tokens(
+        input?.cached_tokens ??
+          prompt?.cached_tokens ??
+          usage.cache_read_input_tokens,
+      ),
+      cacheCreationTokens: writes,
+    };
+  }
+  if (trace.evidence && typeof body.model === "string") {
+    if (
+      trace.usage.length > 1 &&
+      trace.evidence.effectiveModel !== body.model
+    ) {
+      throw new Error("Model changed during probe");
+    }
+    trace.evidence.effectiveModel = body.model;
+  }
   const message = body.choices?.[0]?.message;
+  if (!message) throw new Error("Missing chat completion message");
   const toolCalls = (message?.tool_calls ?? []).map((call, index) => ({
     id: call.id ?? `call_${index}`,
     name: call.function?.name ?? "",
     input: parseArguments(call.function?.arguments),
   }));
-  const text = message?.content ?? "";
+  const text = message.content ?? "";
+  if (!toolCalls.length && !text.trim())
+    throw new Error("Empty chat completion");
   return {
     calls: toolCalls.map(({ name, input }) => ({ name, input })),
     text,
     answer: async (results) =>
-      await sendChatCompletions(systemPrompt, tools, [
-        ...messages,
-        {
-          role: "assistant",
-          content: [
-            ...(text ? [{ type: "text" as const, text }] : []),
-            ...toolCalls.map((call) => ({
-              type: "tool_use" as const,
-              id: call.id,
-              name: call.name,
-              input: call.input,
-            })),
-          ],
-        } as CoreModelMessage,
-        toolResultsMessage(toolCalls, results),
-      ]),
+      await sendChatCompletions(
+        systemPrompt,
+        tools,
+        [
+          ...messages,
+          {
+            role: "assistant",
+            content: [
+              ...(text ? [{ type: "text" as const, text }] : []),
+              ...toolCalls.map((call) => ({
+                type: "tool_use" as const,
+                id: call.id,
+                name: call.name,
+                input: call.input,
+              })),
+            ],
+          } as CoreModelMessage,
+          toolResultsMessage(toolCalls, results),
+        ],
+        trace,
+      ),
   };
 }
 
@@ -329,11 +479,15 @@ async function sendChatCompletions(
 export async function startEvalConversation(
   mode: string,
   messages: readonly CoreModelMessage[],
+  trace: EvalTrace,
+  cwd = repoRoot,
 ): Promise<EvalTurn> {
-  const { systemPrompt, modeBlock, tools } = await buildPromptAndTools(mode);
+  const { systemPrompt, modeBlock, tools, evidence } =
+    await buildPromptAndTools(mode, cwd);
+  trace.evidence = evidence;
   const conversation = withModeBlock(messages, modeBlock);
   if (transport !== "codex") {
-    return await sendChatCompletions(systemPrompt, tools, conversation);
+    return await sendChatCompletions(systemPrompt, tools, conversation, trace);
   }
   const auth = {
     method: "oauth" as const,
@@ -345,7 +499,69 @@ export async function startEvalConversation(
     auth,
     getCodexEndpointConfig(auth, randomUUID()),
   );
-  return await sendCodex(systemPrompt, tools, client, conversation);
+  return await sendCodex(systemPrompt, tools, client, conversation, trace);
+}
+
+export interface Trial extends EvalTrace {
+  taskId: string;
+  run: number;
+  pass: boolean;
+  error?: string;
+}
+
+/** Keep transport errors out of model grades, but never out of coverage. */
+export function summarizeTrials<T extends Trial>(
+  tasks: readonly { id: string; mode: string }[],
+  trials: T[],
+) {
+  const taskIds = tasks.map(({ id }) => id);
+  const scheduled = taskIds.length * evalConfig.runs;
+  const results = trials.map((trial) => ({
+    ...trial,
+    requestCount: trial.usage.length,
+    outcome:
+      trial.error !== undefined
+        ? "infrastructure"
+        : trial.pass
+          ? "passed"
+          : "failed",
+  }));
+  const valid = results.filter((r) => r.outcome !== "infrastructure");
+  const passed = valid.filter((r) => r.pass).length;
+  const profiles = new Set(
+    results.map((r) => r.evidence?.profile).filter(Boolean),
+  );
+  const efforts = new Set(valid.map((r) => r.evidence?.reasoningEffort));
+  const promptProfile = profiles.size === 1 ? [...profiles][0] : "unknown";
+  return {
+    taskIds,
+    taskModes: Object.fromEntries(tasks.map(({ id, mode }) => [id, mode])),
+    results,
+    promptProfile,
+    variant: "shipping",
+    reasoningEffort: efforts.size === 1 ? ([...efforts][0] ?? null) : null,
+    counts: {
+      scheduled,
+      valid: valid.length,
+      passed,
+      failed: valid.length - passed,
+      infrastructure: results.length - valid.length,
+      missing: scheduled - results.length,
+    },
+    passRate: valid.length ? passed / valid.length : null,
+  };
+}
+
+/** Don't persist arbitrary exception messages or provider error bodies. */
+export function evalError(error: unknown): string {
+  if (
+    error instanceof Error &&
+    /^(HTTP \d{3}|Missing chat completion message|Empty chat completion|Model changed during probe)$/.test(
+      error.message,
+    )
+  )
+    return error.message;
+  return "Eval request failed";
 }
 
 export function harnessRevision(): string | undefined {
@@ -365,9 +581,22 @@ export function harnessRevision(): string | undefined {
  * the repository-relative path.
  */
 export async function writeEvalReport(
-  kind: string,
+  kind: "routing" | "todos",
   fields: Record<string, unknown>,
 ): Promise<string> {
+  // Fingerprint the tasks and grading logic, not just their stable public IDs.
+  // TODO grading also consumes the shared tool-call helpers in goldenTasks.
+  const files = [
+    "goldenTasks.ts",
+    ...(kind === "todos" ? ["todoTasks.ts"] : []),
+    kind === "todos" ? "todoEval.eval.ts" : "routingEval.eval.ts",
+  ];
+  const sources = await Promise.all(
+    files.map((file) =>
+      fs.readFile(path.join(repoRoot, "src/evals", file), "utf8"),
+    ),
+  );
+  const suiteHash = hash(sources.join("\0"));
   const reportDir = env.AGENTLINK_EVAL_REPORT_DIR
     ? path.resolve(repoRoot, env.AGENTLINK_EVAL_REPORT_DIR)
     : path.join(repoRoot, "telemetry-reports", "evals");
@@ -380,15 +609,15 @@ export async function writeEvalReport(
     reportPath,
     JSON.stringify(
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         kind,
+        suiteHash,
         generatedAt: new Date().toISOString(),
         label: evalConfig.label,
         model,
         family: evalConfig.family,
         transport,
-        reasoningEffort: evalConfig.reasoningEffort ?? null,
-        promptProfile: resolvedProfile,
+        requestedReasoningEffort: evalConfig.reasoningEffort ?? null,
         harnessRevision: harnessRevision(),
         runs: evalConfig.runs,
         ...fields,

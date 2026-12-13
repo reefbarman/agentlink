@@ -437,15 +437,28 @@ test("routing summary keeps the latest report per model and profile and excludes
   assert.equal(a.responses, 3);
   assert.equal(a.errors, 1);
   assert.equal(a.passRate, 0.5);
+  assert.equal(a.comparisonEligible, false);
+  assert.deepEqual(a.counts, {
+    scheduled: null,
+    valid: 2,
+    passed: 1,
+    failed: 1,
+    missing: null,
+    infrastructure: 1,
+  });
   assert.deepEqual(
     taskRows.find((row) => row.label === "a" && row.task === "t1"),
     {
       label: "a",
       promptProfile: "compatibility",
+      variant: null,
+      configuration: "compatibility",
       task: "t1",
       passed: 1,
       valid: 1,
       passRate: 1,
+      coverage: "1/? valid, ? missing, 1 infrastructure",
+      comparison: "Ineligible (not schema v3)",
     },
   );
 });
@@ -509,8 +522,10 @@ test("report renders tables, vega-lite charts and HTML from bench output", () =>
   assert.equal(buildCharts(routing, endToEnd).length, 4);
   const markdown = fs.readFileSync(path.join(outDir, "summary.md"), "utf8");
   assert.match(markdown, /\| small-ts-bugfix \| a \| 1\/1 \|/);
+  assert.match(markdown, /Ineligible \(not schema v3\)/);
   assert.equal(markdown.match(/```vega-lite/g)?.length, 4);
   const html = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+  assert.match(html, /Ineligible \(not schema v3\)/);
   assert.match(html, /vegaEmbed\(/);
   // Three CDN scripts plus the inline one: embedded data cannot close a tag.
   assert.equal(html.match(/<\/script>/g)?.length, 4);
@@ -592,7 +607,7 @@ test("report shows TODO eval results and per-attempt TODO counts", () => {
   assert.match(markdown, /## TODO decision points/);
   assert.match(
     markdown,
-    /\| a \| reasoning \| chat-completions \| 100% \| 1 \| 1 \| 3 \|/,
+    /\| a \| reasoning \| chat-completions \| 100% \| 1 \| 1\/\? valid, \? missing, 0 infrastructure \| Ineligible \(not schema v3\) \| unknown \| 3 \|/,
   );
   assert.match(markdown, /\| 3 \| 3 \| 1\/1 \|/);
   assert.match(markdown, /TODO decision pass rate by probe/);

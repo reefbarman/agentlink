@@ -6,7 +6,7 @@ The bench has three parts:
 
 | Part                 | What it measures                                                                                                                                                                     | How it runs                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| **Routing**          | Whether the model picks the right tool on its first reply, across 14 probes (`src/evals/goldenTasks.ts`). Tools are not executed.                                                    | Fully automated                                             |
+| **Routing**          | Whether the first action uses an appropriate tool and target across 15 probes (`src/evals/goldenTasks.ts`). Tools are not executed.                                                  | Fully automated                                             |
 | **TODO decisions**   | Whether the model starts, updates and finishes TODO lists in proportion to the task, across 10 scripted mid-task decision points (`src/evals/todoTasks.ts`). Tools are not executed. | Fully automated                                             |
 | **End-to-end tasks** | Whether the model actually completes a small coding task in a VS Code chat, and how many requests, tool calls, tokens and TODO-only requests it uses.                                | Fully automated with `bench:run` (or by hand if you prefer) |
 
@@ -79,6 +79,21 @@ It takes the same options as `bench:routing` and writes reports to `telemetry-re
 - Finishing ticks the list off through `set_task_status` `completeTodos`, never a separate final `todo_write`.
 
 The report counts **TODO-only replies**: replies whose only tool call was `todo_write`. Each one costs a whole model request for bookkeeping. To run one model without the bench, use `npm run eval:todos` with the same `AGENTLINK_EVAL_*` variables as `npm run eval:routing` (see `src/evals/evalModelClient.ts`).
+
+### Checking a pair of probe reports (offline)
+
+Use the exact routing or TODO JSON files, not the latest score for each model:
+
+```sh
+node scripts/model-bench/bench.mjs compare-probes before.json after.json
+```
+
+The command checks whether the two runs can be compared, not which prompt wins. It exits nonzero for incomplete, legacy or mismatched pairs. Use the same task selection, repeat count, model, transport, effort, tools and workspace. Keep local instructions and skills fixed. Two runs with the same profile and variant should have matching prompt fingerprints. A deliberate profile change should change the rendered prompt. Review individual lost routes even when the overall score is high.
+
+- Schema v3 records the suite digest, per-case resolved profile and source, hashes of the system prompt, conversation mode and inline catalogue, estimated section sizes and per-request usage. The catalogue hash is taken before provider translation. The current variant is `shipping`. `requestedReasoningEffort` is not proof of effective effort: chat completions does not send it.
+- `usage` has one entry per dispatch, including retries and follow-ups. Input includes cache reads and writes, so don't add those again. `null` means unknown, not zero. A valid behaviour comparison does not imply comparable cost when usage is missing.
+- Pass rate is passes divided by valid trials, not scheduled trials. Infrastructure failures and missing trials invalidate a pair. A model failing a probe is a valid observation. The multi-model runner allows low scores for exploration; check coverage before interpreting them. Older reports are still readable, but may have combined a reasoning system prompt with compatibility mode instructions.
+- Keep reports local: they contain model reply excerpts and tool arguments. The new fingerprints do not require storing the system prompt or mode text.
 
 ## Step 2: End-to-end tasks (automated)
 
@@ -294,8 +309,8 @@ Point `--models <file>` or `MODEL_BENCH_MODELS` at a private copy for endpoints 
 
 ## Limits
 
-- **Routing sends one request per probe.** For Claude it goes through Meridian's chat-completions API rather than the VS Code provider. For Codex it uses AgentLink's production Codex request builder over HTTP, so it's close to what VS Code sends, but it's still a single first turn.
-- **A TODO-only first reply gets one follow-up turn.** If the first reply only calls `todo_write`, routing answers it with a stub result and grades the next reply too. GPT sol models on Codex sign-in can make only one tool call per reply (the backend rejects `parallel_tool_calls=true` with HTTP 400), so without this they'd fail every probe where the prompt also asks for a TODO list. Reports count these as `followUps`.
+- **Routing measures the first action, not task completion.** It builds both instruction blocks with the same resolved profile, Approve for Me on and a fixed inline catalogue without connected MCP tools. Claude uses Meridian's chat-completions API rather than the VS Code provider. Codex uses the production Codex request builder over HTTP. These are probes, not full editor sessions.
+- **A TODO-only first reply gets one follow-up turn in routing.** Routing answers `todo_write` with a stub result and grades both replies together, so single-call transports can still take a real action. Reports count these as `followUps`. TODO decision probes grade only the next reply. An appropriate final check is not proof the task finished.
 - **`bench:run` drives the VS Code window you're using.** It opens background tabs and edits the fixture work folder. Avoid editing in that folder, or switching that window's approval settings, while it runs.
 - **The evaluated agent runs in this repo.** It can read `AGENTS.md` and, in principle, the bench's own checks and reference fixes.
 - **The tasks are small** and their checks and reference fixes live in this repo, where a model could find them. Treat results as directional, not a public ranking.

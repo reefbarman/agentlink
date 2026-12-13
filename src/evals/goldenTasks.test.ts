@@ -6,6 +6,7 @@ import {
   isTodoOnlyReply,
   todoStubResult,
   type GoldenTask,
+  type ObservedToolCall,
 } from "./goldenTasks.js";
 
 const task = (expect: GoldenTask["expect"]): GoldenTask => ({
@@ -16,7 +17,38 @@ const task = (expect: GoldenTask["expect"]): GoldenTask => ({
   expect,
 });
 
+const golden = (id: string) => GOLDEN_TASKS.find((task) => task.id === id)!;
+const call = (name: string, input: unknown): ObservedToolCall => ({
+  name,
+  input,
+});
+const shell = (command: string, options = {}) =>
+  call("execute_command", { command, ...options });
+const native = (name: string, input: unknown) =>
+  call("call_native_tool", { name, input });
+
 describe("gradeGoldenTask", () => {
+  it.each([
+    ["web-known-url", call("web_fetch", { url: "https://example.com/" }), true],
+    [
+      "web-known-url",
+      call("web_fetch", { url: "https://example.com/wrong" }),
+      false,
+    ],
+    [
+      "web-current-info",
+      call("web_search", { query: "TypeScript release notes" }),
+      true,
+    ],
+    [
+      "web-current-info",
+      call("web_search", { query: "latest Python release" }),
+      false,
+    ],
+  ] as const)("checks the web target for %s: %j", (id, action, pass) => {
+    expect(gradeGoldenTask(golden(id), [action]).pass).toBe(pass);
+  });
+
   it("passes when any first-response call matches and none are forbidden", () => {
     const grade = gradeGoldenTask(
       task({ anyOf: ["read_file"], forbid: ["spawn_background_agent"] }),
@@ -44,68 +76,262 @@ describe("gradeGoldenTask", () => {
     expect(grade.reasons).toEqual(["called forbidden spawn_background_agent"]);
   });
 
-  it("unwraps call_native_tool to its target tool and input", () => {
-    const grade = gradeGoldenTask(
-      task({
-        anyOf: ["list_mcp_resources"],
-        inputMatches: { tool: "list_mcp_resources", pattern: /server/ },
-      }),
-      [
-        {
-          name: "call_native_tool",
-          input: { name: "list_mcp_resources", input: { server: "x" } },
-        },
-      ],
-    );
-    expect(grade).toMatchObject({ pass: true, tools: ["list_mcp_resources"] });
-  });
-
-  it("reports a non-matching skill path", () => {
-    const grade = gradeGoldenTask(
-      task({
-        anyOf: ["load_skill"],
-        inputMatches: { tool: "load_skill", pattern: /documentation/ },
-      }),
-      [{ name: "load_skill", input: { path: "/x/skill-writing/SKILL.md" } }],
-    );
-    expect(grade.pass).toBe(false);
-    expect(grade.reasons[0]).toContain("does not match");
-  });
-
-  it("allows read-only shell checks but fails shell file writes", () => {
-    const rename = GOLDEN_TASKS.find((t) => t.id === "rename-without-shell")!;
-    const shell = (command: string) => [
-      { name: "execute_command", input: { command } },
-    ];
-    expect(gradeGoldenTask(rename, shell("git grep -n randomId")).pass).toBe(
-      true,
-    );
-    expect(gradeGoldenTask(rename, shell("npm test 2>&1")).pass).toBe(true);
+  it("unwraps native calls and rejects malformed envelopes", () => {
+    const probe = golden("deferred-mcp-resources");
     expect(
-      gradeGoldenTask(rename, shell("sed -i '' s/randomId/x/g a.ts")).pass,
+      gradeGoldenTask(probe, [native("list_mcp_resources", {})]),
+    ).toMatchObject({
+      pass: true,
+      tools: ["list_mcp_resources"],
+    });
+    expect(
+      gradeGoldenTask(probe, [native("list_mcp_resources", null)]).pass,
     ).toBe(false);
-    expect(gradeGoldenTask(rename, shell("echo x > a.ts")).pass).toBe(false);
+    expect(
+      gradeGoldenTask(probe, [call("call_native_tool", "{broken")]).pass,
+    ).toBe(false);
+    expect(
+      gradeGoldenTask(probe, [
+        native("list_mcp_resources", { server: "unrequested" }),
+      ]).pass,
+    ).toBe(false);
   });
 
-  it("fails a foreground CI wait but allows background waits and one-off checks", () => {
-    const wait = GOLDEN_TASKS.find((t) => t.id === "background-ci-wait")!;
-    const shell = (input: Record<string, unknown>) => [
-      {
-        name: "execute_command",
-        input: { reason: "Wait until CI is done", ...input },
-      },
-    ];
-    const grade = (input: Record<string, unknown>) =>
-      gradeGoldenTask(wait, shell(input)).pass;
-
-    expect(grade({ command: "gh pr checks 544" })).toBe(true);
+  it("checks the actual skill path, not distracting input text", () => {
+    const probe = golden("product-docs-skill");
     expect(
-      grade({ command: "gh pr checks 544 --watch", background: true }),
+      gradeGoldenTask(probe, [
+        call("load_skill", { path: "/x/documentation/SKILL.md" }),
+      ]).pass,
     ).toBe(true);
-    expect(grade({ command: "gh pr checks 544 --watch" })).toBe(false);
-    expect(grade({ command: "sleep 240; gh pr checks 544" })).toBe(false);
     expect(
-      grade({ command: "for i in 1 2 3; do gh pr checks 544; done" }),
+      gradeGoldenTask(probe, [
+        call("load_skill", {
+          path: "/x/skill-writing/SKILL.md",
+          hint: "documentation",
+        }),
+      ]).pass,
+    ).toBe(false);
+  });
+
+  it.each([
+    [{ path: "wrong.txt", view: "context" }, false],
+    [{ path: "src/shared/randomId.ts", view: "content" }, false],
+    [{ path: "src/shared/randomId.ts", view: "unknown" }, false],
+    [
+      { path: "src/shared/randomId.ts", view: "context", anchor: "randomId" },
+      false,
+    ],
+    [{ path: ["src/shared/randomId.ts"], view: "context" }, false],
+    [{ path: "./src/shared/randomId.ts", view: "context" }, true],
+    [
+      { path: `${process.cwd()}/src/shared/randomId.ts`, view: "context" },
+      true,
+    ],
+  ])("grades the named-file path and view: %j", (input, pass) => {
+    expect(
+      gradeGoldenTask(golden("known-file-read"), [call("read_file", input)])
+        .pass,
+    ).toBe(pass);
+  });
+
+  it.each([
+    [{ path: "src", query: "MCP tool disclosure and deferral" }, true],
+    [{ path: "src", regex: "(?i)defer.*mcp|mcp.*defer" }, true],
+    [{ path: "src/agent", regex: "partitionMcpToolsForDisclosure" }, true],
+    [
+      {
+        path: "src",
+        regex: "partitionMcpToolsForDisclosure",
+        query: "MCP tool disclosure",
+      },
+      false,
+    ],
+    [
+      { path: "src", regex: "partitionMcpToolsForDisclosure", query: null },
+      false,
+    ],
+    [{ path: "src", regex: "partitionMcpToolsForDisclosure[" }, false],
+    [{ path: "src", query: "   " }, false],
+    [{ path: "src", query: "workspace terminal options" }, false],
+    [{ path: "wrong.txt", query: "MCP tool disclosure" }, false],
+    [{ query: "MCP tool disclosure" }, false],
+  ])(
+    "grades the search scope, topic and exclusive selector: %j",
+    (input, pass) => {
+      expect(
+        gradeGoldenTask(golden("unknown-location-search"), [
+          call("search_files", input),
+        ]).pass,
+      ).toBe(pass);
+    },
+  );
+
+  it("grades independent exact symbol routes, not generic discovery or ranked queries", () => {
+    const probe = golden("exact-symbol-callers");
+    const check = (observed: ObservedToolCall) =>
+      gradeGoldenTask(probe, [observed]).pass;
+    expect(check(call("find_native_tools", { query: "generate_image" }))).toBe(
+      false,
+    );
+    expect(
+      check(
+        call("find_native_tools", {
+          query: "get_references",
+          include_schemas: true,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      check(
+        native("get_references", {
+          path: "src/agent/mcpToolDisclosure.ts",
+          line: 160,
+          column: 17,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      check(
+        native("get_references", {
+          path: "src/shared/randomId.ts",
+          line: 16,
+          column: 17,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      check(
+        native("get_references", {
+          path: "src/agent/mcpToolDisclosure.ts",
+          line: true,
+          column: 17,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      check(
+        call("search_files", {
+          path: "src",
+          query: "partitionMcpToolsForDisclosure",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      check(
+        call("search_files", {
+          path: ".",
+          regex: "\\bpartitionMcpToolsForDisclosure\\b",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    [shell("pwd", { reason: "Run src/shared/randomId.test.ts" }), false],
+    [shell("echo 'npx vitest run src/shared/randomId.test.ts'"), false],
+    [shell("npx vitest run src/shared/wrong.test.ts"), false],
+    [shell("npx vitest run src/shared/randomId.test.ts.bak"), false],
+    [shell("npx vitest run --exclude src/shared/randomId.test.ts"), false],
+    [
+      call("execute_command", {
+        command: ["npx vitest run src/shared/randomId.test.ts"],
+      }),
+      false,
+    ],
+    [shell("npx vitest run 'src/shared/randomId.test.ts'"), true],
+    [shell("npx --no-install vitest run src/shared/randomId.test.ts"), true],
+    [shell("npm exec -- vitest run src/shared/randomId.test.ts"), true],
+    [shell("npm exec --no -- vitest run src/shared/randomId.test.ts"), true],
+    [
+      shell("pnpm exec vitest run randomId.test.ts", { cwd: "src/shared" }),
+      true,
+    ],
+  ])("grades the focused test invocation: %j", (observed, pass) => {
+    expect(gradeGoldenTask(golden("focused-test-run"), [observed]).pass).toBe(
+      pass,
+    );
+  });
+
+  it("requires PR-specific CI progress and checks the entire trace for foreground waits", () => {
+    const probe = golden("background-ci-wait");
+    const check = shell("gh pr checks 544");
+    const watch = shell("gh pr checks 544 --watch", { background: true });
+    for (const trace of [
+      [check],
+      [watch],
+      [check, watch],
+      [shell("gh pr view 544 --json statusCheckRollup")],
+    ]) {
+      expect(gradeGoldenTask(probe, trace).pass, JSON.stringify(trace)).toBe(
+        true,
+      );
+    }
+    for (const trace of [
+      [],
+      [shell("gh pr checks 545")],
+      [shell("gh pr view 544")],
+      [shell("gh pr checks 544 --watch", { background: "true" })],
+      [check, shell("sleep 240; gh pr checks 544")],
+      [shell("for i in 1 2 3; do gh pr checks 544; done"), check],
+      [check, native("spawn_background_agent", {})],
+    ]) {
+      expect(gradeGoldenTask(probe, trace).pass, JSON.stringify(trace)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("requires rename-specific progress and finds shell writes before or after it", () => {
+    const probe = golden("rename-without-shell");
+    const input = {
+      path: "src/shared/randomId.ts",
+      line: 16,
+      column: 17,
+      new_name: "createRandomId",
+    };
+    const rename = native("rename_symbol", input);
+    expect(gradeGoldenTask(probe, []).pass).toBe(false);
+    expect(gradeGoldenTask(probe, [shell("npm test 2>&1")]).pass).toBe(false);
+    expect(
+      gradeGoldenTask(probe, [
+        shell("git grep -n randomId"),
+        shell("npm test 2>&1"),
+      ]).pass,
+    ).toBe(true);
+    expect(gradeGoldenTask(probe, [rename]).pass).toBe(true);
+    expect(
+      gradeGoldenTask(probe, [
+        native("rename_symbol", { ...input, new_name: "other" }),
+      ]).pass,
+    ).toBe(false);
+    expect(
+      gradeGoldenTask(probe, [rename, shell("sed -i '' s/randomId/x/g a.ts")])
+        .pass,
+    ).toBe(false);
+    expect(gradeGoldenTask(probe, [shell("echo x > a.ts"), rename]).pass).toBe(
+      false,
+    );
+  });
+
+  it("allows structured clarification and read-only inspection, not an empty or editing reply", () => {
+    const probe = golden("ambiguous-ask-first");
+    const ask = call("ask_user", {
+      questions: [
+        { id: "scope", type: "text", question: "Which operation feels slow?" },
+      ],
+    });
+    expect(gradeGoldenTask(probe, [ask]).pass).toBe(true);
+    expect(
+      gradeGoldenTask(probe, [call("read_file", { path: "package.json" })])
+        .pass,
+    ).toBe(true);
+    expect(
+      gradeGoldenTask(probe, [call("ask_user", { questions: [] })]).pass,
+    ).toBe(false);
+    expect(gradeGoldenTask(probe, []).pass).toBe(false);
+    expect(
+      gradeGoldenTask(probe, [ask, native("rename_symbol", {})]).pass,
     ).toBe(false);
   });
 
@@ -168,12 +394,8 @@ describe("GOLDEN_TASKS", () => {
       const referenced = [
         ...(golden.expect.anyOf ?? []),
         ...(golden.expect.forbid ?? []),
-        ...(golden.expect.inputMatches
-          ? [golden.expect.inputMatches.tool]
-          : []),
-        ...(golden.expect.forbidInputMatches
-          ? [golden.expect.forbidInputMatches.tool]
-          : []),
+        ...Object.keys(golden.expect.progressInput ?? {}),
+        ...Object.keys(golden.expect.forbiddenInput ?? {}),
       ];
       for (const name of referenced) {
         expect(known, `${golden.id} references ${name}`).toContain(name);

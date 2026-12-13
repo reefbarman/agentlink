@@ -13,7 +13,10 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   evalConfig,
-  evalPromptProfile,
+  evalError,
+  type EvalTrace,
+  selectEvalTasks,
+  summarizeTrials,
   runWithConcurrency,
   startEvalConversation,
   writeEvalReport,
@@ -26,9 +29,11 @@ import {
   type TodoProbeGrade,
 } from "./todoTasks.js";
 
-const { configured, runs, minPassRate, selectedIds, model } = evalConfig;
+const { configured, runs, minPassRate, model } = evalConfig;
+if (!configured)
+  throw new Error("Missing eval model or provider configuration");
 
-interface RunResult extends TodoProbeGrade {
+interface RunResult extends TodoProbeGrade, EvalTrace {
   taskId: string;
   run: number;
   text: string;
@@ -64,11 +69,16 @@ function withUniqueToolIds(
 
 async function runProbe(probe: TodoProbe, run: number): Promise<RunResult> {
   const startedAt = Date.now();
-  const base = { taskId: probe.id, run, text: "", calls: [] };
+  const base: EvalTrace & { taskId: string; run: number } = {
+    taskId: probe.id,
+    run,
+    usage: [],
+  };
   try {
     const reply = await startEvalConversation(
       probe.mode,
       withUniqueToolIds(probe.messages),
+      base,
     );
     return {
       ...base,
@@ -80,24 +90,24 @@ async function runProbe(probe: TodoProbe, run: number): Promise<RunResult> {
   } catch (error) {
     return {
       ...base,
+      calls: [],
+      text: "",
       pass: false,
       tools: [],
       reasons: ["request failed"],
       todoCalls: 0,
       todoOnly: false,
       durationMs: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
+      error: evalError(error),
     };
   }
 }
 
-describe.skipIf(!configured)("TODO decision-point eval", () => {
+describe("TODO decision-point eval", () => {
   it(
     "starts, updates and finishes TODO lists in proportion to the task",
     async () => {
-      const probes = TODO_PROBES.filter(
-        (probe) => !selectedIds || selectedIds.includes(probe.id),
-      );
+      const probes = selectEvalTasks(TODO_PROBES);
       const results = await runWithConcurrency(
         probes.flatMap((probe) =>
           Array.from(
@@ -113,7 +123,9 @@ describe.skipIf(!configured)("TODO decision-point eval", () => {
         return {
           task: probe.id,
           expects: `${probe.expect.todo}${probe.expect.batched ? ", batched" : ""}`,
-          pass: `${passed}/${probeResults.length}`,
+          pass: `${passed}/${probeResults.filter((r) => r.error === undefined).length}`,
+          infrastructure: probeResults.filter((r) => r.error !== undefined)
+            .length,
           tools: probeResults.map((r) => r.tools.join("+") || "-").join(" | "),
           failures: [
             ...new Set(
@@ -124,22 +136,21 @@ describe.skipIf(!configured)("TODO decision-point eval", () => {
       });
       console.table(rows);
 
-      const valid = results.filter((r) => !r.error);
-      const passRate =
-        valid.filter((r) => r.pass).length / Math.max(1, valid.length);
+      const summary = summarizeTrials(probes, results);
+      const valid = results.filter((r) => r.error === undefined);
       const todoOnlyReplies = valid.filter((r) => r.todoOnly).length;
       const reportPath = await writeEvalReport("todos", {
-        passRate,
+        ...summary,
         todoOnlyReplies,
         todoCalls: valid.reduce((sum, r) => sum + r.todoCalls, 0),
         rows,
-        results,
       });
       console.log(
-        `TODO pass rate ${(passRate * 100).toFixed(1)}%, ${todoOnlyReplies} TODO-only replies (${model}, ${evalPromptProfile()} prompt); report: ${reportPath}`,
+        `TODO (${model}, ${summary.promptProfile} prompt), ${todoOnlyReplies} TODO-only replies; report: ${reportPath}`,
+        summary.counts,
       );
-
-      expect(passRate).toBeGreaterThanOrEqual(minPassRate);
+      expect(summary.counts.valid).toBe(summary.counts.scheduled);
+      expect(summary.passRate).toBeGreaterThanOrEqual(minPassRate);
     },
     10 * 60_000,
   );

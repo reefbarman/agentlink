@@ -54,4 +54,4 @@ run = "open telemetry-reports/model-bench/report/index.html"
 
 [tasks."bench:test"]
 description = "Run the model bench's own tests"
-run = "node --test scripts/model-bench/model-bench.test.mjs"
+run = "node --test scripts/model-bench/*.test.mjs"

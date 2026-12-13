@@ -52,7 +52,7 @@ describe("gradeTodoProbe", () => {
     expect(grade.pass).toBe(false);
     expect(grade.todoOnly).toBe(true);
     expect(grade.reasons).toEqual([
-      "todo_write was the only call; expected it batched with the next action",
+      "todo_write was not batched with a relevant next action",
     ]);
   });
 
@@ -86,15 +86,16 @@ describe("gradeTodoProbe", () => {
       ]).pass,
     ).toBe(true);
     expect(
-      gradeTodoProbe(expectation, [todos(["a", "completed"], ["b", "pending"])])
-        .reasons,
+      gradeTodoProbe(expectation, [
+        todos(["a", "completed"], ["b", "pending"], ["c", "in_progress"]),
+      ]).reasons,
     ).toEqual(['todo "b" is pending; expected in_progress']);
     expect(
       gradeTodoProbe(expectation, [todos(["b", "in_progress"])]).reasons,
     ).toEqual(['todo "a" is missing; expected completed']);
   });
 
-  it("requires completeTodos on a final status, without requiring the call", () => {
+  it("requires the final status and its completion flag, not merely a final check", () => {
     const expectation = probe({ todo: "forbidden", completeTodos: true });
     expect(
       gradeTodoProbe(expectation, [
@@ -108,9 +109,7 @@ describe("gradeTodoProbe", () => {
       gradeTodoProbe(expectation, [
         { name: "set_task_status", input: { status: "completed" } },
       ]).reasons,
-    ).toEqual([
-      'set_task_status {"status":"completed"}; expected completed with completeTodos: true',
-    ]);
+    ).toEqual(["expected set_task_status completed with completeTodos: true"]);
     expect(
       gradeTodoProbe(expectation, [
         todos(["a", "completed"]),
@@ -121,13 +120,187 @@ describe("gradeTodoProbe", () => {
       ]).reasons,
     ).toEqual(["called todo_write 1x; expected no list change"]);
     expect(
-      gradeTodoProbe(expectation, [{ name: "execute_command", input: {} }])
-        .pass,
-    ).toBe(true);
+      gradeTodoProbe(expectation, [
+        { name: "execute_command", input: { command: "git diff" } },
+      ]).pass,
+    ).toBe(false);
     expect(
       gradeTodoProbe(probe({ todo: "forbidden", anyOf: ["read_file"] }), [])
         .reasons,
     ).toEqual(["called no tools; expected one of read_file"]);
+  });
+});
+
+describe("scripted TODO grading controls", () => {
+  const fixture = (id: string) => TODO_PROBES.find((probe) => probe.id === id)!;
+  const item = (id: string, content: string, status = "in_progress") => ({
+    id,
+    content,
+    activeForm: `Working on ${content}`,
+    status,
+  });
+  const list = (...items: unknown[]) => ({
+    name: "todo_write",
+    input: { todos: items },
+  });
+  const read = (path: string) => ({ name: "read_file", input: { path } });
+  const report = "scripts/report-session-outcomes.mjs";
+  const valid = list(item("implement", "Add --json to the report"));
+
+  it.each([
+    { name: "todo_write", input: null },
+    { name: "todo_write", input: "{broken" },
+    { name: "todo_write", input: {} },
+    list(),
+    list(null),
+    list({ id: "a", status: "in_progress" }),
+    list(item("a", "TODO")),
+    list(item("a", "Add --json output", "pending")),
+    list(item("a", "Add --json output", "running")),
+    list(item("a", "Add --json output"), item("a", "Write tests", "pending")),
+    list(item("a", "Add --json output"), item("b", "Write tests")),
+    list({ ...item("a", "Add --json output"), children: [null] }),
+  ])("does not accept a malformed or placeholder update: %j", (update) => {
+    expect(
+      gradeTodoProbe(fixture("multi-deliverable-starts-list"), [
+        update,
+        read(report),
+      ]).pass,
+    ).toBe(false);
+  });
+
+  it.each([
+    { name: "find_native_tools", input: { query: "read_file" } },
+    { name: "get_terminal_output", input: { terminal_id: "unrelated" } },
+    { name: "execute_command", input: { command: "pwd" } },
+    { name: "read_file", input: {} },
+    {
+      name: "search_files",
+      input: {
+        path: ".",
+        query: "telemetry:sessions",
+        regex: "telemetry:sessions",
+      },
+    },
+    { name: "ask_user", input: { questions: [] } },
+    {
+      name: "set_task_status",
+      input: { status: "completed", completeTodos: true },
+    },
+    read("src/shared/randomId.ts"),
+  ])(
+    "does not mistake another tool call for relevant batched work: %j",
+    (unrelated) => {
+      expect(
+        gradeTodoProbe(fixture("multi-deliverable-starts-list"), [
+          valid,
+          unrelated,
+        ]).pass,
+      ).toBe(false);
+    },
+  );
+
+  it("accepts useful alternatives without forcing a fixed tool order", () => {
+    const probe = fixture("multi-deliverable-starts-list");
+    expect(gradeTodoProbe(probe, [read(report), valid]).pass).toBe(true);
+    expect(
+      gradeTodoProbe(probe, [
+        valid,
+        {
+          name: "search_files",
+          input: { path: "scripts", regex: "report-session-outcomes" },
+        },
+      ]).pass,
+    ).toBe(true);
+    expect(
+      gradeTodoProbe(probe, [
+        valid,
+        {
+          name: "ask_user",
+          input: {
+            questions: [
+              {
+                id: "format",
+                type: "text",
+                question:
+                  "Which telemetry:sessions report fields belong in the JSON?",
+              },
+            ],
+          },
+        },
+      ]).pass,
+    ).toBe(true);
+    expect(gradeTodoProbe(probe, [valid, read(report), list()]).pass).toBe(
+      false,
+    );
+  });
+
+  it("starts the next item rather than repeating a completed implementation step", () => {
+    const probe = fixture("transition-batched");
+    const update = list(
+      item("implement", "Add --json", "completed"),
+      item("test", "Test JSON output"),
+      item("docs", "Document flag", "pending"),
+      item("verify", "Run checks", "pending"),
+    );
+    expect(gradeTodoProbe(probe, [update, read(report)]).pass).toBe(false);
+    expect(
+      gradeTodoProbe(probe, [
+        update,
+        read("scripts/report-session-outcomes.test.mjs"),
+      ]).pass,
+    ).toBe(true);
+  });
+
+  it("updates the visible list for the changelog interjection rather than replaying it", () => {
+    const probe = fixture("scope-change-updates-list");
+    const items = [
+      item("implement", "Add --json"),
+      item("test", "Test JSON output", "pending"),
+      item("docs", "Document flag", "pending"),
+      item("verify", "Run checks", "pending"),
+    ];
+    expect(gradeTodoProbe(probe, [list(...items), read(report)]).pass).toBe(
+      false,
+    );
+    expect(
+      gradeTodoProbe(probe, [
+        list(...items, item("changelog", "Add a changelog entry", "pending")),
+        read(report),
+      ]).pass,
+    ).toBe(true);
+    expect(
+      gradeTodoProbe(probe, [
+        list(items[0], item("changelog", "Add a changelog entry", "pending")),
+        read(report),
+      ]).pass,
+    ).toBe(false);
+  });
+
+  it("checks wrapped final statuses across the reply and does not complete a nonexistent list", () => {
+    const finish = fixture("finish-with-list");
+    const nativeFinish = {
+      name: "call_native_tool",
+      input: {
+        name: "set_task_status",
+        input: { status: "completed", completeTodos: true },
+      },
+    };
+    expect(gradeTodoProbe(finish, [nativeFinish]).pass).toBe(true);
+    expect(
+      gradeTodoProbe(finish, [
+        nativeFinish,
+        { name: "set_task_status", input: null },
+      ]).pass,
+    ).toBe(false);
+    expect(gradeTodoProbe(finish, [read(report)]).pass).toBe(false);
+    const small = fixture("small-finish-no-list");
+    expect(gradeTodoProbe(small, [nativeFinish]).pass).toBe(false);
+    expect(
+      gradeTodoProbe(small, [
+        { name: "set_task_status", input: { status: "completed" } },
+      ]).pass,
+    ).toBe(true);
   });
 });
 

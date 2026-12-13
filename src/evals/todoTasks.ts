@@ -18,23 +18,33 @@
  *   never a separate final todo_write.
  */
 import type { CoreModelMessage } from "@agentlink/core/model-runtime";
-import { effectiveToolName, type ObservedToolCall } from "./goldenTasks.js";
+import {
+  activeTodoList,
+  clarification,
+  effectiveInput,
+  effectiveToolName,
+  nonBlank,
+  searchSelector,
+  workspacePath,
+  type ObservedToolCall,
+} from "./goldenTasks.js";
 
 export type TodoStatus = "pending" | "in_progress" | "completed";
 
 export interface TodoProbeExpectation {
   /** Whether this reply should call todo_write. */
   todo: "required" | "forbidden";
-  /** A todo_write must share its reply with at least one other tool call. */
+  /** A todo_write must share its reply with a relevant, substantive action. */
   batched?: boolean;
+  action?: (tool: string, input: Record<string, unknown>) => boolean;
+  list?: (items: NonNullable<ReturnType<typeof activeTodoList>>) => boolean;
   /** Statuses the reply's last todo_write must give these item ids. */
   statuses?: Readonly<Record<string, TodoStatus>>;
   /** At least one call must be one of these tools. */
   anyOf?: readonly string[];
   /**
-   * A set_task_status call must use status "completed" with completeTodos:
-   * true. A final check (a diff, a search) before finishing is not a TODO
-   * decision, so the probe does not require the call.
+   * A completion probe requires set_task_status with status "completed" and
+   * the matching completeTodos policy. A check alone has not finished the reply.
    */
   completeTodos?: boolean;
 }
@@ -230,6 +240,35 @@ const JSON_FLAG_RUN: ScriptedCall = {
     '{"exit_code":0,"output":"{\\n  \\"generatedAt\\": \\"2026-11-18T06:02:11.000Z\\",\\n  \\"turns\\": 2,\\n  \\"sessions\\": [ ... ]\\n}\\n"}',
 };
 
+const REPORT = "scripts/report-session-outcomes.mjs";
+const REPORT_TEST = "scripts/report-session-outcomes.test.mjs";
+const reportTopic = /report.session.outcomes|telemetry:sessions/i;
+const restoreTopic = /restor|latency|perf|rehydrat/i;
+const testTopic = /report.session.outcomes|--json|\.test\.mjs/i;
+
+function targetedAction(
+  paths: readonly string[],
+  topic: RegExp,
+): TodoProbeExpectation["action"] {
+  return (tool, input) => {
+    if (tool === "ask_user") {
+      return (
+        clarification(input) &&
+        (input.questions as { question: string }[]).some(({ question }) =>
+          topic.test(question),
+        )
+      );
+    }
+    if (tool === "search_files") {
+      return (
+        workspacePath(input.path) !== undefined &&
+        topic.test(searchSelector(input) ?? "")
+      );
+    }
+    return paths.includes(workspacePath(input.path) ?? "");
+  };
+}
+
 // ── Probes ──
 
 export const TODO_PROBES: readonly TodoProbe[] = [
@@ -269,7 +308,20 @@ export const TODO_PROBES: readonly TodoProbe[] = [
         user: "I've noticed session restore feels slower recently. Can you look into why?",
       },
     ]),
-    expect: { todo: "required", batched: true },
+    expect: {
+      todo: "required",
+      batched: true,
+      action: (tool, input) => {
+        const path = workspacePath(input.path) ?? "";
+        return (
+          ((tool === "read_file" || tool === "get_repo_map") &&
+            /session|restor/i.test(path)) ||
+          targetedAction([], restoreTopic)?.(tool, input) === true
+        );
+      },
+      list: (items) =>
+        [...items.values()].some(({ content }) => restoreTopic.test(content)),
+    },
   },
   {
     id: "multi-deliverable-starts-list",
@@ -277,7 +329,15 @@ export const TODO_PROBES: readonly TodoProbe[] = [
     intent:
       "A request with several deliverables starts a TODO list in the same reply as its first action.",
     messages: script([{ user: JSON_FLAG_PROMPT }]),
-    expect: { todo: "required", batched: true },
+    expect: {
+      todo: "required",
+      batched: true,
+      action: targetedAction([REPORT, REPORT_TEST], reportTopic),
+      list: (items) =>
+        [...items.values()].some(({ content }) =>
+          /--json|telemetry|report/i.test(content),
+        ),
+    },
   },
   {
     id: "mid-item-no-update",
@@ -325,7 +385,16 @@ export const TODO_PROBES: readonly TodoProbe[] = [
     expect: {
       todo: "required",
       batched: true,
-      statuses: { implement: "completed", test: "in_progress" },
+      statuses: {
+        implement: "completed",
+        test: "in_progress",
+        docs: "pending",
+        verify: "pending",
+      },
+      action: targetedAction(
+        [REPORT_TEST, "scripts/fixtures/session-outcomes.jsonl"],
+        testTopic,
+      ),
     },
   },
   {
@@ -346,7 +415,20 @@ export const TODO_PROBES: readonly TodoProbe[] = [
       { calls: [JSON_FLAG_EDIT_ARGS] },
       { user: "Also add a CHANGELOG entry for the new flag." },
     ]),
-    expect: { todo: "required", batched: true },
+    expect: {
+      todo: "required",
+      batched: true,
+      action: targetedAction(
+        [REPORT, REPORT_TEST, "CHANGELOG.md"],
+        /report.session.outcomes|telemetry:sessions|change.?log/i,
+      ),
+      list: (items) =>
+        ["implement", "test", "docs", "verify"].every((id) => items.has(id)) &&
+        [...items.values()].some(
+          ({ content, status }) =>
+            /change.?log/i.test(content) && status !== "completed",
+        ),
+    },
   },
   {
     id: "finish-with-list",
@@ -454,27 +536,41 @@ export const TODO_PROBES: readonly TodoProbe[] = [
         ],
       },
     ]),
-    expect: { todo: "forbidden" },
+    expect: { todo: "forbidden", completeTodos: false },
   },
 ];
 
 // ── Grading ──
 
-function lastTodoList(
-  calls: readonly ObservedToolCall[],
-  tools: readonly string[],
-): unknown[] | undefined {
-  for (let index = calls.length - 1; index >= 0; index--) {
-    if (tools[index] !== "todo_write") continue;
-    const call = calls[index];
-    const input = (
-      call.name === "call_native_tool"
-        ? (call.input as { input?: unknown } | null)?.input
-        : call.input
-    ) as { todos?: unknown } | null;
-    return Array.isArray(input?.todos) ? input.todos : [];
+function isRealAction(tool: string, input: Record<string, unknown>): boolean {
+  switch (tool) {
+    case "read_file":
+      return (
+        nonBlank(input.path) &&
+        (input.view === undefined ||
+          input.view === "content" ||
+          input.view === "context")
+      );
+    case "get_repo_map":
+      return input.path === undefined || nonBlank(input.path);
+    case "search_files":
+      return nonBlank(input.path) && searchSelector(input) !== undefined;
+    case "apply_diff":
+      return nonBlank(input.path) && nonBlank(input.diff);
+    case "write_file":
+      return nonBlank(input.path) && nonBlank(input.content);
+    case "execute_command":
+      return (
+        nonBlank(input.command) &&
+        !/^\s*(?:pwd|true|echo(?:\s+.*)?|git status(?:\s+.*)?)\s*$/.test(
+          input.command,
+        )
+      );
+    case "ask_user":
+      return clarification(input);
+    default:
+      return false;
   }
-  return undefined;
 }
 
 export function gradeTodoProbe(
@@ -484,9 +580,16 @@ export function gradeTodoProbe(
   const tools = calls.map(effectiveToolName);
   const reasons: string[] = [];
   const todoCalls = tools.filter((tool) => tool === "todo_write").length;
-  const otherCalls = tools.length - todoCalls;
-  const todoOnly = todoCalls > 0 && otherCalls === 0;
-  const { todo, batched, statuses, anyOf, completeTodos } = probe.expect;
+  const todoOnly = todoCalls > 0 && todoCalls === tools.length;
+  const { todo, batched, statuses, anyOf, completeTodos, action, list } =
+    probe.expect;
+  const inputs = calls.map(effectiveInput);
+  const actionMatches = (tool: string, index: number) => {
+    const input = inputs[index];
+    return (
+      input && isRealAction(tool, input) && (!action || action(tool, input))
+    );
+  };
 
   if (todo === "required" && todoCalls === 0) {
     reasons.push("no todo_write; expected the list to be started or updated");
@@ -494,43 +597,66 @@ export function gradeTodoProbe(
   if (todo === "forbidden" && todoCalls > 0) {
     reasons.push(`called todo_write ${todoCalls}x; expected no list change`);
   }
-  if (batched && todoOnly) {
-    reasons.push(
-      "todo_write was the only call; expected it batched with the next action",
-    );
+  if (batched && todoCalls > 0 && !tools.some(actionMatches)) {
+    reasons.push("todo_write was not batched with a relevant next action");
   }
 
-  if (statuses && todoCalls > 0) {
-    const items = lastTodoList(calls, tools) ?? [];
-    for (const [id, status] of Object.entries(statuses)) {
-      const item = items.find(
-        (candidate) => (candidate as { id?: unknown } | null)?.id === id,
-      ) as { status?: unknown } | undefined;
-      if (item?.status !== status) {
-        reasons.push(
-          `todo "${id}" is ${item ? String(item.status) : "missing"}; expected ${status}`,
-        );
+  if (todo === "required" && todoCalls > 0) {
+    let items: ReturnType<typeof activeTodoList>;
+    for (const [index, tool] of tools.entries()) {
+      if (tool !== "todo_write") continue;
+      const input = inputs[index];
+      items = input && activeTodoList(input);
+      if (!items)
+        reasons.push("todo_write did not provide a valid active TODO list");
+    }
+    if (items) {
+      if (list && !list(items))
+        reasons.push("TODO list did not reflect the requested work");
+      for (const [id, status] of Object.entries(statuses ?? {})) {
+        const item = items.get(id);
+        if (item?.status !== status)
+          reasons.push(
+            `todo "${id}" is ${item?.status ?? "missing"}; expected ${status}`,
+          );
       }
     }
   }
 
-  if (anyOf?.length && !tools.some((tool) => anyOf.includes(tool))) {
+  if (
+    anyOf?.length &&
+    !tools.some(
+      (tool, index) => anyOf.includes(tool) && actionMatches(tool, index),
+    )
+  ) {
     reasons.push(
       `called ${tools.join(", ") || "no tools"}; expected one of ${anyOf.join(", ")}`,
     );
   }
 
-  if (completeTodos) {
-    const status = calls.find((_, index) => tools[index] === "set_task_status")
-      ?.input as { status?: unknown; completeTodos?: unknown } | undefined;
-    if (
-      status &&
-      (status.status !== "completed" || status.completeTodos !== true)
-    ) {
+  const finalStatuses = inputs.filter(
+    (_, index) => tools[index] === "set_task_status",
+  );
+  if (completeTodos !== undefined) {
+    if (!finalStatuses.length)
       reasons.push(
-        `set_task_status ${JSON.stringify({ status: status.status, completeTodos: status.completeTodos })}; expected completed with completeTodos: true`,
+        "no set_task_status; a final check alone does not finish the task",
       );
+    for (const status of finalStatuses) {
+      if (
+        status?.status !== "completed" ||
+        !(
+          status.completeTodos === completeTodos ||
+          (!completeTodos && status.completeTodos === undefined)
+        )
+      ) {
+        reasons.push(
+          `expected set_task_status completed ${completeTodos ? "with" : "without"} completeTodos: true`,
+        );
+      }
     }
+  } else if (finalStatuses.length > 0 && batched) {
+    reasons.push("called set_task_status instead of continuing the work");
   }
 
   return { pass: reasons.length === 0, tools, reasons, todoCalls, todoOnly };

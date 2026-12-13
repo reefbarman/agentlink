@@ -5,6 +5,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { inspectProbeReport } from "./probeComparison.mjs";
 
 const EMPTY_EVAL = { rows: [], taskRows: [] };
 
@@ -33,54 +34,70 @@ export function loadAttempts(benchDir) {
 }
 
 /**
- * Latest live-eval report per (label, prompt profile); older ones are
- * history. Used for routing and TODO eval reports, which share a shape.
+ * Latest live-eval report per (label, prompt profile, variant). Used for routing
+ * and TODO reports. Exploratory pass rates are not paired comparisons.
  */
-export function summarizeRouting(reports) {
+export function summarizeRouting(reports, expectedKind) {
   const latest = new Map();
   for (const report of reports) {
-    const label = report.label ?? report.model;
-    const key = `${label}\0${report.promptProfile ?? "default"}`;
+    const key = JSON.stringify([
+      report.label ?? report.model,
+      report.promptProfile,
+      report.variant,
+    ]);
     latest.set(key, report);
   }
   const rows = [];
   const taskRows = [];
   for (const report of latest.values()) {
     const label = report.label ?? report.model;
-    const results = report.results ?? [];
-    const errors = results.filter((result) => result.error).length;
-    const valid = results.length - errors;
-    const passed = results.filter((result) => result.pass).length;
+    const { counts, tasks, issues } = inspectProbeReport(report, expectedKind);
+    const promptProfile = report.promptProfile ?? "default";
+    const variant = report.variant ?? null;
+    const comparisonEligible = issues.length === 0;
+    const configuration =
+      variant === null ? promptProfile : `${promptProfile} / ${variant}`;
+    const comparison = comparisonEligible
+      ? "Eligible to pair"
+      : report.schemaVersion === 3
+        ? "Ineligible"
+        : "Ineligible (not schema v3)";
     rows.push({
       label,
       model: report.model,
-      promptProfile: report.promptProfile ?? "default",
+      promptProfile,
+      variant,
+      configuration,
       transport: report.transport ?? "chat-completions",
       reasoningEffort: report.reasoningEffort ?? null,
       harnessRevision: report.harnessRevision ?? null,
       generatedAt: report.generatedAt ?? null,
-      tasks: report.rows?.length ?? 0,
-      responses: results.length,
-      errors,
-      passed,
-      passRate: valid > 0 ? passed / valid : null,
+      tasks: tasks.size,
+      responses: Array.isArray(report.results) ? report.results.length : 0,
+      errors: counts.infrastructure,
+      passed: counts.passed,
+      passRate: counts.valid > 0 ? counts.passed / counts.valid : null,
+      counts,
+      coverage: coverageLabel(counts),
+      comparison,
+      comparisonEligible,
+      comparisonIssues: issues,
       todoOnlyReplies: report.todoOnlyReplies ?? null,
       file: report.file,
     });
-    for (const taskId of new Set(results.map((result) => result.taskId))) {
-      const taskResults = results.filter(
-        (result) => result.taskId === taskId && !result.error,
-      );
+    for (const [taskId, coverage] of tasks) {
+      const { valid, passed } = coverage;
       taskRows.push({
         label,
-        promptProfile: report.promptProfile ?? "default",
+        promptProfile,
+        variant,
+        configuration,
         task: taskId,
-        passed: taskResults.filter((result) => result.pass).length,
-        valid: taskResults.length,
-        passRate: taskResults.length
-          ? taskResults.filter((result) => result.pass).length /
-            taskResults.length
-          : null,
+        passed,
+        valid,
+        passRate: valid ? passed / valid : null,
+        coverage: coverageLabel(coverage),
+        comparison,
       });
     }
   }
@@ -187,7 +204,7 @@ function passRateHeatmap(title, evalSummary) {
       data: {
         values: evalSummary.taskRows.map((row) => ({
           ...row,
-          series: `${row.label} (${row.promptProfile})`,
+          series: `${row.label} (${row.configuration})`,
         })),
       },
       mark: "rect",
@@ -200,7 +217,7 @@ function passRateHeatmap(title, evalSummary) {
           scale: { domain: [0, 1], scheme: "redyellowgreen" },
           title: "Pass rate",
         },
-        tooltip: ["series", "task", "passed", "valid"],
+        tooltip: ["series", "task", "passed", "coverage", "comparison"],
       },
     },
   };
@@ -217,7 +234,7 @@ export function buildCharts(routing, endToEnd, todos = EMPTY_EVAL) {
         mark: "bar",
         encoding: {
           y: { field: "label", type: "nominal", title: null },
-          yOffset: { field: "promptProfile" },
+          yOffset: { field: "configuration" },
           x: {
             field: "passRate",
             type: "quantitative",
@@ -225,14 +242,14 @@ export function buildCharts(routing, endToEnd, todos = EMPTY_EVAL) {
             scale: { domain: [0, 1] },
             axis: { format: "%" },
           },
-          color: { field: "promptProfile", title: "Prompt profile" },
+          color: { field: "configuration", title: "Profile / variant" },
           tooltip: [
             "label",
             "model",
-            "promptProfile",
+            "configuration",
             "passed",
-            "responses",
-            "errors",
+            "coverage",
+            "comparison",
             "harnessRevision",
           ],
         },
@@ -303,30 +320,39 @@ export function buildCharts(routing, endToEnd, todos = EMPTY_EVAL) {
   return charts;
 }
 
-const TODO_EVAL_HEADERS = [
+const PROBE_HEADERS = [
   "Model",
-  "Profile",
+  "Profile / variant",
   "Transport",
   "Pass rate",
   "Passed",
-  "Responses",
-  "TODO-only replies",
-  "Errors",
+  "Coverage",
+  "Comparison eligibility",
   "Revision",
 ];
+const TODO_EVAL_HEADERS = [...PROBE_HEADERS, "TODO-only replies"];
+const PROBE_NOTE =
+  "Latest report per model, profile and variant. Scores are exploratory and use valid responses only. For paired validation, run bench.mjs compare-probes with two report JSON files.";
 
-function todoEvalCells(row) {
+function probeCells(row) {
   return [
     row.label,
-    row.promptProfile,
+    row.configuration,
     transportLabel(row),
     percent(row.passRate),
     row.passed,
-    row.responses,
-    row.todoOnlyReplies ?? "n/a",
-    row.errors,
+    row.coverage,
+    row.comparison,
     row.harnessRevision ?? "unknown",
   ];
+}
+
+function todoEvalCells(row) {
+  return [...probeCells(row), row.todoOnlyReplies ?? "n/a"];
+}
+
+function coverageLabel({ valid, scheduled, missing, infrastructure }) {
+  return `${valid}/${scheduled ?? "?"} valid, ${missing ?? "?"} missing, ${infrastructure} infrastructure`;
 }
 
 export function renderMarkdown({
@@ -342,35 +368,10 @@ export function renderMarkdown({
     `Generated ${generatedAt}.`,
     ``,
   ];
+  if (routing.rows.length || todos.rows.length) lines.push(PROBE_NOTE, ``);
   lines.push(`## First-turn routing`, ``);
   if (routing.rows.length) {
-    lines.push(
-      table(
-        [
-          "Model",
-          "Profile",
-          "Transport",
-          "Pass rate",
-          "Passed",
-          "Responses",
-          "Errors",
-          "Revision",
-        ],
-        routing.rows.map((row) => [
-          row.label,
-          row.promptProfile,
-          transportLabel(row),
-          percent(row.passRate),
-          row.passed,
-          row.responses,
-          row.errors,
-          row.harnessRevision ?? "unknown",
-        ]),
-      ),
-      ``,
-      `Latest report per model and profile. Errors are excluded from the pass rate.`,
-      ``,
-    );
+    lines.push(table(PROBE_HEADERS, routing.rows.map(probeCells)), ``);
   } else {
     lines.push(`No routing reports yet. Run \`mise run bench:routing\`.`, ``);
   }
@@ -483,30 +484,9 @@ th { background: #f4f4f4; }
 </head>
 <body>
 <h1>AgentLink model bench</h1>
-<p class="note">Generated ${escapeHtml(generatedAt)}. Routing uses the latest report per model and profile; end-to-end solves are verified by the bench scorer, never the agent's own claim.</p>
-${htmlTable(
-  "First-turn routing",
-  [
-    "Model",
-    "Profile",
-    "Transport",
-    "Pass rate",
-    "Passed",
-    "Responses",
-    "Errors",
-    "Revision",
-  ],
-  routing.rows.map((row) => [
-    row.label,
-    row.promptProfile,
-    transportLabel(row),
-    percent(row.passRate),
-    row.passed,
-    row.responses,
-    row.errors,
-    row.harnessRevision ?? "unknown",
-  ]),
-)}
+<p class="note">Generated ${escapeHtml(generatedAt)}. End-to-end solves are verified by the bench scorer, never the agent's own claim.</p>
+${routing.rows.length || todos.rows.length ? `<p class="note">${escapeHtml(PROBE_NOTE)}</p>` : ""}
+${htmlTable("First-turn routing", PROBE_HEADERS, routing.rows.map(probeCells))}
 ${htmlTable("TODO decision points", TODO_EVAL_HEADERS, todos.rows.map(todoEvalCells))}
 ${htmlTable(
   "End-to-end fixture tasks",
@@ -552,8 +532,11 @@ specs.forEach((spec, index) => vegaEmbed("#chart-" + index, spec, { actions: fal
 }
 
 export function writeReport(benchDir, outDir = path.join(benchDir, "report")) {
-  const routing = summarizeRouting(loadRoutingReports(benchDir));
-  const todos = summarizeRouting(loadRoutingReports(benchDir, "todos"));
+  const routing = summarizeRouting(loadRoutingReports(benchDir), "routing");
+  const todos = summarizeRouting(
+    loadRoutingReports(benchDir, "todos"),
+    "todos",
+  );
   const attempts = loadAttempts(benchDir);
   const endToEnd = summarizeAttempts(attempts);
   const charts = buildCharts(routing, endToEnd, todos);
