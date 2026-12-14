@@ -115,7 +115,15 @@ For `finish-with-list` only, `git diff --check`, `git diff --stat` and `git stat
 
 `commandMatch` separates an exact command (`exact`), other text (`other`), a missing, blank or non-string command (`invalid`) and a non-object input (`malformed-input`). `optionIssues` independently lists `cwd`, `timeout` and/or `extra-field` without saving supplied keys or values. For example, an additional Git flag changes the command match, while a `background` option on an exact command produces `exact` plus `extra-field`. Both stop the campaign.
 
+### Paired schedule (offline only)
+
+Proposal version 2 uses `case-paired-v1`. Each case runs A1 then A2 for repeat 1, A2 then A1 for repeat 2. Cases follow manifest order, routing before TODOs. Each decision finishes its retries and follow-ups before the next starts. A critical stop never waits for the other side. Adjacent requests may share cache, so inspect cache reads separately.
+
+The manifest's `executionOrder` records each dispatched request in order, including retries and continuations. Raw results carry a zero-based `decisionIndex` for the scheduled decision, including any blocked before dispatch. `diagnosticPairs` counts repeats observed in both arms per suite and overall, including ordinary grading failures but excluding a pair interrupted by a stop. These counts never grant eligibility. A stop invalidates both suites even if one already finished. Compare A1 against A2 regardless of dispatch order.
+
 ### Bounded live A/A pilot
+
+The current paired proposal is rejected before authentication. The previous arm-first approval does not cover this schedule. The following describes the legacy runner, not authorisation to launch it.
 
 Only with separate approval for each campaign, run `node scripts/model-bench/bench.mjs aa-live --confirm-48` from the root with existing builds and a Codex sign-in. This consumes real quota. It checks the exact proposal digest, uses an isolated home and serially sends at most 48 model requests including retries and continuations. No proposed tools execute. The first request doubles as the availability check. Inspect `telemetry-reports/aa-live/aa-live-*/manifest.json`, `routing.json` and `todos.json`. If interrupted, do not restart automatically: the limit applies to one invocation, not across launches. The live entry point rejects inherited bench and eval overrides.
 

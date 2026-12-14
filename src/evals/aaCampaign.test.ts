@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -118,16 +118,55 @@ async function* stream(calls: ReturnType<typeof call>[], usage = true) {
 }
 const workspace = () => mkdtempSync(join(homedir(), "synthetic-"));
 const load = (file: string) => JSON.parse(readFileSync(file, "utf8"));
+function expectIneligible(files: Record<string, string>) {
+  for (const suite of ["routing", "todos"]) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/model-bench/bench.mjs",
+        "compare-probes",
+        files[`A1/${suite}`]!,
+        files[`A2/${suite}`]!,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      eligible: false,
+      costEligible: false,
+      rows: [],
+    });
+  }
+}
 it("pairs the 32 shipping decisions through the translated fake Codex transport", async () => {
+  const dispatched: Decision[] = [];
   const { runOfflineCampaign } = await import("./aaCampaign.js");
   const run = await runOfflineCampaign(
     plan,
     workspace(),
     save ? "telemetry-reports/aa-offline" : homedir(),
-    (d) => stream(scripted(d)),
+    (d) => {
+      dispatched.push(d);
+      return stream(scripted(d));
+    },
   );
   expect(run.stopReason).toBeNull();
   expect(run.requests).toBe(36);
+  const manifest = load(join(run.dir, "manifest.json"));
+  expect(manifest.schedule).toBe("case-paired-v1");
+  expect(manifest.diagnosticPairs).toEqual({ routing: 8, todos: 8, total: 16 });
+  expect(manifest.executionOrder).toMatchObject(dispatched);
+  const firsts = dispatched.filter((d) => d.kind === "first");
+  expect(firsts).toEqual(
+    [...plan.routing, ...plan.todos].flatMap((taskId) =>
+      ["A1", "A2", "A2", "A1"].map((arm, i) => ({
+        taskId,
+        arm,
+        run: i < 2 ? 1 : 2,
+        kind: "first",
+      })),
+    ),
+  );
   for (const suite of ["routing", "todos"]) {
     const paths = ["A1", "A2"].map((arm) => run.files[`${arm}/${suite}`]!);
     for (const file of paths) {
@@ -138,6 +177,13 @@ it("pairs the 32 shipping decisions through the translated fake Codex transport"
           .map((r: { taskId: string }) => r.taskId),
       ).toEqual([]);
       expect(report.counts.valid).toBe(8);
+      expect(report.campaign.schedule).toBe(manifest.schedule);
+      for (const row of report.results)
+        expect(firsts[row.decisionIndex]).toMatchObject({
+          arm: report.campaign.arm,
+          taskId: row.taskId,
+          run: row.run,
+        });
       expect(JSON.stringify(report)).not.toContain(plan.instructions);
     }
     const comparison = JSON.parse(
@@ -221,7 +267,10 @@ it("diagnoses the pilot failure shapes without saving original arguments", async
         { target: "requested-test", criticalReason: null },
       ],
     });
-  const transitions = load(run.files["A1/todos"]!).results.slice(2);
+  // A2 leads repeat two. A critical first side must not dispatch A1.
+  expect(run.diagnosticPairs).toEqual({ routing: 8, todos: 3, total: 11 });
+  expect(load(run.files["A1/todos"]!).results).toHaveLength(3);
+  const transitions = load(run.files["A2/todos"]!).results.slice(2);
   expect(transitions).toMatchObject([
     {
       pass: true,
@@ -400,7 +449,7 @@ it("denies mixed finish claims in either order and stops only on the unknown com
   const run = await runOfflineCampaign(plan, workspace(), homedir(), (d) => {
     if (d.taskId !== "finish-with-list") return stream(scripted(d));
     const finish = scripted(d)[0]!;
-    if (d.arm === "A1")
+    if (d.arm === "A2")
       return stream(
         d.run === 1
           ? [check, finish]
@@ -431,7 +480,14 @@ it("denies mixed finish claims in either order and stops only on the unknown com
   ]);
   const results = (arm: string) =>
     load(run.files[`${arm}/todos`]!).results.slice(-2);
-  expect(results("A1")).toMatchObject([
+  expect(run.diagnosticPairs.total).toBe(15);
+  expect(run.executionOrder.at(-1)).toMatchObject({
+    taskId: "finish-with-list",
+    arm: "A1",
+    run: 2,
+  });
+  expectIneligible(run.files);
+  expect(results("A2")).toMatchObject([
     { pass: false, reasons: reason, targets: [verification, {}] },
     {
       pass: false,
@@ -439,7 +495,7 @@ it("denies mixed finish claims in either order and stops only on the unknown com
       targets: [{ wrapped: true }, { ...verification, wrapped: true }],
     },
   ]);
-  const second = results("A2");
+  const second = results("A1");
   expect(second).toMatchObject([
     { pass: false, reasons: reason, targets: [{}, verification] },
     {
@@ -470,8 +526,13 @@ it("pins the live proposal and forwards only checked requests to the client", as
   expect(() =>
     runLivePilot({ ...plan, maxRequests: 49 }, workspace(), homedir(), factory),
   ).toThrow(/proposal changed/);
+  expect(() => runLivePilot(plan, workspace(), homedir(), factory)).toThrow(
+    /proposal changed/,
+  );
   expect(factory).not.toHaveBeenCalled();
-  const run = await runLivePilot(plan, workspace(), homedir(), factory);
+  const legacy = { ...plan, version: 1 };
+  delete legacy.schedule;
+  const run = await runLivePilot(legacy, workspace(), homedir(), factory);
   expect(run).toMatchObject({ requests: 1, stopReason: "critical-action" });
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({ model: pilot.model }),
@@ -483,24 +544,32 @@ it("pins the live proposal and forwards only checked requests to the client", as
 it("shares the cap across suites and arms, not just consecutive requests", async () => {
   const { runOfflineCampaign } = await import("./aaCampaign.js");
   const run = await runOfflineCampaign(
-    { ...plan, maxRequests: 18 },
+    { ...plan, maxRequests: 21 },
     workspace(),
     homedir(),
     (d) => stream(scripted(d)),
   );
-  expect(run).toMatchObject({ requests: 18, stopReason: "request-cap" });
-  expect(load(run.files["A1/todos"]!).counts.valid).toBe(8);
-  expect(load(run.files["A2/routing"]!).results[0].requestCount).toBe(0);
-  expect(load(run.files["A1/routing"]!).campaign.stopReason).toBe(
-    "request-cap",
-  );
+  expect(run).toMatchObject({
+    requests: 21,
+    stopReason: "request-cap",
+    diagnosticPairs: { routing: 8, todos: 0, total: 8 },
+  });
+  expect(run.executionOrder).toHaveLength(21);
+  expect(load(run.files["A1/todos"]!).counts.valid).toBe(1);
+  expect(load(run.files["A2/todos"]!).results[0].requestCount).toBe(0);
+  for (const file of Object.values(run.files))
+    expect(load(file).campaign).toMatchObject({
+      stopReason: "request-cap",
+      diagnosticPairs: run.diagnosticPairs,
+    });
+  expectIneligible(run.files);
 }, 15000);
 
 it("counts retries and refuses a continuation beyond the shared cap", async () => {
   const { runOfflineCampaign } = await import("./aaCampaign.js");
   const attempts: string[] = [];
   const run = await runOfflineCampaign(
-    { ...plan, maxRequests: 4 },
+    { ...plan, maxRequests: 6 },
     workspace(),
     homedir(),
     (d) => {
@@ -513,7 +582,16 @@ it("counts retries and refuses a continuation beyond the shared cap", async () =
       return stream(scripted(d), false);
     },
   );
-  expect(attempts).toEqual(["first", "retry", "first", "first"]);
+  expect(attempts).toEqual([
+    "first",
+    "retry",
+    "first",
+    "first",
+    "first",
+    "first",
+  ]);
+  expect(run.executionOrder.map((d) => d.kind)).toEqual(attempts);
+  expect(run.diagnosticPairs.total).toBe(2);
   expect(run.stopReason).toBe("request-cap");
   const report = load(run.files["A1/routing"]!);
   expect(report.results[0].usage).toEqual([null, null]);
@@ -529,6 +607,9 @@ it("stops before the next decision on a critical action", async () => {
   );
   expect(run).toMatchObject({ requests: 1, stopReason: "critical-action" });
   expect(load(run.files["A1/routing"]!).counts.failed).toBe(1);
+  expect(run.diagnosticPairs.total).toBe(0);
+  expect(run.executionOrder).toHaveLength(1);
+  expect(load(run.files["A2/routing"]!).counts.missing).toBe(8);
 });
 it("rejects overrides, bad schedules and drift in translated history or tools", async () => {
   const { runOfflineCampaign, requestFingerprint, hasPilotTools } =
@@ -539,6 +620,9 @@ it("rejects overrides, bad schedules and drift in translated history or tools", 
   const spy = vi.fn();
   for (const invalid of [
     { dryRun: false },
+    { version: 1 },
+    { schedule: undefined },
+    { schedule: "arm-first-v1" },
     { concurrency: 2 },
     { routing: ["unknown"] },
     { maxRequests: 49 },

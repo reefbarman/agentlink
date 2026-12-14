@@ -586,6 +586,13 @@ async function runLivePilot() {
     throw new Error(
       "Expected aa-live --confirm-48 without eval, bench or Git overrides",
     );
+  const proposal = readJson(
+    path.join(REPO_ROOT, "scripts/model-bench/aa.proposed.json"),
+  );
+  if (proposal?.version !== 1 || proposal.schedule !== undefined)
+    throw new Error(
+      "The proposed A/A schedule is offline only; review before live use",
+    );
   const auth = await resolveCodexAuth();
   const result = spawnSync(
     process.execPath,

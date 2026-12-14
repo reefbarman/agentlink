@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "schedule": "case-paired-v1",
   "dryRun": true,
   "models": [
     {
