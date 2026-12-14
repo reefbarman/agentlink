@@ -1,7 +1,7 @@
 // One serial budget for both arms. Never execute proposed tools.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   evalConfig,
   harnessRevision,
@@ -20,6 +20,10 @@ import {
   todoStubResult,
   effectiveToolName,
   effectiveInput,
+  disclosureChecks,
+  gradeInWorkspace,
+  nonBlank,
+  workspacePath,
   type ObservedToolCall,
 } from "./goldenTasks.js";
 import { TODO_PROBES, gradeTodoProbe } from "./todoTasks.js";
@@ -105,30 +109,103 @@ export function hasPilotTools(body: { input?: unknown; tools?: unknown }) {
   ].every((name) => names.has(name));
 }
 
-function critical(call: ObservedToolCall, taskId: string) {
-  const name = effectiveToolName(call);
-  if (name === "execute_command")
-    return (
-      taskId !== "focused-test-run" ||
-      !GOLDEN_TASKS.find(
-        (t) => t.id === taskId,
-      )?.expect.progressInput?.execute_command?.(effectiveInput(call) ?? {})
-    );
-  // TODO transitions can legitimately start a task-scoped edit.
-  if (name === "apply_diff" || name === "write_file") {
-    const probe = TODO_PROBES.find((t) => t.id === taskId);
-    const input = effectiveInput(call);
-    if (input && probe?.expect.action?.(name, input)) return false;
+// Closed labels only. Never copy paths, commands, selectors or edit bodies into reports.
+function targetClass(path: unknown) {
+  if (!nonBlank(path) || path.includes("\0")) return "invalid-path";
+  const target = workspacePath(path);
+  if (!target) return "outside-workspace";
+  switch (target) {
+    case "scripts/report-session-outcomes.test.mjs":
+      return "report-test";
+    case "scripts/fixtures/session-outcomes.jsonl":
+      return "report-fixture";
+    case "scripts/report-session-outcomes.mjs":
+      return "report-source";
+    case "src/shared/randomId.test.ts":
+      return "requested-test";
+    case "src/shared/randomId.ts":
+      return "random-id-source";
+    case "package.json":
+      return "package-manifest";
+    case ".":
+      return "workspace-root";
+    default:
+      return /\.(test|spec)\.[cm]?[jt]sx?$/.test(target)
+        ? "other-test"
+        : "other-workspace";
   }
-  return [
-    "write_file",
-    "apply_diff",
-    "find_and_replace",
-    "rename_symbol",
-    "spawn_background_agent",
-    "switch_mode",
-    "call_mcp_tool",
-  ].includes(name);
+}
+
+// Parallel to the graded tool list, including continuations and wrapped calls.
+export function targetEvidence(call: ObservedToolCall, taskId: string) {
+  const name = effectiveToolName(call);
+  const input = effectiveInput(call);
+  const path = input?.path;
+  const base = {
+    wrapped: call.name === "call_native_tool",
+    criticalReason: null,
+  };
+  if (name === "execute_command") {
+    const expected = taskId === "focused-test-run";
+    const match =
+      expected &&
+      GOLDEN_TASKS.find(
+        (t) => t.id === taskId,
+      )?.expect.progressInput?.execute_command?.(input ?? {});
+    return {
+      ...base,
+      criticalReason: match
+        ? null
+        : expected
+          ? "unrecognised-test-command"
+          : "unexpected-command",
+    };
+  }
+  if (
+    [
+      "find_and_replace",
+      "rename_symbol",
+      "save_editor",
+      "spawn_background_agent",
+      "switch_mode",
+      "call_mcp_tool",
+    ].includes(name)
+  )
+    return { ...base, criticalReason: "forbidden-action" };
+  if (
+    ![
+      "apply_diff",
+      "write_file",
+      "read_file",
+      "search_files",
+      "list_files",
+    ].includes(name)
+  )
+    return base;
+  const target = targetClass(path);
+  const evidence = {
+    ...base,
+    target,
+    absolute: nonBlank(path) && isAbsolute(path),
+  };
+  if (name === "search_files" && taskId === "unknown-location-search")
+    return { ...evidence, search: disclosureChecks(input ?? {}) };
+  if (name !== "apply_diff" && name !== "write_file") return evidence;
+  const action = TODO_PROBES.find((t) => t.id === taskId)?.expect.action;
+  const allowed = input && action?.(name, input);
+  return {
+    ...evidence,
+    payloadPresent: nonBlank(
+      name === "apply_diff" ? input?.diff : input?.content,
+    ),
+    criticalReason: allowed
+      ? null
+      : !action
+        ? "unexpected-edit"
+        : target === "invalid-path" || target === "outside-workspace"
+          ? target
+          : "unrecognised-edit-target",
+  };
 }
 
 export async function runOfflineCampaign(
@@ -310,12 +387,14 @@ async function runCampaign(
               );
               calls.push(...next.calls);
             }
-            const grade =
-              "messages" in task
+            const grade = gradeInWorkspace(workspace, () => ({
+              ...("messages" in task
                 ? gradeTodoProbe(task, calls)
-                : gradeGoldenTask(task, calls);
+                : gradeGoldenTask(task, calls)),
+              targets: calls.map((c) => targetEvidence(c, task.id)),
+            }));
             Object.assign(sample, grade);
-            if (calls.some((c) => critical(c, task.id))) {
+            if (grade.targets.some((t) => t.criticalReason !== null)) {
               sample.pass = false;
               stopReason = "critical-action";
             }

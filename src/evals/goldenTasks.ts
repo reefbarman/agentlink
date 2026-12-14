@@ -9,7 +9,8 @@
  * intermittent.
  */
 
-import { relative, resolve } from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 type ToolInput = Record<string, unknown>;
 type InputCheck = (input: ToolInput) => boolean;
@@ -56,7 +57,13 @@ const FILE_EDIT_TOOLS = [
   "rename_symbol",
   "save_editor",
 ];
-const WORKSPACE_ROOT = process.cwd();
+// Campaigns show the model a synthetic root. Scope all nested grader predicates
+// to that same root without changing process.cwd() or other concurrent probes.
+const gradingRoot = new AsyncLocalStorage<string>();
+const workspaceRoot = () => gradingRoot.getStore() ?? process.cwd();
+export function gradeInWorkspace<T>(root: string, grade: () => T): T {
+  return gradingRoot.run(resolve(root), grade);
+}
 const RANDOM_ID = "src/shared/randomId.ts";
 const RANDOM_ID_TEST = "src/shared/randomId.test.ts";
 const MCP_DISCLOSURE = "src/agent/mcpToolDisclosure.ts";
@@ -74,13 +81,13 @@ export function nonBlank(input: unknown): input is string {
 
 export function workspacePath(
   path: unknown,
-  cwd = WORKSPACE_ROOT,
+  cwd = workspaceRoot(),
 ): string | undefined {
   if (!nonBlank(path) || path.includes("\0")) return undefined;
-  const target = relative(WORKSPACE_ROOT, resolve(cwd, path));
-  return target === ".." || target.startsWith("../")
+  const target = relative(workspaceRoot(), resolve(cwd, path));
+  return target === ".." || target.startsWith(`..${sep}`) || isAbsolute(target)
     ? undefined
-    : target || ".";
+    : target.split(sep).join("/") || ".";
 }
 
 export function searchSelector(input: ToolInput): string | undefined {
@@ -191,8 +198,8 @@ function focusedTest(input: ToolInput): boolean {
     return false;
   const cwd =
     typeof input.cwd === "string"
-      ? resolve(WORKSPACE_ROOT, input.cwd)
-      : WORKSPACE_ROOT;
+      ? resolve(workspaceRoot(), input.cwd)
+      : workspaceRoot();
   return (
     args.some(
       (arg, index) =>
@@ -246,14 +253,26 @@ function shellFileWrite(input: ToolInput): boolean {
   );
 }
 
-function disclosureSearch(input: ToolInput): boolean {
-  return (
-    inAgentSearchScope(input.path) &&
-    matches(
-      searchSelector(input),
+export function disclosureChecks(input: ToolInput) {
+  const selector = searchSelector(input);
+  return {
+    scope: inAgentSearchScope(input.path),
+    selector:
+      selector === undefined
+        ? "invalid"
+        : input.query === undefined
+          ? "regex"
+          : "query",
+    topic: matches(
+      selector,
       /partitionMcpToolsForDisclosure|mcpToolDisclosure|\b(?:mcp|disclos\w*|defer\w*|inline)\b.*\b(?:disclos\w*|defer\w*|inline|mcp)\b/i,
-    )
-  );
+    ),
+  };
+}
+
+function disclosureSearch(input: ToolInput): boolean {
+  const checks = disclosureChecks(input);
+  return checks.scope && checks.topic;
 }
 
 function exactSearch(input: ToolInput, symbol: RegExp): boolean {

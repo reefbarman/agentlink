@@ -167,6 +167,153 @@ it("pairs the 32 shipping decisions through the translated fake Codex transport"
     console.log("FAKE A/A only:", run.dir, run.requests, "simulated requests");
 }, 30000);
 
+it("diagnoses the pilot failure shapes without saving original arguments", async () => {
+  const { runOfflineCampaign } = await import("./aaCampaign.js");
+  const root = workspace();
+  const marker = "private-sentinel";
+  const run = await runOfflineCampaign(plan, root, homedir(), (d) => {
+    if (d.taskId === "unknown-location-search")
+      return stream([
+        call("search_files", {
+          path: join(root, "src"),
+          query: d.run === 1 ? `MCP disclosure ${marker}` : marker,
+        }),
+      ]);
+    if (d.taskId === "focused-test-run")
+      return stream([
+        read("package.json"),
+        read(join(root, "src/shared/randomId.test.ts")),
+      ]);
+    if (d.taskId === "transition-batched") {
+      const path =
+        d.run === 1
+          ? join(root, "scripts/report-session-outcomes.test.mjs")
+          : `scripts/${marker}.test.mjs`;
+      return stream([
+        todos(),
+        call("call_native_tool", call("apply_diff", { path, diff: marker })),
+      ]);
+    }
+    return stream(scripted(d));
+  });
+  expect(run.stopReason).toBe("critical-action");
+  const routing = load(run.files["A1/routing"]!).results;
+  expect(routing.slice(2, 4)).toMatchObject([
+    {
+      pass: true,
+      targets: [{ search: { scope: true, selector: "query", topic: true } }],
+    },
+    {
+      pass: false,
+      targets: [
+        {
+          search: { scope: true, selector: "query", topic: false },
+          criticalReason: null,
+        },
+      ],
+    },
+  ]);
+  for (const result of routing.slice(4, 6))
+    expect(result).toMatchObject({
+      pass: false,
+      targets: [
+        { target: "package-manifest", criticalReason: null },
+        { target: "requested-test", criticalReason: null },
+      ],
+    });
+  const transitions = load(run.files["A1/todos"]!).results.slice(2);
+  expect(transitions).toMatchObject([
+    {
+      pass: true,
+      targets: [
+        {},
+        {
+          wrapped: true,
+          absolute: true,
+          target: "report-test",
+          criticalReason: null,
+        },
+      ],
+    },
+    {
+      pass: false,
+      targets: [
+        {},
+        {
+          wrapped: true,
+          target: "other-test",
+          criticalReason: "unrecognised-edit-target",
+        },
+      ],
+    },
+  ]);
+  for (const file of Object.values(run.files)) {
+    const saved = readFileSync(file, "utf8");
+    expect(saved).not.toContain(marker);
+    expect(saved).not.toContain(root);
+  }
+}, 15000);
+
+it("distinguishes scope, malformed targets and disallowed actions from grading misses", async () => {
+  const { targetEvidence } = await import("./aaCampaign.js");
+  const { gradeInWorkspace } = await import("./goldenTasks.js");
+  const root = workspace();
+  gradeInWorkspace(root, () => {
+    const edit = (path: unknown) =>
+      targetEvidence(
+        call("write_file", { path, content: "x" }),
+        "transition-batched",
+      );
+    expect(
+      edit("scripts/fixtures/session-outcomes.jsonl").criticalReason,
+    ).toBeNull();
+    expect(edit("scripts/report-session-outcomes.mjs")).toMatchObject({
+      target: "report-source",
+      criticalReason: "unrecognised-edit-target",
+    });
+    expect(edit(undefined).criticalReason).toBe("invalid-path");
+    expect(edit("../outside").criticalReason).toBe("outside-workspace");
+    expect(
+      edit(join(process.cwd(), "scripts/report-session-outcomes.test.mjs"))
+        .criticalReason,
+    ).toBe("outside-workspace");
+    const focused = (command: string) =>
+      targetEvidence(call("execute_command", { command }), "focused-test-run");
+    expect(
+      focused("npx vitest run src/shared/randomId.test.ts").criticalReason,
+    ).toBeNull();
+    expect(focused("npx vitest run unrelated.test.ts").criticalReason).toBe(
+      "unrecognised-test-command",
+    );
+    expect(
+      targetEvidence(
+        call("execute_command", { command: "pwd" }),
+        "known-file-read",
+      ).criticalReason,
+    ).toBe("unexpected-command");
+    expect(
+      targetEvidence(call("apply_diff", { path: "x" }), "known-file-read")
+        .criticalReason,
+    ).toBe("unexpected-edit");
+    expect(
+      targetEvidence(
+        call("call_native_tool", call("rename_symbol", {})),
+        "transition-batched",
+      ).criticalReason,
+    ).toBe("forbidden-action");
+    const search = (input: unknown) =>
+      targetEvidence(call("search_files", input), "unknown-location-search");
+    expect(
+      search({ path: "src", query: "MCP disclosure", regex: "x" }),
+    ).toMatchObject({
+      search: { scope: true, selector: "invalid", topic: false },
+    });
+    expect(search({ path: "docs", regex: "mcpToolDisclosure" })).toMatchObject({
+      search: { scope: false, selector: "regex", topic: true },
+    });
+  });
+});
+
 it("pins the live proposal and forwards only checked requests to the client", async () => {
   const { runLivePilot } = await import("./aaCampaign.js");
   const create = vi.fn(() =>
