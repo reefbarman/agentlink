@@ -32,6 +32,7 @@
 //   codex-login [--force]             Check or add the Codex (ChatGPT subscription)
 //                                     sign-in shared with AgentLink in VS Code.
 //   report [--out <dir>]              Write report/index.html, summary.md, data.json.
+//   aa-live --confirm-48              One paid, serial Astra A/A pilot (48 requests max).
 //   compare-probes <before.json> <after.json>
 //                                     Offline eligibility and coverage for one paired
 //                                     routing or TODO report. Exits 1 if ineligible.
@@ -130,6 +131,7 @@ async function main() {
     routing: (args) => runLiveEval(args, LIVE_EVALS.routing),
     todos: (args) => runLiveEval(args, LIVE_EVALS.todos),
     "codex-login": runCodexLogin,
+    "aa-live": runLivePilot,
     report: runReport,
     "compare-probes": runCompareProbes,
     compare: runCompare,
@@ -570,6 +572,51 @@ async function resolveCodexAuth() {
     );
   }
   return auth;
+}
+
+async function runLivePilot() {
+  if (
+    process.argv.slice(2).join(" ") !== "aa-live --confirm-48" ||
+    Object.keys(process.env).some((k) =>
+      /^(AGENTLINK_EVAL_|AGENTLINK_AA_|MODEL_BENCH_|GIT_DIR$|GIT_WORK_TREE$)/.test(
+        k,
+      ),
+    )
+  )
+    throw new Error(
+      "Expected aa-live --confirm-48 without eval, bench or Git overrides",
+    );
+  const auth = await resolveCodexAuth();
+  const result = spawnSync(
+    process.execPath,
+    [
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "--config",
+      "vitest.eval.config.mts",
+      "--silent=false",
+      "--retry=0",
+      "src/evals/aaPilot.eval.ts",
+    ],
+    {
+      cwd: REPO_ROOT,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        AGENTLINK_AA_LIVE: "confirm-48",
+        AGENTLINK_EVAL_API_KEY: auth.bearerToken,
+        AGENTLINK_EVAL_CODEX_ACCOUNT_ID: auth.accountId ?? "",
+        AGENTLINK_EVAL_TRANSPORT: "codex",
+        AGENTLINK_EVAL_MODEL: "gpt-6.3-astra",
+        AGENTLINK_EVAL_REASONING_EFFORT: "medium",
+        AGENTLINK_EVAL_CONCURRENCY: "1",
+      },
+    },
+  );
+  if (result.status !== 0)
+    throw new Error(
+      "Pilot incomplete. Inspect requests before any further run.",
+    );
 }
 
 async function runCodexLogin(args) {

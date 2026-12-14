@@ -539,17 +539,27 @@ export async function startEvalConversation(
   if (transport !== "codex") {
     return await sendChatCompletions(systemPrompt, tools, conversation, trace);
   }
+  const client = makeProbeClient(
+    env.AGENTLINK_EVAL_API_KEY ?? "",
+    env.AGENTLINK_EVAL_CODEX_ACCOUNT_ID,
+  );
+  return await sendCodex(systemPrompt, tools, client, conversation, trace);
+}
+
+export function makeProbeClient(
+  bearerToken: string,
+  accountId?: string,
+): ProbeClient {
   const auth = {
     method: "oauth" as const,
-    bearerToken: env.AGENTLINK_EVAL_API_KEY ?? "",
-    accountId: env.AGENTLINK_EVAL_CODEX_ACCOUNT_ID || undefined,
+    bearerToken,
+    accountId: accountId || undefined,
     canRefresh: false,
   };
-  const client = createOpenAiResponsesClient(
+  return createOpenAiResponsesClient(
     auth,
     getCodexEndpointConfig(auth, randomUUID()),
   );
-  return await sendCodex(systemPrompt, tools, client, conversation, trace);
 }
 
 export interface Trial extends EvalTrace {

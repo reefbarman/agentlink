@@ -53,7 +53,8 @@ function inspectCampaign(report, issues) {
   if (!hash(campaign.manifestHash))
     issues.push("Invalid campaign manifestHash");
   if (!["A1", "A2"].includes(campaign.arm)) issues.push("Invalid campaign arm");
-  if (campaign.dryRun !== true) issues.push("Campaign dryRun must be true");
+  if (typeof campaign.dryRun !== "boolean")
+    issues.push("Invalid campaign dryRun");
   if (campaign.stopReason !== null)
     issues.push("Campaign stopReason must be null to compare");
   if (report.variant !== "shipping")
@@ -386,7 +387,7 @@ export function compareProbeReports(before, after) {
   } else if (hasCampaign && !issues.length) {
     if (before.campaign.arm !== "A1" || after.campaign.arm !== "A2")
       issues.push("Campaign arms must be compared in A1 then A2 order");
-    for (const key of ["id", "manifestHash"]) {
+    for (const key of ["id", "manifestHash", "dryRun"]) {
       if (before.campaign[key] !== after.campaign[key])
         issues.push(`Campaigns differ in ${key}`);
     }

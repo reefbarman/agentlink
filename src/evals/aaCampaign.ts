@@ -1,5 +1,4 @@
-// Offline only. The campaign owns a single serial dispatch budget. It never
-// resolves credentials or dispatches proposed tools, even on error paths.
+// One serial budget for both arms. Never execute proposed tools.
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -138,10 +137,40 @@ export async function runOfflineCampaign(
   output: string,
   simulate: (decision: Decision) => unknown,
 ) {
+  return runCampaign(plan, workspace, output, simulate);
+}
+
+export function runLivePilot(
+  proposal: Proposal,
+  workspace: string,
+  output: string,
+  makeClient: () => ProbeClient,
+) {
+  // Approval covers only the exact reviewed fixture and schedule.
+  if (
+    digest(proposal) !==
+    "a88bac0b6e708f9655e8d4fbe992081350a0fe7ce5ea9b87fd663a133ea7b6cf"
+  )
+    throw new Error(
+      "A/A proposal changed; review the new schedule before launch",
+    );
+  return runCampaign({ ...proposal, dryRun: false }, workspace, output, {
+    makeClient,
+  });
+}
+
+async function runCampaign(
+  plan: Proposal,
+  workspace: string,
+  output: string,
+  transport:
+    | ((decision: Decision) => unknown)
+    | { makeClient: () => ProbeClient },
+) {
   const [pilot] = plan.models;
   if (
     plan.version !== 1 ||
-    plan.dryRun !== true ||
+    plan.dryRun !== (typeof transport === "function") ||
     plan.variant !== "shipping" ||
     plan.arms.length !== 2 ||
     plan.arms[0] !== "A1" ||
@@ -183,7 +212,7 @@ export async function runOfflineCampaign(
   });
   writeFileSync(join(skillDir, "SKILL.md"), plan.skill, { flag: "wx" });
   mkdirSync(output, { recursive: true });
-  const dir = mkdtempSync(join(output, "aa-dry-"));
+  const dir = mkdtempSync(join(output, plan.dryRun ? "aa-dry-" : "aa-live-"));
   const fingerprints = new Map<string, string>();
   const batches = [];
   let requests = 0;
@@ -206,9 +235,13 @@ export async function runOfflineCampaign(
             followUp: false,
           };
           samples.push(sample);
+          const live =
+            typeof transport === "function"
+              ? undefined
+              : transport.makeClient();
           const client: ProbeClient = {
             responses: {
-              create(body) {
+              create(body, options) {
                 const dispatch = sample.requestKinds.at(-1)!;
                 if (
                   body.model !== pilot.model ||
@@ -243,7 +276,10 @@ export async function runOfflineCampaign(
                   fingerprints.set(task.id, fingerprint);
                   Object.assign(sample.evidence, { requestHash: fingerprint });
                 }
-                return simulate({ arm, run, taskId: task.id, kind: dispatch });
+                if (live) return live.responses.create(body, options);
+                if (typeof transport !== "function")
+                  throw new Error("Missing client");
+                return transport({ arm, run, taskId: task.id, kind: dispatch });
               },
             },
           };
@@ -294,13 +330,13 @@ export async function runOfflineCampaign(
   if (harnessRevision() !== revision) stopReason ??= "revision-drift";
   const files: Record<string, string> = {};
   for (const { arm, kind, tasks, samples } of batches) {
-    const campaign = { id, arm, manifestHash, dryRun: true, stopReason };
+    const campaign = { id, arm, manifestHash, dryRun: plan.dryRun, stopReason };
     files[`${arm}/${kind}`] = await writeEvalReport(
       kind,
       {
         ...summarizeTrials(tasks, samples),
         campaign,
-        label: `${pilot.label} (fake ${arm})`,
+        label: `${pilot.label} (${plan.dryRun ? "fake" : "live"} ${arm})`,
         harnessRevision: revision,
       },
       join(dir, arm, kind),

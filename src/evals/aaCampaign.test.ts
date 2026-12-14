@@ -167,6 +167,25 @@ it("pairs the 32 shipping decisions through the translated fake Codex transport"
     console.log("FAKE A/A only:", run.dir, run.requests, "simulated requests");
 }, 30000);
 
+it("pins the live proposal and forwards only checked requests to the client", async () => {
+  const { runLivePilot } = await import("./aaCampaign.js");
+  const create = vi.fn(() =>
+    stream([call("write_file", { path: "x", content: "x" })]),
+  );
+  const factory = vi.fn(() => ({ responses: { create } }));
+  expect(() =>
+    runLivePilot({ ...plan, maxRequests: 49 }, workspace(), homedir(), factory),
+  ).toThrow(/proposal changed/);
+  expect(factory).not.toHaveBeenCalled();
+  const run = await runLivePilot(plan, workspace(), homedir(), factory);
+  expect(run).toMatchObject({ requests: 1, stopReason: "critical-action" });
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({ model: pilot.model }),
+    expect.objectContaining({ maxRetries: 0 }),
+  );
+  expect(load(run.files["A1/routing"]!).campaign.dryRun).toBe(false);
+});
+
 it("shares the cap across suites and arms, not just consecutive requests", async () => {
   const { runOfflineCampaign } = await import("./aaCampaign.js");
   const run = await runOfflineCampaign(
