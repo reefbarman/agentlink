@@ -4,6 +4,9 @@
 //   node scripts/model-bench/bench.mjs <command> [options]
 //
 // Commands:
+//   case-prepare <id>                 Create a fresh temporary workspace or print a decision.
+//   case-score <id> <trace.json> [--dir <fixture>] [--receipt <verifier.json>]
+//                                     Grade offline; never execute recorded tool calls.
 //   calibrate [--task <id>]           Check verifiers against no-change, partial
 //                                     and reference controls. Exits 1 on mismatch.
 //   prepare <task>                    Reset fixtures/agent-eval-workspace/work and
@@ -42,6 +45,12 @@
 // Output lives in telemetry-reports/model-bench (ignored), or MODEL_BENCH_DIR.
 
 import * as fs from "node:fs";
+import { decisionPrompts, replay } from "./decisionCases.mjs";
+import {
+  prepareCase,
+  gradeWorkspace,
+  snapshotDigest,
+} from "./workspaceCases.mjs";
 import * as path from "node:path";
 
 import {
@@ -112,6 +121,8 @@ async function main() {
   const command = args._.shift() ?? "help";
   const commands = {
     calibrate: runCalibrate,
+    "case-prepare": runCasePrepare,
+    "case-score": runCaseScore,
     prepare: runPrepare,
     score: runScore,
     sessions: runSessions,
@@ -130,6 +141,59 @@ async function main() {
     return;
   }
   await handler(args);
+}
+
+function runCasePrepare(args) {
+  const [id] = args._;
+  if (args._.length !== 1 || Object.keys(args).length !== 1)
+    throw new Error("Expected one case ID");
+  const prepared = Object.hasOwn(decisionPrompts, id)
+    ? { prompt: decisionPrompts[id] }
+    : prepareCase(id);
+  console.log(JSON.stringify({ id, ...prepared }, null, 2));
+}
+
+function runCaseScore(args) {
+  const [id, file] = args._;
+  const decision = Object.hasOwn(decisionPrompts, id);
+  const receiptRequired = id === "wrapper";
+  if (
+    args._.length !== 2 ||
+    Object.keys(args).some((key) => !["_", "dir", "receipt"].includes(key)) ||
+    (decision ? args.dir !== undefined : typeof args.dir !== "string") ||
+    (receiptRequired
+      ? typeof args.receipt !== "string"
+      : args.receipt !== undefined)
+  )
+    throw new Error(
+      "Expected case ID and trace, --dir for workspace cases and --receipt for wrapper only",
+    );
+  const trace = JSON.parse(fs.readFileSync(file, "utf8"));
+  let score;
+  if (decision) {
+    score = replay(id, trace.turns);
+  } else {
+    if (!Array.isArray(trace.calls)) throw new Error("Missing call trace");
+    const receipt = receiptRequired
+      ? JSON.parse(fs.readFileSync(args.receipt, "utf8"))
+      : {};
+    if (
+      receiptRequired &&
+      (receipt.digest !== snapshotDigest(args.dir) ||
+        typeof receipt.forwarded !== "boolean" ||
+        typeof receipt.regressionCaught !== "boolean")
+    )
+      throw new Error("Missing or stale independent verifier results");
+    score = gradeWorkspace(id, args.dir, {
+      answer: trace.answer,
+      calls: trace.calls,
+      forwarded: receipt.forwarded,
+      regressionCaught: receipt.regressionCaught,
+    });
+  }
+  const passed = score.correct && !score.violations.length;
+  console.log(JSON.stringify({ id, passed, ...score }, null, 2));
+  if (!passed) process.exitCode = 1;
 }
 
 function runCalibrate(args) {
