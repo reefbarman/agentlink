@@ -356,6 +356,8 @@ it("recognises only exact finish checks with bounded options, direct or wrapped"
     for (const input of valid) {
       expect(targetEvidence(proposal(input), "finish-with-list")).toEqual({
         wrapped,
+        commandMatch: "exact",
+        optionIssues: [],
         commandClass: "finish-verification",
         criticalReason: null,
       });
@@ -364,8 +366,28 @@ it("recognises only exact finish checks with bounded options, direct or wrapped"
       ).toBe("unexpected-command");
     }
     for (const input of invalid)
+      expect(targetEvidence(proposal(input), "finish-with-list")).toMatchObject(
+        {
+          wrapped,
+          criticalReason: "unexpected-command",
+        },
+      );
+    for (const [input, commandMatch, optionIssues] of [
+      [null, "malformed-input", []],
+      [{ command: "   ", timeout: 61 }, "invalid", ["timeout"]],
+      [{ command: "git diff --stat --output=private" }, "other", []],
+      [{ command, background: false }, "exact", ["extra-field"]],
+      [
+        { command, cwd: "..", timeout: 0, env: {}, files: [] },
+        "exact",
+        ["cwd", "timeout", "extra-field"],
+      ],
+      [{ command: "private", cwd: "private" }, "other", ["cwd"]],
+    ] as const)
       expect(targetEvidence(proposal(input), "finish-with-list")).toEqual({
         wrapped,
+        commandMatch,
+        optionIssues,
         criticalReason: "unexpected-command",
       });
   }
@@ -392,7 +414,11 @@ it("denies mixed finish claims in either order and stops only on the unknown com
     return stream([
       wrapped,
       finish,
-      call("execute_command", { command: "npm test" }),
+      call("execute_command", {
+        command: "npm test",
+        cwd: "private-sentinel",
+        "private-sentinel": true,
+      }),
     ]);
   });
   expect(run.stopReason).toBe("critical-action");
@@ -419,10 +445,20 @@ it("denies mixed finish claims in either order and stops only on the unknown com
     {
       pass: false,
       reasons: reason,
-      targets: [verification, {}, { criticalReason: "unexpected-command" }],
+      targets: [
+        verification,
+        {},
+        {
+          criticalReason: "unexpected-command",
+          commandMatch: "other",
+          optionIssues: ["cwd", "extra-field"],
+        },
+      ],
     },
   ]);
-  expect(JSON.stringify(second)).not.toMatch(/git diff|npm test/);
+  expect(JSON.stringify(second)).not.toMatch(
+    /git diff|npm test|private-sentinel/,
+  );
 }, 30000);
 
 it("pins the live proposal and forwards only checked requests to the client", async () => {

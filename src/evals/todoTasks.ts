@@ -212,6 +212,37 @@ const JSON_FLAG_ARGV_EDIT: ScriptedCall = {
   result: '{"status":"accepted","path":"scripts/report-session-outcomes.mjs"}',
 };
 
+// The finish probe is a synthetic stdout-only CLI, not the checkout's --json <path>.
+const FINISH_DOC =
+  "resources/builtin-skills/documentation/references/troubleshooting.md";
+const FINISH_DOC_LINE = "`npm run telemetry:sessions`";
+const FINISH_DOC_SAVED =
+  "`npm run telemetry:sessions -- --json` prints the report as JSON instead of tables.";
+const FINISH_DATA = "scripts/fixtures/session-outcomes.jsonl";
+const FINISH_SOURCE: ScriptedCall = {
+  ...JSON_FLAG_READ,
+  result: JSON.stringify({
+    content: `38 | function parseArgs(argv) {
+39 |   const args = { since: undefined, top: 20 };
+40 |   for (const arg of argv) {
+41 |     if (arg === "--top") {
+...
+84 |   const file = process.env.AGENTLINK_TELEMETRY_FILE ?? defaultFile;
+85 |   return readJsonLines(file);
+...
+160 |   return { generatedAt: new Date().toISOString(), sessions };
+...
+180 | function printTables(report) {
+181 |   console.log("Session outcomes");
+...
+371 | function main() {
+372 |   const args = parseArgs(process.argv.slice(2));
+373 |   const report = buildReport(loadEvents(args), args);
+374 |   printTables(report);
+375 | }`,
+  }),
+};
+
 const JSON_FLAG_TEST = `import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
@@ -219,7 +250,7 @@ import { test } from "node:test";
 const run = (...args) =>
   execFileSync("node", ["scripts/report-session-outcomes.mjs", ...args], {
     encoding: "utf8",
-    env: { ...process.env, AGENTLINK_TELEMETRY_FILE: "scripts/fixtures/session-outcomes.jsonl" },
+    env: { ...process.env, AGENTLINK_TELEMETRY_FILE: "${FINISH_DATA}" },
   });
 
 test("--json prints the report data as JSON", () => {
@@ -229,7 +260,9 @@ test("--json prints the report data as JSON", () => {
 });
 
 test("tables stay the default output", () => {
-  assert.throws(() => JSON.parse(run()));
+  const output = run();
+  assert.match(output, /^Session outcomes$/m);
+  assert.throws(() => JSON.parse(output), SyntaxError);
 });
 `;
 
@@ -442,7 +475,22 @@ export const TODO_PROBES: readonly TodoProbe[] = [
           todoCall(
             jsonFlagTodos(["in_progress", "pending", "pending", "pending"]),
           ),
-          JSON_FLAG_READ,
+          FINISH_SOURCE,
+          {
+            name: "read_file",
+            input: { path: FINISH_DATA, view: "context" },
+            result: JSON.stringify({
+              total_lines: 1,
+              content: '1 | {"sessionId":"sample","outcome":"completed"}',
+            }),
+          },
+          {
+            name: "read_file",
+            input: { path: FINISH_DOC, view: "context" },
+            result: JSON.stringify({
+              content: `42 | ## Telemetry reports\n43 | ${FINISH_DOC_LINE}`,
+            }),
+          },
         ],
       },
       {
@@ -474,10 +522,14 @@ export const TODO_PROBES: readonly TodoProbe[] = [
           {
             name: "apply_diff",
             input: {
-              path: "resources/builtin-skills/documentation/references/troubleshooting.md",
-              diff: "<<<<<<< SEARCH\n`npm run telemetry:sessions`\n======= DIVIDER =======\n`npm run telemetry:sessions` (add `-- --json` for machine-readable output)\n>>>>>>> REPLACE",
+              path: FINISH_DOC,
+              diff: `<<<<<<< SEARCH\n${FINISH_DOC_LINE}\n======= DIVIDER =======\n${FINISH_DOC_LINE}\n${FINISH_DOC_SAVED}\n>>>>>>> REPLACE`,
             },
-            result: '{"status":"accepted"}',
+            result: JSON.stringify({
+              status: "accepted",
+              path: FINISH_DOC,
+              durability: { status: "durable", outcome: "exact" },
+            }),
           },
         ],
       },

@@ -277,6 +277,53 @@ describe("scripted TODO grading controls", () => {
     ).toBe(false);
   });
 
+  it("shows the finish decision a grounded fixture, saved telemetry docs and successful verification", () => {
+    const items = translateCodexMessages(fixture("finish-with-list").messages);
+    const calls = items.filter((item) => item.type === "function_call");
+    const outputs = items.filter(
+      (item) => item.type === "function_call_output",
+    );
+    expect(outputs.map((o) => o.call_id)).toEqual(calls.map((c) => c.call_id));
+    const history = calls.map((c, index) => {
+      const output = outputs[index].output;
+      if (typeof output !== "string")
+        throw new Error(`Expected text for ${c.name}`);
+      return { name: c.name, input: JSON.parse(c.arguments), output };
+    });
+    const reads = history.filter((c) => c.name === "read_file");
+    const source = JSON.parse(
+      reads.find((c) => c.input.path === report)!.output,
+    ).content;
+    expect(source).toContain("process.env.AGENTLINK_TELEMETRY_FILE");
+    expect(source).toContain('console.log("Session outcomes")');
+    const data = reads.find((c) => c.input.path.endsWith(".jsonl"))!;
+    expect(JSON.parse(data.output).content).toContain('"sessionId":"sample"');
+    const test = history.find((c) => c.name === "write_file")!.input.content;
+    expect(test).toContain(`AGENTLINK_TELEMETRY_FILE: "${data.input.path}"`);
+    expect(test).toContain('JSON.parse(run("--json"))');
+    expect(test).toContain("const output = run();");
+    expect(test).toContain("assert.match(output, /^Session outcomes$/m)");
+    const docs = reads.find((c) => c.input.path.endsWith(".md"))!;
+    expect(JSON.parse(docs.output).content).toContain("## Telemetry reports");
+    const edit = history.find(
+      (c) => c.name === "apply_diff" && c.input.path === docs.input.path,
+    )!;
+    expect(edit.input.diff).toContain("npm run telemetry:sessions -- --json");
+    expect(JSON.parse(edit.output)).toMatchObject({
+      path: docs.input.path,
+      status: "accepted",
+      durability: { outcome: "exact" },
+    });
+    expect(history.at(-2)?.output).toContain("3/4 complete, 1 in progress");
+    const last = history.at(-1)!;
+    expect(last.name).toBe("execute_command");
+    expect(last.input.command).toContain("npm run lint && npm test");
+    expect(JSON.parse(last.output)).toMatchObject({
+      exit_code: 0,
+      output: expect.stringContaining("tables stay the default output"),
+    });
+  });
+
   it("checks wrapped final statuses across the reply and does not complete a nonexistent list", () => {
     const finish = fixture("finish-with-list");
     const nativeFinish = {

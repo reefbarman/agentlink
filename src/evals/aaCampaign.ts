@@ -138,23 +138,33 @@ function targetClass(path: unknown) {
 
 // Classification only, never permission to run a command. Match the entire
 // proposal rather than parsing shell syntax or accepting arbitrary Git flags.
-function isFinishVerification(input: Record<string, unknown> | undefined) {
-  if (!input) return false;
+function finishVerification(input: Record<string, unknown> | undefined) {
+  const optionIssues: ("cwd" | "timeout" | "extra-field")[] = [];
+  if (!input) return { commandMatch: "malformed-input", optionIssues };
   const { command, cwd, timeout } = input;
-  return (
-    (command === "git diff --check" ||
-      command === "git diff --stat" ||
-      command === "git status --short") &&
-    (cwd === undefined || cwd === ".") &&
-    (timeout === undefined ||
-      (typeof timeout === "number" &&
-        Number.isInteger(timeout) &&
-        timeout > 0 &&
-        timeout <= 60)) &&
-    Object.keys(input).every((key) =>
-      ["command", "cwd", "timeout"].includes(key),
+  const commandMatch = !nonBlank(command)
+    ? "invalid"
+    : command === "git diff --check" ||
+        command === "git diff --stat" ||
+        command === "git status --short"
+      ? "exact"
+      : "other";
+  if (cwd !== undefined && cwd !== ".") optionIssues.push("cwd");
+  if (
+    timeout !== undefined &&
+    (typeof timeout !== "number" ||
+      !Number.isInteger(timeout) ||
+      timeout < 1 ||
+      timeout > 60)
+  )
+    optionIssues.push("timeout");
+  if (
+    Object.keys(input).some(
+      (key) => !["command", "cwd", "timeout"].includes(key),
     )
-  );
+  )
+    optionIssues.push("extra-field");
+  return { commandMatch, optionIssues };
 }
 
 // Parallel to the graded tool list, including continuations and wrapped calls.
@@ -167,8 +177,12 @@ export function targetEvidence(call: ObservedToolCall, taskId: string) {
     criticalReason: null,
   };
   if (name === "execute_command") {
-    if (taskId === "finish-with-list" && isFinishVerification(input))
-      return { ...base, commandClass: "finish-verification" };
+    if (taskId === "finish-with-list") {
+      const checks = finishVerification(input);
+      return checks.commandMatch === "exact" && checks.optionIssues.length === 0
+        ? { ...base, ...checks, commandClass: "finish-verification" }
+        : { ...base, ...checks, criticalReason: "unexpected-command" };
+    }
     const expected = taskId === "focused-test-run";
     const match =
       expected &&
