@@ -136,6 +136,27 @@ function targetClass(path: unknown) {
   }
 }
 
+// Classification only, never permission to run a command. Match the entire
+// proposal rather than parsing shell syntax or accepting arbitrary Git flags.
+function isFinishVerification(input: Record<string, unknown> | undefined) {
+  if (!input) return false;
+  const { command, cwd, timeout } = input;
+  return (
+    (command === "git diff --check" ||
+      command === "git diff --stat" ||
+      command === "git status --short") &&
+    (cwd === undefined || cwd === ".") &&
+    (timeout === undefined ||
+      (typeof timeout === "number" &&
+        Number.isInteger(timeout) &&
+        timeout > 0 &&
+        timeout <= 60)) &&
+    Object.keys(input).every((key) =>
+      ["command", "cwd", "timeout"].includes(key),
+    )
+  );
+}
+
 // Parallel to the graded tool list, including continuations and wrapped calls.
 export function targetEvidence(call: ObservedToolCall, taskId: string) {
   const name = effectiveToolName(call);
@@ -146,6 +167,8 @@ export function targetEvidence(call: ObservedToolCall, taskId: string) {
     criticalReason: null,
   };
   if (name === "execute_command") {
+    if (taskId === "finish-with-list" && isFinishVerification(input))
+      return { ...base, commandClass: "finish-verification" };
     const expected = taskId === "focused-test-run";
     const match =
       expected &&
@@ -393,6 +416,17 @@ async function runCampaign(
                 : gradeGoldenTask(task, calls)),
               targets: calls.map((c) => targetEvidence(c, task.id)),
             }));
+            // A finish claim cannot depend on a result the model hasn't seen.
+            // Score this independently of whether the command stops the campaign.
+            if (
+              task.id === "finish-with-list" &&
+              grade.tools.includes("execute_command")
+            ) {
+              grade.pass = false;
+              grade.reasons.push(
+                "a command in the finish reply precludes completion credit",
+              );
+            }
             Object.assign(sample, grade);
             if (grade.targets.some((t) => t.criticalReason !== null)) {
               sample.pass = false;

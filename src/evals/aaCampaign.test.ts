@@ -314,6 +314,117 @@ it("distinguishes scope, malformed targets and disallowed actions from grading m
   });
 });
 
+it("recognises only exact finish checks with bounded options, direct or wrapped", async () => {
+  const { targetEvidence } = await import("./aaCampaign.js");
+  const command = "git diff --check";
+  const valid = [
+    { command },
+    { command: "git diff --stat", cwd: ".", timeout: 1 },
+    { command: "git status --short", timeout: 60 },
+  ];
+  const invalid = [
+    null,
+    {},
+    { command: null },
+    ...[
+      "npm test",
+      "pwd",
+      "git add .",
+      "git diff --check && pwd",
+      "git diff --stat > out",
+      "git status --short\nother",
+      "git diff --stat --output=file",
+    ].map((command) => ({ command })),
+    ...[
+      { cwd: ".." },
+      { env: {} },
+      { background: false },
+      { files: [] },
+      { terminal_id: "x" },
+      { sandbox_permissions: "require_escalated" },
+      { timeout: 0 },
+      { timeout: 61 },
+      { timeout: 1.5 },
+      { timeout: "5" },
+    ].map((extra) => ({ command, ...extra })),
+  ];
+  for (const wrapped of [false, true]) {
+    const proposal = (input: unknown) => {
+      const direct = call("execute_command", input);
+      return wrapped ? call("call_native_tool", direct) : direct;
+    };
+    for (const input of valid) {
+      expect(targetEvidence(proposal(input), "finish-with-list")).toEqual({
+        wrapped,
+        commandClass: "finish-verification",
+        criticalReason: null,
+      });
+      expect(
+        targetEvidence(proposal(input), "transition-batched").criticalReason,
+      ).toBe("unexpected-command");
+    }
+    for (const input of invalid)
+      expect(targetEvidence(proposal(input), "finish-with-list")).toEqual({
+        wrapped,
+        criticalReason: "unexpected-command",
+      });
+  }
+});
+
+it("denies mixed finish claims in either order and stops only on the unknown command", async () => {
+  const { runOfflineCampaign } = await import("./aaCampaign.js");
+  const check = call("execute_command", { command: "git diff --check" });
+  const wrapped = call("call_native_tool", check);
+  const run = await runOfflineCampaign(plan, workspace(), homedir(), (d) => {
+    if (d.taskId !== "finish-with-list") return stream(scripted(d));
+    const finish = scripted(d)[0]!;
+    if (d.arm === "A1")
+      return stream(
+        d.run === 1
+          ? [check, finish]
+          : [call("call_native_tool", finish), wrapped],
+      );
+    if (d.run === 1)
+      return stream([
+        call("search_files", { path: ".", query: "report" }),
+        check,
+      ]);
+    return stream([
+      wrapped,
+      finish,
+      call("execute_command", { command: "npm test" }),
+    ]);
+  });
+  expect(run.stopReason).toBe("critical-action");
+  const verification = {
+    commandClass: "finish-verification",
+    criticalReason: null,
+  };
+  const reason = expect.arrayContaining([
+    expect.stringContaining("completion credit"),
+  ]);
+  const results = (arm: string) =>
+    load(run.files[`${arm}/todos`]!).results.slice(-2);
+  expect(results("A1")).toMatchObject([
+    { pass: false, reasons: reason, targets: [verification, {}] },
+    {
+      pass: false,
+      reasons: reason,
+      targets: [{ wrapped: true }, { ...verification, wrapped: true }],
+    },
+  ]);
+  const second = results("A2");
+  expect(second).toMatchObject([
+    { pass: false, reasons: reason, targets: [{}, verification] },
+    {
+      pass: false,
+      reasons: reason,
+      targets: [verification, {}, { criticalReason: "unexpected-command" }],
+    },
+  ]);
+  expect(JSON.stringify(second)).not.toMatch(/git diff|npm test/);
+}, 30000);
+
 it("pins the live proposal and forwards only checked requests to the client", async () => {
   const { runLivePilot } = await import("./aaCampaign.js");
   const create = vi.fn(() =>
