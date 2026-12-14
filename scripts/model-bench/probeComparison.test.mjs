@@ -84,12 +84,24 @@ for (const kind of ["routing", "todos"]) {
       ];
     }
     Object.assign(after.counts, { passed: 0, failed: 4 });
-    assert.deepEqual(compareProbeReports(before, after), {
-      eligible: true,
-      issues: [],
-      before: before.counts,
-      after: after.counts,
-    });
+    const comparison = compareProbeReports(before, after);
+    assert.equal(comparison.eligible, true);
+    assert.deepEqual(comparison.issues, []);
+    assert.deepEqual(comparison.before, before.counts);
+    assert.deepEqual(comparison.after, after.counts);
+    assert.deepEqual(
+      comparison.rows.map(({ taskId, run, passFlip }) => [
+        taskId,
+        run,
+        passFlip,
+      ]),
+      before.taskIds.flatMap((taskId) => [
+        [taskId, 1, "pass-to-fail"],
+        [taskId, 2, null],
+      ]),
+    );
+    assert.deepEqual(comparison.rows[0].usage.delta.first, tokenUsage(null));
+    assert.equal(comparison.costEligible, false);
   });
 }
 
@@ -113,6 +125,308 @@ test("allows a declared prompt variant or profile change, but requires it to ren
   for (const { evidence } of after.results)
     evidence.profile = after.promptProfile;
   assert.equal(compareProbeReports(before, after).eligible, true);
+});
+
+function tokenUsage(
+  inputTokens,
+  outputTokens = inputTokens,
+  cacheReadTokens = inputTokens,
+  cacheCreationTokens = inputTokens,
+) {
+  return { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens };
+}
+
+function setRequests(
+  result,
+  requestKinds,
+  usage = requestKinds.map(() => tokenUsage(0)),
+) {
+  Object.assign(result, { requestKinds, usage, requestCount: usage.length });
+}
+
+function campaignReport(arm) {
+  const report = probeReport();
+  report.campaign = {
+    id: "08a5902f-22ae-48e1-a1a5-97a2396a0906",
+    arm,
+    manifestHash: "f".repeat(64),
+    dryRun: true,
+    stopReason: null,
+  };
+  for (const result of report.results) {
+    result.evidence.requestHash = (
+      result.evidence.mode === "code" ? "1" : "2"
+    ).repeat(64);
+    result.tools = [];
+    result.followUp = false;
+    setRequests(result, ["first"]);
+  }
+  return report;
+}
+
+test("reports campaign pass flips, tool use and per-request-kind usage deltas", () => {
+  const before = campaignReport("A1");
+  const after = campaignReport("A2");
+  Object.assign(before.results[0], { tools: ["read_file"] });
+  Object.assign(after.results[0], {
+    pass: false,
+    outcome: "failed",
+    tools: ["todo_write", "list_files"],
+    followUp: true,
+  });
+  Object.assign(after.results[1], { pass: true, outcome: "passed" });
+  setRequests(
+    before.results[0],
+    ["first", "retry"],
+    [tokenUsage(20, 4, 10, 0), tokenUsage(9, 0, 0, 0)],
+  );
+  setRequests(
+    after.results[0],
+    ["first", "continuation", "continuation-retry", "continuation"],
+    [
+      tokenUsage(18, 5, 6, 2),
+      tokenUsage(7, 1, 0, 0),
+      tokenUsage(3, 0, 0, 0),
+      tokenUsage(1, 1, 0, 0),
+    ],
+  );
+  after.results.reverse();
+
+  const comparison = compareProbeReports(before, after);
+  assert.equal(comparison.eligible, true);
+  assert.equal(comparison.costEligible, true);
+  assert.equal(comparison.rows[1].passFlip, "fail-to-pass");
+  assert.equal(comparison.rows[2].passFlip, null);
+  assert.deepEqual(comparison.rows[0], {
+    taskId: before.taskIds[0],
+    run: 1,
+    pass: { before: true, after: false },
+    passFlip: "pass-to-fail",
+    tools: { before: ["read_file"], after: ["todo_write", "list_files"] },
+    followUp: { before: false, after: true },
+    requests: { before: 2, after: 4, delta: 2 },
+    usage: {
+      before: {
+        total: tokenUsage(29, 4, 10, 0),
+        first: tokenUsage(20, 4, 10, 0),
+        retries: tokenUsage(9, 0, 0, 0),
+        continuations: tokenUsage(0),
+        unclassified: tokenUsage(0),
+      },
+      after: {
+        total: tokenUsage(29, 7, 6, 2),
+        first: tokenUsage(18, 5, 6, 2),
+        retries: tokenUsage(0),
+        continuations: tokenUsage(11, 2, 0, 0),
+        unclassified: tokenUsage(0),
+      },
+      delta: {
+        total: tokenUsage(0, 3, -4, 2),
+        first: tokenUsage(-2, 1, -4, 2),
+        retries: tokenUsage(-9, 0, 0, 0),
+        continuations: tokenUsage(11, 2, 0, 0),
+        unclassified: tokenUsage(0),
+      },
+    },
+  });
+  assert.deepEqual(comparison.usageCoverage, {
+    before: { requests: 5, completeRequests: 5, known: tokenUsage(5) },
+    after: { requests: 7, completeRequests: 7, known: tokenUsage(7) },
+  });
+});
+
+test("missing usage stays unknown without disqualifying campaign behaviour", () => {
+  const before = campaignReport("A1");
+  const after = campaignReport("A2");
+  setRequests(
+    after.results[0],
+    ["first", "retry", "continuation"],
+    [tokenUsage(9, 0, null, 0), null, tokenUsage(3, 1, 0, 0)],
+  );
+  const comparison = compareProbeReports(before, after);
+  assert.equal(comparison.eligible, true);
+  assert.equal(comparison.costEligible, false);
+  assert.deepEqual(
+    comparison.rows[0].usage.delta.first,
+    tokenUsage(9, 0, null, 0),
+  );
+  assert.deepEqual(comparison.rows[0].usage.delta.retries, tokenUsage(null));
+  assert.deepEqual(
+    comparison.rows[0].usage.delta.continuations,
+    tokenUsage(3, 1, 0, 0),
+  );
+  assert.deepEqual(comparison.rows[0].usage.delta.total, tokenUsage(null));
+  assert.deepEqual(comparison.usageCoverage.after, {
+    requests: 6,
+    completeRequests: 4,
+    known: tokenUsage(5, 5, 4, 5),
+  });
+});
+
+test("v3 without requestKinds does not guess whether later requests were continuations", () => {
+  const before = probeReport();
+  const after = probeReport();
+  Object.assign(after.results[0], {
+    requestCount: 2,
+    usage: [tokenUsage(0), tokenUsage(2)],
+  });
+  const comparison = compareProbeReports(before, after);
+  assert.equal(comparison.eligible, true);
+  assert.deepEqual(comparison.rows[0].usage.after, {
+    total: tokenUsage(2),
+    first: tokenUsage(0),
+    retries: tokenUsage(null),
+    continuations: tokenUsage(null),
+    unclassified: tokenUsage(2),
+  });
+});
+
+test("campaign comparisons reject incomplete schedules, metadata drift and invalid request evidence", () => {
+  const before = campaignReport("A1");
+  for (const [name, mutate, issue] of [
+    ["missing campaign", (r) => delete r.campaign, /Both compared reports/],
+    [
+      "null campaign",
+      (r) => {
+        r.campaign = null;
+      },
+      /campaign must be an object/,
+    ],
+    [
+      "invalid ID",
+      (r) => {
+        r.campaign.id = "campaign";
+      },
+      /expected UUID/,
+    ],
+    [
+      "different ID",
+      (r) => {
+        r.campaign.id = "08a5902f-22ae-48e1-a1a5-97a2396a0907";
+      },
+      /differ in id/,
+    ],
+    [
+      "wrong arm",
+      (r) => {
+        r.campaign.arm = "A1";
+      },
+      /A1 then A2 order/,
+    ],
+    [
+      "different manifest",
+      (r) => {
+        r.campaign.manifestHash = "0".repeat(64);
+      },
+      /differ in manifestHash/,
+    ],
+    [
+      "wrong manifest format",
+      (r) => {
+        r.campaign.manifestHash = "f";
+      },
+      /Invalid campaign manifestHash/,
+    ],
+    [
+      "not dry run",
+      (r) => {
+        r.campaign.dryRun = false;
+      },
+      /dryRun/,
+    ],
+    [
+      "stopped",
+      (r) => {
+        r.campaign.stopReason = "budget";
+      },
+      /stopReason/,
+    ],
+    [
+      "different harness",
+      (r) => {
+        r.harnessRevision = "0def";
+      },
+      /differ in harnessRevision/,
+    ],
+    [
+      "not shipping",
+      (r) => {
+        r.variant = "lighter";
+      },
+      /variant must be shipping/,
+    ],
+    [
+      "different profile",
+      (r) => {
+        r.promptProfile = "compatibility";
+        for (const { evidence } of r.results)
+          evidence.profile = r.promptProfile;
+      },
+      /differ in promptProfile/,
+    ],
+    [
+      "bad first request hash",
+      (r) => {
+        r.results[0].evidence.requestHash = "not-sha256";
+      },
+      /invalid requestHash/,
+    ],
+    [
+      "repeat drift",
+      (r) => {
+        r.results[0].evidence.requestHash = "3".repeat(64);
+      },
+      /requestHash changed between repeats/,
+    ],
+    [
+      "arm drift",
+      (r) => {
+        for (const result of r.results.slice(0, 2))
+          result.evidence.requestHash = "3".repeat(64);
+      },
+      /requestHash differs between arms/,
+    ],
+    [
+      "missing case",
+      (r) => {
+        r.results.pop();
+        Object.assign(r.counts, { valid: 3, failed: 1, missing: 1 });
+      },
+      /Incomplete coverage: 3\/4 valid, 1 missing/,
+    ],
+  ]) {
+    const after = campaignReport("A2");
+    mutate(after);
+    const comparison = compareProbeReports(before, after);
+    assert.match(comparison.issues.join("\n"), issue, name);
+    assert.equal(comparison.eligible, false, name);
+    assert.deepEqual(comparison.rows, [], name);
+    assert.equal(comparison.costEligible, false, name);
+  }
+  assert.match(
+    compareProbeReports(campaignReport("A2"), before).issues.join("\n"),
+    /A1 then A2 order/,
+  );
+});
+
+test("campaign requestKinds must be parallel and distinguish retries from continuations", () => {
+  const before = campaignReport("A1");
+  for (const requestKinds of [
+    undefined,
+    [],
+    ["retry"],
+    ["first", "first"],
+    ["first", "unknown"],
+    ["first", "continuation-retry"],
+    ["first", "continuation", "retry"],
+  ]) {
+    const after = campaignReport("A2");
+    if (requestKinds?.length) setRequests(after.results[0], requestKinds);
+    else after.results[0].requestKinds = requestKinds;
+    const comparison = compareProbeReports(before, after);
+    assert.equal(comparison.eligible, false, JSON.stringify(requestKinds));
+    assert.match(comparison.issues.join("\n"), /Invalid requestKinds sequence/);
+  }
 });
 
 const invalidCases = [

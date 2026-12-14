@@ -265,15 +265,40 @@ function parseArguments(raw: unknown): unknown {
   }
 }
 
+export type ProbeClient = Parameters<
+  typeof executeCodexResolvedCompletion
+>[0]["client"];
+export type RequestKind =
+  | "first"
+  | "retry"
+  | "continuation"
+  | "continuation-retry";
+
 async function sendCodex(
   systemPrompt: string,
   tools: Awaited<ReturnType<typeof buildPromptAndTools>>["tools"],
-  client: ReturnType<typeof createOpenAiResponsesClient>,
+  client: ProbeClient,
   messages: CoreModelMessage[],
   trace: EvalTrace,
+  reserve?: (kind: RequestKind) => void,
 ): Promise<EvalTurn> {
+  const continuation = trace.usage.length > 0;
+  let retry = false;
   const result = await executeCodexResolvedCompletion({
-    onProviderRequestAttempt: () => trace.usage.push(null),
+    beforeModelDispatch: () =>
+      reserve?.(
+        continuation
+          ? retry
+            ? "continuation-retry"
+            : "continuation"
+          : retry
+            ? "retry"
+            : "first",
+      ),
+    onProviderRequestAttempt: () => {
+      trace.usage.push(null);
+      retry = true;
+    },
     client,
     authMethod: "oauth",
     model,
@@ -333,8 +358,33 @@ async function sendCodex(
           toolResultsMessage(result.toolCalls, results),
         ],
         trace,
+        reserve,
       ),
   };
+}
+
+/** No provider selection, authentication or client factory on the injected path. */
+export async function startInjectedProbe(
+  mode: string,
+  messages: readonly CoreModelMessage[],
+  trace: EvalTrace,
+  cwd: string,
+  client: ProbeClient,
+  reserve: (kind: RequestKind) => void,
+) {
+  if (transport !== "codex")
+    throw new Error("Expected Codex probe configuration");
+  const { systemPrompt, modeBlock, tools, evidence } =
+    await buildPromptAndTools(mode, cwd);
+  trace.evidence = evidence;
+  return sendCodex(
+    systemPrompt,
+    tools,
+    client,
+    withModeBlock(messages, modeBlock),
+    trace,
+    reserve,
+  );
 }
 
 async function sendChatCompletions(
@@ -583,6 +633,7 @@ export function harnessRevision(): string | undefined {
 export async function writeEvalReport(
   kind: "routing" | "todos",
   fields: Record<string, unknown>,
+  outputDirectory?: string,
 ): Promise<string> {
   // Fingerprint the tasks and grading logic, not just their stable public IDs.
   // TODO grading also consumes the shared tool-call helpers in goldenTasks.
@@ -597,9 +648,11 @@ export async function writeEvalReport(
     ),
   );
   const suiteHash = hash(sources.join("\0"));
-  const reportDir = env.AGENTLINK_EVAL_REPORT_DIR
-    ? path.resolve(repoRoot, env.AGENTLINK_EVAL_REPORT_DIR)
-    : path.join(repoRoot, "telemetry-reports", "evals");
+  const reportDir =
+    outputDirectory ??
+    (env.AGENTLINK_EVAL_REPORT_DIR
+      ? path.resolve(repoRoot, env.AGENTLINK_EVAL_REPORT_DIR)
+      : path.join(repoRoot, "telemetry-reports", "evals"));
   await fs.mkdir(reportDir, { recursive: true });
   const reportPath = path.join(
     reportDir,

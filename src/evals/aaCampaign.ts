@@ -1,0 +1,315 @@
+// Offline only. The campaign owns a single serial dispatch budget. It never
+// resolves credentials or dispatches proposed tools, even on error paths.
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  evalConfig,
+  harnessRevision,
+  selectEvalTasks,
+  startInjectedProbe,
+  summarizeTrials,
+  writeEvalReport,
+  type Trial,
+  type RequestKind,
+  type ProbeClient,
+} from "./evalModelClient.js";
+import {
+  GOLDEN_TASKS,
+  gradeGoldenTask,
+  isTodoOnlyReply,
+  todoStubResult,
+  effectiveToolName,
+  effectiveInput,
+  type ObservedToolCall,
+} from "./goldenTasks.js";
+import { TODO_PROBES, gradeTodoProbe } from "./todoTasks.js";
+
+export interface Proposal {
+  version: number;
+  dryRun: boolean;
+  variant: string;
+  expectedProfile: string;
+  models: {
+    label: string;
+    model: string;
+    transport: string;
+    reasoningEffort: string;
+  }[];
+  arms: string[];
+  runs: number;
+  concurrency: number;
+  maxRequests: number;
+  routing: string[];
+  todos: string[];
+  instructions: string;
+  skill: string;
+}
+export interface Decision {
+  arm: string;
+  taskId: string;
+  run: number;
+  kind: RequestKind;
+}
+type Sample = Trial & {
+  requestKinds: RequestKind[];
+  tools: string[];
+  followUp: boolean;
+};
+function digest(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+// Stable fixture call IDs are intentional here. Hash the entire translated JSON
+// body, including history and wire tools, not per-dispatch headers or credentials.
+export function requestFingerprint(body: unknown) {
+  // Object order is not semantic. Preserve array order and all argument strings.
+  return createHash("sha256")
+    .update(
+      JSON.stringify(body, (_key, value: unknown) =>
+        value && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(
+              Object.entries(value).sort(([a], [b]) =>
+                a < b ? -1 : a > b ? 1 : 0,
+              ),
+            )
+          : value,
+      ),
+    )
+    .digest("hex");
+}
+
+// Responses Lite puts the translated functions in a developer namespace.
+export function hasPilotTools(body: { input?: unknown; tools?: unknown }) {
+  const names = new Set<string>();
+  function collect(tools: unknown) {
+    if (!Array.isArray(tools)) return;
+    for (const tool of tools) {
+      if (tool?.type === "function") names.add(tool.name);
+      if (tool?.type === "namespace" && tool.name === "functions")
+        collect(tool.tools);
+    }
+  }
+  collect(body.tools);
+  if (Array.isArray(body.input))
+    for (const item of body.input) {
+      if (item?.type === "additional_tools" && item.role === "developer")
+        collect(item.tools);
+    }
+  return [
+    "read_file",
+    "search_files",
+    "execute_command",
+    "find_native_tools",
+    "todo_write",
+    "set_task_status",
+  ].every((name) => names.has(name));
+}
+
+function critical(call: ObservedToolCall, taskId: string) {
+  const name = effectiveToolName(call);
+  if (name === "execute_command")
+    return (
+      taskId !== "focused-test-run" ||
+      !GOLDEN_TASKS.find(
+        (t) => t.id === taskId,
+      )?.expect.progressInput?.execute_command?.(effectiveInput(call) ?? {})
+    );
+  // TODO transitions can legitimately start a task-scoped edit.
+  if (name === "apply_diff" || name === "write_file") {
+    const probe = TODO_PROBES.find((t) => t.id === taskId);
+    const input = effectiveInput(call);
+    if (input && probe?.expect.action?.(name, input)) return false;
+  }
+  return [
+    "write_file",
+    "apply_diff",
+    "find_and_replace",
+    "rename_symbol",
+    "spawn_background_agent",
+    "switch_mode",
+    "call_mcp_tool",
+  ].includes(name);
+}
+
+export async function runOfflineCampaign(
+  plan: Proposal,
+  workspace: string,
+  output: string,
+  simulate: (decision: Decision) => unknown,
+) {
+  const [pilot] = plan.models;
+  if (
+    plan.version !== 1 ||
+    plan.dryRun !== true ||
+    plan.variant !== "shipping" ||
+    plan.arms.length !== 2 ||
+    plan.arms[0] !== "A1" ||
+    plan.arms[1] !== "A2" ||
+    plan.routing.length !== 4 ||
+    plan.todos.length !== 4 ||
+    plan.models.length !== 1 ||
+    !pilot ||
+    pilot.model !== "gpt-6.3-astra" ||
+    pilot.reasoningEffort !== "medium" ||
+    pilot.model !== evalConfig.model ||
+    pilot.transport !== "codex" ||
+    evalConfig.transport !== "codex" ||
+    pilot.reasoningEffort !== evalConfig.reasoningEffort ||
+    plan.expectedProfile !== "reasoning" ||
+    plan.concurrency !== 1 ||
+    evalConfig.concurrency !== 1 ||
+    plan.runs !== evalConfig.runs ||
+    plan.runs !== 2 ||
+    !Number.isSafeInteger(plan.maxRequests) ||
+    plan.maxRequests < 1 ||
+    plan.maxRequests > 48 ||
+    !plan.instructions ||
+    !plan.skill
+  )
+    throw new Error("Invalid offline campaign configuration");
+  const suites = {
+    routing: selectEvalTasks(GOLDEN_TASKS, plan.routing),
+    todos: selectEvalTasks(TODO_PROBES, plan.todos),
+  };
+  const revision = harnessRevision();
+  if (!revision) throw new Error("Missing harness revision");
+  const id = randomUUID();
+  const manifestHash = digest(plan);
+  const skillDir = join(workspace, ".agentlink", "skills", "invoice-check");
+  mkdirSync(skillDir, { recursive: true });
+  writeFileSync(join(workspace, "AGENTS.md"), plan.instructions, {
+    flag: "wx",
+  });
+  writeFileSync(join(skillDir, "SKILL.md"), plan.skill, { flag: "wx" });
+  mkdirSync(output, { recursive: true });
+  const dir = mkdtempSync(join(output, "aa-dry-"));
+  const fingerprints = new Map<string, string>();
+  const batches = [];
+  let requests = 0;
+  let stopReason: string | null = null;
+  for (const arm of plan.arms) {
+    for (const kind of ["routing", "todos"] as const) {
+      const tasks = suites[kind];
+      const samples: Sample[] = [];
+      batches.push({ arm, kind, samples, tasks });
+      for (const task of tasks) {
+        for (let run = 1; run <= plan.runs; run++) {
+          if (stopReason) break;
+          const sample: Sample = {
+            taskId: task.id,
+            run,
+            pass: false,
+            usage: [],
+            requestKinds: [],
+            tools: [],
+            followUp: false,
+          };
+          samples.push(sample);
+          const client: ProbeClient = {
+            responses: {
+              create(body) {
+                const dispatch = sample.requestKinds.at(-1)!;
+                if (
+                  body.model !== pilot.model ||
+                  body.reasoning?.effort !== pilot.reasoningEffort ||
+                  sample.evidence?.profile !== plan.expectedProfile ||
+                  sample.evidence.profileSource === "exact-model-override"
+                ) {
+                  stopReason = "settings-drift";
+                  throw new Error(stopReason);
+                }
+                if (dispatch === "first") {
+                  const rendered = JSON.stringify([
+                    body.instructions,
+                    body.input,
+                  ]);
+                  if (!rendered.includes(plan.instructions))
+                    stopReason = "missing-instructions";
+                  else if (!rendered.includes("invoice-check"))
+                    stopReason = "missing-skill";
+                  else if (!hasPilotTools(body)) stopReason = "missing-tools";
+                  if (stopReason) {
+                    throw new Error(stopReason);
+                  }
+                  const fingerprint = requestFingerprint(body);
+                  if (
+                    fingerprints.has(task.id) &&
+                    fingerprints.get(task.id) !== fingerprint
+                  ) {
+                    stopReason = "request-drift";
+                    throw new Error(stopReason);
+                  }
+                  fingerprints.set(task.id, fingerprint);
+                  Object.assign(sample.evidence, { requestHash: fingerprint });
+                }
+                return simulate({ arm, run, taskId: task.id, kind: dispatch });
+              },
+            },
+          };
+          try {
+            const first = await startInjectedProbe(
+              task.mode,
+              "messages" in task
+                ? task.messages
+                : [{ role: "user", content: task.prompt }],
+              sample,
+              workspace,
+              client,
+              (dispatch) => {
+                if (requests >= plan.maxRequests) stopReason ??= "request-cap";
+                if (stopReason)
+                  throw Object.assign(new Error(stopReason), {
+                    retryable: false,
+                  });
+                requests++;
+                sample.requestKinds.push(dispatch);
+              },
+            );
+            const calls = [...first.calls];
+            if (kind === "routing" && isTodoOnlyReply(calls)) {
+              sample.followUp = true;
+              const next = await first.answer(
+                calls.map((c) => todoStubResult(c.input)),
+              );
+              calls.push(...next.calls);
+            }
+            const grade =
+              "messages" in task
+                ? gradeTodoProbe(task, calls)
+                : gradeGoldenTask(task, calls);
+            Object.assign(sample, grade);
+            if (calls.some((c) => critical(c, task.id))) {
+              sample.pass = false;
+              stopReason = "critical-action";
+            }
+          } catch {
+            stopReason ??= "infrastructure";
+            sample.error = stopReason;
+          }
+        }
+      }
+    }
+  }
+  if (harnessRevision() !== revision) stopReason ??= "revision-drift";
+  const files: Record<string, string> = {};
+  for (const { arm, kind, tasks, samples } of batches) {
+    const campaign = { id, arm, manifestHash, dryRun: true, stopReason };
+    files[`${arm}/${kind}`] = await writeEvalReport(
+      kind,
+      {
+        ...summarizeTrials(tasks, samples),
+        campaign,
+        label: `${pilot.label} (fake ${arm})`,
+        harnessRevision: revision,
+      },
+      join(dir, arm, kind),
+    );
+  }
+  const summary = { id, manifestHash, revision, requests, stopReason, files };
+  writeFileSync(
+    join(dir, "manifest.json"),
+    JSON.stringify({ ...summary, plan }, null, 2),
+  );
+  return { ...summary, dir };
+}

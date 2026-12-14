@@ -95,6 +95,20 @@ The command checks whether the two runs can be compared, not which prompt wins. 
 - Pass rate is passes divided by valid trials, not scheduled trials. Infrastructure failures and missing trials invalidate a pair. A model failing a probe is a valid observation. The multi-model runner allows low scores for exploration; check coverage before interpreting them. Older reports are still readable, but may have combined a reasoning system prompt with compatibility mode instructions.
 - Keep reports local: they contain model reply excerpts and tool arguments. The new fingerprints do not require storing the system prompt or mode text.
 
+### Offline A/A rehearsal (no provider or installation)
+
+With the existing dependencies and workspace builds, from the repository root:
+
+```sh
+AGENTLINK_AA_DRY_RUN=1 ./node_modules/.bin/vitest run src/evals/aaCampaign.test.ts --silent=false
+```
+
+This runs the normal prompt builder, Codex translation, response parser and graders against scripted responses, not a model. The Vitest fork provides an empty home. Each campaign uses a fresh synthetic workspace plus the bundled skills. Clear `AGENTLINK_EVAL_*` and `MODEL_BENCH_*` overrides first. The live bench refuses `aa.proposed.json` as a model file. No provider login, actual tool execution or VS Code installation is needed.
+
+The proposal pins Astra at medium effort, the shipping profile in both arms, four routing and four TODO cases, two repeats and one request at a time. All 32 decisions share a 48-dispatch ceiling including retries and follow-ups. The positive control uses 36 fake requests. A forbidden action, input drift, transport failure or exhausted budget stops the campaign and invalidates both pairs. Separate tests exercise those limits. Scripted history uses stable call IDs. The first-request hash covers the translated JSON body including tool definitions, not headers or credentials. Paths are stable within a campaign, not across fresh workspaces.
+
+The opt-in run saves `manifest.json`, four raw reports and paired `routing.json` and `todos.json` in a fresh `telemetry-reports/aa-offline/aa-dry-*` directory. Ordinary unit tests use temporary storage. Compare only A1 then A2 from the same campaign. `rows` shows pass flips, tools, follow-ups, request and token changes (A2 minus A1). The first dispatch, initial retries and continuations (including their retries) are separate. `usageCoverage` counts known fields. Missing usage prevents `costEligible`, not necessarily behavioural comparison. **All usage and replies here are synthetic.** Zero deltas check the plumbing, not model variance, account access or real costs. A live campaign needs separate approval and transport wiring.
+
 ## Offline behaviour cases
 
 These cases are separate from the four existing end-to-end tasks and the live routing probes. They do not contact providers or dispatch proposed tool calls. Calibrate them with `node --test scripts/model-bench/*.test.mjs` (also `mise run bench:test`). Only the committed synthetic wrapper controls execute fixture code. A green calibration tests the graders, not a model.

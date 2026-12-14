@@ -15,6 +15,9 @@ const text = (value) =>
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
 const hash = (value) =>
   typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const uuid = (value) =>
+  typeof value === "string" &&
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 const emptyCounts = () => ({
   scheduled: null,
   valid: 0,
@@ -38,6 +41,37 @@ function validProfileSource({ profile, profileSource }) {
     (profile === "reasoning" &&
       ["automatic-model", "evaluated-model"].includes(profileSource))
   );
+}
+
+function inspectCampaign(report, issues) {
+  const { campaign } = report;
+  if (!record(campaign)) {
+    issues.push("campaign must be an object");
+    return;
+  }
+  if (!uuid(campaign.id)) issues.push("Invalid campaign id (expected UUID)");
+  if (!hash(campaign.manifestHash))
+    issues.push("Invalid campaign manifestHash");
+  if (!["A1", "A2"].includes(campaign.arm)) issues.push("Invalid campaign arm");
+  if (campaign.dryRun !== true) issues.push("Campaign dryRun must be true");
+  if (campaign.stopReason !== null)
+    issues.push("Campaign stopReason must be null to compare");
+  if (report.variant !== "shipping")
+    issues.push("Campaign variant must be shipping");
+}
+
+function validRequestKinds(requestKinds, requestCount) {
+  if (!Array.isArray(requestKinds) || requestKinds.length !== requestCount)
+    return false;
+  if (!requestKinds.length) return true;
+  if (requestKinds[0] !== "first") return false;
+  let continuing = false;
+  for (const kind of requestKinds.slice(1)) {
+    if (kind === "continuation") continuing = true;
+    else if (kind !== (continuing ? "continuation-retry" : "retry"))
+      return false;
+  }
+  return true;
 }
 
 /** Recompute coverage; a report cannot make itself eligible by claiming its counts. */
@@ -84,6 +118,8 @@ export function inspectProbeReport(report, expectedKind) {
     issues.push("Invalid promptProfile");
   if (report.skipped || report.configured === false)
     issues.push("Provider was skipped or not configured");
+  const hasCampaign = report.campaign !== undefined;
+  if (hasCampaign) inspectCampaign(report, issues);
 
   const taskIds = Array.isArray(report.taskIds) ? report.taskIds : [];
   const modes = new Map(
@@ -117,8 +153,17 @@ export function inspectProbeReport(report, expectedKind) {
 
   const fingerprints = new Map();
   for (const result of results) {
-    const { taskId, run, outcome, pass, error, evidence, requestCount, usage } =
-      result ?? {};
+    const {
+      taskId,
+      run,
+      outcome,
+      pass,
+      error,
+      evidence,
+      requestCount,
+      usage,
+      requestKinds,
+    } = result ?? {};
     if (
       !scheduledIds.has(taskId) ||
       !validRuns ||
@@ -162,7 +207,11 @@ export function inspectProbeReport(report, expectedKind) {
     ) {
       issues.push(`Invalid requestCount or usage: ${name}`);
     }
+    if (hasCampaign && !validRequestKinds(requestKinds, requestCount))
+      issues.push(`Invalid requestKinds sequence: ${name}`);
     if (outcome === "infrastructure") continue;
+    if (hasCampaign && !hash(evidence?.requestHash))
+      issues.push(`Missing or invalid requestHash: ${name}`);
     if (
       !record(evidence) ||
       evidence.mode !== modes.get(taskId) ||
@@ -184,9 +233,19 @@ export function inspectProbeReport(report, expectedKind) {
       evidence.effectiveModel,
       ...evidenceKeys.map((field) => evidence[field]),
     ]);
-    if (fingerprints.has(taskId) && fingerprints.get(taskId) !== fingerprint)
+    const previous = fingerprints.get(taskId);
+    if (previous && previous.fingerprint !== fingerprint)
       issues.push(`Evidence changed between repeats: ${name}`);
-    fingerprints.set(taskId, fingerprint);
+    if (
+      hasCampaign &&
+      previous &&
+      previous.requestHash !== evidence.requestHash
+    )
+      issues.push(`requestHash changed between repeats: ${name}`);
+    fingerprints.set(taskId, {
+      fingerprint,
+      requestHash: evidence.requestHash,
+    });
   }
   for (const coverage of [counts, ...tasks.values()]) {
     coverage.missing =
@@ -208,6 +267,111 @@ export function inspectProbeReport(report, expectedKind) {
   return { issues, counts, tasks, cases };
 }
 
+function usageValues(getValue) {
+  return Object.fromEntries(usageKeys.map((key) => [key, getValue(key)]));
+}
+
+function sumUsage(entries) {
+  return usageValues((field) => {
+    if (entries === null) return null;
+    let total = 0;
+    for (const entry of entries) {
+      if (entry?.[field] == null) return null;
+      total += entry[field];
+    }
+    return count(total) ? total : null;
+  });
+}
+
+function usageByRequestKind({ usage, requestCount, requestKinds }) {
+  const groups = {
+    total: usage,
+    first: usage.slice(0, 1),
+    retries: [],
+    continuations: [],
+    unclassified: [],
+  };
+  if (validRequestKinds(requestKinds, requestCount)) {
+    for (let i = 1; i < usage.length; i++) {
+      const group = requestKinds[i] === "retry" ? "retries" : "continuations";
+      groups[group].push(usage[i]);
+    }
+  } else if (usage.length > 1) {
+    // Legacy v3 reports can identify the first dispatch, but not whether later
+    // dispatches were retries or continuations.
+    groups.retries = null;
+    groups.continuations = null;
+    groups.unclassified = usage.slice(1);
+  }
+  return Object.fromEntries(
+    Object.entries(groups).map(([group, entries]) => [
+      group,
+      sumUsage(entries),
+    ]),
+  );
+}
+
+function usageCoverage(cases) {
+  const coverage = {
+    requests: 0,
+    completeRequests: 0,
+    known: usageValues(() => 0),
+  };
+  for (const { usage } of cases.values()) {
+    for (const entry of usage) {
+      coverage.requests++;
+      let complete = true;
+      for (const field of usageKeys) {
+        if (entry?.[field] == null) complete = false;
+        else coverage.known[field]++;
+      }
+      if (complete) coverage.completeRequests++;
+    }
+  }
+  return coverage;
+}
+
+const paired = (before, after) => ({ before, after });
+const tools = (result) =>
+  Array.isArray(result.tools) && Array.from(result.tools).every(text)
+    ? [...result.tools]
+    : null;
+const followUp = (result) =>
+  typeof result.followUp === "boolean" ? result.followUp : null;
+
+function pairedRow(before, after) {
+  const left = usageByRequestKind(before);
+  const right = usageByRequestKind(after);
+  const delta = Object.fromEntries(
+    Object.keys(left).map((group) => [
+      group,
+      usageValues((field) => {
+        const a = left[group][field];
+        const b = right[group][field];
+        return a === null || b === null ? null : b - a;
+      }),
+    ]),
+  );
+  return {
+    taskId: before.taskId,
+    run: before.run,
+    pass: paired(before.pass, after.pass),
+    passFlip:
+      before.pass === after.pass
+        ? null
+        : before.pass
+          ? "pass-to-fail"
+          : "fail-to-pass",
+    tools: paired(tools(before), tools(after)),
+    followUp: paired(followUp(before), followUp(after)),
+    requests: {
+      ...paired(before.requestCount, after.requestCount),
+      delta: after.requestCount - before.requestCount,
+    },
+    usage: { before: left, after: right, delta },
+  };
+}
+
 /** Validate the pair, not its scores. A model failure is still a valid sample. */
 export function compareProbeReports(before, after) {
   const baseline = inspectProbeReport(before);
@@ -216,6 +380,21 @@ export function compareProbeReports(before, after) {
     ...baseline.issues.map((issue) => `Before: ${issue}`),
     ...candidate.issues.map((issue) => `After: ${issue}`),
   ];
+  const hasCampaign = before?.campaign !== undefined;
+  if (hasCampaign !== (after?.campaign !== undefined)) {
+    issues.push("Both compared reports must declare a campaign");
+  } else if (hasCampaign && !issues.length) {
+    if (before.campaign.arm !== "A1" || after.campaign.arm !== "A2")
+      issues.push("Campaign arms must be compared in A1 then A2 order");
+    for (const key of ["id", "manifestHash"]) {
+      if (before.campaign[key] !== after.campaign[key])
+        issues.push(`Campaigns differ in ${key}`);
+    }
+    for (const key of ["harnessRevision", "promptProfile"]) {
+      if (before[key] !== after[key])
+        issues.push(`Campaign reports differ in ${key}`);
+    }
+  }
   if (!issues.length) {
     for (const key of [
       "kind",
@@ -248,6 +427,8 @@ export function compareProbeReports(before, after) {
       if (left.mode !== right.mode) issues.push(`Task mode differs: ${name}`);
       if (left.toolsHash !== right.toolsHash)
         issues.push(`Tool catalog differs: ${name}`);
+      if (hasCampaign && left.requestHash !== right.requestHash)
+        issues.push(`requestHash differs between arms: ${name}`);
       const changed =
         left.systemHash !== right.systemHash ||
         left.modeHash !== right.modeHash;
@@ -265,10 +446,34 @@ export function compareProbeReports(before, after) {
         "Declared variant or profile change did not change the prompt hashes",
       );
   }
+  const eligible = issues.length === 0;
+  const rows = [];
+  let coverage = null;
+  if (eligible) {
+    for (const taskId of before.taskIds) {
+      for (let run = 1; run <= before.runs; run++) {
+        const key = JSON.stringify([taskId, run]);
+        rows.push(pairedRow(baseline.cases.get(key), candidate.cases.get(key)));
+      }
+    }
+    coverage = paired(
+      usageCoverage(baseline.cases),
+      usageCoverage(candidate.cases),
+    );
+  }
   return {
-    eligible: issues.length === 0,
+    eligible,
     issues,
     before: baseline.counts,
     after: candidate.counts,
+    rows,
+    usageCoverage: coverage,
+    // Complete token accounting is necessary to apply a price schedule. Grade
+    // flips do not change usage coverage, and missing usage does not change grades.
+    costEligible:
+      coverage !== null &&
+      Object.values(coverage).every(
+        ({ requests, completeRequests }) => requests === completeRequests,
+      ),
   };
 }

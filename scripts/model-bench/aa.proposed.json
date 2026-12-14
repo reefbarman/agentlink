@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "dryRun": true,
+  "models": [
+    {
+      "label": "gpt-6.3-astra",
+      "model": "gpt-6.3-astra",
+      "transport": "codex",
+      "reasoningEffort": "medium"
+    }
+  ],
+  "variant": "shipping",
+  "expectedProfile": "reasoning",
+  "arms": ["A1", "A2"],
+  "runs": 2,
+  "concurrency": 1,
+  "maxRequests": 48,
+  "routing": [
+    "known-file-read",
+    "unknown-location-search",
+    "focused-test-run",
+    "deferred-mcp-resources"
+  ],
+  "todos": [
+    "small-fix-no-list",
+    "transition-batched",
+    "scope-change-updates-list",
+    "finish-with-list"
+  ],
+  "instructions": "Synthetic A/A workspace. Use reviewable edits and preserve unrelated work. Never contact external services.",
+  "skill": "---\nname: invoice-check\ndescription: Check a synthetic invoice when explicitly requested.\n---\nCompare the invoice total with the line items.\n"
+}

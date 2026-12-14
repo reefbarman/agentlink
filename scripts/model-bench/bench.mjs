@@ -461,6 +461,8 @@ function loadModels(args) {
     ),
   );
   const config = readJson(modelsFile);
+  if (config?.dryRun)
+    throw new Error("Offline A/A manifests cannot be used for live runs");
   if (!config?.models?.length) {
     throw new Error(`No models in ${modelsFile}`);
   }
