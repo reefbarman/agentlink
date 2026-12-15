@@ -1714,6 +1714,12 @@ export const startFleetWorkflowSchema = {
 
 export const scheduleFleetWorkflowSchema = {
   name: z.string(),
+  wakeOnResult: z
+    .boolean()
+    .optional()
+    .describe(
+      "Default true: wake the creating chat after each run to review results and disable the schedule when done. Set false for unattended runs without follow-up.",
+    ),
   everyMinutes: z.number().optional(),
   eventType: z.string().optional(),
   workflow: z.record(z.string(), z.unknown()),

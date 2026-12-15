@@ -295,6 +295,69 @@ describe("AgentSessionManager host injection", () => {
     });
   });
 
+  it("runs a scheduled result in the originating tab without recording human input", async () => {
+    const mgr = new AgentSessionManager(makeConfig(), "/tmp");
+    const owner = await mgr.createSession("code");
+    // The session factory mock assigns the same ID to every tab.
+    Object.assign(owner, { id: "schedule-owner" });
+    mgr["sessions"].set(owner.id, owner);
+    const other = await mgr.createSession("code");
+    const engine = {
+      setToolRuntime: vi.fn(),
+      isOverCondenseThreshold: () => false,
+      run: vi.fn(async function* () {
+        yield {
+          type: "done",
+          totalInputTokens: 0,
+          totalOutputTokens: 0,
+          totalCacheReadTokens: 0,
+          totalCacheCreationTokens: 0,
+        };
+      }),
+    };
+    mgr["host"].createEngine = () => engine as never;
+    await mgr.sendMessage(owner.id, "scheduled result", owner.mode, {
+      automatedUserMessage: true,
+      fleetWakeCurrent: () => true,
+    });
+    expect(engine.run).toHaveBeenCalledOnce();
+    expect(owner.addUserMessage).toHaveBeenCalledWith(
+      "scheduled result",
+      expect.objectContaining({ automated: true, origin: undefined }),
+    );
+    expect(mgr.getForegroundSession()).toBe(other);
+    expect(other.addUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("drops a scheduled follow-up disabled while waiting behind a foreground run", async () => {
+    const mgr = new AgentSessionManager(makeConfig(), "/tmp");
+    const session = await mgr.createSession("code");
+    let finish!: () => void;
+    const active = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mgr["sessionRunSettled"].set(session.id, active);
+    const current = vi.fn(() => true);
+    const pending = mgr.sendMessage(
+      session.id,
+      "scheduled result",
+      session.mode,
+      {
+        automatedUserMessage: true,
+        fleetWakeCurrent: current,
+      },
+    );
+    expect(current).toHaveBeenCalledOnce();
+    expect(mgr.isTurnStarting(session.id)).toBe(false);
+    current.mockReturnValue(false);
+    mgr["sessionRunSettled"].delete(session.id);
+    finish();
+    await pending;
+    expect(current).toHaveBeenCalled();
+    expect(session.messageCount).toBe(0);
+    expect(mgr.isTurnStarting(session.id)).toBe(false);
+  });
+
   it("applies the background condense switch to open sessions and stops their preparation", async () => {
     const mgr = new AgentSessionManager(makeConfig(), "/tmp");
     mgr.setToolContext({

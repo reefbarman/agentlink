@@ -1,13 +1,19 @@
 import * as fs from "fs/promises";
 import * as path from "path";
 import { randomUUID } from "crypto";
-import type { FleetWorkflowRequest } from "./FleetWorkflows.js";
+import type {
+  FleetWorkflowOutcome,
+  FleetWorkflowRequest,
+} from "./FleetWorkflows.js";
+import type { FleetAutomationScheduleInput } from "./fleetAutomationLifecycle.js";
 
 export interface FleetAutomation {
   id: string;
   name: string;
   workflow: FleetWorkflowRequest;
   enabled: boolean;
+  ownerSessionId?: string;
+  wakeOnResult?: boolean;
   everyMs?: number;
   eventType?: string;
   nextRunAt?: number;
@@ -23,6 +29,7 @@ export interface FleetAutomationRun {
   completedAt: number;
   status: "completed" | "failed" | "skipped_reentrant";
   error?: string;
+  workflowId?: string;
 }
 
 export class FleetAutomationStore {
@@ -34,8 +41,22 @@ export class FleetAutomationStore {
     private readonly filePath: string,
     private readonly launch: (
       workflow: FleetWorkflowRequest,
-    ) => Promise<unknown>,
+      ownerSessionId?: string,
+    ) => Promise<{ workflowId: string } | void>,
     private readonly now: () => number = () => Date.now(),
+    private readonly supervisor?: {
+      available(id: string): boolean;
+      collect(
+        id: string,
+        kind: FleetWorkflowRequest["kind"],
+      ): Promise<FleetWorkflowOutcome>;
+      followUp(
+        item: FleetAutomation,
+        run: FleetAutomationRun,
+        outcome: FleetWorkflowOutcome | undefined,
+        current: () => boolean,
+      ): Promise<void>;
+    },
   ) {}
 
   async load(): Promise<void> {
@@ -94,18 +115,17 @@ export class FleetAutomationStore {
     return true;
   }
 
-  async schedule(input: {
-    name: string;
-    workflow: FleetWorkflowRequest;
-    everyMs?: number;
-    eventType?: string;
-  }): Promise<FleetAutomation> {
+  async schedule(
+    input: FleetAutomationScheduleInput,
+  ): Promise<FleetAutomation> {
     if (!input.everyMs && !input.eventType) {
       throw new Error("Automation requires everyMs or eventType");
     }
     const automation: FleetAutomation = {
       id: randomUUID(),
       name: input.name,
+      ownerSessionId: input.ownerSessionId,
+      wakeOnResult: input.wakeOnResult,
       workflow: input.workflow,
       enabled: true,
       everyMs: input.everyMs,
@@ -121,24 +141,32 @@ export class FleetAutomationStore {
     const now = this.now();
     const due = this.automations.filter(
       (item) =>
-        item.enabled && item.nextRunAt !== undefined && item.nextRunAt <= now,
+        this.runnable(item) &&
+        !this.activeRuns.has(item.id) &&
+        item.nextRunAt !== undefined &&
+        item.nextRunAt <= now,
     );
-    for (const item of due) {
-      await this.runAutomation(item);
-    }
-    if (due.length) await this.save();
+    await Promise.all(due.map((item) => this.runAutomation(item)));
     return due.map((item) => item.id);
   }
 
   async trigger(eventType: string): Promise<string[]> {
     const matches = this.automations.filter(
-      (item) => item.enabled && item.eventType === eventType,
+      (item) => this.runnable(item) && item.eventType === eventType,
     );
-    for (const item of matches) {
-      await this.runAutomation(item);
-    }
-    if (matches.length) await this.save();
+    await Promise.all(matches.map((item) => this.runAutomation(item)));
     return matches.map((item) => item.id);
+  }
+
+  private runnable(item: FleetAutomation): boolean {
+    return (
+      item.enabled &&
+      (!item.wakeOnResult ||
+        Boolean(
+          item.ownerSessionId &&
+          this.supervisor?.available(item.ownerSessionId),
+        ))
+    );
   }
 
   private async runAutomation(item: FleetAutomation): Promise<void> {
@@ -151,22 +179,56 @@ export class FleetAutomationStore {
         completedAt: startedAt,
         status: "skipped_reentrant",
       });
+      await this.save();
       return;
     }
     this.activeRuns.add(item.id);
     try {
-      await this.launch(item.workflow);
+      const run: FleetAutomationRun = {
+        id: randomUUID(),
+        automationId: item.id,
+        startedAt,
+        completedAt: startedAt,
+        status: "completed",
+      };
+      const outcome = await this.execute(item, run);
+      run.completedAt = this.now();
+      this.recordRun(run);
+      await this.save();
+      // Keep the reentrancy guard through the decision turn, including events
+      // caused by the coordinator's own follow-up work.
+      const current = () =>
+        this.automations.includes(item) && this.runnable(item);
+      if (item.wakeOnResult && current()) {
+        await this.supervisor?.followUp(item, run, outcome, current);
+      }
+    } finally {
+      this.activeRuns.delete(item.id);
+    }
+  }
+
+  private async execute(
+    item: FleetAutomation,
+    run: FleetAutomationRun,
+  ): Promise<FleetWorkflowOutcome | undefined> {
+    try {
+      const launched = await this.launch(
+        item.workflow,
+        item.wakeOnResult ? item.ownerSessionId : undefined,
+      );
+      run.workflowId = launched?.workflowId;
+      const outcome =
+        item.wakeOnResult && launched
+          ? await this.supervisor?.collect(
+              launched.workflowId,
+              item.workflow.kind,
+            )
+          : undefined;
       item.lastRunAt = this.now();
       item.failureCount = 0;
       item.lastError = undefined;
       item.nextRunAt = item.everyMs ? this.now() + item.everyMs : undefined;
-      this.recordRun({
-        id: randomUUID(),
-        automationId: item.id,
-        startedAt,
-        completedAt: this.now(),
-        status: "completed",
-      });
+      return outcome;
     } catch (error) {
       item.failureCount = (item.failureCount ?? 0) + 1;
       item.lastError = error instanceof Error ? error.message : String(error);
@@ -175,16 +237,9 @@ export class FleetAutomationStore {
         30_000 * 2 ** Math.min(10, item.failureCount - 1),
       );
       item.nextRunAt = this.now() + backoffMs;
-      this.recordRun({
-        id: randomUUID(),
-        automationId: item.id,
-        startedAt,
-        completedAt: this.now(),
-        status: "failed",
-        error: item.lastError,
-      });
-    } finally {
-      this.activeRuns.delete(item.id);
+      run.status = "failed";
+      run.error = item.lastError;
+      return undefined;
     }
   }
 
@@ -192,7 +247,15 @@ export class FleetAutomationStore {
     this.historyEntries = [...this.historyEntries.slice(-499), run];
   }
 
-  private async save(): Promise<void> {
+  private saving = Promise.resolve();
+
+  private save(): Promise<void> {
+    const write = this.saving.then(() => this.writeSnapshot());
+    this.saving = write.catch(() => {});
+    return write;
+  }
+
+  private async writeSnapshot(): Promise<void> {
     await fs.mkdir(path.dirname(this.filePath), { recursive: true });
     const temp = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
     await fs.writeFile(

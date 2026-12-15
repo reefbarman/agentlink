@@ -7913,6 +7913,8 @@ export class AgentSessionManager {
       mcpResourceManual?: boolean;
       /** Host-generated continuation, not a new human input or budget reset. */
       automatedUserMessage?: boolean;
+      /** Recheck ownership and cancellation after waiting behind an active turn. */
+      fleetWakeCurrent?: () => boolean;
       /** Resolves the direct predecessor transcript for a handoff successor. */
       getHandoffSourceTranscript?: import("../core/tools/types.js").AgentToolExecutionContext["getHandoffSourceTranscript"];
       additionalMessages?: Array<{
@@ -7947,6 +7949,30 @@ export class AgentSessionManager {
       });
     }
 
+    // Wait outside the send queue so the UI can drain user messages first.
+    // Queue counts can change without a session event (e.g. deleting a draft).
+    if (opts?.fleetWakeCurrent) {
+      while (true) {
+        if (!opts.fleetWakeCurrent()) return;
+        const active =
+          this.sessionSendQueues.get(session.id) ??
+          this.sessionRunSettled.get(session.id);
+        if (active) {
+          await active;
+          continue;
+        }
+        if (session.status !== "idle" || session.runState) return;
+        if (
+          !session.hasQueuedUiMessages &&
+          !session.hasPendingInterjections &&
+          !this.mcpResourceInteractionPending(session.id)
+        )
+          break;
+        await new Promise<void>((resolve) =>
+          this.host.timers.setTimeout(resolve, 1000),
+        );
+      }
+    }
     if (opts?.origin && !opts.mcpResourceWake && !opts.automatedUserMessage) {
       this.mcpResourceWatches.get(session.id)?.noteUserTurn();
     }
@@ -7989,6 +8015,7 @@ export class AgentSessionManager {
       if (previousRunSettled) {
         await previousRunSettled;
       }
+      if (opts?.fleetWakeCurrent && !opts.fleetWakeCurrent()) return;
       this.materializeInterruptedRunProgress(session);
 
       // Give the turn a live abort controller before preparation: the writer
@@ -8009,6 +8036,7 @@ export class AgentSessionManager {
         );
 
         try {
+          if (opts?.fleetWakeCurrent && !opts.fleetWakeCurrent()) return;
           const hookRuntime = preparedTurn.hookRuntime;
           let hookDisplayText: string | undefined;
           const hookBase = {
@@ -8096,7 +8124,9 @@ export class AgentSessionManager {
           // Clear any stale pending interjections from the previous run — if the
           // webview already drained the queue and sent this message via agentSend,
           // the old interjections would otherwise be re-emitted mid-turn as duplicates.
+          if (opts?.fleetWakeCurrent && !opts.fleetWakeCurrent()) return;
           const pendingBeforeSend = session.peekPendingInterjections();
+          if (opts?.fleetWakeCurrent && pendingBeforeSend.length) return;
           const hasRejectedSelection = pendingBeforeSend.some(
             (entry) => entry.skillSelection,
           );
@@ -8207,6 +8237,7 @@ export class AgentSessionManager {
           const messageNudges = messagesToAdd.map((message) => {
             const nudge =
               opts?.internalInterjection ||
+              opts?.fleetWakeCurrent ||
               message.isSlashCommand === true ||
               message.text.trim().length === 0
                 ? { text: message.text, nudged: false }
@@ -8290,6 +8321,7 @@ export class AgentSessionManager {
             return;
           }
 
+          if (opts?.fleetWakeCurrent && !opts.fleetWakeCurrent()) return;
           const previousMessageCount = session.messageCount;
           for (const [messageIndex, message] of messagesToAdd.entries()) {
             const memoryNudge = messageNudges[messageIndex]!;
@@ -13355,6 +13387,8 @@ export class AgentSessionManager {
         );
       return {
         sessionId: session.id,
+        resultState: fleet.resultState,
+        terminalReason: fleet.terminalReason,
         result,
         worktreePath: fleet.worktreePath,
         worktreeBranch: fleet.worktreeBranch,

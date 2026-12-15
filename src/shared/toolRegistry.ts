@@ -324,7 +324,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   schedule_fleet_workflow: {
     label: "Schedule fleet workflow",
     description:
-      "Persist a recurring or fleet-event-triggered workflow automation.",
+      "Schedule recurring or fleet-event-triggered work. By default the creating chat must be open and receives each run's result. Use manage_fleet_automations to disable it when the goal is met.",
   },
   get_fleet_workflow_result: {
     label: "Get fleet workflow result",

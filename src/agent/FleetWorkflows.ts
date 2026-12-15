@@ -3,6 +3,7 @@ import type {
   SpawnBackgroundRequest,
 } from "../core/capabilities/background.js";
 
+import type { BackgroundResultState } from "@agentlink/protocol/background-result";
 import type { FleetResultEnvelope } from "@agentlink/protocol/fleet-result";
 
 // Envelope parsing and formatting live in core so every surface reads a
@@ -47,6 +48,8 @@ export interface FleetWorkflowOutcome {
   completed: boolean;
   candidates: Array<{
     sessionId: string;
+    resultState?: BackgroundResultState;
+    terminalReason?: string;
     result: FleetResultEnvelope;
     worktreePath?: string;
     worktreeBranch?: string;

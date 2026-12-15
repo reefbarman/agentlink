@@ -827,6 +827,8 @@ describe("tool usage telemetry project attribution", () => {
       expected: [
         {
           name: "Distinct automation",
+          ownerSessionId: "request-session",
+          wakeOnResult: true,
           everyMs: 420000,
           eventType: "distinct-event",
           workflow: {

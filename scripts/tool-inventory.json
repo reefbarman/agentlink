@@ -711,7 +711,13 @@
     },
     {
       "name": "schedule_fleet_workflow",
-      "parameters": ["eventType", "everyMinutes", "name", "workflow"],
+      "parameters": [
+        "eventType",
+        "everyMinutes",
+        "name",
+        "wakeOnResult",
+        "workflow"
+      ],
       "cluster": "background",
       "sideEffect": "control",
       "devOnly": false,
@@ -941,5 +947,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "7c0548e496f26a236e7f52d537ac032b7e5e4905695ac03adf683a646adec9d2"
+  "revision": "d6c40462010d2c31fe70158be8bfd25c705957522bebb914362fbce7e2544199"
 }

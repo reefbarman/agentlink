@@ -2041,6 +2041,8 @@ export interface ToolDispatchContext {
     sessions: SpawnBackgroundResult[];
   }>;
   onScheduleFleetAutomation?: (input: {
+    ownerSessionId: string;
+    wakeOnResult: boolean;
     name: string;
     workflow: FleetWorkflowRequest;
     everyMs?: number;
@@ -5601,6 +5603,8 @@ async function dispatchToolCallWithTrackedApprovals(
       }
       const everyMinutes = Number(params.everyMinutes);
       const result = await ctx.onScheduleFleetAutomation({
+        ownerSessionId: ctx.sessionId,
+        wakeOnResult: params.wakeOnResult !== false,
         name: String(params.name ?? "Fleet automation"),
         workflow: params.workflow as unknown as FleetWorkflowRequest,
         everyMs:

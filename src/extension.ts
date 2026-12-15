@@ -190,8 +190,10 @@ import { setBrowserGatewayRegistryLogger } from "./browser-gateway/browserGatewa
 import { WorktreeAgentIntentStore } from "./worktree/WorktreeAgentIntentStore.js";
 import { WorktreeFleetExchangeStore } from "./worktree/WorktreeFleetExchangeStore.js";
 import { createVscodeWorktreeAgentLaunchProvider } from "./adapters/vscode/worktreeAgentLaunchCapabilities.js";
-import { FleetAutomationStore } from "./agent/FleetAutomationStore.js";
-import { createFleetAutomationLifecycle } from "./agent/fleetAutomationLifecycle.js";
+import {
+  createFleetAutomationLifecycle,
+  createSupervisedFleetStore,
+} from "./agent/fleetAutomationLifecycle.js";
 import {
   agentLinkFetch,
   agentLinkTranscriptionFetch,
@@ -3184,9 +3186,9 @@ export async function activate(
   );
 
   const fleetAutomationLifecycle = createFleetAutomationLifecycle({
-    store: new FleetAutomationStore(
+    store: createSupervisedFleetStore(
       path.join(context.globalStorageUri.fsPath, "fleet-automations.json"),
-      (workflow) => agentSessionManager.startFleetWorkflow(workflow),
+      agentSessionManager,
     ),
     events: agentSessionManager,
     log,
@@ -3444,8 +3446,15 @@ export async function activate(
         callerSessionId,
         skillAuthority,
       ),
-    onScheduleFleetAutomation: (input) =>
-      fleetAutomationLifecycle.schedule(input),
+    onScheduleFleetAutomation: (input) => {
+      if (!input.wakeOnResult) return fleetAutomationLifecycle.schedule(input);
+      const caller = agentSessionManager.getSession(input.ownerSessionId);
+      const ownerSessionId = caller?.background
+        ? caller.fleetMetadata?.rootSessionId
+        : caller?.id;
+      if (!ownerSessionId) throw new Error("No foreground schedule owner");
+      return fleetAutomationLifecycle.schedule({ ...input, ownerSessionId });
+    },
     onCollectFleetWorkflow: (workflowId, kind) =>
       agentSessionManager.collectFleetWorkflow(workflowId, kind),
     onManageFleetAutomations: (input) => fleetAutomationLifecycle.manage(input),
