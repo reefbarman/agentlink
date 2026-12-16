@@ -5060,6 +5060,14 @@ describe("handleExecuteCommand", () => {
 
   it.each([
     {
+      name: "SSH failure despite an explicit HTTPS remote",
+      command: "git ls-remote --heads https://github.com/example/repo.git main",
+      output: "nc: authentication method negotiation failed",
+      code: "managed_network_ssh_git_transport",
+      action: "inspect_git_url_rewrites",
+      sameCommand: false,
+    },
+    {
       name: "indirect SSH Git failure",
       command: "git fetch --depth=1 origin",
       output: "git@example.com: Permission denied (publickey).",
@@ -5291,6 +5299,12 @@ describe("handleExecuteCommand", () => {
         );
         expect(payload.retry_guidance.message).toContain("Do not replace HOME");
         expect(payload.missing_sandbox_capabilities).toEqual([]);
+      }
+      if (action === "inspect_git_url_rewrites") {
+        expect(payload.retry_guidance.message).toContain("insteadOf");
+        expect(payload.retry_guidance.options).not.toContainEqual(
+          expect.objectContaining({ transport: "https" }),
+        );
       }
       if (goGuidance) {
         expect(payload.retry_guidance.message).toMatch(
@@ -5756,6 +5770,15 @@ describe("handleExecuteCommand", () => {
       },
     },
     {
+      name: "Gradle native cache lock denial",
+      command: "./gradlew --offline compileDebugKotlin --stacktrace",
+      output:
+        "Caused by: java.io.FileNotFoundException: /Users/test/.gradle/native/abc123/osx-aarch64/libnative-platform.dylib.lock (Operation not permitted)",
+      code: "sandbox_host_integration",
+      action: "inspect_writable_gradle_cache",
+      sameCommand: false,
+    },
+    {
       name: "indirect test-runner signal denial",
       command: "make test",
       output: "failed to send SIGTERM: operation not permitted",
@@ -5883,6 +5906,11 @@ describe("handleExecuteCommand", () => {
   );
 
   it.each([
+    {
+      name: "Gradle library failure without a lock denial",
+      command: "./gradlew --offline build",
+      output: "Failed to load native library 'libnative-platform.dylib'",
+    },
     {
       name: "missing macro without plugin failure",
       command: "xcodebuild -scheme Demo build",

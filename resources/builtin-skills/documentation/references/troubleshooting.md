@@ -185,6 +185,8 @@ An npm denial under `~/.npm/_cacache/tmp` is a host-HOME write denial, not a sys
 - For `sandbox_protected_root_drift`, inspect the reported snapshot change and retry with a new preparation. If changes continue, resolve the concurrent mutation before retrying. This does not authorise native bypass.
 - For a symbolic-link lock in `.git/worktrees/`, check its owner and keep live locks intact. Use the exact separately reviewed native option when offered, not lock deletion as a workaround.
 - For Docker socket denials in deferred tests, collect finalized output with both command and terminal IDs. Eligible results include failed-step native guidance; it never changes socket permissions or replays successful prefixes.
+- On macOS, `uv_uptime returned EPERM` can mean the sandbox blocked Node's `os.uptime()`. Inspect the failing call rather than adding network access. For a Gradle `libnative-platform.dylib.lock (Operation not permitted)` error under `~/.gradle/native`, use a writable project-local `GRADLE_USER_HOME` only if it has the dependencies needed for an offline build. Do not delete the host lock.
+- If Git reports SSH errors for an HTTPS URL, check `url.<base>.insteadOf` rules. Git can rewrite the URL before connecting. Verify the effective transport locally without sharing credentials from remote URLs.
 - For `managed_network_connect_timeout`, curl's timing evidence says no connection or TLS handshake was established, not that the provider was slow or the proxy was necessarily broken. Inspect managed connectivity or request a reviewed native connectivity check without disabling TLS verification.
 
 ## An approved edit failed to save or conflicts with unsaved work

@@ -40,7 +40,7 @@ describe("handleGetTerminalOutput", () => {
     resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue(undefined);
   });
 
-  describe("protected Git metadata guidance", () => {
+  describe("finished sandbox command guidance", () => {
     const preflightDenial =
       "preflight: EPERM: operation not permitted, mkdir '/workspace/.git/agentlink-preflight/abc123'";
 
@@ -88,6 +88,32 @@ describe("handleGetTerminalOutput", () => {
       });
     }
 
+    it("explains uptime EPERM without relaxing binding-only networking", async () => {
+      mockFinishedCommand({ output: "SystemError: uv_uptime returned EPERM" });
+      const state = terminalProvider.getBackgroundState({
+        owner: undefined,
+        terminalId: "preflight-terminal",
+        commandId: "preflight-command",
+      })!;
+      Object.assign(state.executionContext!.security!, {
+        permissionIntent: "additional-permissions",
+        sandbox: { capabilityRequest: { allowLocalBinding: true } },
+      });
+      const payload = textPayload(
+        await handleGetTerminalOutput(
+          {
+            terminal_id: "preflight-terminal",
+            command_id: "preflight-command",
+          },
+          { terminalProvider },
+        ),
+      );
+      expect(payload.retry_guidance.automatic_retry).toBe(false);
+      expect(payload.retry_guidance.options).toEqual([
+        { action: "inspect_uptime_dependency", same_command: false },
+      ]);
+    });
+
     it("returns reviewed native retry guidance for a finished background .git denial", async () => {
       resolveBaselineProtectedGitMetadataForCwd.mockResolvedValue({
         marker: "/workspace/.git",
@@ -128,6 +154,16 @@ describe("handleGetTerminalOutput", () => {
     it.each([
       { name: "native route", route: "native" as const },
       { name: "running command", running: true },
+      {
+        name: "successful uptime log",
+        exitCode: 0,
+        output: "uv_uptime returned EPERM",
+      },
+      {
+        name: "native uptime error",
+        route: "native" as const,
+        output: "uv_uptime returned EPERM",
+      },
       {
         name: "denial outside .git",
         output:

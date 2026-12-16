@@ -143,6 +143,8 @@ VS Code can save generated PNG, JPEG, and WebP files and use workspace-local edi
 
 ## Run and inspect commands
 
+If a direct Git command supplies HTTPS but reports an SSH failure, `execute_command` suggests checking Git's `url.<base>.insteadOf` rewrites before retrying. On macOS, `execute_command` and `get_terminal_output` can explain blocked Node uptime queries and Gradle native cache locks in completed sandbox failures. These diagnostics do not replay commands or relax network restrictions.
+
 `execute_command` accepts `node --test` without file paths, including reporter options such as `--test-reporter=dot`. Node discovers the tests. Bare `node` still opens an interactive prompt and is rejected.
 
 For a local-only workspace test with Approve for Me, use `sandbox_permissions: "with_additional_permissions"`, a `reason`, and `additional_permissions: { network: { allow_local_binding: true, disable_public_network: true } }`. This requests binding without the public proxy grant. Omit `disable_public_network` if the test needs mediated downloads.

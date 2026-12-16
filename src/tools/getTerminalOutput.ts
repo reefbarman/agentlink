@@ -8,6 +8,7 @@ import type { TerminalProvider } from "../core/capabilities/terminal.js";
 import type { ToolResult } from "@agentlink/protocol/tool-result";
 import { detectInteractivePrompt } from "../terminal/interactivePromptDetector.js";
 import { protectedGitMetadataRecovery } from "./protectedGitMetadataRecovery.js";
+import { macSandboxDiagnostics } from "./macSandboxDiagnostics.js";
 import { sandboxDockerRecovery } from "./sandboxDockerRecovery.js";
 import { sleep } from "../util/sleep.js";
 
@@ -253,23 +254,25 @@ export async function handleGetTerminalOutput(
     grant?.allowLocalBinding && !grant.unrestrictedPublicNetwork;
   if (
     context &&
-    !bindingOnly &&
     context.commandId === state.command_id &&
     state.output_captured &&
     !state.termination_reason &&
     !params.kill
   ) {
-    const guidance = sandboxDockerRecovery({
-      ...context,
-      output,
-      exitCode: state.exit_code,
-      running: state.is_running,
-      complete: outputComplete,
-      finalized: outputFinalized,
-      state: state.state,
-    });
+    const guidance =
+      !bindingOnly &&
+      sandboxDockerRecovery({
+        ...context,
+        output,
+        exitCode: state.exit_code,
+        running: state.is_running,
+        complete: outputComplete,
+        finalized: outputFinalized,
+        state: state.state,
+      });
     if (guidance) result.retry_guidance = guidance;
     if (
+      !bindingOnly &&
       !guidance &&
       providers.workspaceRoots?.length &&
       context.security?.route === "sandbox" &&
@@ -287,6 +290,20 @@ export async function handleGetTerminalOutput(
         includeCwd: true,
       });
       if (recovery) Object.assign(result, recovery);
+    }
+    if (
+      !result.retry_guidance &&
+      !state.is_running &&
+      outputComplete &&
+      outputFinalized &&
+      state.state === "completed"
+    ) {
+      const diagnostic = macSandboxDiagnostics(
+        context.security,
+        output,
+        state.exit_code,
+      );
+      if (diagnostic) result.retry_guidance = diagnostic;
     }
   }
 

@@ -104,6 +104,7 @@ import {
   readStreamedOutputFilter,
 } from "../terminal/commandOutput.js";
 import { streamableOutputFilter } from "../terminal/output/StreamingOutputFilter.js";
+import { macSandboxDiagnostics } from "./macSandboxDiagnostics.js";
 import { sandboxDockerRecovery } from "./sandboxDockerRecovery.js";
 import { protectedGitMetadataRecovery } from "./protectedGitMetadataRecovery.js";
 import { buildSandboxPolicyEnvironment } from "../terminal/sandbox/sandboxEnvironmentPolicy.js";
@@ -984,6 +985,22 @@ function attachManagedNetworkFailureGuidance(input: {
           same_command: false,
         })),
         prohibited_workarounds: ["blindly_replay_successful_prefixes"],
+      };
+    } else if (gitTokens?.some((token) => /^https:\/\//i.test(token))) {
+      guidance = {
+        code: "managed_network_ssh_git_transport",
+        message:
+          "Git reported a possible SSH transport failure despite an HTTPS argument. Check whether a url.<base>.insteadOf rule rewrites HTTPS to SSH before retrying. If SSH is required, request separately reviewed native execution.",
+        automatic_retry: false,
+        options: [
+          { action: "inspect_git_url_rewrites", same_command: false },
+          {
+            transport: "ssh",
+            sandbox_permissions: "require_escalated",
+            reason_required: true,
+            reviewed_native_execution: true,
+          },
+        ],
       };
     } else {
       guidance = managedNetworkSshGitGuidance();
@@ -4319,6 +4336,22 @@ async function executeCommandWithAudit(
           cwd,
           workspaceRoots,
         });
+      }
+      if (
+        !hasRetryGuidance(result) &&
+        !result.is_running &&
+        !result.backgrounded &&
+        !result.timed_out &&
+        !result.termination_reason &&
+        result.output_complete &&
+        result.output_finalized
+      ) {
+        const guidance = macSandboxDiagnostics(
+          result.security,
+          result.output,
+          result.exit_code,
+        );
+        if (guidance) Object.assign(result, { retry_guidance: guidance });
       }
       try {
         providers.reviewPublicationHost?.observe({
