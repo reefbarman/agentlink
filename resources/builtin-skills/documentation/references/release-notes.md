@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.122.0
+
+- Sandboxed commands now flag possible Git HTTPS-to-SSH rewrites instead of suggesting the same HTTPS retry. On macOS, completed commands also explain blocked Node uptime queries and Gradle native cache locks, including in background output.
+- `/review` in VS Code now accepts a Linear issue, project or other web link on its own. The reviewer can check linked PRs together against the requirements. A GitHub PR URL still checks out the PR head.
+- New scheduled fleet workflows can wake the creating chat with each result so the agent can follow up or stop recurring checks. Where fleet scheduling is available, set `wakeOnResult: false` to keep runs unattended.
+
 ## 1.121.0
 
 - Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions.

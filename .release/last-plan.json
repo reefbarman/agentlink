@@ -1,95 +1,207 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
-  "createdAt": "2026-12-12T11:26:58.925Z",
+  "sourceSha": "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
+  "createdAt": "2026-12-16T23:25:48.100Z",
   "units": {
     "vscode": {
-      "published": "1.120.1",
-      "baselineRef": "v1.120.1",
-      "reserved": "1.120.1",
+      "published": "1.121.0",
+      "baselineRef": "v1.121.0",
+      "reserved": "1.121.0",
       "commits": [
-        "b73b27c9730c7af7058314908abdc1dd384184c6",
-        "829fd716ec1870a595ad045510b95639b21e470a",
-        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
+        "aac267a4d90bb898bd1f80907db7f815bb055858",
+        "8415a52a542a06b2a92c832d75e487557a6c3214",
+        "0e8632c7db66ee706605d124b9e8068af60ad5f1",
+        "57ba8a95945672a60f587a8e3996405770e20c5e",
+        "e03e40195b80d4fe37520b6834725d40d086731c",
+        "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
+        "0d99ecf715db941eac53403ae5d254deb1438b45",
+        "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+        "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+        "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de"
       ],
-      "changes": [".release/changes/local-test-network.md"],
-      "unknownPaths": [],
+      "changes": [
+        ".release/changes/sandbox-command-diagnostics.md",
+        ".release/changes/review-web-links.md",
+        ".release/changes/fleet-result-wake.md"
+      ],
+      "unknownPaths": ["mise.toml"],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.121.0",
+      "version": "1.122.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.121.0",
+      "tag": "v1.122.0",
       "notes": [
         {
-          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
-          "subject": "feat: support sandboxed local tests without a public network grant",
+          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
+          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
           "breaking": false
         },
         {
-          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
-          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "sha": "8415a52a542a06b2a92c832d75e487557a6c3214",
+          "subject": "test(evals): rehearse paired A/A probes with a shared offline request budget",
           "breaking": false
         },
         {
-          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
-          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
+          "sha": "0e8632c7db66ee706605d124b9e8068af60ad5f1",
+          "subject": "test(evals): gate the serial Astra A/A pilot on the reviewed proposal",
+          "breaking": false
+        },
+        {
+          "sha": "57ba8a95945672a60f587a8e3996405770e20c5e",
+          "subject": "test(evals): explain A/A stops with redacted workspace-relative target evidence",
+          "breaking": false
+        },
+        {
+          "sha": "e03e40195b80d4fe37520b6834725d40d086731c",
+          "subject": "test(evals): distinguish finish verification from critical commands without awarding credit",
+          "breaking": false
+        },
+        {
+          "sha": "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
+          "subject": "test(evals): ground finish evidence and distinguish redacted command and option mismatches",
+          "breaking": false
+        },
+        {
+          "sha": "0d99ecf715db941eac53403ae5d254deb1438b45",
+          "subject": "test(evals): pair offline A/A decisions by case and record diagnostic coverage",
+          "breaking": false
+        },
+        {
+          "sha": "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+          "subject": "feat(fleet): wake the creating chat with scheduled workflow results",
+          "breaking": false
+        },
+        {
+          "sha": "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+          "subject": "feat: accept standalone web links as worktree review briefs",
+          "breaking": false
+        },
+        {
+          "sha": "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
+          "subject": "fix: explain Git transport rewrites and macOS sandbox denials",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/local-test-network.md",
+          "file": ".release/changes/sandbox-command-diagnostics.md",
           "breaking": false,
-          "note": "- Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions."
+          "note": "- Sandboxed commands now flag possible Git HTTPS-to-SSH rewrites instead of suggesting the same HTTPS retry. On macOS, completed commands also explain blocked Node uptime queries and Gradle native cache locks, including in background output."
+        },
+        {
+          "file": ".release/changes/review-web-links.md",
+          "breaking": false,
+          "note": "- `/review` in VS Code now accepts a Linear issue, project or other web link on its own. The reviewer can check linked PRs together against the requirements. A GitHub PR URL still checks out the PR head."
+        },
+        {
+          "file": ".release/changes/fleet-result-wake.md",
+          "breaking": false,
+          "note": "- New scheduled fleet workflows can wake the creating chat with each result so the agent can follow up or stop recurring checks. Where fleet scheduling is available, set `wakeOnResult: false` to keep runs unattended."
         }
       ]
     },
     "desktop": {
-      "published": "0.119.1",
-      "baselineRef": "desktop-v0.119.1",
-      "reserved": "0.119.1",
+      "published": "0.120.0",
+      "baselineRef": "desktop-v0.120.0",
+      "reserved": "0.120.0",
       "commits": [
-        "b73b27c9730c7af7058314908abdc1dd384184c6",
-        "829fd716ec1870a595ad045510b95639b21e470a",
-        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
+        "aac267a4d90bb898bd1f80907db7f815bb055858",
+        "8415a52a542a06b2a92c832d75e487557a6c3214",
+        "0e8632c7db66ee706605d124b9e8068af60ad5f1",
+        "57ba8a95945672a60f587a8e3996405770e20c5e",
+        "e03e40195b80d4fe37520b6834725d40d086731c",
+        "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
+        "0d99ecf715db941eac53403ae5d254deb1438b45",
+        "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+        "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+        "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de"
       ],
-      "changes": [".release/changes/local-test-network.md"],
-      "unknownPaths": [],
+      "changes": [
+        ".release/changes/sandbox-command-diagnostics.md",
+        ".release/changes/review-web-links.md",
+        ".release/changes/fleet-result-wake.md"
+      ],
+      "unknownPaths": ["mise.toml"],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.120.0",
+      "version": "0.121.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.120.0",
+      "tag": "desktop-v0.121.0",
       "notes": [
         {
-          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
-          "subject": "feat: support sandboxed local tests without a public network grant",
+          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
+          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
           "breaking": false
         },
         {
-          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
-          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "sha": "8415a52a542a06b2a92c832d75e487557a6c3214",
+          "subject": "test(evals): rehearse paired A/A probes with a shared offline request budget",
           "breaking": false
         },
         {
-          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
-          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
+          "sha": "0e8632c7db66ee706605d124b9e8068af60ad5f1",
+          "subject": "test(evals): gate the serial Astra A/A pilot on the reviewed proposal",
+          "breaking": false
+        },
+        {
+          "sha": "57ba8a95945672a60f587a8e3996405770e20c5e",
+          "subject": "test(evals): explain A/A stops with redacted workspace-relative target evidence",
+          "breaking": false
+        },
+        {
+          "sha": "e03e40195b80d4fe37520b6834725d40d086731c",
+          "subject": "test(evals): distinguish finish verification from critical commands without awarding credit",
+          "breaking": false
+        },
+        {
+          "sha": "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
+          "subject": "test(evals): ground finish evidence and distinguish redacted command and option mismatches",
+          "breaking": false
+        },
+        {
+          "sha": "0d99ecf715db941eac53403ae5d254deb1438b45",
+          "subject": "test(evals): pair offline A/A decisions by case and record diagnostic coverage",
+          "breaking": false
+        },
+        {
+          "sha": "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+          "subject": "feat(fleet): wake the creating chat with scheduled workflow results",
+          "breaking": false
+        },
+        {
+          "sha": "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+          "subject": "feat: accept standalone web links as worktree review briefs",
+          "breaking": false
+        },
+        {
+          "sha": "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
+          "subject": "fix: explain Git transport rewrites and macOS sandbox denials",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/local-test-network.md",
+          "file": ".release/changes/sandbox-command-diagnostics.md",
           "breaking": false,
-          "note": "- Workspace agents can now request local listener binding without public network access for sandboxed tests. Command guidance also covers macOS UDP binds and explains how to pass inline files to scripts that need shell expansions."
+          "note": "- Sandboxed commands now flag possible Git HTTPS-to-SSH rewrites instead of suggesting the same HTTPS retry. On macOS, completed commands also explain blocked Node uptime queries and Gradle native cache locks, including in background output."
+        },
+        {
+          "file": ".release/changes/review-web-links.md",
+          "breaking": false,
+          "note": "- `/review` in VS Code now accepts a Linear issue, project or other web link on its own. The reviewer can check linked PRs together against the requirements. A GitHub PR URL still checks out the PR head."
+        },
+        {
+          "file": ".release/changes/fleet-result-wake.md",
+          "breaking": false,
+          "note": "- New scheduled fleet workflows can wake the creating chat with each result so the agent can follow up or stop recurring checks. Where fleet scheduling is available, set `wakeOnResult: false` to keep runs unattended."
         }
       ]
     },
@@ -97,14 +209,20 @@
       "published": "0.84.0",
       "baselineRef": "cli-v0.84.0",
       "reserved": "0.84.0",
-      "commits": [],
+      "commits": ["aac267a4d90bb898bd1f80907db7f815bb055858"],
       "changes": [],
-      "unknownPaths": [],
+      "unknownPaths": ["mise.toml"],
       "breakingCommits": [],
       "bump": "none",
       "status": "skip",
       "reason": "no shipped changes",
-      "notes": [],
+      "notes": [
+        {
+          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
+          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
@@ -122,43 +240,55 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.90.1",
-      "baselineRef": "assistant-v0.90.1",
-      "reserved": "0.90.1",
+      "published": "0.91.0",
+      "baselineRef": "assistant-v0.91.0",
+      "reserved": "0.91.0",
       "commits": [
-        "b73b27c9730c7af7058314908abdc1dd384184c6",
-        "829fd716ec1870a595ad045510b95639b21e470a",
-        "edd16f32f6fe6643bec8f1a482ef21702fb14108"
+        "aac267a4d90bb898bd1f80907db7f815bb055858",
+        "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+        "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+        "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de"
       ],
-      "changes": [],
-      "unknownPaths": [],
+      "changes": [".release/changes/fleet-result-wake.md"],
+      "unknownPaths": ["mise.toml"],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.91.0",
+      "version": "0.92.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.91.0",
+      "tag": "assistant-v0.92.0",
       "notes": [
         {
-          "sha": "b73b27c9730c7af7058314908abdc1dd384184c6",
-          "subject": "feat: support sandboxed local tests without a public network grant",
+          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
+          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
           "breaking": false
         },
         {
-          "sha": "829fd716ec1870a595ad045510b95639b21e470a",
-          "subject": "fix: preserve binding-only restrictions in retry guidance and trim tool context",
+          "sha": "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
+          "subject": "feat(fleet): wake the creating chat with scheduled workflow results",
           "breaking": false
         },
         {
-          "sha": "edd16f32f6fe6643bec8f1a482ef21702fb14108",
-          "subject": "fix: retain protected-tree recovery guidance within the tool budget",
+          "sha": "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
+          "subject": "feat: accept standalone web links as worktree review briefs",
+          "breaking": false
+        },
+        {
+          "sha": "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
+          "subject": "fix: explain Git transport rewrites and macOS sandbox denials",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/fleet-result-wake.md",
+          "breaking": false,
+          "note": "- New scheduled fleet workflows can wake the creating chat with each result so the agent can follow up or stop recurring checks. Where fleet scheduling is available, set `wakeOnResult: false` to keep runs unattended."
+        }
+      ]
     }
   }
 }

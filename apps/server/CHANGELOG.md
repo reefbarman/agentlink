@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.92.0
+
+- New scheduled fleet workflows can wake the creating chat with each result so the agent can follow up or stop recurring checks. Where fleet scheduling is available, set `wakeOnResult: false` to keep runs unattended.
+
 ## 0.91.0
 
 - feat: support sandboxed local tests without a public network grant
