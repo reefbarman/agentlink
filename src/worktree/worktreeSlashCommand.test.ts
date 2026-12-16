@@ -77,11 +77,30 @@ describe("review worktree drafts", () => {
     expect(draft.fetchRef).toBeUndefined();
   });
 
-  it("rejects empty input and invalid standalone URLs", () => {
-    expect(() => createReviewWorktreeDraft("  ")).toThrow("instructions");
-    expect(() =>
-      createReviewWorktreeDraft("https://github.com/org/repo/issues/12"),
-    ).toThrow("github.com");
+  it.each([
+    "https://linear.app/team/issue/ENG-123/rollout?view=all#comments",
+    "https://linear.app/team/project/rollout/overview",
+    "https://github.com/org/repo/issues/12",
+    "https://example.org/org/repo/pull/12",
+    "http://example.org/design",
+  ])("uses %s as the review brief without fetching a branch", (link) => {
+    const draft = createReviewWorktreeDraft(`  ${link}  `);
+    expect(draft).toMatchObject({ mode: "review", autoSubmit: true });
+    expect(draft.fetchRef).toBeUndefined();
+    expect(draft.prompt).toContain(link);
+    expect(draft.prompt).toContain("linked pull requests");
+    expect(draft.prompt).toContain("current HEAD");
+  });
+
+  it.each([
+    "  ",
+    "https://",
+    "file:///tmp/example",
+    "https://user:secret@example.org/issue",
+    "https://github.com/org/repo/pull/invalid",
+    "http://github.com/org/repo/pull/12",
+  ])("rejects empty input, unsafe links and malformed PRs: %s", (input) => {
+    expect(() => createReviewWorktreeDraft(input)).toThrow("/review");
   });
 
   it("creates a review-mode autosubmit draft for the exact PR head ref", () => {

@@ -266,7 +266,7 @@ export const BUILTIN_COMMANDS: SlashCommand[] = [
   {
     name: "review",
     description:
-      "Review in a new worktree: /review <GitHub PR URL> or /review <instructions>",
+      "Review in a new worktree: /review <GitHub PR, Linear or other web link> or /review <instructions>",
     source: "builtin",
     builtin: true,
   },
