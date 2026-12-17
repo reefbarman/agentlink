@@ -1197,7 +1197,11 @@ describe("handleProposeMemory", () => {
   it("targets ~/.agentlink/AGENTS.md over the legacy CLAUDE.md for global instructions", async () => {
     const { resolveMemoryProposalTarget } =
       await import("./memoryProposalNode.js");
-    const params = { tier: "instructions", scope: "global" } as const;
+    const params = {
+      tier: "instructions",
+      scope: "global",
+      operation: "add",
+    } as const;
     const options = { homeDir: tmpHome };
     fs.mkdirSync(path.join(tmpHome, ".agentlink"), { recursive: true });
     fs.writeFileSync(path.join(tmpHome, ".agentlink", "AGENTS.md"), "\n");
