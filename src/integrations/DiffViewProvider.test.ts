@@ -1046,6 +1046,20 @@ describe("DiffViewProvider durable save lifecycle", () => {
     expect(result.warnings?.join(" ")).toContain("more than 10 times");
     expect(await fs.readFile(filePath, "utf-8")).toBe(formatted);
     expect(diffSnapshotHub.get("disproportionate-formatting")).toBeUndefined();
+
+    // The approved pre-transform text is restorable through write_file.
+    expect(result.approved_proposal_file).toEqual(expect.any(String));
+    expect(result.hint).toContain(
+      `restore_file=${JSON.stringify(result.approved_proposal_file)}`,
+    );
+    expect(result.hint).toContain(
+      `expected_content_hash=${result.durability?.final_content_hash}`,
+    );
+    const { readApprovedProposal } =
+      await import("../util/approvedProposalArtifacts.js");
+    await expect(
+      readApprovedProposal(result.approved_proposal_file!, filePath),
+    ).resolves.toEqual({ ok: true, content: approved });
   });
 
   it("does not save a closed review document", async () => {

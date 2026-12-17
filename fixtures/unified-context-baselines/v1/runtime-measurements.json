@@ -841,16 +841,16 @@
     {
       "mode": "code",
       "toolCount": 67,
-      "chars": 109151,
-      "estimatedTokens": 27288,
-      "sha256": "9102f8545c8f6e6a52b960539514cffe8f5c156bfb112cc8e185a83ad0792b78"
+      "chars": 109349,
+      "estimatedTokens": 27338,
+      "sha256": "8f61e2942e36d5bc14fb3fde79e86075976e704eadce7025ed22cac1593e67d2"
     },
     {
       "mode": "architect",
       "toolCount": 62,
-      "chars": 102523,
-      "estimatedTokens": 25631,
-      "sha256": "eb6ca523a972c1407935390d6d95c89df2b60174ccf532c8ba8c7ed7f9f9898f"
+      "chars": 102721,
+      "estimatedTokens": 25681,
+      "sha256": "201fde6d764b6dc9606d17b0347b6734dc1acb8a3adf8b739a2c91269b82898f"
     },
     {
       "mode": "orchestrate",
@@ -876,9 +876,9 @@
     {
       "mode": "review",
       "toolCount": 53,
-      "chars": 86019,
-      "estimatedTokens": 21505,
-      "sha256": "f835044d925a8c84f1f438ddcf6fde870cdf828e4aa604fc2cddc344300629b3"
+      "chars": 86217,
+      "estimatedTokens": 21555,
+      "sha256": "8258a60420e9ebb870dcaee2387a44a691d6176555f8085824f8fd54bf262921"
     }
   ],
   "projectedToolsByMode": [
@@ -886,17 +886,17 @@
       "mode": "code",
       "toolCount": 27,
       "deferredToolCount": 40,
-      "chars": 65625,
-      "estimatedTokens": 16407,
-      "sha256": "17858392c3e048292359a2bb4b8ba62da334bb3b7225ccbd4cd0ab75b75fe559"
+      "chars": 65823,
+      "estimatedTokens": 16456,
+      "sha256": "d58b0bb5e1e3da78be91075de9a1e7c76ce3134086adfc91300f6782cadd360d"
     },
     {
       "mode": "architect",
       "toolCount": 26,
       "deferredToolCount": 36,
-      "chars": 63882,
-      "estimatedTokens": 15971,
-      "sha256": "73294a9d4d4718e9839a4c484355e92c8f8c2da7ca604f4ab046ecc82bf95df6"
+      "chars": 64080,
+      "estimatedTokens": 16020,
+      "sha256": "34ee71152f148804a1984667306e02fbe99338fbb4e59540d0b83a37751e7fff"
     },
     {
       "mode": "orchestrate",
@@ -926,9 +926,9 @@
       "mode": "review",
       "toolCount": 23,
       "deferredToolCount": 30,
-      "chars": 57714,
-      "estimatedTokens": 14429,
-      "sha256": "976bfbb1f0d50b2117d24469e332a8f45a0b5e886da349a500392f4d711f2e2c"
+      "chars": 57912,
+      "estimatedTokens": 14478,
+      "sha256": "38c0b8d9269d0199991cbf01540bf92bf1ce1540f4c6fc29ef0d8e493d300dea"
     }
   ],
   "profileMatrix": {

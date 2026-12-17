@@ -53,6 +53,8 @@ function addParentVariants(
 //   <os.tmpdir()>/agentlink-results-<rand>/.
 // - outputFilter.saveOutputTempFile stores terminal output under
 //   <os.tmpdir()>/agentlink-output-<rand>/output.txt.
+// - approvedProposalArtifacts stores approved edit proposals under
+//   <os.tmpdir()>/agentlink-proposals-<rand>/.
 //
 // Include literal, realpath, and macOS /var ↔ /private/var aliases because the
 // emitted path and resolveAndValidatePath's canonical path may differ.
@@ -61,6 +63,7 @@ export const AGENTLINK_TMP_ARTIFACT_PREFIXES: readonly string[] = (() => {
   addParentVariants(out, "/tmp", "agentlink-results/");
   addParentVariants(out, os.tmpdir(), AGENTLINK_RESULT_RUN_PREFIX);
   addParentVariants(out, os.tmpdir(), "agentlink-output-");
+  addParentVariants(out, os.tmpdir(), "agentlink-proposals-");
   return [...out];
 })();
 

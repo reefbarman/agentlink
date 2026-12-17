@@ -801,7 +801,16 @@ export const writeFileSchema = {
   path: z
     .string()
     .describe("File path (absolute or relative to workspace root)"),
-  content: z.string().describe("Complete file content to write"),
+  content: z
+    .string()
+    .optional()
+    .describe("Complete file content to write (or use restore_file)"),
+  restore_file: z
+    .string()
+    .optional()
+    .describe(
+      "An edit result's approved_proposal_file: restores that approved text exactly, without save participants. Requires expected_content_hash.",
+    ),
   save_without_formatting: z
     .boolean()
     .optional()

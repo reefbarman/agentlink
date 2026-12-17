@@ -33,6 +33,7 @@ import {
   evaluateWriteAuthorization,
 } from "../core/capabilities/editReview.js";
 import { hashEditContent } from "../core/editDurability.js";
+import { readApprovedProposal } from "../util/approvedProposalArtifacts.js";
 
 function getWriteRiskWarnings(
   relPath: string,
@@ -64,7 +65,8 @@ export interface WriteFileProviders {
 export async function handleWriteFile(
   params: {
     path: string;
-    content: string;
+    content?: string;
+    restore_file?: string;
     save_without_formatting?: boolean;
     expected_content_hash?: string;
   },
@@ -80,6 +82,38 @@ export async function handleWriteFile(
       params.path,
     );
     const relPath = getRelativePath(filePath);
+
+    const restoreFile = params.restore_file?.trim() || undefined;
+    if ((params.content === undefined) === (restoreFile === undefined)) {
+      return errorResult(
+        "write_file requires exactly one of content or restore_file",
+        { path: relPath, reason: "invalid_content_source" },
+      );
+    }
+    let content: string;
+    let saveWithoutFormatting = params.save_without_formatting;
+    if (restoreFile !== undefined) {
+      if (!params.expected_content_hash) {
+        return errorResult(
+          "restore_file requires expected_content_hash: pass the post_edit_content_hash of the transformed save you are undoing.",
+          { path: relPath, reason: "restore_requires_expected_hash" },
+        );
+      }
+      const restored = await readApprovedProposal(restoreFile, filePath);
+      if (!restored.ok) {
+        return errorResult(restored.error, {
+          path: relPath,
+          reason: restored.reason,
+          restore_file: restoreFile,
+        });
+      }
+      content = restored.content;
+      // Replaying the proposal through the same save participants would
+      // reproduce the transformation it is meant to undo.
+      saveWithoutFormatting = true;
+    } else {
+      content = params.content!;
+    }
 
     if (
       mode === "review" &&
@@ -116,11 +150,7 @@ export async function handleWriteFile(
     const overwrittenKeys =
       existingContent === undefined
         ? undefined
-        : findRedactionPlaceholderOverwrite(
-            filePath,
-            existingContent,
-            params.content,
-          );
+        : findRedactionPlaceholderOverwrite(filePath, existingContent, content);
     if (overwrittenKeys) {
       return errorResult(
         "write_file would replace redacted secret values with the [REDACTED] placeholder. Use apply_diff to edit only the non-secret lines, or supply the real values if this task is authorised to change them.",
@@ -159,10 +189,10 @@ export async function handleWriteFile(
       mode: canAutoApprove ? "auto" : "interactive",
       absolutePath: filePath,
       relativePath: relPath,
-      content: params.content,
+      content,
       outsideWorkspace: !inWorkspace,
       diagnosticDelay: providers.diagnosticDelay ?? DEFAULT_DIAGNOSTIC_DELAY_MS,
-      saveWithoutFormatting: params.save_without_formatting,
+      saveWithoutFormatting,
       ...(expectedHash
         ? {
             // Compare-and-swap: runs inside the provider's write lock, so a
@@ -171,7 +201,7 @@ export async function handleWriteFile(
             prepareContent: (currentContent: string) => {
               const currentHash = hashEditContent(currentContent);
               return currentHash === expectedHash
-                ? { status: "continue" as const, content: params.content }
+                ? { status: "continue" as const, content }
                 : {
                     status: "abort" as const,
                     result: {
@@ -227,7 +257,7 @@ export async function handleWriteFile(
 
     const warnings =
       result.status === "accepted"
-        ? getWriteRiskWarnings(relPath, params.content)
+        ? getWriteRiskWarnings(relPath, content)
         : undefined;
     const finalized = finalizeEditReviewResult(result, {
       ...(appliedAuthorization ? { authorization: appliedAuthorization } : {}),

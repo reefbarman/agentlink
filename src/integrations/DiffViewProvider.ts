@@ -181,6 +181,7 @@ export interface DiffResult {
   format_on_save_changed_lines?: EditReviewResult["format_on_save_changed_lines"];
   reviewed_changed_lines?: EditReviewResult["reviewed_changed_lines"];
   format_on_save_exceeds_proposal?: true;
+  approved_proposal_file?: string;
   eol_changed?: boolean;
   durability?: EditReviewResult["durability"];
   hint?: string;

@@ -416,6 +416,115 @@ describe("handleWriteFile", () => {
       return { editReviewProvider, written };
     }
 
+    describe("restore_file", () => {
+      it("restores a recorded approved proposal without save participants", async () => {
+        const { saveApprovedProposal } =
+          await import("../util/approvedProposalArtifacts.js");
+        const target = path.join(workspaceDir, "manager.js");
+        const artifact = await saveApprovedProposal(target, "approved\n");
+        const { editReviewProvider, written } = lockingProvider("formatted\n");
+        const { handleWriteFile } = await import("./writeFile.js");
+
+        const result = await handleWriteFile(
+          {
+            path: "manager.js",
+            restore_file: artifact!,
+            expected_content_hash: sha("formatted\n"),
+          },
+          {} as never,
+          {} as never,
+          "session-1",
+          undefined,
+          "code",
+          {
+            editReviewProvider,
+            writeApprovalPolicyProvider: createApprovalPolicy(true),
+          },
+        );
+
+        expect(toolJson(result)).toMatchObject({ status: "accepted" });
+        expect(written).toEqual(["approved\n"]);
+        expect(editReviewProvider.reviewAndApply).toHaveBeenCalledWith(
+          expect.objectContaining({
+            content: "approved\n",
+            saveWithoutFormatting: true,
+          }),
+        );
+      });
+
+      it.each([
+        [
+          "an unknown artifact",
+          () => Promise.resolve(path.join(tempDir, "forged.approved")),
+          "manager.js",
+          "restore_file_unknown",
+        ],
+        [
+          "another file's artifact",
+          async () => {
+            const { saveApprovedProposal } =
+              await import("../util/approvedProposalArtifacts.js");
+            return (await saveApprovedProposal(
+              path.join(workspaceDir, "other.js"),
+              "other\n",
+            ))!;
+          },
+          "manager.js",
+          "restore_file_target_mismatch",
+        ],
+      ])("refuses %s", async (_label, artifact, target, reason) => {
+        const { editReviewProvider } = lockingProvider("formatted\n");
+        const { handleWriteFile } = await import("./writeFile.js");
+        const result = await handleWriteFile(
+          {
+            path: target,
+            restore_file: await artifact(),
+            expected_content_hash: sha("formatted\n"),
+          },
+          {} as never,
+          {} as never,
+          "session-1",
+          undefined,
+          "code",
+          {
+            editReviewProvider,
+            writeApprovalPolicyProvider: createApprovalPolicy(true),
+          },
+        );
+        expect(toolJson(result)).toMatchObject({ reason });
+        expect(editReviewProvider.reviewAndApply).not.toHaveBeenCalled();
+      });
+
+      it("requires an expected hash and exactly one content source", async () => {
+        const { editReviewProvider } = lockingProvider("formatted\n");
+        const { handleWriteFile } = await import("./writeFile.js");
+        const call = (params: Record<string, string>) =>
+          handleWriteFile(
+            { path: "manager.js", ...params },
+            {} as never,
+            {} as never,
+            "session-1",
+            undefined,
+            "code",
+            {
+              editReviewProvider,
+              writeApprovalPolicyProvider: createApprovalPolicy(true),
+            },
+          ).then(toolJson);
+
+        await expect(
+          call({ restore_file: path.join(tempDir, "x.approved") }),
+        ).resolves.toMatchObject({ reason: "restore_requires_expected_hash" });
+        await expect(call({})).resolves.toMatchObject({
+          reason: "invalid_content_source",
+        });
+        await expect(
+          call({ content: "x", restore_file: "y" }),
+        ).resolves.toMatchObject({ reason: "invalid_content_source" });
+        expect(editReviewProvider.reviewAndApply).not.toHaveBeenCalled();
+      });
+    });
+
     it("writes when the locked content still matches the expected hash", async () => {
       const { editReviewProvider, written } = lockingProvider("base\n");
       const { handleWriteFile } = await import("./writeFile.js");

@@ -22,6 +22,7 @@ import { canonicalizePath } from "../util/canonicalPath.js";
 import { MAX_EDITOR_RECOVERY_BYTES } from "./editorRecoveryPolicy.js";
 import { primaryEditorColumn } from "../util/editorPlacement.js";
 import { workHistoryRegistry } from "../agent/WorkHistoryRegistry.js";
+import { saveApprovedProposal } from "../util/approvedProposalArtifacts.js";
 
 export interface CommitAndVerifyEditRequest {
   document: vscode.TextDocument;
@@ -535,12 +536,22 @@ async function verifyCommittedEdit(
     };
   }
 
+  const approvedProposalFile = classification.formatOnSaveReport
+    ?.format_on_save_exceeds_proposal
+    ? await saveApprovedProposal(request.absolutePath, request.approvedContent)
+    : undefined;
   return {
     status: "accepted",
     path: request.relativePath,
     durability: classification.durability,
     ...classification.formatOnSaveReport,
     ...classificationWarnings(classification),
+    ...(approvedProposalFile && classification.durability.final_content_hash
+      ? {
+          approved_proposal_file: approvedProposalFile,
+          hint: `${classification.formatOnSaveReport?.hint ? `${classification.formatOnSaveReport.hint} ` : ""}To undo the save transformation and keep exactly the approved proposal, call write_file with path=${JSON.stringify(request.relativePath)}, restore_file=${JSON.stringify(approvedProposalFile)}, expected_content_hash=${classification.durability.final_content_hash}.`,
+        }
+      : {}),
     ...(disk.status === "readable" ? { finalContent: disk.content } : {}),
   };
 }

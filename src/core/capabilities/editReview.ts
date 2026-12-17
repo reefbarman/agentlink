@@ -158,6 +158,8 @@ export interface EditReviewResult {
   format_on_save_changed_lines?: { added: number; removed: number };
   reviewed_changed_lines?: { added: number; removed: number };
   format_on_save_exceeds_proposal?: true;
+  /** Host temp copy of the approved proposal, restorable with write_file restore_file. */
+  approved_proposal_file?: string;
   eol_changed?: boolean;
   durability?: EditDurabilityEvidence;
   hint?: string;

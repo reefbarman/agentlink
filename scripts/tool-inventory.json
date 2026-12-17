@@ -938,6 +938,7 @@
         "content",
         "expected_content_hash",
         "path",
+        "restore_file",
         "save_without_formatting"
       ],
       "cluster": "edit",
@@ -947,5 +948,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "d6c40462010d2c31fe70158be8bfd25c705957522bebb914362fbce7e2544199"
+  "revision": "36380ea899e7ebe281096a357d690aadb1193c60bd6330519cd4b102de0f8a96"
 }
