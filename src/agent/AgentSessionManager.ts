@@ -159,6 +159,9 @@ import {
   buildAskUserToolResult,
   createGuardianOutsideReadOptions,
   getAgentTools,
+  getMcpServerScopeForMode,
+  MCP_ENABLED_TOOL_PROFILES,
+  READ_ONLY_COMMAND_PROFILES,
   type BackgroundQuestionAnswerRequest,
   type BackgroundQuestionAnswerResult,
   type ToolDispatchContext,
@@ -245,6 +248,10 @@ import {
   type CheckpointManagerLike,
 } from "./AgentSessionManagerHost.js";
 import { FleetAdmissionError, FleetScheduler } from "./FleetScheduler.js";
+import {
+  describeDelegationCapabilityGaps,
+  findDelegationCapabilityGaps,
+} from "./delegationCapabilityPreflight.js";
 import {
   WorkspaceSessionHistory,
   type WorkspaceSessionWorktreeHistory,
@@ -12819,6 +12826,36 @@ export class AgentSessionManager {
         !NON_WRITING_DELEGATION_MODES.has(route.resolvedMode),
     });
 
+    // Neither the model's delegation nor a review diff is human authority.
+    // Bind the intersection to this child and revoke it on new parent input.
+    const delegated = backgroundPrTargets(message);
+    const instruction =
+      delegated.size &&
+      parent &&
+      !parent.background &&
+      parent.id === parentSessionId &&
+      backgroundSettings.githubPrReads !== false &&
+      (effectiveToolProfile === "review" ||
+        effectiveToolProfile === "readonly-research" ||
+        (route.taskClass === "research" && route.resolvedMode === "ask"))
+        ? parent.getHumanDecisionRecord().entries.at(-1)
+        : undefined;
+    const revision = parent?.humanInputRevision;
+    const targets = new Set<string>();
+    if (instruction?.kind === "instruction" && !instruction.truncated) {
+      for (const target of backgroundPrTargets(instruction.text)) {
+        if (delegated.has(target)) targets.add(target);
+      }
+    }
+    await this.preflightDelegatedCapabilities({
+      message,
+      projectScope: inheritedScope,
+      resolvedMode: route.resolvedMode,
+      toolProfile: effectiveToolProfile,
+      scopedGithubPrReads: targets.size > 0,
+      mcpHub: parentRequestContext?.mcpHub ?? this.toolCtx.mcpHub,
+    });
+
     this.log?.(
       `[bg-route] task=${task} class=${route.taskClass} requested={mode:${request.mode ?? "-"},model:${request.model ?? "-"},provider:${request.provider ?? "-"}} resolved={mode:${route.resolvedMode},model:${route.resolvedModel},provider:${route.resolvedProvider}} fallback=${backendFallbackUsed} reason="${backendFallbackReason}"`,
     );
@@ -12941,27 +12978,6 @@ export class AgentSessionManager {
       task,
       baseCtx,
     );
-    // Neither the model's delegation nor a review diff is human authority.
-    // Bind the intersection to this child and revoke it on new parent input.
-    const delegated = backgroundPrTargets(message);
-    const instruction =
-      delegated.size &&
-      parent &&
-      !parent.background &&
-      parent.id === parentSessionId &&
-      backgroundSettings.githubPrReads !== false &&
-      (effectiveToolProfile === "review" ||
-        effectiveToolProfile === "readonly-research" ||
-        (route.taskClass === "research" && route.resolvedMode === "ask"))
-        ? parent.getHumanDecisionRecord().entries.at(-1)
-        : undefined;
-    const revision = parent?.humanInputRevision;
-    const targets = new Set<string>();
-    if (instruction?.kind === "instruction" && !instruction.truncated) {
-      for (const target of backgroundPrTargets(instruction.text)) {
-        if (delegated.has(target)) targets.add(target);
-      }
-    }
     const backgroundPrReadParent =
       parent && targets.size
         ? (childId: string, target: string) =>
@@ -15482,6 +15498,52 @@ ${instruction}`
         options?.enforcedOwnedPaths === undefined
           ? `Background spawn rejected: ancestor session ${conflictingAncestorId} holds the agent-tree mutation lease, and this writer cannot be path-scoped, so no concurrent write is possible regardless of file ownership. Use a read-only profile, a native background agent with ownedPaths, or wait for the ancestor's turn to finish.`
           : `Background spawn rejected: ancestor session ${conflictingAncestorId} holds the agent-tree mutation lease, which blocks writers that do not declare ownedPaths. Declare ownedPaths (an enforced write scope disjoint from other writers) to run concurrently, use a read-only profile, or wait for the ancestor's turn to finish.`,
+    });
+  }
+
+  /**
+   * Reject a native delegation whose message explicitly asks for network
+   * commands or MCP servers the child's mode and tool profile will refuse,
+   * before any child work is spent. Mirrors getAgentTools' MCP gating and the
+   * read-only command policy; dispatch-time enforcement stays authoritative.
+   */
+  private async preflightDelegatedCapabilities(args: {
+    message: string;
+    projectScope: SessionProjectScope;
+    resolvedMode: string;
+    toolProfile: string | undefined;
+    scopedGithubPrReads: boolean;
+    mcpHub: ToolDispatchContext["mcpHub"];
+  }): Promise<void> {
+    const allModes = isProjectlessSessionScope(args.projectScope)
+      ? BUILT_IN_MODES
+      : await this.projectCustomizationRegistry.getModes(args.projectScope);
+    const mode = resolveMode(args.resolvedMode, allModes);
+    const commandsReadOnly =
+      (args.toolProfile !== undefined &&
+        READ_ONLY_COMMAND_PROFILES.has(args.toolProfile)) ||
+      mode.toolGroups.includes("read-only-command");
+    const mcpServers: "all" | ReadonlySet<string> = args.toolProfile
+      ? MCP_ENABLED_TOOL_PROFILES.has(args.toolProfile)
+        ? "all"
+        : new Set()
+      : (getMcpServerScopeForMode(mode, args.mcpHub) ?? "all");
+    const knownMcpServers =
+      args.mcpHub?.getServerInfos?.().map((info) => info.name) ?? [];
+    const gaps = findDelegationCapabilityGaps(args.message, {
+      commandsReadOnly,
+      scopedGithubPrReads: args.scopedGithubPrReads,
+      mcpServers,
+      knownMcpServers,
+    });
+    if (!gaps.length) return;
+    throw new FleetAdmissionError({
+      ok: false,
+      code: "capability_unavailable",
+      message: describeDelegationCapabilityGaps(gaps, {
+        mode: mode.slug,
+        toolProfile: args.toolProfile,
+      }),
     });
   }
 

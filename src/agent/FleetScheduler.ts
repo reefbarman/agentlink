@@ -5,6 +5,7 @@ export type FleetAdmissionCode =
   | "budget_reservation"
   | "workspace_conflict"
   | "write_scope_unavailable"
+  | "capability_unavailable"
   | "invalid_ancestry";
 
 export interface FleetAdmissionFailure {

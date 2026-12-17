@@ -742,7 +742,9 @@ export type BgStatusResult = BackgroundAgentStatusResult;
  * Named tool profiles that restrict the tool set for specific background task types.
  * Each profile is an allowlist of tool names from the native tool registry.
  */
-const MCP_ENABLED_TOOL_PROFILES = new Set(["readonly-research"]);
+export const MCP_ENABLED_TOOL_PROFILES: ReadonlySet<string> = new Set([
+  "readonly-research",
+]);
 
 /**
  * MCP servers a mode may use. Undefined means unrestricted (the mode has the
@@ -788,7 +790,7 @@ function mcpServerOutOfModeError(serverName: string, mode?: string) {
 
 const MCP_APPROVAL_DETAIL_MAX_CHARS = 20_000;
 
-const READ_ONLY_COMMAND_PROFILES = new Set([
+export const READ_ONLY_COMMAND_PROFILES: ReadonlySet<string> = new Set([
   "review",
   "readonly-research",
   "worktree-setup",

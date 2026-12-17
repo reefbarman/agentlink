@@ -1194,6 +1194,73 @@ describe("AgentSessionManager background agents", () => {
     ).rejects.toThrow(/per-parent child limit reached \(8\)/);
   });
 
+  it("rejects a read-only delegation that asks for network commands before launch", async () => {
+    const mgr = new AgentSessionManager(config, "/tmp");
+    const parent = await mgr.createSession("code");
+    mgr.setToolContext(toolCtx);
+
+    await expect(
+      mgr.spawnBackground(
+        {
+          task: "pr research",
+          message:
+            "Using gh, run `gh pr list --repo speakeasy-api/docs --state all --limit 5`.",
+          permissionProfile: "review-only",
+        },
+        parent.id,
+      ),
+    ).rejects.toMatchObject({
+      result: { code: "capability_unavailable" },
+      message: expect.stringContaining("`gh pr list --repo speakeasy-api/docs"),
+    });
+    expect(mgr.getBgSessionInfos()).toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.runArgs).not.toHaveBeenCalled();
+
+    // The same command is fine for a child with normal command approval.
+    await expect(
+      mgr.spawnBackground(
+        {
+          task: "pr research",
+          message: "Run `gh pr list --repo speakeasy-api/docs`.",
+          mode: "code",
+        },
+        parent.id,
+      ),
+    ).resolves.toMatchObject({ resolvedMode: "code" });
+  });
+
+  it("rejects a delegation naming an MCP server outside the child's mode", async () => {
+    const mgr = new AgentSessionManager(config, "/tmp");
+    const parent = await mgr.createSession("code");
+    mgr.setToolContext({
+      ...toolCtx,
+      mcpHub: {
+        getServerInfos: () => [{ name: "linear" }, { name: "slack" }],
+        getServerConfig: (name: string) =>
+          name === "slack" ? { name, modes: ["ask"] } : { name },
+      } as any,
+    });
+
+    await expect(
+      mgr.spawnBackground(
+        {
+          task: "issue research",
+          message:
+            "Look up the issue with the linear MCP server, then search slack__search.",
+          mode: "ask",
+        },
+        parent.id,
+      ),
+    ).rejects.toMatchObject({
+      result: { code: "capability_unavailable" },
+      message: expect.stringMatching(
+        /MCP servers are not available to it: 'linear'\.[\s\S]*add "ask" to the server's "modes" list/,
+      ),
+    });
+    expect(mgr.getBgSessionInfos()).toHaveLength(0);
+  });
+
   it("attaches inherited images to the native background prompt", async () => {
     const mgr = new AgentSessionManager(config, "/tmp");
     mgr.setToolContext(toolCtx);
