@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.123.0
+
+- `spawn_background_agent` now rejects a delegation before it starts when its message explicitly asks for something the background agent would not be able to do, such as `gh pr list`, `gh api` or `git fetch` from a read-only agent, or an MCP server that the agent's mode or profile cannot reach. The rejection names each item and suggests how to proceed. Previously the agent started anyway, every one of those calls was refused, and the coordinator only found out from a partial result.
+- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`.
+- When format-on-save or another save participant rewrites far more of a file than the reviewed edit, the edit result now includes `approved_proposal_file`, and `write_file` accepts it as `restore_file` to put back exactly the approved text in one reviewed step, saved without save participants. Previously only hashes of the approved text were returned, so undoing a large unintended reformat meant rebuilding the whole file by hand.
+
 ## 1.122.0
 
 - Sandboxed commands now flag possible Git HTTPS-to-SSH rewrites instead of suggesting the same HTTPS retry. On macOS, completed commands also explain blocked Node uptime queries and Gradle native cache locks, including in background output.

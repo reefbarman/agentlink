@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.66.0 — 2026-12-17
+
+- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`.
+
 ## 0.65.2 — 2026-12-12
 
 - fix(mcp): reject stale named discovery and report failed workspace refreshes
