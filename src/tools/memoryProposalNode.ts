@@ -204,8 +204,20 @@ export async function resolveMemoryProposalTarget(
     }
     case "instructions": {
       if (params.scope === "global") {
-        const filePath = path.join(home, ".agentlink", "CLAUDE.md");
-        return { filePath, displayPath: "~/.agentlink/CLAUDE.md" };
+        // Match instruction discovery: the first non-empty of AGENTS.md and
+        // the legacy CLAUDE.md is the loaded file, so edit that one. New
+        // global instructions use the standard AGENTS.md name.
+        for (const filename of ["AGENTS.md", "CLAUDE.md"]) {
+          const filePath = path.join(home, ".agentlink", filename);
+          const existing = await readMemoryProposalFileIfExists(filePath);
+          if (existing.trim()) {
+            return { filePath, displayPath: `~/.agentlink/${filename}` };
+          }
+        }
+        return {
+          filePath: path.join(home, ".agentlink", "AGENTS.md"),
+          displayPath: "~/.agentlink/AGENTS.md",
+        };
       }
       if (options.resolveProjectInstructionsTarget) {
         return await options.resolveProjectInstructionsTarget(cwd);

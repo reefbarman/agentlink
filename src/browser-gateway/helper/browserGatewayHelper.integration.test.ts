@@ -857,7 +857,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
         fs.access(path.join(homeDir, ".agentlink", "skills")),
       ).rejects.toMatchObject({ code: "ENOENT" });
 
-      const instructionsPath = path.join(homeDir, ".agentlink", "CLAUDE.md");
+      const instructionsPath = path.join(homeDir, ".agentlink", "AGENTS.md");
       const proposal = await fetch(
         `${helperBase}/api/ask-agent/memory/proposal`,
         {

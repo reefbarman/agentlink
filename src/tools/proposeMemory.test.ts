@@ -556,7 +556,7 @@ describe("handleProposeMemory", () => {
       approval_state: "retarget_accepted_review_not_requested",
       save_state: "not_attempted",
       disk_state: "missing",
-      path: "~/.agentlink/CLAUDE.md",
+      path: "~/.agentlink/AGENTS.md",
     });
     expect(panel.enqueueMemoryApproval).toHaveBeenCalledTimes(1);
     expect(diffWaitForUserDecision).not.toHaveBeenCalled();
@@ -1192,6 +1192,29 @@ describe("handleProposeMemory", () => {
     expect(
       fs.readFileSync(path.join(tmpHome, ".agentlink", "CLAUDE.md"), "utf-8"),
     ).toContain("- Existing global\n\n- New global preference");
+  });
+
+  it("targets ~/.agentlink/AGENTS.md over the legacy CLAUDE.md for global instructions", async () => {
+    const { resolveMemoryProposalTarget } =
+      await import("./memoryProposalNode.js");
+    const params = { tier: "instructions", scope: "global" } as const;
+    const options = { homeDir: tmpHome };
+    fs.mkdirSync(path.join(tmpHome, ".agentlink"), { recursive: true });
+    fs.writeFileSync(path.join(tmpHome, ".agentlink", "AGENTS.md"), "\n");
+    fs.writeFileSync(path.join(tmpHome, ".agentlink", "CLAUDE.md"), "- Old\n");
+
+    // An empty AGENTS.md is not loaded, so the legacy file stays the target.
+    await expect(
+      resolveMemoryProposalTarget(params, options),
+    ).resolves.toMatchObject({ displayPath: "~/.agentlink/CLAUDE.md" });
+
+    fs.writeFileSync(path.join(tmpHome, ".agentlink", "AGENTS.md"), "- New\n");
+    await expect(resolveMemoryProposalTarget(params, options)).resolves.toEqual(
+      {
+        filePath: path.join(tmpHome, ".agentlink", "AGENTS.md"),
+        displayPath: "~/.agentlink/AGENTS.md",
+      },
+    );
   });
 
   it("removes command target files instead of emptying them", async () => {

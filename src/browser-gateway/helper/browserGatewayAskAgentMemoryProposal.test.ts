@@ -369,7 +369,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
       content: "User prefers concise answers.",
     });
 
-    const instructionsPath = path.join(homeDir, ".agentlink", "CLAUDE.md");
+    const instructionsPath = path.join(homeDir, ".agentlink", "AGENTS.md");
     await expect(fs.readFile(instructionsPath, "utf-8")).rejects.toMatchObject({
       code: "ENOENT",
     });
@@ -389,7 +389,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
 
     expect(result).toMatchObject({
       status: "accepted",
-      path: "~/.agentlink/CLAUDE.md",
+      path: "~/.agentlink/AGENTS.md",
     });
     await expect(fs.readFile(instructionsPath, "utf-8")).resolves.toContain(
       "User prefers concise answers.",
@@ -423,7 +423,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
       rejectionReason: "Not durable",
     });
     await expect(
-      fs.readFile(path.join(homeDir, ".agentlink", "CLAUDE.md"), "utf-8"),
+      fs.readFile(path.join(homeDir, ".agentlink", "AGENTS.md"), "utf-8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
 
     await fs.rm(homeDir, { recursive: true, force: true });
@@ -440,7 +440,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
       rationale: "User asked Ask Agent to remember it.",
       content: "User prefers final summaries with validation notes.",
     });
-    const instructionsPath = path.join(homeDir, ".agentlink", "CLAUDE.md");
+    const instructionsPath = path.join(homeDir, ".agentlink", "AGENTS.md");
     await fs.mkdir(path.dirname(instructionsPath), { recursive: true });
     await fs.writeFile(instructionsPath, "Existing durable entry.\n", "utf-8");
 
@@ -462,7 +462,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
   it("fails stale replace approvals when current target content changed", async () => {
     const homeDir = await makeHome();
     const bridge = new BrowserGatewayAskAgentMemoryProposalBridge({ homeDir });
-    const instructionsPath = path.join(homeDir, ".agentlink", "CLAUDE.md");
+    const instructionsPath = path.join(homeDir, ".agentlink", "AGENTS.md");
     await fs.mkdir(path.dirname(instructionsPath), { recursive: true });
     await fs.writeFile(instructionsPath, "Old preference.\n", "utf-8");
     const approval = await bridge.propose({
@@ -505,7 +505,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
       rationale: "User asked Ask Agent to remember it as a command.",
       content: "Draft a concise checklist-based smoke-test note.",
     });
-    const instructionsPath = path.join(homeDir, ".agentlink", "CLAUDE.md");
+    const instructionsPath = path.join(homeDir, ".agentlink", "AGENTS.md");
     const commandPath = path.join(
       homeDir,
       ".agentlink",
@@ -653,7 +653,7 @@ describe("BrowserGatewayAskAgentMemoryProposalBridge", () => {
       }),
     ).rejects.toThrow("Project-scoped durable memory is unavailable here");
     await expect(
-      fs.readFile(path.join(homeDir, ".agentlink", "CLAUDE.md"), "utf-8"),
+      fs.readFile(path.join(homeDir, ".agentlink", "AGENTS.md"), "utf-8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
 
     await fs.rm(homeDir, { recursive: true, force: true });

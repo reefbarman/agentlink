@@ -372,7 +372,7 @@ AgentLink supports both project-level and user-level customization for the built
 
 AgentLink combines instruction files in ascending priority, so later sources can extend or override earlier guidance:
 
-1. Global instructions: `~/.agents/AGENTS.md` and `~/.agents/rules/*.md`, then `~/.claude/CLAUDE.md` and rules, then `~/.agentlink/CLAUDE.md` and rules
+1. Global instructions: `~/.agents/AGENTS.md` and `~/.agents/rules/*.md`, then `~/.claude/CLAUDE.md` and rules, then `~/.agentlink/AGENTS.md` (falling back to `~/.agentlink/CLAUDE.md`) and rules
 2. Workspace root: the first existing file among `AGENTS.md`, `AGENT.md`, and `CLAUDE.md`
 3. Project directories: `.agents/AGENTS.md`, `.claude/CLAUDE.md`, then `.agentlink/AGENTS.md` (falling back to `.agentlink/CLAUDE.md`), plus each directory's `rules/*.md`
 4. Subfolder instructions from the workspace root down to the active file's directory: the first non-empty `AGENTS.md`, `AGENT.md`, or `CLAUDE.md` in each directory, plus `AGENTS.local.md`
@@ -1292,7 +1292,7 @@ Propose a reviewed authoritative configuration update. This remains the sanction
 Targets:
 
 - `instructions` + `project` → existing root `AGENTS.md` / `AGENT.md` / `CLAUDE.md`, or creates `AGENTS.md`
-- `instructions` + `global` → `~/.agentlink/CLAUDE.md`
+- `instructions` + `global` → the loaded `~/.agentlink/AGENTS.md` or legacy `~/.agentlink/CLAUDE.md`, or creates `~/.agentlink/AGENTS.md`
 - `skill`: adds default to `{scope}/.agentlink/skills/<name>/SKILL.md`; keep project `.agentlink/skills/` ignored for machine-local workflows, or select `skill_directory: ".agents/skills"` for a shared project skill. In VS Code and projectless Browser Ask Agent, global updates/removals find the unique existing physical skill in `~/.agentlink/skills`, `~/.agents/skills`, or `~/.claude/skills`, treating compatible aliases as one source. Distinct same-named sources or source drift during review fail without switching targets; see [reviewed authoritative configuration](customization.md#reviewed-authoritative-configuration).
 - `command` → `{scope}/.agentlink/commands/<name>.md` for adds; updates/removals edit an existing same-scope `.agentlink`, `.claude`, or `.agents` command using normal command precedence
 

@@ -62,7 +62,7 @@ These tools do not create grants or an approval UI. The embedding host authentic
 
 ## VS Code instructions, rules, and skills
 
-`createNodeHostAgentInstructions(...)` is the VS Code agent's own discovery, moved here so other agents get the same behaviour: `~/.agentlink/CLAUDE.md` and `~/.claude/CLAUDE.md`, the project root's `AGENTS.md` / `AGENT.md` / `CLAUDE.md` (VS Code also reads nested ones for the active editor file; this factory has no active file yet), `AGENTS.local.md`, `.agentlink/AGENTS.md`, global and project `rules/` (deferred rules go in a rule catalog), and the global, project and built-in skill folders. VS Code imports these modules directly, so the two cannot drift.
+`createNodeHostAgentInstructions(...)` is the VS Code agent's own discovery, moved here so other agents get the same behaviour: `~/.agentlink/AGENTS.md` (or legacy `~/.agentlink/CLAUDE.md`) and `~/.claude/CLAUDE.md`, the project root's `AGENTS.md` / `AGENT.md` / `CLAUDE.md` (VS Code also reads nested ones for the active editor file; this factory has no active file yet), `AGENTS.local.md`, `.agentlink/AGENTS.md`, global and project `rules/` (deferred rules go in a rule catalog), and the global, project and built-in skill folders. VS Code imports these modules directly, so the two cannot drift.
 
 ```ts
 import { createNodeHostAgentInstructions } from "@agentlink/node-host";

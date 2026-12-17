@@ -270,7 +270,7 @@ The language server is an unsandboxed local process. Tool path checks constrain 
 
 ## Instructions and skills
 
-The CLI finds instructions, rules and skills the same way the VS Code agent does, using the same shared code. That includes your global `~/.agentlink/CLAUDE.md` and `~/.claude/CLAUDE.md`, the project root's `AGENTS.md`/`AGENT.md`/`CLAUDE.md` files, `AGENTS.local.md` overrides, `.agentlink/AGENTS.md`, and global and project `rules/`. Rules marked `alwaysApply: false` are listed in a rule catalog and loaded on demand with `load_rule`. Everything is discovered again at the start of each turn, so edits apply to the next turn.
+The CLI finds instructions, rules and skills the same way the VS Code agent does, using the same shared code. That includes your global `~/.agentlink/AGENTS.md` (or legacy `~/.agentlink/CLAUDE.md`) and `~/.claude/CLAUDE.md`, the project root's `AGENTS.md`/`AGENT.md`/`CLAUDE.md` files, `AGENTS.local.md` overrides, `.agentlink/AGENTS.md`, and global and project `rules/`. Rules marked `alwaysApply: false` are listed in a rule catalog and loaded on demand with `load_rule`. Everything is discovered again at the start of each turn, so edits apply to the next turn.
 
 Skills are discovered from the same global and project skill folders as VS Code (`~/.agentlink/skills`, `~/.agents/skills`, `~/.claude/skills` and the project's equivalents). The model activates one with `load_skill` and its exact `SKILL.md` path. Both tools accept only skills and rules advertised in the current turn's catalog, not arbitrary paths, and are offered only when there is something to load. Limits compared with VS Code:
 

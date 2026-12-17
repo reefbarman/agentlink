@@ -129,7 +129,10 @@ function assertAllowedGlobalTarget(
       case "memory":
         return resolved === path.join(root, "memory.md");
       case "instructions":
-        return resolved === path.join(root, "CLAUDE.md");
+        return (
+          resolved === path.join(root, "AGENTS.md") ||
+          resolved === path.join(root, "CLAUDE.md")
+        );
       case "skill":
         return (
           existingSkill ||

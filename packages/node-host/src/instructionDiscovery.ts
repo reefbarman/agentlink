@@ -426,7 +426,7 @@ function getSubdirChain(cwd: string, targetDir: string): string[] {
  *   2. ~/.agents/rules/*.md
  *   3. ~/.claude/CLAUDE.md
  *   4. ~/.claude/rules/*.md
- *   5. ~/.agentlink/CLAUDE.md
+ *   5. ~/.agentlink/AGENTS.md (falling back to ~/.agentlink/CLAUDE.md)
  *   6. ~/.agentlink/rules/*.md
  *
  * Used directly by projectless hosts; project hosts get these first from
@@ -465,15 +465,13 @@ export async function loadGlobalInstructionBlocks(
     blocks.push(ruleBlock(`~/.claude/rules/${path.basename(b.source)}`, b));
   }
 
-  // ~/.agentlink/CLAUDE.md
-  const globalAgentlink = await safeReadFile(
-    path.join(home, ".agentlink", "CLAUDE.md"),
-  );
-  if (globalAgentlink) {
-    blocks.push({
-      source: "~/.agentlink/CLAUDE.md",
-      content: globalAgentlink,
-    });
+  // ~/.agentlink/AGENTS.md, falling back to ~/.agentlink/CLAUDE.md
+  for (const filename of ["AGENTS.md", "CLAUDE.md"]) {
+    const content = await safeReadFile(path.join(home, ".agentlink", filename));
+    if (content) {
+      blocks.push({ source: `~/.agentlink/${filename}`, content });
+      break;
+    }
   }
 
   // ~/.agentlink/rules/*.md
