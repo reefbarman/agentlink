@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { createReviewWorktreeDraft } from "../worktree/worktreeSlashCommand.js";
 import {
   createReviewPublicationHost,
   isReviewPublicationCommand,
@@ -985,8 +986,9 @@ describe("review publication policy", () => {
           output_finalized: true,
         },
       });
-    const reviewPrompt =
-      "Review GitHub pull request https://github.com/reefbarman/agentlink/pull/12. Compare the pull request against its base branch, inspect the changed code and relevant surrounding behavior, run targeted validation when useful, and report actionable findings with file and line references. Do not modify the pull request branch unless the user explicitly asks for fixes.";
+    const reviewPrompt = createReviewWorktreeDraft(
+      "https://github.com/reefbarman/agentlink/pull/12",
+    ).prompt!;
 
     it("authorises the PR named by the Review worktree prompt despite trailing punctuation", () => {
       const host = harness(snapshot(reviewPrompt)).host;

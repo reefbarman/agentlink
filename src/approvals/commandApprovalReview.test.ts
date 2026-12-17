@@ -1506,6 +1506,34 @@ describe("one-shot command approval reviewer", () => {
     expect(observation).not.toHaveProperty("outcome");
   });
 
+  it("sends the confirmed Linear review brief to Guardian for a discovered PR", async () => {
+    const { createReviewWorktreeDraft } =
+      await import("../worktree/worktreeSlashCommand.js");
+    const { prompt } = createReviewWorktreeDraft(
+      "https://linear.app/team/issue/ABC-123",
+    );
+    const { provider, complete, sessionModel } = makeProvider({});
+    const reviewer = createCommandApprovalReviewer({
+      resolveContext: () => ({ provider, sessionModel }),
+    });
+    await reviewer.review({
+      ...reviewInput("gh pr review 42 -R org/repo --approve"),
+      context: buildCommandReviewContext([
+        {
+          role: "user",
+          content: prompt!,
+          uiHint: { userMessage: { origin: "vscode" } },
+        },
+        { role: "assistant", content: "PR 42 implements ABC-123." },
+      ]),
+    });
+    const content = complete.mock.calls[0]?.[0]?.messages[0]?.content;
+    expect(content).toContain(
+      `"latestUserInstruction":${JSON.stringify(prompt)}`,
+    );
+    expect(content).toContain("approve, comment or request changes");
+  });
+
   it("surfaces a newer broad commit request ahead of a stale objective", async () => {
     const { provider, complete, sessionModel } = makeProvider({});
     const reviewer = createCommandApprovalReviewer({
