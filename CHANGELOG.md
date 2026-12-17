@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.123.1
+
+- `/review` now explicitly asks the agent to submit GitHub approvals, comments or change requests for relevant PRs, including those found through Linear, Slack or a mixed brief. Previously Guardian could interpret the launch prompt as requesting only a report. Include `report only` to keep findings in chat.
+
 ## 1.123.0
 
 - `spawn_background_agent` now rejects a delegation before it starts when its message explicitly asks for something the background agent would not be able to do, such as `gh pr list`, `gh api` or `git fetch` from a read-only agent, or an MCP server that the agent's mode or profile cannot reach. The rejection names each item and suggests how to proceed. Previously the agent started anyway, every one of those calls was refused, and the coordinator only found out from a partial result.

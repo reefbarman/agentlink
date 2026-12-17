@@ -1,287 +1,116 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "33f58d434a77642f89d813109d943ace0d7c5b53",
-  "createdAt": "2026-12-17T01:37:34.619Z",
+  "sourceSha": "1209d8e035b587c878551b5e841f9cae6cd138c9",
+  "createdAt": "2026-12-17T23:46:26.272Z",
   "units": {
     "vscode": {
-      "published": "1.122.0",
-      "baselineRef": "v1.122.0",
-      "reserved": "1.122.0",
-      "commits": [
-        "b11b8fced28408b5726cb5ca601207658125165f",
-        "548f45aae9fef0da2e2a3f90965782340a45ad70",
-        "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366"
-      ],
-      "changes": [
-        ".release/changes/background-capability-preflight.md",
-        ".release/changes/global-agents-md.md",
-        ".release/changes/write-file-restore-approved-proposal.md"
-      ],
+      "published": "1.123.0",
+      "baselineRef": "v1.123.0",
+      "reserved": "1.123.0",
+      "commits": ["1209d8e035b587c878551b5e841f9cae6cd138c9"],
+      "changes": [".release/changes/review-discovered-pr-decisions.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.123.0",
-      "effectiveBump": "minor",
+      "version": "1.123.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.123.0",
+      "tag": "v1.123.1",
       "notes": [
         {
-          "sha": "b11b8fced28408b5726cb5ca601207658125165f",
-          "subject": "feat: read global instructions from ~/.agentlink/AGENTS.md",
-          "breaking": false
-        },
-        {
-          "sha": "548f45aae9fef0da2e2a3f90965782340a45ad70",
-          "subject": "fix(agent): reject background spawns that need unavailable network or MCP access",
-          "breaking": false
-        },
-        {
-          "sha": "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366",
-          "subject": "feat(tools): restore an approved proposal after a disproportionate save transformation",
+          "sha": "1209d8e035b587c878551b5e841f9cae6cd138c9",
+          "subject": "fix(review): make GitHub review decisions explicit in slash command briefs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/background-capability-preflight.md",
+          "file": ".release/changes/review-discovered-pr-decisions.md",
           "breaking": false,
-          "note": "- `spawn_background_agent` now rejects a delegation before it starts when its message explicitly asks for something the background agent would not be able to do, such as `gh pr list`, `gh api` or `git fetch` from a read-only agent, or an MCP server that the agent's mode or profile cannot reach. The rejection names each item and suggests how to proceed. Previously the agent started anyway, every one of those calls was refused, and the coordinator only found out from a partial result."
-        },
-        {
-          "file": ".release/changes/global-agents-md.md",
-          "breaking": false,
-          "note": "- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`."
-        },
-        {
-          "file": ".release/changes/write-file-restore-approved-proposal.md",
-          "breaking": false,
-          "note": "- When format-on-save or another save participant rewrites far more of a file than the reviewed edit, the edit result now includes `approved_proposal_file`, and `write_file` accepts it as `restore_file` to put back exactly the approved text in one reviewed step, saved without save participants. Previously only hashes of the approved text were returned, so undoing a large unintended reformat meant rebuilding the whole file by hand."
+          "note": "- `/review` now explicitly asks the agent to submit GitHub approvals, comments or change requests for relevant PRs, including those found through Linear, Slack or a mixed brief. Previously Guardian could interpret the launch prompt as requesting only a report. Include `report only` to keep findings in chat."
         }
       ]
     },
     "desktop": {
-      "published": "0.120.0",
-      "baselineRef": "desktop-v0.120.0",
+      "published": "0.121.0",
+      "baselineRef": "desktop-v0.121.0",
       "reserved": "0.121.0",
-      "commits": [
-        "aac267a4d90bb898bd1f80907db7f815bb055858",
-        "8415a52a542a06b2a92c832d75e487557a6c3214",
-        "0e8632c7db66ee706605d124b9e8068af60ad5f1",
-        "57ba8a95945672a60f587a8e3996405770e20c5e",
-        "e03e40195b80d4fe37520b6834725d40d086731c",
-        "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
-        "0d99ecf715db941eac53403ae5d254deb1438b45",
-        "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
-        "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
-        "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
-        "b11b8fced28408b5726cb5ca601207658125165f",
-        "548f45aae9fef0da2e2a3f90965782340a45ad70",
-        "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366"
-      ],
-      "changes": [".release/changes/global-agents-md.md"],
-      "unknownPaths": ["mise.toml"],
+      "commits": ["1209d8e035b587c878551b5e841f9cae6cd138c9"],
+      "changes": [],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.121.0",
-      "effectiveBump": "minor",
+      "version": "0.121.1",
+      "effectiveBump": "patch",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.121.0",
-      "pendingBump": "minor",
+      "tag": "desktop-v0.121.1",
       "notes": [
         {
-          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
-          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
-          "breaking": false
-        },
-        {
-          "sha": "8415a52a542a06b2a92c832d75e487557a6c3214",
-          "subject": "test(evals): rehearse paired A/A probes with a shared offline request budget",
-          "breaking": false
-        },
-        {
-          "sha": "0e8632c7db66ee706605d124b9e8068af60ad5f1",
-          "subject": "test(evals): gate the serial Astra A/A pilot on the reviewed proposal",
-          "breaking": false
-        },
-        {
-          "sha": "57ba8a95945672a60f587a8e3996405770e20c5e",
-          "subject": "test(evals): explain A/A stops with redacted workspace-relative target evidence",
-          "breaking": false
-        },
-        {
-          "sha": "e03e40195b80d4fe37520b6834725d40d086731c",
-          "subject": "test(evals): distinguish finish verification from critical commands without awarding credit",
-          "breaking": false
-        },
-        {
-          "sha": "55e25ef3b89ca86713af5c60c5fdfcfc35d08d4b",
-          "subject": "test(evals): ground finish evidence and distinguish redacted command and option mismatches",
-          "breaking": false
-        },
-        {
-          "sha": "0d99ecf715db941eac53403ae5d254deb1438b45",
-          "subject": "test(evals): pair offline A/A decisions by case and record diagnostic coverage",
-          "breaking": false
-        },
-        {
-          "sha": "90a6efce8e5c5e74154625bf2cd25b0e86396de1",
-          "subject": "feat(fleet): wake the creating chat with scheduled workflow results",
-          "breaking": false
-        },
-        {
-          "sha": "b6ccc3f93dc9d9e8e9ac30b1538011df8f0b546e",
-          "subject": "feat: accept standalone web links as worktree review briefs",
-          "breaking": false
-        },
-        {
-          "sha": "27d94c20b3a8f6efeabe6bdc4cef9e84a64617de",
-          "subject": "fix: explain Git transport rewrites and macOS sandbox denials",
-          "breaking": false
-        },
-        {
-          "sha": "b11b8fced28408b5726cb5ca601207658125165f",
-          "subject": "feat: read global instructions from ~/.agentlink/AGENTS.md",
-          "breaking": false
-        },
-        {
-          "sha": "548f45aae9fef0da2e2a3f90965782340a45ad70",
-          "subject": "fix(agent): reject background spawns that need unavailable network or MCP access",
-          "breaking": false
-        },
-        {
-          "sha": "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366",
-          "subject": "feat(tools): restore an approved proposal after a disproportionate save transformation",
+          "sha": "1209d8e035b587c878551b5e841f9cae6cd138c9",
+          "subject": "fix(review): make GitHub review decisions explicit in slash command briefs",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/global-agents-md.md",
-          "breaking": false,
-          "note": "- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.84.0",
-      "baselineRef": "cli-v0.84.0",
-      "reserved": "0.84.0",
-      "commits": [
-        "aac267a4d90bb898bd1f80907db7f815bb055858",
-        "b11b8fced28408b5726cb5ca601207658125165f"
-      ],
-      "changes": [".release/changes/global-agents-md.md"],
-      "unknownPaths": ["mise.toml"],
+      "published": "0.85.0",
+      "baselineRef": "cli-v0.85.0",
+      "reserved": "0.85.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.85.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.85.0",
-      "notes": [
-        {
-          "sha": "aac267a4d90bb898bd1f80907db7f815bb055858",
-          "subject": "test(evals): match foreground prompts and reject invalid probe comparisons",
-          "breaking": false
-        },
-        {
-          "sha": "b11b8fced28408b5726cb5ca601207658125165f",
-          "subject": "feat: read global instructions from ~/.agentlink/AGENTS.md",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/global-agents-md.md",
-          "breaking": false,
-          "note": "- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.65.2",
-      "baselineRef": "sdk-v0.65.2",
-      "reserved": "0.65.2",
-      "commits": ["b11b8fced28408b5726cb5ca601207658125165f"],
-      "changes": [".release/changes/global-agents-md.md"],
+      "published": "0.66.0",
+      "baselineRef": "sdk-v0.66.0",
+      "reserved": "0.66.0",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.66.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.66.0",
-      "notes": [
-        {
-          "sha": "b11b8fced28408b5726cb5ca601207658125165f",
-          "subject": "feat: read global instructions from ~/.agentlink/AGENTS.md",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/global-agents-md.md",
-          "breaking": false,
-          "note": "- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.92.0",
-      "baselineRef": "assistant-v0.92.0",
-      "reserved": "0.92.0",
-      "commits": [
-        "b11b8fced28408b5726cb5ca601207658125165f",
-        "548f45aae9fef0da2e2a3f90965782340a45ad70",
-        "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366"
-      ],
-      "changes": [".release/changes/global-agents-md.md"],
+      "published": "0.93.0",
+      "baselineRef": "assistant-v0.93.0",
+      "reserved": "0.93.0",
+      "commits": ["1209d8e035b587c878551b5e841f9cae6cd138c9"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.93.0",
-      "effectiveBump": "minor",
+      "version": "0.93.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.93.0",
+      "tag": "assistant-v0.93.1",
       "notes": [
         {
-          "sha": "b11b8fced28408b5726cb5ca601207658125165f",
-          "subject": "feat: read global instructions from ~/.agentlink/AGENTS.md",
-          "breaking": false
-        },
-        {
-          "sha": "548f45aae9fef0da2e2a3f90965782340a45ad70",
-          "subject": "fix(agent): reject background spawns that need unavailable network or MCP access",
-          "breaking": false
-        },
-        {
-          "sha": "f30a7b4b840b2fa5b991fcd9cbb5aac637d1e366",
-          "subject": "feat(tools): restore an approved proposal after a disproportionate save transformation",
+          "sha": "1209d8e035b587c878551b5e841f9cae6cd138c9",
+          "subject": "fix(review): make GitHub review decisions explicit in slash command briefs",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/global-agents-md.md",
-          "breaking": false,
-          "note": "- Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

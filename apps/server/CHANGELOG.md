@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.93.1
+
+- fix(review): make GitHub review decisions explicit in slash command briefs
+
 ## 0.93.0
 
 - Global AgentLink instructions can now live in `~/.agentlink/AGENTS.md`, the standard filename. It takes priority over `~/.agentlink/CLAUDE.md`, which is still read when `AGENTS.md` is missing or empty, so existing setups keep working. Approved global instruction proposals edit whichever of the two is loaded and create `~/.agentlink/AGENTS.md` when neither exists. Previously AgentLink read and wrote only `~/.agentlink/CLAUDE.md`.
