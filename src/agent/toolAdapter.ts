@@ -194,6 +194,7 @@ import { getConfiguredDiagnosticDelay } from "../adapters/vscode/agentLinkConfig
 import { handleLoadRule } from "../tools/loadRule.js";
 import { loadSkill } from "../tools/loadSkill.js";
 import { handleReadSkillResource } from "../tools/readSkillResource.js";
+import { MCP_SKILL_PREFIX, readApprovedMcpSkill } from "./mcpSkillRuntime.js";
 import { handleOpenFile } from "../tools/openFile.js";
 import {
   handleGetEditorState,
@@ -1921,6 +1922,8 @@ export interface ToolDispatchContext {
   trackerCtx?: import("./AgentToolCallTracker.js").TrackerContext;
   toolCallTracker?: import("./AgentToolCallTracker.js").AgentToolCallTracker;
   mcpHub?: McpClientHub;
+  /** Approved remote skill handles captured for this foreground turn. */
+  mcpSkillPaths?: ReadonlySet<string>;
   /** Provenance-routed durable MCP policy authority. */
   mcpPolicyMutationProvider?: McpPolicyMutationProvider;
   /** Restricts MCP discovery and invocation to explicitly annotated read-only tools. */
@@ -4060,6 +4063,46 @@ async function dispatchToolCallWithTrackedApprovals(
   }
 
   const params = input as any;
+  const skillHandle =
+    toolName === "load_skill"
+      ? params.path
+      : toolName === "read_skill_resource"
+        ? params.skill_path
+        : undefined;
+  if (
+    typeof skillHandle === "string" &&
+    skillHandle.startsWith(MCP_SKILL_PREFIX)
+  ) {
+    const denied = () =>
+      errorResult(
+        "MCP skill unavailable or verification failed. Check the current mode and review the server with AgentLink: Manage MCP Skills.",
+      );
+    if (
+      ctx.isBackgroundSession ||
+      !mcpHub ||
+      !ctx.mcpSkillPaths?.has(skillHandle)
+    )
+      return denied();
+    const lease = ctx.acquireCurrentMcpHub?.();
+    try {
+      if (lease && lease.hub !== mcpHub) return denied();
+      const result = await readApprovedMcpSkill(
+        mcpHub,
+        skillHandle,
+        (server) =>
+          mcpScopeAllowsServer(ctx.mcpServerScope, server) &&
+          skillAllowlistAllowsMcpServer(skillAllowlist, server),
+        toolName === "read_skill_resource" ? params : undefined,
+      );
+      return result && !toolAbortSignal?.aborted
+        ? jsonResult(result)
+        : denied();
+    } catch {
+      return denied();
+    } finally {
+      lease?.release();
+    }
+  }
 
   switch (toolName) {
     case "list_models": {

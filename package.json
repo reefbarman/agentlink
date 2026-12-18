@@ -99,6 +99,11 @@
     },
     "commands": [
       {
+        "command": "agentlink.manageMcpSkills",
+        "title": "AgentLink: Manage MCP Skills",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "agentlink.reviewPortableMcpImport",
         "title": "AgentLink: Review and Import MCP Servers",
         "enablement": "isWorkspaceTrusted"

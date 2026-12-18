@@ -61,6 +61,13 @@ import {
 import { normalizeMcpToolResult } from "./mcpToolResult.js";
 import { mcpStartupDiagnostic } from "./mcpStartupDiagnostic.js";
 import {
+  listMcpSkills,
+  MCP_SKILLS_EXTENSION,
+  readMcpSkillFile,
+  supportsMcpSkills,
+  type McpSkill,
+} from "./mcpSkills.js";
+import {
   createInMemoryMcpProtocolVerdictStore,
   isMcpProbeRejection,
   mcpProtocolVerdictKey,
@@ -388,6 +395,8 @@ export interface McpClientHubOptions {
     request: Readonly<McpToolAuthorizationRequest>,
   ) => "allow" | "deny" | Promise<"allow" | "deny">;
   readonly authCoordinator?: McpAuthCoordinator;
+  /** Opt in to SEP-2640 discovery and verified, lazy skill reads. */
+  readonly enableSkills?: boolean;
   readonly hubScope?: string;
   readonly hubGeneration?: number;
 }
@@ -413,6 +422,8 @@ interface ConnectedServer {
   config: McpServerConfig;
   client: Client;
   connectionController: AbortController;
+  skillConfigHash?: string;
+  skillIdentity?: string;
   tools: ToolDefinition[];
   /** Bare tool names whose MCP annotations declare read-only behavior. */
   parallelSafeToolNames: Set<string>;
@@ -447,6 +458,44 @@ const httpConnectQueues = new Map<string, Promise<unknown>>();
 const INTERACTIVE_CONNECT_TIMEOUT_MS = 11 * 60_000;
 const MAX_MCP_CATALOG_PAGES = 100;
 const MAX_MCP_CATALOG_ITEMS = 10_000;
+const MCP_SKILL_RPC_TIMEOUT_MS = 5_000;
+const MCP_SKILL_OPERATION_TIMEOUT_MS = 15_000;
+
+function hashSkillConnectionConfig(
+  config: McpServerConfig,
+  environment: Record<string, string> | undefined,
+): string {
+  const type = config.type ?? "stdio";
+  const ordered = (input?: Record<string, string>) =>
+    Object.entries(input ?? {}).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+  const origin =
+    config.provenance?.kind === "agent-plugin"
+      ? [config.provenance.installInstanceId, config.provenance.packageDigest]
+      : [];
+  const connection =
+    type === "stdio"
+      ? [
+          config.command,
+          config.args ?? [],
+          path.resolve(config.cwd ?? "."),
+          // Ignore volatile editor launch IDs, but keep configured values and
+          // inherited credentials (including auth sockets) bound to consent.
+          ordered(environment ?? config.env).filter(
+            ([key]) =>
+              Object.hasOwn(config.env ?? {}, key) ||
+              !/^(?:VSCODE_(?:PID|IPC_HOOK.*)|PWD|OLDPWD|SHLVL|_)$/.test(key),
+          ),
+          // Auth proxies manage their own credentials. Never reuse skill
+          // approval across an opaque auth-proxy reconnection.
+          isMcpRemoteConfig(config) ? randomUUID() : undefined,
+        ]
+      : [config.url, ordered(config.headers)];
+  return createHash("sha256")
+    .update(JSON.stringify([config.name, type, origin, connection]))
+    .digest("hex");
+}
 /** Cap on 2026-07-28 `input_required` rounds (elicitation) for one request. */
 const MAX_MCP_INPUT_ROUNDS = 10;
 /** Re-listen backoff after a change-notification stream drops unexpectedly. */
@@ -1053,7 +1102,9 @@ export class McpClientHub {
   private invalidRedirectRecoveryAttempted = new Set<string>();
   private runtimeReconnectPending = new Set<string>();
   private interactiveAuthUseCounts = new Map<string, number>();
-  private readonly noninteractiveResourceUse = new AsyncLocalStorage<boolean>();
+  private readonly noninteractiveResourceUse = new AsyncLocalStorage<
+    true | "skill"
+  >();
   private readonly automaticResourceReads = new Map<
     Client,
     Set<{ interactionRequired: boolean }>
@@ -2002,7 +2053,12 @@ export class McpClientHub {
       {
         capabilities: {
           elicitation: { form: { applyDefaults: true }, url: {} },
-          extensions: { [MCP_SESSION_CONTEXT_EXTENSION]: {} },
+          extensions: {
+            [MCP_SESSION_CONTEXT_EXTENSION]: {},
+            ...(this.options.enableSkills
+              ? { [MCP_SKILLS_EXTENSION]: {} }
+              : {}),
+          },
         },
         versionNegotiation: protocolPlan.negotiation,
         // 2026-07-28 servers ask for input (elicitation) by answering a
@@ -2374,6 +2430,18 @@ export class McpClientHub {
       signal.throwIfAborted();
       if (oauthProvider) {
         oauthProvider.suppressRefreshTokenReauthPrompt = false;
+      }
+      if (
+        this.options.enableSkills &&
+        supportsMcpSkills(currentServerCapabilities(entry.client))
+      ) {
+        entry.skillConfigHash = hashSkillConnectionConfig(
+          cfg,
+          stdioEnvironment,
+        );
+        entry.skillIdentity = await this.readSkillConnectionIdentity(entry);
+        signal.throwIfAborted();
+        if (this.servers.get(cfg.name) !== entry) return;
       }
       entry.status = "connected";
       entry.connectedAt = Date.now();
@@ -3082,11 +3150,23 @@ export class McpClientHub {
     const connectionFetch: typeof globalThis.fetch = (input, init) => {
       const requestSignal =
         init?.signal ?? (input instanceof Request ? input.signal : undefined);
-      return this.host.fetch(input, {
+      const response = this.host.fetch(input, {
         ...init,
         signal: requestSignal
           ? AbortSignal.any([signal, requestSignal])
           : signal,
+      });
+      if (this.noninteractiveResourceUse.getStore() !== "skill")
+        return response;
+      return response.then((result) => {
+        // Do not pass an auth challenge to the SDK's automatic OAuth recovery.
+        if (result.status === 401 || result.status === 403) {
+          void result.body?.cancel().catch(() => undefined);
+          throw new Error(
+            "MCP skill request requires explicit authentication recovery.",
+          );
+        }
+        return result;
       });
     };
     const type = cfg.type ?? "stdio";
@@ -4081,6 +4161,143 @@ export class McpClientHub {
         reads?.delete(state);
         if (!reads?.size) this.automaticResourceReads.delete(server.client);
       }
+    }
+  }
+
+  /** Opaque origin to bind together with the skill URI and revision in approvals. */
+  getSkillServerIdentity(serverName: string): string | undefined {
+    return this.getSkillServer(serverName)?.skillIdentity;
+  }
+
+  /** Discover verifiable manifests without reading their resources or starting sign-in. */
+  async listSkills(serverName: string): Promise<McpSkill[]> {
+    const server = this.getSkillServer(serverName);
+    return server ? this.runSkillOperation(server, listMcpSkills) : [];
+  }
+
+  /** Revalidate the manifest, then read and verify exactly one listed text resource. */
+  async readSkillFile(
+    serverName: string,
+    skill: McpSkill,
+    relativePath: string,
+  ): Promise<string> {
+    const server = this.getSkillServer(serverName);
+    if (!server)
+      throw new Error(
+        "MCP skill server is not connected or does not support skills.",
+      );
+    return this.runSkillOperation(server, (request) =>
+      readMcpSkillFile(request, skill, relativePath),
+    );
+  }
+
+  private getSkillServer(name: string): ConnectedServer | undefined {
+    const server = this.servers.get(name);
+    return this.options.enableSkills &&
+      server?.status === "connected" &&
+      server.skillConfigHash &&
+      !server.connectionController.signal.aborted &&
+      supportsMcpSkills(currentServerCapabilities(server.client))
+      ? server
+      : undefined;
+  }
+
+  private async readSkillConnectionIdentity(
+    server: ConnectedServer,
+  ): Promise<string | undefined> {
+    try {
+      const tokens = await this.oauthProviders.get(server.name)?.tokens();
+      return createHash("sha256")
+        .update(
+          JSON.stringify([
+            server.skillConfigHash,
+            tokens?.access_token,
+            tokens?.refresh_token,
+            tokens?.token_type,
+            tokens?.scope,
+          ]),
+        )
+        .digest("hex");
+    } catch {
+      // If the host cannot identify the credentials, do not reuse an approval.
+      return undefined;
+    }
+  }
+
+  private async runSkillOperation<T>(
+    server: ConnectedServer,
+    operation: (request: Parameters<typeof listMcpSkills>[0]) => Promise<T>,
+  ): Promise<T> {
+    const signal = AbortSignal.any([
+      server.connectionController.signal,
+      AbortSignal.timeout(MCP_SKILL_OPERATION_TIMEOUT_MS),
+    ]);
+    const identity = server.skillIdentity;
+    const assertCurrent = async () => {
+      if (
+        signal.aborted ||
+        this.getSkillServer(server.name) !== server ||
+        !(await this.configIsCurrent(server.config)) ||
+        this.getSkillServer(server.name) !== server ||
+        signal.aborted
+      )
+        throw new Error(
+          "MCP skill server connection or configuration changed.",
+        );
+    };
+    const checkIdentity = async () => {
+      const current = await this.readSkillConnectionIdentity(server);
+      await assertCurrent();
+      if (
+        !identity ||
+        current !== identity ||
+        server.skillIdentity !== identity
+      ) {
+        // A subsequent discovery can use the new origin; the current operation
+        // cannot cross an account or credential change.
+        server.skillIdentity = current;
+        throw new Error(
+          "MCP skill server credentials changed or could not be verified. Refresh the skill listing.",
+        );
+      }
+    };
+    await checkIdentity();
+    const state = { interactionRequired: false };
+    let reads = this.automaticResourceReads.get(server.client);
+    if (!reads)
+      this.automaticResourceReads.set(server.client, (reads = new Set()));
+    reads.add(state);
+    try {
+      const value = await operation(async (method, params) => {
+        await assertCurrent();
+        let result;
+        try {
+          // Generic protocol requests bypass the SDK's resource and list caches.
+          result = await this.noninteractiveResourceUse.run("skill", () =>
+            server.client.request({ method, params }, ResultSchema, {
+              signal,
+              timeout: MCP_SKILL_RPC_TIMEOUT_MS,
+              allowInputRequired: true,
+            }),
+          );
+        } catch {
+          throw new Error(
+            `MCP skill request failed (${method}). Check the server connection.`,
+          );
+        }
+        if (
+          state.interactionRequired ||
+          result.resultType === "input_required"
+        ) {
+          throw new Error("MCP skill request requires user interaction.");
+        }
+        return result;
+      });
+      await checkIdentity();
+      return value;
+    } finally {
+      reads.delete(state);
+      if (!reads.size) this.automaticResourceReads.delete(server.client);
     }
   }
 

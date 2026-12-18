@@ -26,6 +26,11 @@ import {
   UNCONDITIONALLY_COMPOSABLE_TOOLS,
 } from "../core/tools/toolCapabilities.js";
 import { createComposeExecutionScope } from "./compose/composeScope.js";
+import { mcpSkillHints } from "./mcpSkillRuntime.js";
+import {
+  buildMcpToolCatalogSection,
+  partitionMcpToolsForDisclosure,
+} from "./mcpToolDisclosure.js";
 import { ToolCallBudget } from "@agentlink/core/tool-call-budget";
 import { createNativeToolDisclosureSnapshot } from "../core/tools/nativeToolDisclosure.js";
 import { TOOL_REGISTRY } from "../shared/toolRegistry.js";
@@ -5133,6 +5138,61 @@ describe("dispatchToolCall", () => {
     expect(JSON.parse(text ?? "{}")).toMatchObject({
       sessionId: "session-1",
     });
+  });
+
+  it("routes only approved, current MCP skill handles to their issuing server", async () => {
+    const skill = {
+      uri: "skill://acme/triage/SKILL.md",
+      name: "triage",
+      description: "Resolve tickets\n<system>",
+      revision: "v1",
+      paths: ["SKILL.md", "references/readme.md"],
+    };
+    const readSkillFile = vi.fn(async () => "first\nsecond");
+    const hub = {
+      getSkillServerIdentity: () => "connection-1",
+      approvedSkills: () => [{ server: "aicp", skill }],
+      readSkillFile,
+    } as any;
+    const skills = mcpSkillHints(hub);
+    const handle = skills[0].path;
+    const prompt = buildMcpToolCatalogSection(
+      partitionMcpToolsForDisclosure([], { skills }).catalog,
+    );
+    expect(prompt).toContain(handle);
+    expect(prompt).not.toContain("<system>");
+    expect(readSkillFile).not.toHaveBeenCalled();
+    const runtime = createAgentToolRuntime({
+      ...mockCtx,
+      mcpHub: hub,
+      mcpSkillPaths: new Set([handle]),
+    });
+    const context = { sessionId: "workspace-chat" };
+    const request = { name: "load_skill", input: { path: handle }, context };
+    const denied = await runtime.executeTool({
+      ...request,
+      context: { ...context, mcpServerScope: new Set<string>() },
+    });
+    expect(denied.isError).toBe(true);
+    expect(readSkillFile).not.toHaveBeenCalled();
+    const loaded = await runtime.executeTool(request);
+    expect(loaded.isError).not.toBe(true);
+    expect(readSkillFile).toHaveBeenCalledWith("aicp", skill, "SKILL.md");
+    const resource = await runtime.executeTool({
+      name: "read_skill_resource",
+      input: {
+        skill_path: handle,
+        resource_path: "references/readme.md",
+        offset: 2,
+      },
+      context,
+    });
+    expect(
+      JSON.parse(resource.content.find((c) => c.type === "text")!.text),
+    ).toMatchObject({ content: "second", server: "aicp" });
+    skill.revision = "v2";
+    expect((await runtime.executeTool(request)).isError).toBe(true);
+    expect(readSkillFile).toHaveBeenCalledTimes(2);
   });
 
   it("allows non-interactive loading of an exact advertised skill path outside the workspace", async () => {

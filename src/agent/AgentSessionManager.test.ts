@@ -4704,6 +4704,42 @@ describe("AgentSessionManager condense thresholds", () => {
     );
   });
 
+  it("binds the advertised MCP skill to the prepared workspace turn without a tool listing", async () => {
+    const mgr = new AgentSessionManager(makeConfig(), "/tmp");
+    const hub = {
+      getToolDefs: () => [],
+      getServerInfos: () => [
+        { name: "aicp", status: "connected", toolCount: 0, tools: [] },
+      ],
+      getSkillServerIdentity: () => "origin",
+      approvedSkills: () => [
+        {
+          server: "aicp",
+          skill: {
+            uri: "skill://org/check/SKILL.md",
+            name: "check",
+            description: "Check a deployment",
+            revision: "rev",
+          },
+        },
+      ],
+    };
+    mgr.setToolContext({
+      approvalManager: { bindSessionProject: vi.fn() } as any,
+      approvalPanel: {} as any,
+      sessionId: "agent",
+      extensionUri: {} as any,
+      mcpHub: hub as any,
+    });
+    const session = await mgr.createSession("code");
+    const advertised =
+      mocks.createSession.mock.calls.at(-1)?.[0].mcpToolDisclosure.catalog[0]
+        .skills[0].path;
+    expect(advertised).toMatch(/^mcp-skill:/);
+    const prepared = await (mgr as any).prepareTurnExecution(session);
+    expect(prepared.context.mcpSkillPaths).toEqual(new Set([advertised]));
+  });
+
   it("passes an MCP disclosure snapshot when MCP tools are connected", async () => {
     mocks.getConfiguration.mockReturnValue({
       get: () => ({}),

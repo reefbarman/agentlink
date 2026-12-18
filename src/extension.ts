@@ -1673,6 +1673,7 @@ export async function activate(
     context.globalState,
     projectCustomizationRegistry,
     extVersion,
+    context.workspaceState,
   );
   registerVscodeReleaseUpdates(context, chatViewProvider);
   chatViewProvider.setMcpAuthTelemetry(mcpAuthTelemetry ?? undefined);
@@ -3670,6 +3671,9 @@ export async function activate(
 
   // Commands
   context.subscriptions.push(
+    vscode.commands.registerCommand("agentlink.manageMcpSkills", () =>
+      chatViewProvider.manageMcpSkills(),
+    ),
     vscode.commands.registerCommand(
       "agentlink.reviewPortableMcpImport",
       reviewPortableMcpImport,

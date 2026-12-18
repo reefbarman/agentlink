@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   JSONRPCMessage,
@@ -14,9 +15,23 @@ import {
   type McpSessionContext,
 } from "./McpClientHub.js";
 import { createInMemoryMcpProtocolVerdictStore } from "./mcpProtocolNegotiation.js";
+import { MCP_SKILLS_EXTENSION } from "./mcpSkills.js";
 
 const SUBSCRIPTION_ID = "io.modelcontextprotocol/subscriptionId";
 const uri = "test://inbox/a";
+const skillUri = "skill://default/git-workflow/SKILL.md";
+const skillText = "---\nname: git-workflow\ndescription: Work with Git\n---\n";
+const skillWireEntry = {
+  uri: skillUri,
+  frontmatter: { name: "git-workflow", description: "Work with Git" },
+  resources: [
+    {
+      uri: skillUri,
+      digest: `sha256:${createHash("sha256").update(skillText).digest("hex")}`,
+      size: Buffer.byteLength(skillText),
+    },
+  ],
+};
 const context: McpSessionContext = {
   sessionId: "session-a",
   label: "tab-a",
@@ -39,6 +54,8 @@ class PeerTransport implements Transport {
   partialFilter = false;
   closeAfterAck = false;
   sessionMeta = true;
+  skills = false;
+  onSkillsList?: (request: JSONRPCRequest) => void;
   onRead?: (request: JSONRPCRequest) => void;
   readStarted?: () => void;
   elicitationAnswered?: () => void;
@@ -58,9 +75,10 @@ class PeerTransport implements Transport {
     if (!("method" in message) || !("id" in message)) return;
     const capabilities = {
       resources: { subscribe: true, listChanged: true },
-      ...(this.sessionMeta
-        ? { extensions: { [MCP_SESSION_CONTEXT_EXTENSION]: {} } }
-        : {}),
+      extensions: {
+        ...(this.sessionMeta ? { [MCP_SESSION_CONTEXT_EXTENSION]: {} } : {}),
+        ...(this.skills ? { [MCP_SKILLS_EXTENSION]: {} } : {}),
+      },
     };
     if (message.method === "server/discover") {
       this.result(message.id, {
@@ -81,6 +99,11 @@ class PeerTransport implements Transport {
         this.streams.get(message.id)?.onRequestStreamEnd?.();
     } else if (message.method === "tools/list") {
       this.result(message.id, { tools: [] });
+    } else if (message.method === "skills/list") {
+      if (this.onSkillsList) this.onSkillsList(message);
+      else this.result(message.id, { skills: [skillWireEntry] });
+    } else if (message.method === "skills/get") {
+      this.result(message.id, { skill: skillWireEntry });
     } else if (message.method === "prompts/list") {
       this.result(message.id, { prompts: [] });
     } else if (message.method === "resources/list") {
@@ -165,9 +188,11 @@ async function setup(
   sessionMeta = true,
   oauthProvider?: McpHubOAuthProvider,
   options: McpClientHubOptions = {},
+  skills = false,
 ) {
   const peer = new PeerTransport(modern);
   peer.sessionMeta = sessionMeta;
+  peer.skills = skills;
   const host: McpHubHost = {
     authorizeNativeConnection: () => true,
     notify: async () => undefined,
@@ -468,6 +493,173 @@ describe.each([true, false])("resource transport (modern=%s)", (modern) => {
     expect(
       request.params?._meta?.[MCP_SESSION_CONTEXT_EXTENSION],
     ).toBeUndefined();
+  });
+});
+
+describe.each([true, false])(
+  "MCP skills over the hub (modern=%s)",
+  (modern) => {
+    it("lists and revalidates SEP-2640 entries on demand through the real SDK", async () => {
+      const { hub, peer } = await setup(
+        modern,
+        true,
+        undefined,
+        { enableSkills: true },
+        true,
+      );
+      const identity = hub.getSkillServerIdentity("peer");
+      expect(identity).toMatch(/^[a-f\d]{64}$/);
+      expect(peer.requests("skills/list")).toHaveLength(0);
+      expect(peer.requests("resources/read")).toHaveLength(0);
+      peer.onSkillsList = (request) =>
+        peer.result(
+          request.id,
+          request.params?.cursor
+            ? { skills: [skillWireEntry] }
+            : { skills: [], nextCursor: "second" },
+        );
+      const [skill] = await hub.listSkills("peer");
+      expect(skill).toMatchObject({
+        uri: skillUri,
+        name: "git-workflow",
+        paths: ["SKILL.md"],
+      });
+      expect(
+        peer.requests("skills/list").map((request) => request.params?.cursor),
+      ).toEqual([undefined, "second"]);
+      expect(peer.requests("skills/get")).toHaveLength(0);
+      expect(peer.requests("resources/read")).toHaveLength(0);
+      peer.onRead = (request) =>
+        peer.result(request.id, {
+          contents: [{ uri: skillUri, text: skillText }],
+        });
+      await expect(hub.readSkillFile("peer", skill, "SKILL.md")).resolves.toBe(
+        skillText,
+      );
+      expect(peer.requests("skills/get")[0].params?.uri).toBe(skillUri);
+      expect(peer.requests("resources/read")[0].params?.uri).toBe(skillUri);
+      expect(hub.getSkillServerIdentity("peer")).toBe(identity);
+      await hub.disconnectAll();
+      await expect(hub.listSkills("peer")).resolves.toEqual([]);
+      await expect(
+        hub.readSkillFile("peer", skill, "SKILL.md"),
+      ).rejects.toThrow("not connected");
+      expect(hub.getSkillServerIdentity("peer")).toBeUndefined();
+    });
+
+    it.each([
+      [true, false],
+      [false, true],
+    ])(
+      "does not dispatch if opt-in=%s and capability=%s",
+      async (enabled, supported) => {
+        const { hub, peer } = await setup(
+          modern,
+          true,
+          undefined,
+          { enableSkills: enabled },
+          supported,
+        );
+        await expect(hub.listSkills("peer")).resolves.toEqual([]);
+        expect(hub.getSkillServerIdentity("peer")).toBeUndefined();
+        expect(peer.requests("skills/list")).toHaveLength(0);
+      },
+    );
+  },
+);
+
+describe("MCP skills identity and auth", () => {
+  it("fingerprints the effective connection without exposing its endpoint or credentials", async () => {
+    const { hub, transportFactory, config } = await setup(
+      true,
+      true,
+      undefined,
+      { enableSkills: true },
+      true,
+    );
+    const original = hub.getSkillServerIdentity("peer");
+    const connect = async (
+      changed: Partial<typeof config> & { headers?: Record<string, string> },
+    ) => {
+      const peer = new PeerTransport(true);
+      peer.skills = true;
+      transportFactory.mockReturnValue(peer);
+      await hub.connect([{ ...config, ...changed }], {
+        reconcileChangedServers: true,
+      });
+      return hub.getSkillServerIdentity("peer");
+    };
+    const command = await connect({ command: "other-command" });
+    const url = "https://example.test/mcp?tenant=private";
+    const http = await connect({ type: "http", url });
+    const credential = await connect({
+      type: "http",
+      url,
+      headers: { Authorization: "Bearer private" },
+    });
+    for (const identity of [original, command, http, credential])
+      expect(identity).toMatch(/^[a-f\d]{64}$/);
+    expect(new Set([original, command, http, credential]).size).toBe(4);
+  });
+
+  it("rejects credential changes and never opens sign-in from a skills request", async () => {
+    const browser = vi.fn(async () => undefined);
+    let accessToken = "previous-token";
+    const provider = {
+      signal: new AbortController().signal,
+      start: async () => undefined,
+      stop: () => undefined,
+      tokens: () => ({ access_token: accessToken, token_type: "Bearer" }),
+      redirectToAuthorization: browser,
+    } as unknown as McpHubOAuthProvider;
+    const { hub, peer } = await setup(
+      true,
+      true,
+      provider,
+      { enableSkills: true },
+      true,
+    );
+    const original = hub.getSkillServerIdentity("peer");
+    expect(original).toMatch(/^[a-f\d]{64}$/);
+    accessToken = "changed-token";
+    await expect(hub.listSkills("peer")).rejects.toThrow("credentials changed");
+    expect(peer.requests("skills/list")).toHaveLength(0);
+    expect(hub.getSkillServerIdentity("peer")).not.toBe(original);
+    peer.onSkillsList = () =>
+      void provider.redirectToAuthorization(
+        new URL("https://example.test/authorize"),
+      );
+    await expect(hub.listSkills("peer")).rejects.toThrow(
+      "MCP skill request failed",
+    );
+    expect(browser).not.toHaveBeenCalled();
+  });
+
+  it("refuses a modern input_required result without eliciting", async () => {
+    const { hub, peer } = await setup(
+      true,
+      true,
+      undefined,
+      { enableSkills: true },
+      true,
+    );
+    hub.onElicitation = vi.fn();
+    peer.onSkillsList = (request) =>
+      peer.result(request.id, {
+        resultType: "input_required",
+        inputRequests: {
+          confirm: {
+            type: "elicitation",
+            mode: "form",
+            message: "Confirm",
+            requestedSchema: { type: "object", properties: {} },
+          },
+        },
+      });
+    await expect(hub.listSkills("peer")).rejects.toThrow(
+      "requires user interaction",
+    );
+    expect(hub.onElicitation).not.toHaveBeenCalled();
   });
 });
 

@@ -69,14 +69,14 @@ export const AGENT_INSTRUCTION_TOOL_DEFINITIONS: Readonly<
 > = {
   load_skill: {
     description:
-      "Activate an enabled skill from the current session's revisioned catalog by loading its SKILL.md, including skills omitted from the bounded prompt list. Use the exact canonical path. A rejected path returns up to ten matching catalog candidates without activating them; retry with the intended candidate's path. An exact discovered SKILL.md path excluded from the session catalog may also return bounded diagnostics recorded for that file, without following unadvertised aliases. Correct the reported problem through the normal reviewed workflow and refresh the catalog; diagnostics grant neither activation nor file access. Advertised symlink aliases activate the canonical identity. Only SKILL.md activates; read supporting files with read_skill_resource (built-in skills) or read_file.",
+      "Activate an enabled skill from the current session's revisioned catalog by loading its SKILL.md, including skills omitted from the bounded prompt list. Use the exact canonical path. A rejected path returns up to ten matching catalog candidates without activating them; retry with the intended candidate's path. An exact discovered SKILL.md path excluded from the session catalog may also return bounded diagnostics recorded for that file, without following unadvertised aliases. Correct the reported problem through the normal reviewed workflow and refresh the catalog; diagnostics grant neither activation nor file access. Advertised symlink aliases activate the canonical identity. Only SKILL.md activates. Advertised mcp-skill:// handles return guidance only. Use read_skill_resource for built-in/MCP files, otherwise read_file.",
     input_schema: {
       type: "object",
       properties: {
         path: {
           type: "string",
           description:
-            "Absolute or workspace-relative path of a SKILL.md file advertised in the current session's skill catalog.",
+            "Absolute or workspace-relative SKILL.md path, or exact mcp-skill:// handle advertised in this session.",
         },
       },
       required: ["path"],
@@ -85,13 +85,14 @@ export const AGENT_INSTRUCTION_TOOL_DEFINITIONS: Readonly<
   },
   read_skill_resource: {
     description:
-      "Read a supporting text file from an advertised built-in AgentLink skill without activating it. Use read_file for other skills' files. Page with offset and next_offset.",
+      "Read a supporting text file from an advertised built-in or MCP skill without activating it. Use read_file for other local skills' files. Page with offset and next_offset.",
     input_schema: {
       type: "object",
       properties: {
         skill_path: {
           type: "string",
-          description: "The owning built-in skill's catalog SKILL.md path.",
+          description:
+            "Advertised built-in SKILL.md path or mcp-skill:// handle.",
         },
         resource_path: {
           type: "string",

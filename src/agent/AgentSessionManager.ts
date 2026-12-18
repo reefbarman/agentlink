@@ -145,6 +145,7 @@ import {
 } from "./modes.js";
 import { ProjectCustomizationRegistry } from "./ProjectCustomizationRegistry.js";
 import type { ProjectMcpHubRegistry } from "./ProjectMcpHubRegistry.js";
+import { mcpSkillHints } from "./mcpSkillRuntime.js";
 import {
   type ContentBlock,
   type DocumentBlock,
@@ -2793,7 +2794,12 @@ export class AgentSessionManager {
           .map((tool) => parseMcpToolName(tool.name)?.serverName)
           .filter((name): name is string => Boolean(name)),
       );
+      const skills =
+        session.background || options.toolProfile
+          ? []
+          : mcpSkillHints(context?.mcpHub);
       const mcpToolDisclosure = partitionMcpToolsForDisclosure(mcpTools, {
+        skills,
         serverConfigs: [...serverNames].map((serverName) => ({
           serverName,
           mode: context?.mcpHub?.getServerConfig(serverName)?.toolDisclosure,
@@ -2997,6 +3003,7 @@ export class AgentSessionManager {
       const hookedContext = requestContext
         ? Object.freeze({
             ...requestContext,
+            mcpSkillPaths: new Set(skills.map((skill) => skill.path)),
             onApprovalRequest: hookApprovalRequest,
             hookRuntime,
             hookTurnId,
@@ -5415,6 +5422,7 @@ export class AgentSessionManager {
 
   private buildMcpToolDisclosure(
     context: Pick<ToolDispatchContext, "mcpHub"> | undefined = this.toolCtx,
+    includeSkills = true,
   ): McpToolDisclosurePartition | undefined {
     const mcpHub = context?.mcpHub;
     if (!mcpHub) return undefined;
@@ -5437,6 +5445,7 @@ export class AgentSessionManager {
       mode: mcpHub.getServerConfig(serverName)?.toolDisclosure,
     }));
     return partitionMcpToolsForDisclosure(tools, {
+      skills: includeSkills ? mcpSkillHints(mcpHub) : [],
       serverConfigs,
       pendingServerNames,
       serverStatuses,
@@ -5455,7 +5464,10 @@ export class AgentSessionManager {
         );
         return generation ? { mcpHub: generation.hub } : undefined;
       })();
-    session.mcpToolDisclosure = this.buildMcpToolDisclosure(currentContext);
+    session.mcpToolDisclosure = this.buildMcpToolDisclosure(
+      currentContext,
+      !session.background && !isProjectlessSessionScope(session.projectScope),
+    );
   }
 
   setMcpResourceInteractionGate(

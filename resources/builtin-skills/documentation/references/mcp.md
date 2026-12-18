@@ -83,6 +83,16 @@ Standard `mcpServers` object:
 - `protocol` chooses the MCP protocol version: `"auto"` (default), `"legacy"` or `"2026-07-28"`. See **Protocol versions** below. It has no MCP Manager control; set it by editing `mcp.json`. Saving the server from the MCP Manager keeps it.
 - `modes` lists extra agent mode slugs where this server is available, for example `"modes": ["review", "ask"]`. Modes whose tool groups include `mcp` (Code, Architect, Orchestrate, Debug, and custom modes that add it) already get every server. Other modes, such as built-in Review and Ask, get only the servers that list them: those servers' tools, `find_mcp_tools`, `call_mcp_tool`, resources, and prompts. Calls to other servers in those modes are rejected. Normal `toolPolicy`/`allowedTools` approval still applies. Background agents that run under a restrictive tool profile (`review_code`/`review_plan` reviews and `readonly-research`) keep their own MCP rules and ignore `modes`. In VS Code, it has no MCP Manager control; saving the server from the Manager keeps it. The standalone CLI and Desktop do not read it yet.
 
+## Use skills from an MCP server
+
+In a trusted VS Code workspace, connect and sign in to a server that advertises the MCP Skills extension (`io.modelcontextprotocol/skills`) and resources. For Speakeasy AICP, make sure Skills over MCP is enabled and the server or gateway has skills linked for your account.
+
+1. Run **AgentLink: Manage MCP Skills** in the Command Palette and choose the connected server.
+2. Select the skills you want available in this workspace and confirm. Discovery lists metadata, not the files themselves.
+3. Ask a workspace chat to use the skill by name. The agent sees a bounded catalog of approved descriptions and reads the instructions and any supporting text only when needed. This also works in the browser mirror of that chat. Background agents and projectless Ask Agent do not receive these skills.
+
+Run the command again to refresh the list or deselect skills. **Revoke all MCP skill approvals** also covers offline servers. Approval is tied to the server identity and file manifest. A changed file, connection configuration or credentials can require fresh approval. If a skill disappears, check the connection and reopen the command. AgentLink skips unverifiable manifests and rejects changed or corrupt files. Only approve servers you trust: hashes verify consistency, not intent. Revoking stops new skill loads, not content already in a conversation. Skill guidance does not grant permission to run tools.
+
 ## Run MCP prompts from the composer
 
 In an existing VS Code workspace chat, type `/` to find connected servers' prompts alongside other slash commands. The browser remote view uses the same composer and approval card. A prompt named `ask` from server `agent-comms` appears as `/agent-comms:ask` in the **MCP Prompts** group. Search by server or prompt name, for example `/age` finds `agent-comms` prompts. Existing commands take precedence if their names collide. Refreshing the slash picker reads the current prompt catalogue.

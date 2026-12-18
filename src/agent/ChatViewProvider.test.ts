@@ -3683,7 +3683,11 @@ describe("ChatViewProvider session state sync", () => {
 
     currentGeneration.hub.onStatusChange?.(infos);
     expect(handleMcpStatusChange).toHaveBeenCalledOnce();
-    expect(handleMcpStatusChange).toHaveBeenCalledWith(infos, scope.projectId);
+    expect(handleMcpStatusChange).toHaveBeenCalledWith(
+      infos,
+      scope.projectId,
+      currentGeneration.hub,
+    );
 
     provider.dispose();
   });

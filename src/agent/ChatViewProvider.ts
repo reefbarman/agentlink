@@ -188,6 +188,11 @@ import {
 } from "./McpClientHub.js";
 import { McpAuthCoordinator } from "./mcpAuthCoordinator.js";
 import {
+  approvedMcpSkills,
+  manageMcpSkills,
+  refreshApprovedMcpSkills,
+} from "../integrations/mcpSkillConsent.js";
+import {
   McpFormElicitationCoordinator,
   type McpFormElicitationSubmitResult,
 } from "./McpFormElicitationCoordinator.js";
@@ -1510,7 +1515,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     string,
     { status: string; error?: string }
   >();
-  private lastMcpPromptSignatures = new Map<string, string>();
+  // Each replacement hub has a fresh approval cache even for an identical catalog.
+  private lastMcpPromptSignatures = new WeakMap<McpClientHub, string>();
   private mcpConfigVersions = new Map<string, number>();
   private startupMcpRefreshes = new Map<string, Promise<void>>();
   private askAgentMcpConfigVersion = 0;
@@ -1584,6 +1590,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     private readonly globalState: vscode.Memento,
     projectCustomizationRegistry?: ProjectCustomizationRegistry,
     extensionVersion = "unknown",
+    private readonly mcpSkillState?: vscode.Memento,
   ) {
     this.projectCustomizationRegistry =
       projectCustomizationRegistry ?? new ProjectCustomizationRegistry();
@@ -1612,7 +1619,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.mcpHub = new McpClientHub(globalState, extensionVersion, {
       authCoordinator: this.mcpAuthCoordinator,
       hubScope: "compatibility",
+      enableSkills: !!mcpSkillState,
     });
+    this.bindMcpSkills(this.mcpHub);
     this.askAgentMcpHub = new McpClientHub(globalState, extensionVersion, {
       authCoordinator: this.mcpAuthCoordinator,
       hubScope: "ask-agent",
@@ -1672,6 +1681,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           authCoordinator: this.mcpAuthCoordinator,
           hubScope: scope.projectId,
           hubGeneration: generation,
+          enableSkills: !!mcpSkillState,
           isConfigCurrent: (config) =>
             isWorkspaceMcpRuntimeConfigCurrent(config, {
               requestingScope: scope,
@@ -1694,12 +1704,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             })
           : loadWorkspaceMcpConfigs(this.getWorkspaceMcpProjects()),
       configureHub: (hub, scope) => {
+        this.bindMcpSkills(hub);
         hub.onElicitation = handleMcpElicitation;
         hub.onUrlElicitation = handleMcpUrlElicitation;
         hub.onUrlElicitationComplete = handleMcpUrlElicitationComplete;
         hub.onStatusChange = (infos) => {
           if (this.projectMcpHubRegistry.getCurrent(scope)?.hub !== hub) return;
-          this.handleMcpStatusChange(infos, scope.projectId);
+          this.handleMcpStatusChange(infos, scope.projectId, hub);
         };
         hub.onLog = (message) =>
           this.log(`[mcp:${scope.projectId}] ${message}`);
@@ -2840,9 +2851,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     return this.askAgentMcpHub;
   }
 
+  private bindMcpSkills(hub: McpClientHub): void {
+    const state = this.mcpSkillState;
+    if (state) hub.approvedSkills = () => approvedMcpSkills(hub, state);
+  }
+
+  async manageMcpSkills(): Promise<void> {
+    if (!this.mcpSkillState) return;
+    // Even cancelling a selection can reveal that a previous revision disappeared.
+    await manageMcpSkills(this.getMcpHub(), this.mcpSkillState);
+    await this.rebuildSessionSystemPromptsForMcp();
+  }
+
   private handleMcpStatusChange(
     infos: McpServerInfo[],
     projectId?: string,
+    hub = this.mcpHub,
   ): void {
     const foregroundScope = this.getCurrentProjectScope();
     const foregroundProjectId = foregroundScope?.projectId;
@@ -2866,9 +2890,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       });
     }
 
-    const promptSignature = this.buildMcpPromptSignature(infos);
-    if (promptSignature !== this.lastMcpPromptSignatures.get(statusKey)) {
-      this.lastMcpPromptSignatures.set(statusKey, promptSignature);
+    const promptSignature = JSON.stringify([
+      this.buildMcpPromptSignature(infos),
+      infos.map((info) => hub.getSkillServerIdentity?.(info.name)),
+    ]);
+    if (promptSignature !== this.lastMcpPromptSignatures.get(hub)) {
+      this.lastMcpPromptSignatures.set(hub, promptSignature);
+      if (this.mcpSkillState) {
+        void refreshApprovedMcpSkills(hub, this.mcpSkillState)
+          .then((changed) => {
+            if (changed)
+              return this.rebuildSessionSystemPromptsForMcp(projectId);
+          })
+          .catch(() => this.log("[mcp] Could not refresh approved skills"));
+      }
       void this.rebuildSessionSystemPromptsForMcp(projectId);
     }
   }
@@ -2995,6 +3030,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.handleMcpStatusChange(
         generation.hub.getServerInfos(),
         scope.projectId,
+        generation.hub,
       );
       return true;
     } catch (err) {

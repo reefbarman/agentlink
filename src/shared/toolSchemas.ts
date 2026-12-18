@@ -418,14 +418,14 @@ export const loadSkillSchema = {
   path: z
     .string()
     .describe(
-      "Absolute or workspace-relative path of a SKILL.md file advertised in the current session's skill catalog.",
+      "Absolute or workspace-relative SKILL.md path, or exact mcp-skill:// handle advertised in this session.",
     ),
 };
 
 export const readSkillResourceSchema = {
   skill_path: z
     .string()
-    .describe("The owning built-in skill's catalog SKILL.md path."),
+    .describe("Advertised built-in SKILL.md path or mcp-skill:// handle."),
   resource_path: z
     .string()
     .describe("Path relative to the skill directory, e.g. references/a.md."),

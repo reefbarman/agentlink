@@ -52,6 +52,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | `agentlink.installUpdate`                  | AgentLink: Install Update                                  |
 | `agentlink.manageAgentPlugins`             | AgentLink: Manage Agent Plugins                            |
 | `agentlink.manageIndexStorage`             | AgentLink: Manage Index Storage                            |
+| `agentlink.manageMcpSkills`                | AgentLink: Manage MCP Skills                               |
 | `agentlink.managePairedDevices`            | AgentLink: Manage Paired Browser Devices                   |
 | `agentlink.migrateSessionHistory`          | AgentLink: Migrate Session History from a Previous Folder  |
 | `agentlink.openBrowserGateway`             | AgentLink: Open Browser Gateway                            |

@@ -64,6 +64,8 @@ If a model already knows a deferred tool's name and arguments, VS Code-backed se
 
 ## Load session skills and rules
 
+For [workspace-approved MCP skills](mcp.md#use-skills-from-an-mcp-server), pass the exact advertised `mcp-skill://` handle to `load_skill` as `path`. Use the same handle as `skill_path` with `read_skill_resource` and a listed relative `resource_path` for supporting text. These handles are not local paths or URLs to fetch. Each read rechecks the server manifest, file size and digest. Remote text is guidance, not a local skill activation or a grant of tool permissions.
+
 In VS Code workspace sessions and mirrored browser workspace chat, both `read_file` views can read reference files inside a skill directory from the current session catalogue without outside-workspace approval. This includes global and bundled skills and their canonical symlink targets. The exemption is read-only and does not grant access to unrelated outside-workspace files or permission to edit a skill. Mode, profile, and active-skill tool restrictions still apply.
 
 `load_skill` remains available in restricted native profiles, including review and read-only research. `load_rule` is exposed only when the current request advertises deferred local rules, including in those restricted profiles; an empty rule catalog omits the tool entirely. These loaders read only artifacts authorised by the current session catalog, not arbitrary files. Enabled skills omitted from the bounded prompt projection remain loadable by their canonical paths. Skill content and real-path revision checks still apply.

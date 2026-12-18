@@ -30,6 +30,9 @@ export type {
 
 /** Existing extension API, backed by the shared Node-host connection runtime. */
 export class McpClientHub extends NodeMcpClientHub {
+  /** Bound only by a workspace host with separate skill consent. */
+  approvedSkills?: () => readonly import("./mcpSkillRuntime.js").ApprovedMcpSkill[];
+
   constructor(
     globalState?: vscode.Memento,
     clientVersion = "unknown",
