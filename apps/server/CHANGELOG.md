@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.93.2
+
+- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior.
+
 ## 0.93.1
 
 - fix(review): make GitHub review decisions explicit in slash command briefs

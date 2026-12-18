@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.123.2
+
+- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior.
+
 ## 1.123.1
 
 - `/review` now explicitly asks the agent to submit GitHub approvals, comments or change requests for relevant PRs, including those found through Linear, Slack or a mixed brief. Previously Guardian could interpret the launch prompt as requesting only a report. Include `report only` to keep findings in chat.
