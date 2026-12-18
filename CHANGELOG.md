@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.124.0
+
+- Review and import MCP servers from a project's `.mcp.json` or Copilot's global configuration with **AgentLink: Review and Import MCP Servers**. In VS Code 1.145 and later, compare file snapshots from AgentLink checkpoints in Explorer's Timeline without restoring the workspace.
+
 ## 1.123.2
 
 - The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior.

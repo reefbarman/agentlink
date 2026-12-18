@@ -1,162 +1,127 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "9e34a9794daef897f6530ec441f95c76d050e230",
-  "createdAt": "2026-12-18T01:16:45.265Z",
+  "sourceSha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
+  "createdAt": "2026-12-18T02:38:15.799Z",
   "units": {
     "vscode": {
-      "published": "1.123.1",
-      "baselineRef": "v1.123.1",
-      "reserved": "1.123.1",
-      "commits": ["9e34a9794daef897f6530ec441f95c76d050e230"],
-      "changes": [".release/changes/mcp-oauth-eligibility.md"],
+      "published": "1.123.2",
+      "baselineRef": "v1.123.2",
+      "reserved": "1.123.2",
+      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "changes": [".release/changes/vscode-checkpoint-timeline-mcp-import.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.123.2",
-      "effectiveBump": "patch",
+      "version": "1.124.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.123.2",
+      "tag": "v1.124.0",
       "notes": [
         {
-          "sha": "9e34a9794daef897f6530ec441f95c76d050e230",
-          "subject": "fix(desktop): skip OAuth setup for plain HTTP MCP servers",
+          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
+          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/mcp-oauth-eligibility.md",
+          "file": ".release/changes/vscode-checkpoint-timeline-mcp-import.md",
           "breaking": false,
-          "note": "- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior."
+          "note": "- Review and import MCP servers from a project's `.mcp.json` or Copilot's global configuration with **AgentLink: Review and Import MCP Servers**. In VS Code 1.145 and later, compare file snapshots from AgentLink checkpoints in Explorer's Timeline without restoring the workspace."
         }
       ]
     },
     "desktop": {
-      "published": "0.121.1",
-      "baselineRef": "desktop-v0.121.1",
-      "reserved": "0.121.1",
-      "commits": ["9e34a9794daef897f6530ec441f95c76d050e230"],
-      "changes": [".release/changes/desktop-http-mcp.md"],
+      "published": "0.121.2",
+      "baselineRef": "desktop-v0.121.2",
+      "reserved": "0.121.2",
+      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.121.2",
-      "effectiveBump": "patch",
+      "version": "0.122.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.121.2",
+      "tag": "desktop-v0.122.0",
       "notes": [
         {
-          "sha": "9e34a9794daef897f6530ec441f95c76d050e230",
-          "subject": "fix(desktop): skip OAuth setup for plain HTTP MCP servers",
+          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
+          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/desktop-http-mcp.md",
-          "breaking": false,
-          "note": "- Fixed a plain HTTP MCP server blocking chat requests and retries with `mcp_oauth_serverUrl_invalid`. Desktop now connects without attempting OAuth on those servers."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.85.0",
-      "baselineRef": "cli-v0.85.0",
-      "reserved": "0.85.0",
-      "commits": ["9e34a9794daef897f6530ec441f95c76d050e230"],
-      "changes": [".release/changes/mcp-oauth-eligibility.md"],
+      "published": "0.85.1",
+      "baselineRef": "cli-v0.85.1",
+      "reserved": "0.85.1",
+      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.85.1",
-      "effectiveBump": "patch",
+      "version": "0.86.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.85.1",
+      "tag": "cli-v0.86.0",
       "notes": [
         {
-          "sha": "9e34a9794daef897f6530ec441f95c76d050e230",
-          "subject": "fix(desktop): skip OAuth setup for plain HTTP MCP servers",
+          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
+          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/mcp-oauth-eligibility.md",
-          "breaking": false,
-          "note": "- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior."
-        }
-      ]
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.66.0",
-      "baselineRef": "sdk-v0.66.0",
-      "reserved": "0.66.0",
-      "commits": ["9e34a9794daef897f6530ec441f95c76d050e230"],
-      "changes": [".release/changes/mcp-oauth-eligibility.md"],
+      "published": "0.66.1",
+      "baselineRef": "sdk-v0.66.1",
+      "reserved": "0.66.1",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.66.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.66.1",
-      "notes": [
-        {
-          "sha": "9e34a9794daef897f6530ec441f95c76d050e230",
-          "subject": "fix(desktop): skip OAuth setup for plain HTTP MCP servers",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/mcp-oauth-eligibility.md",
-          "breaking": false,
-          "note": "- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.93.1",
-      "baselineRef": "assistant-v0.93.1",
-      "reserved": "0.93.1",
-      "commits": ["9e34a9794daef897f6530ec441f95c76d050e230"],
-      "changes": [".release/changes/mcp-oauth-eligibility.md"],
+      "published": "0.93.2",
+      "baselineRef": "assistant-v0.93.2",
+      "reserved": "0.93.2",
+      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.93.2",
-      "effectiveBump": "patch",
+      "version": "0.94.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.93.2",
+      "tag": "assistant-v0.94.0",
       "notes": [
         {
-          "sha": "9e34a9794daef897f6530ec441f95c76d050e230",
-          "subject": "fix(desktop): skip OAuth setup for plain HTTP MCP servers",
+          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
+          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/mcp-oauth-eligibility.md",
-          "breaking": false,
-          "note": "- The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

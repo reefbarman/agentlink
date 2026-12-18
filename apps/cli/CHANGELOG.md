@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.86.0
+
+- feat(vscode): import portable MCP servers and compare checkpoints in Timeline
+
 ## 0.85.1
 
 - The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior.
