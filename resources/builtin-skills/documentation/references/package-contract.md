@@ -63,6 +63,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | `agentlink.rejectDiff`                     | Reject Changes                                             |
 | `agentlink.restartBrowserGateway`          | AgentLink: Restart Browser Gateway                         |
 | `agentlink.restartForUpdate`               | AgentLink: Reload for Update                               |
+| `agentlink.reviewPortableMcpImport`        | AgentLink: Review and Import MCP Servers                   |
 | `agentlink.setOpenaiApiKey`                | AgentLink: Set OpenAI API Key for Embeddings               |
 | `agentlink.setOpenAiCompatibleApiKey`      | AgentLink: Set OpenAI-compatible API Key                   |
 | `agentlink.setTypeSafeGuardianApiKey`      | AgentLink: Set TypeSafe API Key for Guardian Shadow Mode   |

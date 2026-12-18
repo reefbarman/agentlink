@@ -1,9 +1,18 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { simpleGit, type SimpleGit } from "simple-git";
 
 import type { WorkspaceMutationSnapshot } from "./WorkspaceMutationCoordinator.js";
+
+export interface CheckpointFileSnapshot {
+  read(signal: AbortSignal): Promise<string | undefined>;
+}
+
+const execFileAsync = promisify(execFile);
+const MAX_TIMELINE_BLOB_BYTES = 1024 * 1024;
 
 export interface CheckpointProjectSnapshot {
   projectId: string;
@@ -422,6 +431,149 @@ export class CheckpointManager {
   // ---------------------------------------------------------------------------
   // Diff
   // ---------------------------------------------------------------------------
+
+  /** Return regular-file blobs only from checkpoints that captured new content. */
+  async getChangedFileSnapshots(
+    commitHashes: readonly string[],
+    relativePath: string,
+    signal: AbortSignal,
+  ): Promise<Map<string, CheckpointFileSnapshot>> {
+    const snapshots = new Map<string, CheckpointFileSnapshot>();
+    const hashes = [...new Set(commitHashes.slice(0, 32))].filter((hash) =>
+      /^[a-f0-9]{4,64}$/i.test(hash),
+    );
+    if (
+      !hashes.length ||
+      path.posix.isAbsolute(relativePath) ||
+      relativePath.includes("\0") ||
+      relativePath
+        .split("/")
+        .some((part) =>
+          ["", ".", "..", ".git", ".agentlink"].includes(part.toLowerCase()),
+        )
+    )
+      return snapshots;
+
+    // No history walk, worktree diff, text conversion, or signature hooks.
+    // Git resolves both abbreviated legacy IDs and complete SHA-1/SHA-256 IDs.
+    const delta = await this.readTimelineGit(
+      [
+        "--literal-pathspecs",
+        "log",
+        "--no-walk=unsorted",
+        "--ignore-missing",
+        "--format=%H",
+        "--root",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        "--no-notes",
+        "--no-show-signature",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-decorate",
+        "--no-color",
+        "-z",
+        ...hashes,
+        "--",
+        relativePath,
+      ],
+      signal,
+      128 * 1024,
+    );
+    const fields = delta?.toString("utf8").split("\0") ?? [];
+    let commit: string | undefined;
+    for (let index = 0; index < fields.length; index++) {
+      const field = fields[index].trimStart();
+      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(field)) {
+        commit = field;
+      } else if (field.startsWith(":")) {
+        const fileName = fields[++index];
+        if (!commit || fileName !== relativePath) continue;
+        const match =
+          /^:[0-7]{6} (?:100644|100755) ([a-f0-9]{40}|[a-f0-9]{64}) ([a-f0-9]{40}|[a-f0-9]{64}) [AMT]$/.exec(
+            field,
+          );
+        if (!match || match[1] === match[2]) continue;
+        const blob = match[2];
+        for (const hash of hashes) {
+          if (commit.startsWith(hash.toLowerCase())) {
+            snapshots.set(hash, {
+              read: (readSignal) => this.readTimelineBlob(blob, readSignal),
+            });
+          }
+        }
+      }
+    }
+    return snapshots;
+  }
+
+  private async readTimelineBlob(
+    blob: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const data = await this.readTimelineGit(
+      ["cat-file", "blob", blob],
+      signal,
+      MAX_TIMELINE_BLOB_BYTES,
+    );
+    if (!data || data.includes(0)) return undefined;
+    try {
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+        data,
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Timeline reads never initialize a repo, follow shadow-directory aliases, or invoke Git filters. */
+  private async readTimelineGit(
+    args: string[],
+    signal: AbortSignal,
+    maxBuffer: number,
+  ): Promise<Buffer | undefined> {
+    if (signal.aborted) return undefined;
+    try {
+      const [workspaceDir, gitDir] = await Promise.all([
+        fs.promises.realpath(this.workspaceDir),
+        fs.promises.realpath(this.gitDir),
+      ]);
+      if (
+        gitDir !==
+          path.join(
+            workspaceDir,
+            path.relative(this.workspaceDir, this.gitDir),
+          ) ||
+        !(await fs.promises.stat(gitDir)).isDirectory()
+      ) {
+        return undefined;
+      }
+      const { stdout } = await execFileAsync(
+        "git",
+        ["-c", "core.fsmonitor=false", ...args],
+        {
+          cwd: workspaceDir,
+          env: {
+            ...this.getSanitizedBaseEnv(),
+            GIT_DIR: gitDir,
+            GIT_WORK_TREE: workspaceDir,
+            GIT_OPTIONAL_LOCKS: "0",
+            GIT_NO_REPLACE_OBJECTS: "1",
+            GIT_NO_LAZY_FETCH: "1",
+          },
+          encoding: "buffer",
+          signal,
+          timeout: 2000,
+          maxBuffer,
+          windowsHide: true,
+        },
+      );
+      return stdout;
+    } catch {
+      return undefined;
+    }
+  }
 
   /**
    * Get a unified diff of all workspace changes since a given commit hash.

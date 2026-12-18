@@ -6969,6 +6969,39 @@ describe("AgentSessionManager checkpoints", () => {
     });
   });
 
+  it("resolves a changed file from a real session checkpoint for Timeline", async () => {
+    useRealCheckpoints();
+    const workspace = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "agentlink-timeline-")),
+    );
+    try {
+      const mgr = new AgentSessionManager(makeConfig(), workspace);
+      const session = await mgr.createSession("code");
+      session.getAllMessages = vi.fn(() => [
+        { role: "user" as const, content: "capture this state" },
+      ]);
+      const file = path.join(workspace, "example [1].ts");
+      const uri = pathToFileURL(file).toString();
+      const changed = vi.fn();
+      const subscription = mgr.onDidChangeCheckpointTimeline(changed);
+      await mgr.createManualCheckpoint();
+      fs.writeFileSync(file, "saved\n");
+      const checkpoint = await mgr.createManualCheckpoint();
+      expect(checkpoint).toBeTruthy();
+      expect(changed).toHaveBeenCalled();
+      subscription.dispose();
+      fs.writeFileSync(file, "unsaved in checkpoint\n");
+      const { signal } = new AbortController();
+      const entries = await mgr.getCheckpointTimelineEntries(uri, file, signal);
+      expect(entries).toHaveLength(1);
+      expect(entries[0].sessionId).toBe(session.id);
+      expect(entries[0].isCurrent()).toBe(true);
+      expect(await entries[0].snapshot.read(signal)).toBe("saved\n");
+    } finally {
+      removeTempWorkspace(workspace);
+    }
+  }, 30_000);
+
   it("waits for active workspace writers before capturing a manual checkpoint", async () => {
     const coordinator = new WorkspaceMutationCoordinator();
     const domain = coordinator.createDomain(["/tmp"]);

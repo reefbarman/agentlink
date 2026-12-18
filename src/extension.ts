@@ -93,6 +93,8 @@ import { appendJsonlLinesWithLock } from "./telemetry/jsonlAppend.js";
 import { migrateLegacyMemoryFiles } from "./agent/legacyMemoryMigration.js";
 import { ChatViewProvider } from "./agent/ChatViewProvider.js";
 import { AgentSessionManager } from "./agent/AgentSessionManager.js";
+import { registerCheckpointTimelineProvider } from "./integrations/checkpointTimeline.js";
+import { reviewPortableMcpImport } from "./integrations/portableMcpImport.js";
 import { ChatTabController } from "./agent/ChatTabController.js";
 import { ChatTabPanelHost } from "./agent/ChatTabPanelHost.js";
 import {
@@ -3519,6 +3521,26 @@ export async function activate(
     });
   chatViewProvider.setChatTabStartupRestore(chatTabStartupRestore);
 
+  try {
+    const checkpointTimeline = registerCheckpointTimelineProvider(
+      agentSessionManager,
+      async (sessionId) => {
+        if (
+          !chatTabController.getTabForSession(sessionId) ||
+          !(await chatViewProvider.focusPendingInteraction(sessionId))
+        ) {
+          void vscode.window.showInformationMessage(
+            "This checkpoint's chat is no longer open.",
+          );
+        }
+      },
+    );
+    if (checkpointTimeline) context.subscriptions.push(checkpointTimeline);
+  } catch (error) {
+    // An optional Explorer integration must not prevent chat startup.
+    log(`[checkpoints] Timeline registration failed: ${String(error)}`);
+  }
+
   void Promise.all([chatTabStartupRestore, chatViewProviderInitialization])
     .then(async () => {
       chatTabPanelHost?.markRuntimeReady();
@@ -3648,6 +3670,10 @@ export async function activate(
 
   // Commands
   context.subscriptions.push(
+    vscode.commands.registerCommand(
+      "agentlink.reviewPortableMcpImport",
+      reviewPortableMcpImport,
+    ),
     vscode.commands.registerCommand("agentlink.showWorkspaceHistory", () => {
       chatViewProvider.showWorkspaceHistory();
     }),

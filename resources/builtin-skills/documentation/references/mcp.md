@@ -31,6 +31,14 @@ Native Desktop MCP connections follow VS Code's HTTP(S) networking, including lo
 
 Desktop's native HTTP/SSE connections can refresh tokens silently while idle. Browser-owning `mcp-remote` proxies are started or relaunched in the background only when their cache has a usable, unexpired access token; otherwise they wait for targeted use or an explicit connection action. This avoids treating a refresh token alone as proof that a proxy will stay noninteractive. A proxy with a revoked but unexpired token, or another local process that opens its own browser, is outside AgentLink's native OAuth browser gate.
 
+## Import portable MCP servers in VS Code
+
+In a trusted local workspace, run **AgentLink: Review and Import MCP Servers** from the Command Palette. Select the project and review the source, server names, executable or URL origin, and any skipped fields. Select the servers you want and confirm **Import Disabled**. Cancelling leaves the configuration unchanged.
+
+- The project's `.mcp.json` imports into `<workspace>/.agentlink/mcp.json`. Copilot's `$COPILOT_HOME/mcp-config.json` (by default `~/.copilot/mcp-config.json`) imports into `~/.agentlink/mcp.json`. This is a one-time copy, not ongoing discovery or sync.
+- Existing names are skipped. The importer does not copy approval settings, literal environment values or literal header credentials. Check the warnings for unsupported variables and fields. Arguments and URL paths are hidden in the picker, so inspect the source before importing.
+- Review the saved definition, supply missing credentials and enable the server in `/mcp` when ready. Importing does not start a server.
+
 ## Config files and precedence
 
 For each project, server definitions merge from these files in ascending priority (later overrides earlier for the same server name):

@@ -178,7 +178,11 @@ import type {
 } from "./SessionStore.js";
 import type { BackgroundCompletionResult } from "@agentlink/protocol/session-hydration";
 import type { BgSessionInfo } from "@agentlink/protocol/background-result";
-import type { Checkpoint, RevertPreview } from "./CheckpointManager.js";
+import type {
+  Checkpoint,
+  CheckpointFileSnapshot,
+  RevertPreview,
+} from "./CheckpointManager.js";
 import type {
   PromptResponse,
   RequestPermissionRequest,
@@ -1216,6 +1220,17 @@ export class AgentSessionManager {
   ): () => void {
     this.agentEventListeners.add(listener);
     return () => this.agentEventListeners.delete(listener);
+  }
+
+  private readonly checkpointTimelineListeners = new Set<() => void>();
+
+  onDidChangeCheckpointTimeline(listener: () => void): { dispose(): void } {
+    this.checkpointTimelineListeners.add(listener);
+    return { dispose: () => this.checkpointTimelineListeners.delete(listener) };
+  }
+
+  private notifyCheckpointTimelineChanged(): void {
+    for (const listener of this.checkpointTimelineListeners) listener();
   }
 
   /** Callback when session list changes */
@@ -5048,10 +5063,12 @@ export class AgentSessionManager {
       const next = [...existing];
       next[existingIndex] = checkpoint;
       this.checkpoints.set(session.id, next);
+      this.notifyCheckpointTimelineChanged();
       return checkpoint;
     }
 
     this.checkpoints.set(session.id, [...existing, checkpoint]);
+    this.notifyCheckpointTimelineChanged();
     this.recordAndEmitEvent(session.id, {
       type: "checkpoint_created",
       checkpointId: checkpoint.id,
@@ -9658,6 +9675,106 @@ export class AgentSessionManager {
     return this.checkpoints.get(sessionId) ?? [];
   }
 
+  /** Recent checkpoint records already loaded in this window; never restore or initialize a repo here. */
+  async getCheckpointTimelineEntries(
+    resourceUri: string,
+    filePath: string,
+    signal: AbortSignal,
+  ): Promise<
+    Array<{
+      id: string;
+      sessionId: string;
+      turnIndex: number;
+      timestamp: number;
+      revision: string;
+      isCurrent: () => boolean;
+      snapshot: CheckpointFileSnapshot;
+    }>
+  > {
+    const project = this.projectCatalog.resolveProjectForResource(resourceUri);
+    if (!project?.rootPath || project.availability.status !== "available")
+      return [];
+    const relativePath = nodePath.relative(project.rootPath, filePath);
+    if (
+      !relativePath ||
+      relativePath === ".." ||
+      relativePath.startsWith(`..${nodePath.sep}`) ||
+      nodePath.isAbsolute(relativePath)
+    )
+      return [];
+    const maxCandidates = 32;
+    const candidates = [...this.sessions.values()]
+      .filter((session) => this.checkpoints.get(session.id)?.length)
+      .sort(
+        (a, b) =>
+          (b.lastActiveAt ?? b.createdAt) - (a.lastActiveAt ?? a.createdAt),
+      )
+      .slice(0, 16)
+      .flatMap((session) => {
+        const checkpoints = this.checkpoints.get(session.id) ?? [];
+        const start = Math.max(0, checkpoints.length - maxCandidates);
+        const snapshotFor = (checkpoint: Checkpoint | undefined) =>
+          checkpoint?.projectSnapshots?.length
+            ? checkpoint.projectSnapshots.find(
+                (snapshot) => snapshot.projectId === project.id,
+              )
+            : (checkpoint?.projectId ?? session.projectScope.projectId) ===
+                project.id
+              ? checkpoint
+              : undefined;
+        return checkpoints.slice(start).flatMap((checkpoint, offset) => {
+          const snapshot = snapshotFor(checkpoint);
+          if (!snapshot || !Number.isFinite(snapshot.createdAt)) return [];
+          const isCurrent = () => {
+            const current = this.checkpoints.get(session.id)?.[start + offset];
+            const currentProject =
+              this.projectCatalog.resolveProjectForResource(resourceUri);
+            return (
+              this.sessions.get(session.id) === session &&
+              currentProject?.id === project.id &&
+              currentProject.rootPath === project.rootPath &&
+              currentProject.availability.status === "available" &&
+              current?.id === checkpoint.id &&
+              snapshotFor(current)?.commitHash === snapshot.commitHash
+            );
+          };
+          return [
+            {
+              id: `${session.id}:${checkpoint.id}`,
+              sessionId: session.id,
+              turnIndex: checkpoint.turnIndex,
+              timestamp: snapshot.createdAt,
+              revision: snapshot.commitHash,
+              isCurrent,
+            },
+          ];
+        });
+      })
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, maxCandidates);
+    if (signal.aborted || !candidates.length) return [];
+    // Restored sessions may not have a manager yet. A read-only instance
+    // checks the existing shadow store without creating or initializing it.
+    const manager =
+      this.checkpointManagers.get(project.id) ??
+      this.host.createCheckpointManager({
+        workspaceDir: project.rootPath,
+        taskId: "agent",
+      });
+    if (!manager.getChangedFileSnapshots) return [];
+    const snapshots = await manager.getChangedFileSnapshots(
+      candidates.map((candidate) => candidate.revision),
+      relativePath.split(nodePath.sep).join("/"),
+      signal,
+    );
+    return candidates.flatMap((candidate) => {
+      const snapshot = snapshots.get(candidate.revision);
+      return snapshot && candidate.isCurrent()
+        ? [{ ...candidate, snapshot }]
+        : [];
+    });
+  }
+
   /** Create a checkpoint for one session without changing foreground ownership. */
   async createManualCheckpointForSession(
     sessionId: string,
@@ -10002,6 +10119,7 @@ export class AgentSessionManager {
     session.replaceMessages(truncateResult.messages);
     session.status = "idle";
     this.checkpoints.set(sessionId, nextCheckpoints);
+    this.notifyCheckpointTimelineChanged();
     this.notifySessionsChanged();
     return {
       ok: true,
@@ -10098,6 +10216,7 @@ export class AgentSessionManager {
     session.replaceMessages(messages);
     session.status = "idle";
     this.checkpoints.set(sessionId, nextCheckpoints);
+    this.notifyCheckpointTimelineChanged();
     this.notifySessionsChanged();
     return { ok: true };
   }
@@ -10583,6 +10702,7 @@ export class AgentSessionManager {
     const raced = this.sessions.get(sessionId);
     if (raced) return raced;
     this.sessions.set(sessionId, session);
+    if (restoredCheckpoints.length > 0) this.notifyCheckpointTimelineChanged();
     workHistoryRegistry.markRestored(sessionId);
     this.reconcileRestoredSessionApproval(session);
     this.updateSkillCatalogFallback(session);
@@ -10655,6 +10775,8 @@ export class AgentSessionManager {
       }
       this.removeMcpResourceWatches(sessionId);
       this.sessions.delete(sessionId);
+      if (this.checkpoints.get(sessionId)?.length)
+        this.notifyCheckpointTimelineChanged();
       workHistoryRegistry.dispose(sessionId);
       this.removeSkillCatalogFallback(session);
       this.sessionRevisions.delete(sessionId);
@@ -10925,6 +11047,8 @@ export class AgentSessionManager {
       }
       this.removeMcpResourceWatches(sessionId);
       this.sessions.delete(sessionId);
+      if (this.checkpoints.get(sessionId)?.length)
+        this.notifyCheckpointTimelineChanged();
       workHistoryRegistry.dispose(sessionId);
       this.removeSkillCatalogFallback(removedSession);
       if (this.foregroundId === sessionId) {

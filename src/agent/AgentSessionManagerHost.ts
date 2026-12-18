@@ -7,6 +7,7 @@ import { AgentSession } from "./AgentSession.js";
 import {
   CheckpointManager,
   type Checkpoint,
+  type CheckpointFileSnapshot,
   type RevertPreview,
 } from "./CheckpointManager.js";
 import {
@@ -98,6 +99,11 @@ export interface CheckpointManagerLike {
   getWorkspaceRevision?(checkpoint: Checkpoint): Promise<string | null>;
   revertToCheckpoint(checkpoint: Checkpoint): Promise<boolean>;
   getDiffBetween(fromHash: string, toHash: string): Promise<string>;
+  getChangedFileSnapshots?(
+    commitHashes: readonly string[],
+    relativePath: string,
+    signal: AbortSignal,
+  ): Promise<Map<string, CheckpointFileSnapshot>>;
 }
 
 export interface ActivityTraceRecorderLike {

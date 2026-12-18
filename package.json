@@ -99,6 +99,11 @@
     },
     "commands": [
       {
+        "command": "agentlink.reviewPortableMcpImport",
+        "title": "AgentLink: Review and Import MCP Servers",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "agentlink.checkForUpdates",
         "title": "AgentLink: Check for Updates"
       },
