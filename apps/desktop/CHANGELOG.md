@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.123.0
+
+- feat(mcp): load workspace-approved server skills on demand
+
 ## 0.122.0
 
 - feat(vscode): import portable MCP servers and compare checkpoints in Timeline

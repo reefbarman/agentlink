@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.67.0 — 2026-12-18
+
+- Node hosts can opt into MCP Skills with `enableSkills`, list manifests on connected servers and verify individual text files on demand. Hosts control which skills users approve.
+
 ## 0.66.1 — 2026-12-18
 
 - The shared MCP client now lets hosts skip OAuth setup for servers that support direct connections but not OAuth. Existing hosts keep their default behavior.

@@ -1,84 +1,84 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
-  "createdAt": "2026-12-18T02:38:15.799Z",
+  "sourceSha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+  "createdAt": "2026-12-18T03:10:59.312Z",
   "units": {
     "vscode": {
-      "published": "1.123.2",
-      "baselineRef": "v1.123.2",
-      "reserved": "1.123.2",
-      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
-      "changes": [".release/changes/vscode-checkpoint-timeline-mcp-import.md"],
+      "published": "1.124.0",
+      "baselineRef": "v1.124.0",
+      "reserved": "1.124.0",
+      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
+      "changes": [".release/changes/mcp-skills.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.124.0",
+      "version": "1.125.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.124.0",
+      "tag": "v1.125.0",
       "notes": [
         {
-          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
-          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
+          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+          "subject": "feat(mcp): load workspace-approved server skills on demand",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/vscode-checkpoint-timeline-mcp-import.md",
+          "file": ".release/changes/mcp-skills.md",
           "breaking": false,
-          "note": "- Review and import MCP servers from a project's `.mcp.json` or Copilot's global configuration with **AgentLink: Review and Import MCP Servers**. In VS Code 1.145 and later, compare file snapshots from AgentLink checkpoints in Explorer's Timeline without restoring the workspace."
+          "note": "- Use **AgentLink: Manage MCP Skills** to choose skills from connected MCP servers for a trusted workspace. Chat loads instructions and supporting text on demand and checks that the files still match the version you approved."
         }
       ]
     },
     "desktop": {
-      "published": "0.121.2",
-      "baselineRef": "desktop-v0.121.2",
-      "reserved": "0.121.2",
-      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "published": "0.122.0",
+      "baselineRef": "desktop-v0.122.0",
+      "reserved": "0.122.0",
+      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.122.0",
+      "version": "0.123.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.122.0",
+      "tag": "desktop-v0.123.0",
       "notes": [
         {
-          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
-          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
+          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+          "subject": "feat(mcp): load workspace-approved server skills on demand",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.85.1",
-      "baselineRef": "cli-v0.85.1",
-      "reserved": "0.85.1",
-      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "published": "0.86.0",
+      "baselineRef": "cli-v0.86.0",
+      "reserved": "0.86.0",
+      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.86.0",
+      "version": "0.87.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.86.0",
+      "tag": "cli-v0.87.0",
       "notes": [
         {
-          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
-          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
+          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+          "subject": "feat(mcp): load workspace-approved server skills on demand",
           "breaking": false
         }
       ],
@@ -88,36 +88,53 @@
       "published": "0.66.1",
       "baselineRef": "sdk-v0.66.1",
       "reserved": "0.66.1",
-      "commits": [],
-      "changes": [],
+      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
+      "changes": [".release/changes/node-host-mcp-skills.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "minor",
+      "status": "release",
+      "version": "0.67.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.67.0",
+      "notes": [
+        {
+          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+          "subject": "feat(mcp): load workspace-approved server skills on demand",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/node-host-mcp-skills.md",
+          "breaking": false,
+          "note": "- Node hosts can opt into MCP Skills with `enableSkills`, list manifests on connected servers and verify individual text files on demand. Hosts control which skills users approve."
+        }
+      ]
     },
     "assistant": {
-      "published": "0.93.2",
-      "baselineRef": "assistant-v0.93.2",
-      "reserved": "0.93.2",
-      "commits": ["f02a36a0ac96dc261141f51e744eb864846c77fd"],
+      "published": "0.94.0",
+      "baselineRef": "assistant-v0.94.0",
+      "reserved": "0.94.0",
+      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.94.0",
+      "version": "0.95.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.94.0",
+      "tag": "assistant-v0.95.0",
       "notes": [
         {
-          "sha": "f02a36a0ac96dc261141f51e744eb864846c77fd",
-          "subject": "feat(vscode): import portable MCP servers and compare checkpoints in Timeline",
+          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
+          "subject": "feat(mcp): load workspace-approved server skills on demand",
           "breaking": false
         }
       ],

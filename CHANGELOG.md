@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.125.0
+
+- Use **AgentLink: Manage MCP Skills** to choose skills from connected MCP servers for a trusted workspace. Chat loads instructions and supporting text on demand and checks that the files still match the version you approved.
+
 ## 1.124.0
 
 - Review and import MCP servers from a project's `.mcp.json` or Copilot's global configuration with **AgentLink: Review and Import MCP Servers**. In VS Code 1.145 and later, compare file snapshots from AgentLink checkpoints in Explorer's Timeline without restoring the workspace.
