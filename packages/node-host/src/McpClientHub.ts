@@ -335,6 +335,8 @@ export interface McpHubHost {
   readonly authorizeNativeConnection: (
     request: McpNativeConnectionRequest,
   ) => boolean | Promise<boolean>;
+  /** Restrict OAuth setup without restricting the underlying MCP transport. */
+  readonly supportsOAuth?: (serverUrl: string) => boolean;
   readonly createOAuthProvider?: (
     serverName: string,
     serverUrl: string,
@@ -1935,7 +1937,12 @@ export class McpClientHub {
       cfg.type === "sse" ||
       cfg.type === "streamable-http" ||
       cfg.type === "http";
-    if (isHttpServer && cfg.url && this.host.createOAuthProvider) {
+    if (
+      isHttpServer &&
+      cfg.url &&
+      this.host.createOAuthProvider &&
+      (this.host.supportsOAuth?.(cfg.url) ?? true)
+    ) {
       oauthProvider = this.oauthProviders.get(cfg.name);
       if (oauthProvider?.signal.aborted) {
         this.oauthProviders.delete(cfg.name);
@@ -3395,7 +3402,12 @@ export class McpClientHub {
       cfg.type === "sse" ||
       cfg.type === "streamable-http" ||
       cfg.type === "http";
-    if (isHttpServer && cfg.url && this.host.createOAuthProvider) {
+    if (
+      isHttpServer &&
+      cfg.url &&
+      this.host.createOAuthProvider &&
+      (this.host.supportsOAuth?.(cfg.url) ?? true)
+    ) {
       const controller = new AbortController();
       const attempt = { config: cfg, controller, browserSignIn: true };
       this.connectionAttempts.set(name, attempt);

@@ -566,6 +566,8 @@ export class StandaloneAskAgentMcpRuntime {
               safeOrigin(connection.url) !== undefined
             );
           },
+          // The node-host OAuth provider requires HTTPS, unlike the MCP transport.
+          supportsOAuth: (url) => new URL(url).protocol === "https:",
           createOAuthProvider:
             this.resolveOAuthProvider || this.resolveConnectionOAuthProvider
               ? async (name, url) => {
@@ -1115,7 +1117,7 @@ export class StandaloneAskAgentMcpRuntime {
         throw new Error("standalone_mcp_oauth_server_unavailable");
       const url = new URL(config.url);
       const origin = safeOrigin(config.url);
-      if (!origin || !isSupportedStandaloneMcpOAuthDestination(url))
+      if (!origin || url.protocol !== "https:")
         throw new Error("standalone_mcp_oauth_destination_not_authorized");
       if (signal?.aborted) throw signal.reason ?? new Error("aborted");
       if (!(await confirm(origin)))

@@ -185,6 +185,39 @@ describe("Desktop targeted MCP activation through the production hub", () => {
     expect(transport.callTool).toHaveBeenCalledTimes(2);
   });
 
+  it("prepares successive turns with a plain HTTP server without starting OAuth", async () => {
+    const resolveConnectionOAuthProvider = vi.fn(async () => {
+      throw new Error("mcp_oauth_serverUrl_invalid");
+    });
+    runtime = new StandaloneAskAgentMcpRuntime({
+      loadConfigs: async () => [
+        { name: "local", type: "http", url: "http://127.0.0.1:9000/mcp" },
+      ],
+      resolveConnectionOAuthProvider,
+    });
+    await runtime.start();
+    for (const turnId of ["first", "retry"]) {
+      const owner = { sessionId: "local-session", turnId };
+      const signal = new AbortController().signal;
+      const turn = await runtime.prepareTurn({
+        ...owner,
+        providerId: "openai-codex",
+        modelId: "test",
+        signal,
+      });
+      const catalog = await turn.execute(
+        "find_mcp_tools",
+        { server: "local" },
+        signal,
+        owner,
+      );
+      expect(JSON.stringify(catalog.data)).toContain("local__search");
+      runtime.releaseTurn(owner.sessionId, turnId);
+    }
+    expect(resolveConnectionOAuthProvider).not.toHaveBeenCalled();
+    expect(transport.oauth).toBeUndefined();
+  });
+
   it("parks native HTTP sign-in silently and activates it only for targeted discovery", async () => {
     const redirect = vi.fn(async () => undefined);
     runtime = new StandaloneAskAgentMcpRuntime({
