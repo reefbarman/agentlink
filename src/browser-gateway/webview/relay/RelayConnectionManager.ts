@@ -120,6 +120,12 @@ type OperationWaiter = {
   resolve: (operation: BrowserGatewayOperationState) => void;
 };
 
+type SubscriptionWaiter = {
+  owner: RelayOwnerSelection;
+  resolve: (subscribed: boolean) => void;
+  cleanup: () => void;
+};
+
 type BufferedOwnerFrame =
   | {
       kind: "checkpoint";
@@ -188,6 +194,7 @@ export class RelayConnectionManager {
   private readonly maximumReconnectMs: number;
   private readonly pendingOperations = new Map<string, PendingOperation>();
   private readonly operationWaiters = new Map<string, OperationWaiter>();
+  private readonly subscriptionWaiters = new Set<SubscriptionWaiter>();
   private readonly earlyTerminalOperations = new Map<
     string,
     BrowserGatewayOperationState
@@ -260,6 +267,7 @@ export class RelayConnectionManager {
     if (this.closed) return;
     this.closed = true;
     this.started = false;
+    this.resolveSubscriptionWaiters(() => true, false);
     this.resolveOperationWaiters("relay_client_closed");
     this.eventTarget?.removeEventListener("online", this.handleOnline);
     this.eventTarget?.removeEventListener("offline", this.handleOffline);
@@ -312,6 +320,10 @@ export class RelayConnectionManager {
     }
     const previousOwner = this.selectedOwner;
     this.selectedOwner = owner;
+    this.resolveSubscriptionWaiters(
+      (waiter) => !sameOwner(waiter.owner, owner),
+      false,
+    );
     if (
       previousOwner?.ownerId === owner.ownerId &&
       previousOwner.ownerGenerationId !== owner.ownerGenerationId
@@ -357,6 +369,43 @@ export class RelayConnectionManager {
 
   isSubscribedTo(owner: RelayOwnerSelection): boolean {
     return Boolean(this.subscription && sameOwner(this.subscription, owner));
+  }
+
+  /**
+   * Wait until the in-flight subscription for `owner` becomes active, or
+   * resolve `false` if selection changes away, the client closes, or `signal`
+   * aborts. Avoids dropping detached-tab detail fetches while a window switch
+   * is still establishing its relay subscription.
+   */
+  waitForSubscription(
+    owner: RelayOwnerSelection,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    if (this.isSubscribedTo(owner)) return Promise.resolve(true);
+    if (
+      this.closed ||
+      !this.selectedOwner ||
+      !sameOwner(this.selectedOwner, owner) ||
+      signal?.aborted
+    ) {
+      return Promise.resolve(false);
+    }
+    return new Promise<boolean>((resolve) => {
+      const waiter: SubscriptionWaiter = {
+        owner,
+        resolve,
+        cleanup: () => {
+          signal?.removeEventListener("abort", onAbort);
+        },
+      };
+      const onAbort = () => {
+        if (!this.subscriptionWaiters.delete(waiter)) return;
+        waiter.cleanup();
+        resolve(false);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.subscriptionWaiters.add(waiter);
+    });
   }
 
   async requestSessionDetail(
@@ -831,6 +880,10 @@ export class RelayConnectionManager {
         ownerId: body.ownerId,
         ownerGenerationId: body.ownerGenerationId,
       };
+      this.resolveSubscriptionWaiters(
+        (waiter) => sameOwner(waiter.owner, owner),
+        true,
+      );
       const frames = this.bufferedOwnerFrames.splice(0);
       for (const frame of frames) {
         if (this.isCurrentSubscription(frame.envelope))
@@ -927,6 +980,18 @@ export class RelayConnectionManager {
         continue;
       }
       this.resolveOperation(pending, message);
+    }
+  }
+
+  private resolveSubscriptionWaiters(
+    predicate: (waiter: SubscriptionWaiter) => boolean,
+    subscribed: boolean,
+  ): void {
+    for (const waiter of this.subscriptionWaiters) {
+      if (!predicate(waiter)) continue;
+      this.subscriptionWaiters.delete(waiter);
+      waiter.cleanup();
+      waiter.resolve(subscribed);
     }
   }
 

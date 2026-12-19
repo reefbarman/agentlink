@@ -12,6 +12,9 @@ export const WORKSPACE_TABS_MESSAGE = "agentlink-workspace-tabs";
 export const WORKSPACE_TABS_HOST_MESSAGE = "agentlink-workspace-tabs-host";
 /** Shell → workspace page: select, create, or close a tab. */
 export const WORKSPACE_TAB_ACTION_MESSAGE = "agentlink-workspace-tab-action";
+/** Workspace page → shell: the user clicked or tapped in the workspace main area. */
+export const WORKSPACE_MAIN_INTERACTION_MESSAGE =
+  "agentlink-workspace-main-interaction";
 
 export type WorkspaceTabStatusKind =
   | "working"

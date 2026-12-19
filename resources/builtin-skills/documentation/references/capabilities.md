@@ -204,6 +204,8 @@ Read-only execution recognizes conservative local Git inspection commands includ
 
 ## Browser remote control
 
+Collapse the chat composer to see more of the conversation, then expand it to resume your draft. On narrow screens, tap the main area to close the sidebar. On wider screens, the sidebar stays open.
+
 When you reload or reopen the gateway at the same address in the same browser, it remembers whether you were in **Ask AgentLink** or **VS Code** and the last VS Code workspace and chat tab you viewed. If that chat tab is no longer available, the gateway falls back to an available tab. The separate **Assistant** link opens its own browser tab.
 
 On iPhone, the chat transcript and composer use the full viewport width with their usual margins. The gateway header and the VS Code History and New Chat controls stay clear of display cutouts. The active view paints behind the home indicator, with its composer kept above it. In the browser’s VS Code view, **Check for updates** sits in the chat toolbar so it does not take up a separate row.

@@ -268,4 +268,230 @@ describe("BrowserGatewayAskAgentHistoryStore", () => {
       ],
     });
   });
+
+  it("stores an index plus per-session files and skips rewriting unchanged sessions", async () => {
+    const filePath = await makeHistoryPath();
+    const store = new BrowserGatewayAskAgentHistoryStore({ filePath });
+
+    const session1 = {
+      id: "browser-gateway:ask-agent:1",
+      title: "First chat",
+      createdAt: 100,
+      lastActiveAt: 110,
+      nextMessageSequence: 2,
+      messages: [
+        {
+          id: "m1",
+          role: "user" as const,
+          content: "Keep me untouched",
+          timestamp: 100,
+          blocks: [{ type: "text" as const, text: "Keep me untouched" }],
+        },
+      ],
+    };
+    const session2 = {
+      id: "browser-gateway:ask-agent:2",
+      title: "Second chat",
+      createdAt: 200,
+      lastActiveAt: 210,
+      nextMessageSequence: 1,
+      messages: [],
+    };
+
+    await store.write({
+      activeSessionId: session1.id,
+      sessions: [session1, session2],
+    });
+
+    const rawIndex = JSON.parse(await fs.readFile(filePath, "utf-8")) as {
+      schemaVersion: number;
+      activeSessionId: string;
+      sessions: Array<{ id: string; file: string; messages?: unknown }>;
+    };
+    expect(rawIndex.schemaVersion).toBe(2);
+    expect(rawIndex.activeSessionId).toBe(session1.id);
+    expect(rawIndex.sessions).toHaveLength(2);
+    expect(rawIndex.sessions[0]?.messages).toBeUndefined();
+
+    const session1Path = path.join(
+      store.getSessionsDir(),
+      rawIndex.sessions[0]!.file,
+    );
+    const session2Path = path.join(
+      store.getSessionsDir(),
+      rawIndex.sessions[1]!.file,
+    );
+    const stat1Before = await fs.stat(session1Path);
+    const stat2Before = await fs.stat(session2Path);
+
+    // Modify only session 2: session 1's file must not be rewritten (inode unchanged).
+    await store.write({
+      activeSessionId: session2.id,
+      sessions: [
+        session1,
+        {
+          ...session2,
+          lastActiveAt: 220,
+          nextMessageSequence: 2,
+          messages: [
+            {
+              id: "m2",
+              role: "user",
+              content: "Updated second chat",
+              timestamp: 220,
+              blocks: [{ type: "text", text: "Updated second chat" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const stat1After = await fs.stat(session1Path);
+    const stat2After = await fs.stat(session2Path);
+    expect(stat1After.ino).toBe(stat1Before.ino);
+    expect(stat1After.mtimeMs).toBe(stat1Before.mtimeMs);
+    expect(stat2After.ino).not.toBe(stat2Before.ino);
+
+    // Switching activeSessionId alone does not rewrite either session file.
+    const stat2BeforeSwitch = await fs.stat(session2Path);
+    await store.write({
+      activeSessionId: session1.id,
+      sessions: [
+        session1,
+        {
+          ...session2,
+          lastActiveAt: 220,
+          nextMessageSequence: 2,
+          messages: [
+            {
+              id: "m2",
+              role: "user",
+              content: "Updated second chat",
+              timestamp: 220,
+              blocks: [{ type: "text", text: "Updated second chat" }],
+            },
+          ],
+        },
+      ],
+    });
+    expect((await fs.stat(session1Path)).ino).toBe(stat1After.ino);
+    expect((await fs.stat(session2Path)).ino).toBe(stat2BeforeSwitch.ino);
+
+    // Deleting session 1 removes its per-session file.
+    await store.write({
+      activeSessionId: session2.id,
+      sessions: [
+        {
+          ...session2,
+          lastActiveAt: 220,
+          nextMessageSequence: 2,
+          messages: [
+            {
+              id: "m2",
+              role: "user",
+              content: "Updated second chat",
+              timestamp: 220,
+              blocks: [{ type: "text", text: "Updated second chat" }],
+            },
+          ],
+        },
+      ],
+    });
+    await expect(fs.stat(session1Path)).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    const remaining = await fs.readdir(store.getSessionsDir());
+    expect(remaining).toEqual([rawIndex.sessions[1]!.file]);
+  });
+
+  it("migrates legacy monolithic files to v2 index plus per-session files on write", async () => {
+    const filePath = await makeHistoryPath();
+    await fs.writeFile(
+      filePath,
+      JSON.stringify({
+        activeSessionId: "legacy-1",
+        sessions: [
+          {
+            id: "legacy-1",
+            title: "Legacy chat",
+            createdAt: 10,
+            lastActiveAt: 20,
+            nextMessageSequence: 2,
+            messages: [
+              {
+                id: "m1",
+                role: "user",
+                content: "From v1",
+                timestamp: 10,
+                blocks: [{ type: "text", text: "From v1" }],
+              },
+            ],
+          },
+        ],
+      }),
+      "utf-8",
+    );
+
+    const store = new BrowserGatewayAskAgentHistoryStore({ filePath });
+    const loaded = await store.read();
+    expect(loaded.activeSessionId).toBe("legacy-1");
+    expect(loaded.sessions).toHaveLength(1);
+    expect(loaded.sessions[0]?.messages[0]?.content).toBe("From v1");
+
+    await store.write(loaded);
+    const migratedIndex = JSON.parse(await fs.readFile(filePath, "utf-8")) as {
+      schemaVersion: number;
+      sessions: Array<{ id: string; file: string }>;
+    };
+    expect(migratedIndex.schemaVersion).toBe(2);
+    expect(migratedIndex.sessions).toHaveLength(1);
+
+    const reloaded = new BrowserGatewayAskAgentHistoryStore({ filePath });
+    await expect(reloaded.read()).resolves.toMatchObject({
+      activeSessionId: "legacy-1",
+      sessions: [{ id: "legacy-1", title: "Legacy chat" }],
+    });
+  });
+
+  it("skips missing or corrupt per-session files without dropping valid sessions", async () => {
+    const filePath = await makeHistoryPath();
+    const store = new BrowserGatewayAskAgentHistoryStore({ filePath });
+    await store.write({
+      activeSessionId: "session-bad",
+      sessions: [
+        {
+          id: "session-good",
+          title: "Good",
+          createdAt: 100,
+          lastActiveAt: 100,
+          nextMessageSequence: 1,
+          messages: [],
+        },
+        {
+          id: "session-bad",
+          title: "Bad",
+          createdAt: 200,
+          lastActiveAt: 200,
+          nextMessageSequence: 1,
+          messages: [],
+        },
+      ],
+    });
+
+    const rawIndex = JSON.parse(await fs.readFile(filePath, "utf-8")) as {
+      sessions: Array<{ id: string; file: string }>;
+    };
+    const badEntry = rawIndex.sessions.find((s) => s.id === "session-bad")!;
+    await fs.writeFile(
+      path.join(store.getSessionsDir(), badEntry.file),
+      "{not-valid-json",
+      "utf-8",
+    );
+
+    const reloaded = new BrowserGatewayAskAgentHistoryStore({ filePath });
+    await expect(reloaded.read()).resolves.toMatchObject({
+      activeSessionId: "session-good",
+      sessions: [{ id: "session-good", title: "Good" }],
+    });
+  });
 });

@@ -86,8 +86,8 @@ describe("useGatewaySnapshotConnection", () => {
       "instance-1",
       false,
     );
-    expect(options.fetchSessions).toHaveBeenCalledWith("instance-1", false);
-    expect(options.fetchDebugInfo).toHaveBeenCalledWith("instance-1");
+    expect(options.fetchSessions).not.toHaveBeenCalled();
+    expect(options.fetchDebugInfo).not.toHaveBeenCalled();
     expect(options.fetchInstances).toHaveBeenCalledWith();
 
     // Preact 11 defers unmount effect cleanup until after paint; flush it.

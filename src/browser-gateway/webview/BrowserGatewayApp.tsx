@@ -51,6 +51,7 @@ import { ChatHeader } from "../../agent/webview/components/ChatHeader";
 import { DesktopSidebar, storedSidebarWidth } from "./DesktopSidebar";
 import { WorkspaceTabList } from "./WorkspaceTabList";
 import {
+  WORKSPACE_MAIN_INTERACTION_MESSAGE,
   WORKSPACE_TAB_ACTION_MESSAGE,
   WORKSPACE_TABS_HOST_MESSAGE,
   WORKSPACE_TABS_MESSAGE,
@@ -321,6 +322,27 @@ function serializeInstancesIgnoringLastSeen(
   return JSON.stringify(
     instances.map(({ lastSeenAt: _lastSeenAt, ...rest }) => rest),
   );
+}
+
+/**
+ * Pick the freshest `chatWorkspace` between the live snapshot cache and the
+ * polled `/api/instances` list. Switching to another window previously reverted
+ * to an old cached workspace until the next relay checkpoint arrived.
+ */
+function resolveInstanceChatWorkspace(
+  polledWorkspace: BrowserGatewayChatWorkspaceSummary | null | undefined,
+  polledAt: number | undefined,
+  cached: { snapshot: GatewaySnapshot; updatedAt: number } | undefined,
+  preferCachedOnTie: boolean,
+): BrowserGatewayChatWorkspaceSummary | null | undefined {
+  const cachedWorkspace = cached?.snapshot.session.chatWorkspace;
+  if (!cachedWorkspace) return polledWorkspace;
+  if (!polledWorkspace) return cachedWorkspace;
+  const cachedAt = cached.updatedAt;
+  const pollTime = polledAt ?? 0;
+  if (pollTime > cachedAt) return polledWorkspace;
+  if (cachedAt > pollTime) return cachedWorkspace;
+  return preferCachedOnTie ? cachedWorkspace : polledWorkspace;
 }
 
 function dedupeBackgroundSessions(sessions: BgSessionInfo[]): BgSessionInfo[] {
@@ -1554,8 +1576,45 @@ export function BrowserGatewayApp({
     desktopModesAvailable &&
     !browserShell &&
     Boolean(window.agentlinkDesktopShell?.onAssistantState);
+  const isEmbeddedWorkspaceFrame =
+    browserWorkspace &&
+    workspaceOnly &&
+    !externalBrowserUnavailable &&
+    window.parent !== window;
+  const [workspaceFrameHidden, setWorkspaceFrameHidden] = useState(() => {
+    if (!isEmbeddedWorkspaceFrame) return false;
+    try {
+      return Boolean(window.frameElement?.hasAttribute("hidden"));
+    } catch {
+      return false;
+    }
+  });
+  const workspaceFrameHiddenRef = useRef(workspaceFrameHidden);
+  workspaceFrameHiddenRef.current = workspaceFrameHidden;
+  useEffect(() => {
+    if (!isEmbeddedWorkspaceFrame) return;
+    let frame: Element | null = null;
+    try {
+      frame = window.frameElement;
+    } catch {
+      return;
+    }
+    if (!frame || typeof MutationObserver === "undefined") return;
+    const syncHidden = () => {
+      setWorkspaceFrameHidden(frame.hasAttribute("hidden"));
+    };
+    syncHidden();
+    const observer = new MutationObserver(syncHidden);
+    observer.observe(frame, {
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
+    return () => observer.disconnect();
+  }, [isEmbeddedWorkspaceFrame]);
+  const surfaceActivelyVisible =
+    !desktopRemoteSelected && !workspaceFrameHidden;
   const surfaceVisibleRef = useRef(true);
-  surfaceVisibleRef.current = !desktopRemoteSelected;
+  surfaceVisibleRef.current = surfaceActivelyVisible;
   const [snapshot, setSnapshot] = useState<GatewaySnapshot | null>(null);
   const [associatedInstanceId, setAssociatedInstanceId] =
     useState(currentInstanceId);
@@ -1620,7 +1679,10 @@ export function BrowserGatewayApp({
   const selectedTabIdRef = useRef(initialSelectedTabId);
   const selectedTabGenerationRef = useRef(0);
   const snapshotCacheRef = useRef<
-    Map<string, { generation: number; snapshot: GatewaySnapshot }>
+    Map<
+      string,
+      { generation: number; snapshot: GatewaySnapshot; updatedAt: number }
+    >
   >(new Map());
   const notificationTrackerRef = useRef(
     new BrowserGatewayNotificationTracker(),
@@ -1659,6 +1721,9 @@ export function BrowserGatewayApp({
   const [desktopProductUpdateDetailsOpen, setDesktopProductUpdateDetailsOpen] =
     useState(false);
   const workspaceHydrationInFlightRef = useRef<Set<string>>(new Set());
+  const workspaceHydrationAttemptedAtRef = useRef<Map<string, number>>(
+    new Map(),
+  );
   const [ownerSnapshotRevision, setOwnerSnapshotRevision] = useState(0);
   const initialLogicalSelection = restoredWorkspace?.logical ?? null;
   const logicalSelectionByInstanceRef = useRef<
@@ -1791,10 +1856,26 @@ export function BrowserGatewayApp({
     const advertisedStatus = instanceOptionsRef.current.find(
       (instance) => instance.instanceId === tabId,
     )?.status?.kind;
-    const cachedSnapshot =
+    const cachedOwnerSnapshot =
       advertisedStatus === "working" || advertisedStatus === "awaiting_approval"
         ? undefined
         : snapshotCacheRef.current.get(tabId)?.snapshot;
+    const cachedSnapshot = (() => {
+      if (!cachedOwnerSnapshot) return undefined;
+      if (
+        !logicalSelection ||
+        cachedOwnerSnapshot.session.foreground?.sessionId ===
+          logicalSelection.sessionId
+      ) {
+        return cachedOwnerSnapshot;
+      }
+      const cachedDetail = detachedDetailCacheRef.current.get(
+        logicalTabSelectionKey(logicalSelection),
+      );
+      return cachedDetail
+        ? mergeDetachedSessionDetail(cachedOwnerSnapshot, cachedDetail)
+        : undefined;
+    })();
     if (cachedSnapshot) {
       scheduleAfterNextPaint(() => {
         if (
@@ -2004,6 +2085,7 @@ export function BrowserGatewayApp({
       snapshotCacheRef.current.set(tabId, {
         generation,
         snapshot: normalizedNext,
+        updatedAt: Date.now(),
       });
       if (tabId === BROWSER_GATEWAY_ASK_AGENT_TAB_ID) {
         askAgentSendTransportRef.current.observe(
@@ -2453,6 +2535,11 @@ export function BrowserGatewayApp({
     | { type: "prompt"; prompt: string; attachments: string[] }
     | null
   >(null);
+  const [composerCollapsed, setComposerCollapsed] = useState(false);
+  const composerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (composerInjection) setComposerCollapsed(false);
+  }, [composerInjection]);
   // Auto Continue runs in the VS Code host per session, shared with VS Code;
   // the browser mirrors that state and toggles it.
   const [autoContinueBySession, setAutoContinueBySession] = useState<
@@ -2659,6 +2746,9 @@ export function BrowserGatewayApp({
   }, [askAgentOnly]);
 
   useEffect(() => {
+    if (!surfaceActivelyVisible) return;
+    const PRODUCT_UPDATES_POLL_INTERVAL_MS = 5 * 60_000;
+    const PRODUCT_UPDATES_VISIBILITY_REFRESH_MIN_GAP_MS = 30_000;
     const tabId = selectedTabId;
     const generation = selectedTabGenerationRef.current;
     const endpoint = isAskAgentSelected
@@ -2666,8 +2756,22 @@ export function BrowserGatewayApp({
       : buildApiPathForInstance("/api/product-updates", selectedInstanceId);
     const controller = new AbortController();
     let disposed = false;
+    let timer: number | null = null;
+    let lastAttemptAt = 0;
     setProductUpdate(null);
+    const isDocumentVisible = () =>
+      typeof document === "undefined" || document.visibilityState === "visible";
+    const stopPolling = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
     const refreshProductUpdate = async () => {
+      if (disposed || !isDocumentVisible()) {
+        return;
+      }
+      lastAttemptAt = Date.now();
       try {
         const response = await fetch(endpoint, {
           credentials: "same-origin",
@@ -2720,12 +2824,40 @@ export function BrowserGatewayApp({
         // Update status is best-effort and must not affect the active session.
       }
     };
-    void refreshProductUpdate();
-    const timer = window.setInterval(() => void refreshProductUpdate(), 5_000);
+    const startPolling = () => {
+      if (disposed || timer !== null || !isDocumentVisible()) return;
+      timer = window.setInterval(() => {
+        if (!isDocumentVisible()) {
+          stopPolling();
+          return;
+        }
+        void refreshProductUpdate();
+      }, PRODUCT_UPDATES_POLL_INTERVAL_MS);
+    };
+    if (isDocumentVisible()) {
+      void refreshProductUpdate();
+      startPolling();
+    }
+    const onVisibilityChange = () => {
+      if (isDocumentVisible()) {
+        startPolling();
+        if (
+          lastAttemptAt === 0 ||
+          Date.now() - lastAttemptAt >=
+            PRODUCT_UPDATES_VISIBILITY_REFRESH_MIN_GAP_MS
+        ) {
+          void refreshProductUpdate();
+        }
+      } else {
+        stopPolling();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       disposed = true;
       controller.abort();
-      window.clearInterval(timer);
+      stopPolling();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [
     authToken,
@@ -2733,6 +2865,7 @@ export function BrowserGatewayApp({
     isAskAgentSelected,
     selectedInstanceId,
     selectedTabId,
+    surfaceActivelyVisible,
   ]);
 
   useEffect(() => {
@@ -2848,9 +2981,9 @@ export function BrowserGatewayApp({
     fetchModes,
     fetchModels,
     fetchSlashCommands,
-    fetchSessions,
-    fetchDebugInfo,
     fetchInstances,
+    isPollingActive: () => surfaceVisibleRef.current,
+    instancePollIntervalMs: consumerShell ? 10_000 : 2_000,
     observeConnection: observeGatewayConnection,
   });
   const {
@@ -2934,7 +3067,12 @@ export function BrowserGatewayApp({
     void (async () => {
       try {
         const detail = relayClientEnabled
-          ? ((await requestRelaySessionDetail(selection))?.detail ?? null)
+          ? ((
+              await requestRelaySessionDetail({
+                ...selection,
+                signal: controller.signal,
+              })
+            )?.detail ?? null)
           : await requestDirectSessionDetail({
               authToken,
               request: selection,
@@ -3124,48 +3262,50 @@ export function BrowserGatewayApp({
 
     const selectionGeneration = logicalSelectionGenerationRef.current;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const detail = relayClientEnabled
-            ? ((await requestRelaySessionDetail(selection))?.detail ?? null)
-            : await requestDirectSessionDetail({
-                authToken,
-                request: selection,
-                buildApiPathForInstance,
+    void (async () => {
+      try {
+        const detail = relayClientEnabled
+          ? ((
+              await requestRelaySessionDetail({
+                ...selection,
                 signal: controller.signal,
-              });
-          if (!detail || controller.signal.aborted) return;
-          if (
-            selectedTabIdRef.current !== selection.instanceId ||
-            logicalSelectionGenerationRef.current !== selectionGeneration ||
-            !selectedLogicalTabRef.current ||
-            logicalTabSelectionKey(selectedLogicalTabRef.current) !== detailKey
-          ) {
-            return;
-          }
-          oversizedDetailKeyRef.current = null;
-          cacheDetachedSessionDetail(
-            detachedDetailCacheRef.current,
-            detailKey,
-            detail,
-          );
-          const latestOwner = snapshotCacheRef.current.get(
-            selection.instanceId,
-          )?.snapshot;
-          if (!latestOwner) return;
-          setSnapshot(mergeDetachedSessionDetail(latestOwner, detail));
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (isSessionDetailTooLarge(error)) {
-            oversizedDetailKeyRef.current = detailKey;
-          }
-          setStatus(`Session detail unavailable: ${String(error)}`);
+              })
+            )?.detail ?? null)
+          : await requestDirectSessionDetail({
+              authToken,
+              request: selection,
+              buildApiPathForInstance,
+              signal: controller.signal,
+            });
+        if (!detail || controller.signal.aborted) return;
+        if (
+          selectedTabIdRef.current !== selection.instanceId ||
+          logicalSelectionGenerationRef.current !== selectionGeneration ||
+          !selectedLogicalTabRef.current ||
+          logicalTabSelectionKey(selectedLogicalTabRef.current) !== detailKey
+        ) {
+          return;
         }
-      })();
-    }, 150);
+        oversizedDetailKeyRef.current = null;
+        cacheDetachedSessionDetail(
+          detachedDetailCacheRef.current,
+          detailKey,
+          detail,
+        );
+        const latestOwner = snapshotCacheRef.current.get(
+          selection.instanceId,
+        )?.snapshot;
+        if (!latestOwner) return;
+        setSnapshot(mergeDetachedSessionDetail(latestOwner, detail));
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (isSessionDetailTooLarge(error)) {
+          oversizedDetailKeyRef.current = detailKey;
+        }
+        setStatus(`Session detail unavailable: ${String(error)}`);
+      }
+    })();
     return () => {
-      window.clearTimeout(timer);
       controller.abort();
     };
   }, [
@@ -3187,36 +3327,67 @@ export function BrowserGatewayApp({
     return () => pendingRelaySendSelectionsRef.current.clear();
   }, [relayClientEnabled]);
 
+  const fetchInstancesRef = useRef(fetchInstances);
+  fetchInstancesRef.current = fetchInstances;
+  const previousSurfaceActivelyVisibleRef = useRef(surfaceActivelyVisible);
+  useEffect(() => {
+    const wasVisible = previousSurfaceActivelyVisibleRef.current;
+    previousSurfaceActivelyVisibleRef.current = surfaceActivelyVisible;
+    if (!relayClientEnabled && !wasVisible && surfaceActivelyVisible) {
+      void fetchInstancesRef.current();
+    }
+  }, [relayClientEnabled, surfaceActivelyVisible]);
+
+  useEffect(() => {
+    if (!relayClientEnabled || !surfaceActivelyVisible) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void fetchInstancesRef.current();
+      }
+    };
+    void fetchInstancesRef.current();
+    const timer = window.setInterval(refresh, consumerShell ? 10_000 : 2_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [consumerShell, relayClientEnabled, surfaceActivelyVisible]);
+
   useEffect(() => {
     if (!relayClientEnabled) return;
     const tabId = selectedTabId;
     const generation = selectedTabGenerationRef.current;
-    void (async () => {
-      await fetchInstances();
-      if (
-        selectedTabIdRef.current !== tabId ||
-        selectedTabGenerationRef.current !== generation
-      ) {
-        return;
-      }
-      if (isAskAgentSelected) {
-        void fetchModes(selectedInstanceId, tabId, generation);
-        void fetchSlashCommands(selectedInstanceId, true, tabId, generation);
-      }
+    if (isAskAgentSelected) {
+      void fetchModes(selectedInstanceId, tabId, generation);
+      void fetchSlashCommands(selectedInstanceId, true, tabId, generation);
+    }
+    if (isAskAgentSelected || selectedInstanceId) {
       void fetchModels(
         selectedInstanceId,
         isAskAgentSelected,
         tabId,
         generation,
       );
-      if (!isAskAgentSelected) {
-        void fetchSessions(selectedInstanceId, false, tabId, generation);
-        void fetchDebugInfo(selectedInstanceId);
-      }
-    })();
-    const timer = window.setInterval(() => void fetchInstances(), 5_000);
-    return () => window.clearInterval(timer);
+    }
   }, [associatedInstanceId, relayClientEnabled, selectedTabId]);
+
+  useEffect(() => {
+    if (!showHistory || isAskAgentSelected || !selectedInstanceId) return;
+    void fetchSessions(
+      selectedInstanceId,
+      false,
+      selectedTabId,
+      selectedTabGenerationRef.current,
+    );
+  }, [isAskAgentSelected, selectedInstanceId, selectedTabId, showHistory]);
+
+  useEffect(() => {
+    if (!environmentPanelOpen || isAskAgentSelected || !selectedInstanceId) {
+      return;
+    }
+    void fetchDebugInfo(selectedInstanceId);
+  }, [environmentPanelOpen, isAskAgentSelected, selectedInstanceId]);
 
   useEffect(() => {
     if (isAskAgentSelected || !selectedProjectId) {
@@ -3886,6 +4057,9 @@ export function BrowserGatewayApp({
             "confirmation",
         }
     : null;
+  useEffect(() => {
+    if (visibleQuestion?.id) setComposerCollapsed(false);
+  }, [visibleQuestion?.id]);
 
   const visibleApprovalDiff = (() => {
     if (visibleApproval?.kind !== "write") return undefined;
@@ -4285,10 +4459,13 @@ export function BrowserGatewayApp({
       refreshDetachedSelection(selection);
     }
     void fetchInstances();
-    void hydrateInstanceWorkspace(instanceId);
+    void hydrateInstanceWorkspace(instanceId, { force: true });
   }
 
-  async function hydrateInstanceWorkspace(instanceId: string): Promise<void> {
+  async function hydrateInstanceWorkspace(
+    instanceId: string,
+    options: { force?: boolean } = {},
+  ): Promise<void> {
     const cachedAtStart = snapshotCacheRef.current.get(instanceId);
     // The selected window normally gets its tabs from its live connection.
     // In relay mode that connection can fail to deliver a checkpoint (owner not
@@ -4305,6 +4482,17 @@ export function BrowserGatewayApp({
     ) {
       return;
     }
+    if (!options.force) {
+      if (cachedAtStart?.snapshot.session.chatWorkspace) {
+        return;
+      }
+      const lastAttemptAt =
+        workspaceHydrationAttemptedAtRef.current.get(instanceId) ?? 0;
+      if (Date.now() - lastAttemptAt < 30_000) {
+        return;
+      }
+    }
+    workspaceHydrationAttemptedAtRef.current.set(instanceId, Date.now());
     workspaceHydrationInFlightRef.current.add(instanceId);
     try {
       const response = await fetch(
@@ -4331,6 +4519,7 @@ export function BrowserGatewayApp({
         generation:
           cachedAtStart?.generation ?? selectedTabGenerationRef.current,
         snapshot: data.snapshot,
+        updatedAt: Date.now(),
       });
       setOwnerSnapshotRevision((revision) => revision + 1);
     } catch (error) {
@@ -4468,9 +4657,16 @@ export function BrowserGatewayApp({
       ) {
         setInstanceOptions(instances);
       }
-      for (const instance of liveInstances) {
-        if (instance.chatWorkspace === undefined) {
-          void hydrateInstanceWorkspace(instance.instanceId);
+      for (const trackedId of workspaceHydrationAttemptedAtRef.current.keys()) {
+        if (!liveInstanceIds.has(trackedId)) {
+          workspaceHydrationAttemptedAtRef.current.delete(trackedId);
+        }
+      }
+      if (!consumerShell) {
+        for (const instance of liveInstances) {
+          if (instance.chatWorkspace === undefined) {
+            void hydrateInstanceWorkspace(instance.instanceId);
+          }
         }
       }
       return nextSelectedTabId === BROWSER_GATEWAY_ASK_AGENT_TAB_ID
@@ -6563,6 +6759,7 @@ export function BrowserGatewayApp({
       snapshotCacheRef.current.set(instanceId, {
         generation: selectedTabGenerationRef.current,
         snapshot: body.snapshot,
+        updatedAt: Date.now(),
       });
       setOwnerSnapshotRevision((revision) => revision + 1);
       setComposerInjection({
@@ -6636,6 +6833,7 @@ export function BrowserGatewayApp({
       snapshotCacheRef.current.set(instanceId, {
         generation: selectedTabGenerationRef.current,
         snapshot: body.snapshot,
+        updatedAt: Date.now(),
       });
       setOwnerSnapshotRevision((revision) => revision + 1);
       handleLogicalTabSelect(instanceId, nextWorkspace, nextTab);
@@ -6722,6 +6920,7 @@ export function BrowserGatewayApp({
       snapshotCacheRef.current.set(instanceId, {
         generation: selectedTabGenerationRef.current,
         snapshot: body.snapshot,
+        updatedAt: Date.now(),
       });
       setOwnerSnapshotRevision((revision) => revision + 1);
       if (wasSelected) {
@@ -7087,6 +7286,7 @@ export function BrowserGatewayApp({
           snapshotCacheRef.current.set(selection.instanceId, {
             ...cached,
             snapshot: rebindLogicalTabSnapshot(cached.snapshot, next),
+            updatedAt: Date.now(),
           });
           setOwnerSnapshotRevision((revision) => revision + 1);
         }
@@ -7122,10 +7322,13 @@ export function BrowserGatewayApp({
   };
 
   const handleShowHistory = (): void => {
-    setShowHistory((prev) => !prev);
+    const next = !showHistory;
+    setShowHistory(next);
     setShowAskAgentMemory(false);
     setSessionHistoryError(null);
-    void fetchSessions();
+    if (next && isAskAgentSelected) {
+      void fetchSessions();
+    }
   };
 
   const handleShowAskAgentMemory = (): void => {
@@ -7234,6 +7437,7 @@ export function BrowserGatewayApp({
             snapshotCacheRef.current.set(selection.instanceId, {
               ...cached,
               snapshot: rebindLogicalTabSnapshot(cached.snapshot, next),
+              updatedAt: Date.now(),
             });
             setOwnerSnapshotRevision((revision) => revision + 1);
           }
@@ -8659,10 +8863,12 @@ export function BrowserGatewayApp({
         }
         return;
       case "environment":
+        if (environmentPanelOpen && !isAskAgentSelected) {
+          void fetchDebugInfo();
+        }
         setEnvironmentPanelOpen(true);
         setMemoryPanelOpen(false);
         setShowMcpStatus(false);
-        void fetchDebugInfo();
         return;
       case "memory":
         setEnvironmentPanelOpen(false);
@@ -8756,22 +8962,26 @@ export function BrowserGatewayApp({
     if (consumerShell && !streaming) void fetchSessions();
   }, [consumerShell, streaming, foreground?.sessionId]);
 
-  // The Assistant runs chats in the background: keep their status
-  // (working, needs you, new reply) current while the page is visible.
+  // Keep sidebar session status and titles current while visible (always polled
+  // for Assistant background chats, and polled while streaming or on refocus
+  // for Ask Agent).
   const fetchSessionsRef = useRef(fetchSessions);
   fetchSessionsRef.current = fetchSessions;
   useEffect(() => {
-    if (!consumerShell || product !== "assistant") return;
+    if (!consumerShell) return;
     const refresh = () => {
       if (document.visibilityState === "visible") {
         void fetchSessionsRef.current();
       }
     };
-    refresh();
-    const timer = window.setInterval(refresh, ASSISTANT_STATUS_REFRESH_MS);
+    const shouldPoll = product === "assistant" || streaming;
+    if (product === "assistant") refresh();
+    const timer = shouldPoll
+      ? window.setInterval(refresh, ASSISTANT_STATUS_REFRESH_MS)
+      : null;
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [consumerShell, product, streaming]);
@@ -9594,17 +9804,16 @@ export function BrowserGatewayApp({
       resyncVsCodeView();
       return;
     }
-    const polledWorkspace =
-      instanceOptionsRef.current.find(
-        (instance) => instance.instanceId === action.instanceId,
-      )?.chatWorkspace ?? null;
-    const cachedWorkspace =
-      snapshotCacheRef.current.get(action.instanceId)?.snapshot.session
-        .chatWorkspace ?? null;
+    const polledInstance = instanceOptionsRef.current.find(
+      (instance) => instance.instanceId === action.instanceId,
+    );
     const workspace =
-      selectedTabIdRef.current === action.instanceId
-        ? (cachedWorkspace ?? polledWorkspace)
-        : (polledWorkspace ?? cachedWorkspace);
+      resolveInstanceChatWorkspace(
+        polledInstance?.chatWorkspace,
+        polledInstance?.lastSeenAt,
+        snapshotCacheRef.current.get(action.instanceId),
+        selectedTabIdRef.current === action.instanceId,
+      ) ?? null;
     if (action.action === "select") {
       const tab =
         action.tabId && workspace
@@ -9667,13 +9876,12 @@ export function BrowserGatewayApp({
       ? JSON.stringify(
           instanceOptions.map((instance): WorkspaceTabGroup => {
             const instanceStatus = getInstanceStatus(instance);
-            const cachedWorkspace = snapshotCacheRef.current.get(
-              instance.instanceId,
-            )?.snapshot.session.chatWorkspace;
-            const workspace =
-              instance.instanceId === selectedInstanceId
-                ? (cachedWorkspace ?? instance.chatWorkspace)
-                : (instance.chatWorkspace ?? cachedWorkspace);
+            const workspace = resolveInstanceChatWorkspace(
+              instance.chatWorkspace,
+              instance.lastSeenAt,
+              snapshotCacheRef.current.get(instance.instanceId),
+              instance.instanceId === selectedInstanceId,
+            );
             const tabs = workspace ? selectableLogicalTabs(workspace) : [];
             const activeInstance = instance.instanceId === selectedInstanceId;
             const disconnected = instance.disconnectedAt !== undefined;
@@ -9757,6 +9965,12 @@ export function BrowserGatewayApp({
         return;
       }
       const data = event.data as { type?: unknown; groups?: unknown } | null;
+      if (data?.type === WORKSPACE_MAIN_INTERACTION_MESSAGE) {
+        if (window.innerWidth <= 720) {
+          setDesktopSidebarOpen(false);
+        }
+        return;
+      }
       if (
         data?.type !== WORKSPACE_TABS_MESSAGE ||
         !isWorkspaceTabGroups(data.groups)
@@ -10352,13 +10566,12 @@ export function BrowserGatewayApp({
           )}
           {instanceOptions.map((instance) => {
             const instanceStatus = getInstanceStatus(instance);
-            const cachedWorkspace = snapshotCacheRef.current.get(
-              instance.instanceId,
-            )?.snapshot.session.chatWorkspace;
-            const workspace =
-              instance.instanceId === selectedInstanceId
-                ? (cachedWorkspace ?? instance.chatWorkspace)
-                : (instance.chatWorkspace ?? cachedWorkspace);
+            const workspace = resolveInstanceChatWorkspace(
+              instance.chatWorkspace,
+              instance.lastSeenAt,
+              snapshotCacheRef.current.get(instance.instanceId),
+              instance.instanceId === selectedInstanceId,
+            );
             const tabs = workspace ? selectableLogicalTabs(workspace) : [];
             const activeInstance = instance.instanceId === selectedInstanceId;
             if (!workspace || tabs.length === 0) {
@@ -10532,6 +10745,14 @@ export function BrowserGatewayApp({
 
       <main
         ref={browserLayoutRef}
+        onClickCapture={() => {
+          if (browserWorkspaceFrame) {
+            window.parent.postMessage(
+              { type: WORKSPACE_MAIN_INTERACTION_MESSAGE },
+              window.location.origin,
+            );
+          }
+        }}
         aria-label={
           consumerShell
             ? desktopRemoteSelected
@@ -10665,9 +10886,20 @@ export function BrowserGatewayApp({
         <section
           class="browser-main"
           style={desktopRemoteSelected ? { display: "none" } : undefined}
+          onClickCapture={() => {
+            if (
+              browserShell &&
+              desktopSidebarOpen &&
+              window.innerWidth <= 720
+            ) {
+              setDesktopSidebarOpen(false);
+            }
+          }}
         >
           <PaneCard fill className="chat-pane-card">
-            <div class="pane-body browser-chat-pane chat-container">
+            <div
+              class={`pane-body browser-chat-pane chat-container${composerCollapsed ? " browser-chat-composer-collapsed-pane" : ""}`}
+            >
               {transcriptView?.visible && (
                 <BrowserBackgroundTranscript
                   task={transcriptView.task}
@@ -12415,321 +12647,379 @@ export function BrowserGatewayApp({
                 )}
               </ChatActivityShelf>
               {!mobileReviewOpen && (
-                <div class="browser-chat-composer">
-                  <InputArea
-                    onSend={handleSend}
-                    sendAcceptanceScope={
-                      isAskAgentSelected ? foreground?.sessionId : undefined
-                    }
-                    onDraftChanged={() => {
-                      askAgentSendTransportRef.current.discardDraft();
-                    }}
-                    voiceInput={voiceInput}
-                    placeholder={
-                      isAskAgentSelected ? productCopy.placeholder : undefined
-                    }
-                    contextMode={
-                      visibleQuestion && activeQuestionContextMode
-                        ? ({
-                            key: `${visibleQuestion.id}:${activeQuestionContextMode.questionId}`,
-                            questionId: activeQuestionContextMode.questionId,
-                            title: "Adding context to agent question",
-                            placeholder:
-                              "Add details, paste a screenshot, or attach supporting files…",
-                            initialText: activeQuestionContextMode.initialText,
-                            focusComposer:
-                              activeQuestionContextMode.focusComposer,
-                            initialAttachments:
-                              activeQuestionAttachments[
-                                activeQuestionContextMode.questionId
-                              ]?.paths,
-                            initialMedia:
-                              activeQuestionAttachments[
-                                activeQuestionContextMode.questionId
-                              ]?.media,
-                            onSubmit: (
-                              text,
-                              paths,
-                              _displayText,
-                              _slashLabel,
-                              media,
-                            ) => {
-                              activeQuestionContextMode.onCommit(text);
-                              setQuestionAttachments((current) => ({
-                                requestId: visibleQuestion.id,
-                                values: {
-                                  ...(current?.requestId === visibleQuestion.id
-                                    ? current.values
-                                    : {}),
-                                  [activeQuestionContextMode.questionId]: {
-                                    paths,
-                                    media: media ?? [],
+                <div
+                  ref={composerRef}
+                  class={`browser-chat-composer${composerCollapsed ? " browser-chat-composer-collapsed" : ""}`}
+                >
+                  <div class="browser-chat-composer-toggle-row">
+                    <button
+                      class="browser-chat-composer-toggle"
+                      type="button"
+                      aria-expanded={!composerCollapsed}
+                      aria-controls="browser-chat-composer-body"
+                      aria-label={
+                        composerCollapsed ? "Show composer" : "Hide composer"
+                      }
+                      title={
+                        composerCollapsed ? "Show composer" : "Hide composer"
+                      }
+                      onClick={() => {
+                        setComposerCollapsed((collapsed) => {
+                          const next = !collapsed;
+                          if (!next) {
+                            requestAnimationFrame(() => {
+                              composerRef.current
+                                ?.querySelector<HTMLTextAreaElement>("textarea")
+                                ?.focus();
+                            });
+                          }
+                          return next;
+                        });
+                      }}
+                    >
+                      <i
+                        class={`codicon ${composerCollapsed ? "codicon-chevron-up" : "codicon-chevron-down"}`}
+                        aria-hidden="true"
+                      />
+                      {composerCollapsed && <span>Show composer</span>}
+                    </button>
+                  </div>
+                  <div
+                    id="browser-chat-composer-body"
+                    class="browser-chat-composer-body"
+                    hidden={composerCollapsed}
+                  >
+                    <InputArea
+                      onSend={handleSend}
+                      sendAcceptanceScope={
+                        isAskAgentSelected ? foreground?.sessionId : undefined
+                      }
+                      onDraftChanged={() => {
+                        askAgentSendTransportRef.current.discardDraft();
+                      }}
+                      voiceInput={voiceInput}
+                      placeholder={
+                        isAskAgentSelected ? productCopy.placeholder : undefined
+                      }
+                      contextMode={
+                        visibleQuestion && activeQuestionContextMode
+                          ? ({
+                              key: `${visibleQuestion.id}:${activeQuestionContextMode.questionId}`,
+                              questionId: activeQuestionContextMode.questionId,
+                              title: "Adding context to agent question",
+                              placeholder:
+                                "Add details, paste a screenshot, or attach supporting files…",
+                              initialText:
+                                activeQuestionContextMode.initialText,
+                              focusComposer:
+                                activeQuestionContextMode.focusComposer,
+                              initialAttachments:
+                                activeQuestionAttachments[
+                                  activeQuestionContextMode.questionId
+                                ]?.paths,
+                              initialMedia:
+                                activeQuestionAttachments[
+                                  activeQuestionContextMode.questionId
+                                ]?.media,
+                              onSubmit: (
+                                text,
+                                paths,
+                                _displayText,
+                                _slashLabel,
+                                media,
+                              ) => {
+                                activeQuestionContextMode.onCommit(text);
+                                setQuestionAttachments((current) => ({
+                                  requestId: visibleQuestion.id,
+                                  values: {
+                                    ...(current?.requestId ===
+                                    visibleQuestion.id
+                                      ? current.values
+                                      : {}),
+                                    [activeQuestionContextMode.questionId]: {
+                                      paths,
+                                      media: media ?? [],
+                                    },
                                   },
-                                },
-                              }));
-                            },
-                            onCancel: () => setQuestionContextMode(null),
-                            content: (
-                              <QuestionCard
-                                key={`${snapshotOriginRef.current.tabId}:${visibleQuestion.id}:composer`}
-                                id={visibleQuestion.id}
-                                context={visibleQuestion.context}
-                                questions={visibleQuestion.questions}
-                                backgroundTask={visibleQuestion.backgroundTask}
-                                modes={modes}
-                                onOpenFile={openFileHandler}
-                                attachmentCounts={Object.fromEntries(
-                                  Object.entries(activeQuestionAttachments).map(
-                                    ([questionId, value]) => [
+                                }));
+                              },
+                              onCancel: () => setQuestionContextMode(null),
+                              content: (
+                                <QuestionCard
+                                  key={`${snapshotOriginRef.current.tabId}:${visibleQuestion.id}:composer`}
+                                  id={visibleQuestion.id}
+                                  context={visibleQuestion.context}
+                                  questions={visibleQuestion.questions}
+                                  backgroundTask={
+                                    visibleQuestion.backgroundTask
+                                  }
+                                  modes={modes}
+                                  onOpenFile={openFileHandler}
+                                  attachmentCounts={Object.fromEntries(
+                                    Object.entries(
+                                      activeQuestionAttachments,
+                                    ).map(([questionId, value]) => [
                                       questionId,
                                       value.paths.length + value.media.length,
-                                    ],
-                                  ),
-                                )}
-                                integratedComposer
-                                onComposerStateChange={(next) =>
-                                  setQuestionContextMode((current) =>
-                                    current?.requestId === visibleQuestion.id &&
-                                    current.state.revision === next.revision &&
-                                    current.state.questionId === next.questionId
-                                      ? current
-                                      : {
-                                          requestId: visibleQuestion.id,
-                                          state: next,
-                                        },
-                                  )
-                                }
-                                remoteProgress={
-                                  remoteQuestionProgress &&
-                                  remoteQuestionProgress.id ===
-                                    visibleQuestion.id
-                                    ? {
-                                        step: remoteQuestionProgress.step,
-                                        answers: remoteQuestionProgress.answers,
-                                        notes: remoteQuestionProgress.notes,
-                                      }
-                                    : null
-                                }
-                                onProgressChange={(progress) => {
-                                  setLocalQuestionProgress({
-                                    id: visibleQuestion.id,
-                                    ...progress,
-                                  });
-                                  browserVscodeApi.postMessage({
-                                    command: "agentQuestionProgress",
-                                    id: visibleQuestion.id,
-                                    step: progress.step,
-                                    answers: progress.answers,
-                                    notes: progress.notes,
-                                    origin: questionProgressOriginRef.current,
-                                    originTabId:
-                                      snapshotOriginRef.current.tabId,
-                                  });
-                                }}
-                                onSubmit={(
-                                  id,
-                                  answers,
-                                  notes,
-                                  currentAttachments,
-                                ) => {
-                                  const attachmentsByQuestion =
-                                    currentAttachments
-                                      ? {
-                                          ...activeQuestionAttachments,
-                                          [currentAttachments.questionId]: {
-                                            paths: currentAttachments.paths,
-                                            media: currentAttachments.media,
+                                    ]),
+                                  )}
+                                  integratedComposer
+                                  onComposerStateChange={(next) =>
+                                    setQuestionContextMode((current) =>
+                                      current?.requestId ===
+                                        visibleQuestion.id &&
+                                      current.state.revision ===
+                                        next.revision &&
+                                      current.state.questionId ===
+                                        next.questionId
+                                        ? current
+                                        : {
+                                            requestId: visibleQuestion.id,
+                                            state: next,
                                           },
+                                    )
+                                  }
+                                  remoteProgress={
+                                    remoteQuestionProgress &&
+                                    remoteQuestionProgress.id ===
+                                      visibleQuestion.id
+                                      ? {
+                                          step: remoteQuestionProgress.step,
+                                          answers:
+                                            remoteQuestionProgress.answers,
+                                          notes: remoteQuestionProgress.notes,
                                         }
-                                      : activeQuestionAttachments;
-                                  const attachments = Object.fromEntries(
-                                    Object.entries(
-                                      attachmentsByQuestion,
-                                    ).flatMap(([questionId, value]) => {
-                                      const items = [
-                                        ...value.paths.map((path) => ({
-                                          kind: "file" as const,
-                                          name:
-                                            path.split(/[\\/]/).pop() || path,
-                                          path,
-                                        })),
-                                        ...value.media.map((media) => ({
-                                          kind: media.kind,
-                                          name: media.name,
-                                          mimeType: media.mimeType,
-                                          base64: media.base64,
-                                        })),
-                                      ];
-                                      return items.length > 0
-                                        ? [[questionId, items]]
-                                        : [];
-                                    }),
-                                  );
-                                  setLocalDismissedQuestionId(id);
-                                  setQuestionContextMode(null);
-                                  setQuestionAttachments(null);
-                                  setLocalQuestionProgress(null);
-                                  browserVscodeApi.postMessage({
-                                    command: "agentQuestionResponse",
+                                      : null
+                                  }
+                                  onProgressChange={(progress) => {
+                                    setLocalQuestionProgress({
+                                      id: visibleQuestion.id,
+                                      ...progress,
+                                    });
+                                    browserVscodeApi.postMessage({
+                                      command: "agentQuestionProgress",
+                                      id: visibleQuestion.id,
+                                      step: progress.step,
+                                      answers: progress.answers,
+                                      notes: progress.notes,
+                                      origin: questionProgressOriginRef.current,
+                                      originTabId:
+                                        snapshotOriginRef.current.tabId,
+                                    });
+                                  }}
+                                  onSubmit={(
                                     id,
                                     answers,
                                     notes,
-                                    attachments,
-                                    originTabId:
-                                      snapshotOriginRef.current.tabId,
-                                  });
-                                }}
-                              />
-                            ),
-                            actions: {
-                              canGoBack: activeQuestionContextMode.canGoBack,
-                              onBack: activeQuestionContextMode.onBack,
-                              primaryLabel:
-                                activeQuestionContextMode.primaryLabel,
-                              primaryDisabled:
-                                activeQuestionContextMode.primaryDisabled,
-                              onPrimary: activeQuestionContextMode.onPrimary,
-                              hidePrimaryAction:
-                                activeQuestionContextMode.hidePrimaryAction,
-                            },
-                          } satisfies ComposerContextMode)
-                        : null
-                    }
-                    onInterject={
-                      !isAskAgentSelected || askAgentInterjectionAvailable
-                        ? handleInterject
-                        : undefined
-                    }
-                    onPolishPrompt={
-                      isAskAgentSelected ? undefined : handlePolishPrompt
-                    }
-                    onComposerEvent={
-                      isAskAgentSelected
-                        ? (event, fields) =>
-                            logAskAgentBrowserEvent(`composer.${event}`, fields)
-                        : undefined
-                    }
-                    onStop={handleStop}
-                    streaming={Boolean(streaming)}
-                    submitOnEnter={!mobileLayout && !touchInput}
-                    reasoningEffort={effectiveReasoningEffort}
-                    onSetReasoningEffort={handleSetReasoningEffort}
-                    serviceTier={effectiveServiceTier}
-                    onSetServiceTier={
-                      isAskAgentSelected || !foreground
-                        ? undefined
-                        : handleSetServiceTier
-                    }
-                    onExportTranscript={handleExportTranscript}
-                    hasMessages={messages.length > 0}
-                    vscodeApi={browserVscodeApi}
-                    injection={composerInjection}
-                    onInjectionConsumed={() => setComposerInjection(null)}
-                    slashCommands={slashCommands}
-                    mcpSessionId={
-                      selectedLogicalTabRef.current?.sessionId ?? selectedTabId
-                    }
-                    onExecuteBuiltinCommand={
-                      isAskAgentSelected
-                        ? handleAskAgentExecuteBuiltinCommand
-                        : handleExecuteBuiltinCommand
-                    }
-                    modes={isAskAgentSelected ? [] : composerModes}
-                    currentMode={foreground?.mode ?? "ask"}
-                    currentModel={foreground?.model ?? "ask-agent-unavailable"}
-                    currentCondenseThreshold={foreground?.condenseThreshold}
-                    availableModels={composerModels}
-                    onSwitchMode={
-                      isAskAgentSelected ? undefined : handleSwitchMode
-                    }
-                    onSelectModel={handleSelectModel}
-                    onSetCondenseThreshold={
-                      isAskAgentSelected
-                        ? undefined
-                        : handleSetCondenseThreshold
-                    }
-                    onResetCondenseThreshold={
-                      isAskAgentSelected
-                        ? undefined
-                        : handleResetCondenseThreshold
-                    }
-                    onSignIn={isAskAgentSelected ? undefined : handleSignIn}
-                    agentWriteApproval={
-                      isAskAgentSelected
-                        ? undefined
-                        : (foreground?.agentWriteApproval ?? "prompt")
-                    }
-                    onSetAgentWriteApproval={
-                      isAskAgentSelected ? undefined : handleSetWriteApproval
-                    }
-                    sessionApprovalMode={snapshot?.approvalMode}
-                    onSetSessionApprovalMode={
-                      assistantFleet && snapshot?.approvalMode
-                        ? handleSetSessionApprovalMode
-                        : undefined
-                    }
-                    commandApprovalPolicy={
-                      isAskAgentSelected
-                        ? askAgentCommandPolicy.approveForMe
-                          ? "approve-for-me"
-                          : "safe"
-                        : (foreground?.commandApprovalPolicy ?? "safe")
-                    }
-                    approveForMeTitles={
-                      isAskAgentSelected
-                        ? {
-                            on: "Approve for Me is on: commands and file edits in granted folders run without asking. They still run in the sandbox; agent instruction files, Prompt and Forbidden rules, internet destinations and full terminal access still ask.",
-                            off: "Run commands and file edits in granted folders without asking. They still run in the sandbox; agent instruction files, Prompt and Forbidden rules, internet destinations and full terminal access still ask. Can be turned on only on the computer running AgentLink.",
-                          }
-                        : undefined
-                    }
-                    configuredCommandApprovalPolicy={
-                      isAskAgentSelected
-                        ? "safe"
-                        : (foreground?.configuredCommandApprovalPolicy ??
-                          "safe")
-                    }
-                    onSetCommandApprovalPolicy={
-                      isAskAgentSelected
-                        ? (policy) =>
-                            void updateAskAgentCommandPolicy({
-                              kind: "approve-for-me",
-                              enabled: policy === "approve-for-me",
-                            })
-                        : handleSetCommandApprovalPolicy
-                    }
-                    autoContinueEnabled={
-                      isAskAgentSelected ? false : autoContinueEnabled
-                    }
-                    onToggleAutoContinue={
-                      isAskAgentSelected ? undefined : handleToggleAutoContinue
-                    }
-                    autoContinueStatus={
-                      isAskAgentSelected ? "" : autoContinueStatus
-                    }
-                    allowAttachments={!isAskAgentSelected}
-                    allowMediaPaste={true}
-                    mediaPickerSources={
-                      isAskAgentSelected && (mobileLayout || touchInput)
-                        ? ASK_AGENT_MOBILE_MEDIA_PICKER_SOURCES
-                        : undefined
-                    }
-                    allowUriAttachments={false}
-                    allowThinkingToggle={true}
-                    allowExportTranscript={isAskAgentSelected}
-                    allowFileMentions={!isAskAgentSelected}
-                    disabled={
-                      !isAskAgentSelected &&
-                      foreground?.project?.availability === "unavailable"
-                    }
-                    disabledReason={
-                      !isAskAgentSelected &&
-                      foreground?.project?.availability === "unavailable"
-                        ? `Project unavailable: ${foreground.project.displayName}`
-                        : undefined
-                    }
-                    sendBlockedReason={browserSendBlockedReason}
-                  />
+                                    currentAttachments,
+                                  ) => {
+                                    const attachmentsByQuestion =
+                                      currentAttachments
+                                        ? {
+                                            ...activeQuestionAttachments,
+                                            [currentAttachments.questionId]: {
+                                              paths: currentAttachments.paths,
+                                              media: currentAttachments.media,
+                                            },
+                                          }
+                                        : activeQuestionAttachments;
+                                    const attachments = Object.fromEntries(
+                                      Object.entries(
+                                        attachmentsByQuestion,
+                                      ).flatMap(([questionId, value]) => {
+                                        const items = [
+                                          ...value.paths.map((path) => ({
+                                            kind: "file" as const,
+                                            name:
+                                              path.split(/[\\/]/).pop() || path,
+                                            path,
+                                          })),
+                                          ...value.media.map((media) => ({
+                                            kind: media.kind,
+                                            name: media.name,
+                                            mimeType: media.mimeType,
+                                            base64: media.base64,
+                                          })),
+                                        ];
+                                        return items.length > 0
+                                          ? [[questionId, items]]
+                                          : [];
+                                      }),
+                                    );
+                                    setLocalDismissedQuestionId(id);
+                                    setQuestionContextMode(null);
+                                    setQuestionAttachments(null);
+                                    setLocalQuestionProgress(null);
+                                    browserVscodeApi.postMessage({
+                                      command: "agentQuestionResponse",
+                                      id,
+                                      answers,
+                                      notes,
+                                      attachments,
+                                      originTabId:
+                                        snapshotOriginRef.current.tabId,
+                                    });
+                                  }}
+                                />
+                              ),
+                              actions: {
+                                canGoBack: activeQuestionContextMode.canGoBack,
+                                onBack: activeQuestionContextMode.onBack,
+                                primaryLabel:
+                                  activeQuestionContextMode.primaryLabel,
+                                primaryDisabled:
+                                  activeQuestionContextMode.primaryDisabled,
+                                onPrimary: activeQuestionContextMode.onPrimary,
+                                hidePrimaryAction:
+                                  activeQuestionContextMode.hidePrimaryAction,
+                              },
+                            } satisfies ComposerContextMode)
+                          : null
+                      }
+                      onInterject={
+                        !isAskAgentSelected || askAgentInterjectionAvailable
+                          ? handleInterject
+                          : undefined
+                      }
+                      onPolishPrompt={
+                        isAskAgentSelected ? undefined : handlePolishPrompt
+                      }
+                      onComposerEvent={
+                        isAskAgentSelected
+                          ? (event, fields) =>
+                              logAskAgentBrowserEvent(
+                                `composer.${event}`,
+                                fields,
+                              )
+                          : undefined
+                      }
+                      onStop={handleStop}
+                      streaming={Boolean(streaming)}
+                      submitOnEnter={!mobileLayout && !touchInput}
+                      reasoningEffort={effectiveReasoningEffort}
+                      onSetReasoningEffort={handleSetReasoningEffort}
+                      serviceTier={effectiveServiceTier}
+                      onSetServiceTier={
+                        isAskAgentSelected || !foreground
+                          ? undefined
+                          : handleSetServiceTier
+                      }
+                      onExportTranscript={handleExportTranscript}
+                      hasMessages={messages.length > 0}
+                      vscodeApi={browserVscodeApi}
+                      injection={composerInjection}
+                      onInjectionConsumed={() => setComposerInjection(null)}
+                      slashCommands={slashCommands}
+                      mcpSessionId={
+                        selectedLogicalTabRef.current?.sessionId ??
+                        selectedTabId
+                      }
+                      onExecuteBuiltinCommand={
+                        isAskAgentSelected
+                          ? handleAskAgentExecuteBuiltinCommand
+                          : handleExecuteBuiltinCommand
+                      }
+                      modes={isAskAgentSelected ? [] : composerModes}
+                      currentMode={foreground?.mode ?? "ask"}
+                      currentModel={
+                        foreground?.model ?? "ask-agent-unavailable"
+                      }
+                      currentCondenseThreshold={foreground?.condenseThreshold}
+                      availableModels={composerModels}
+                      onSwitchMode={
+                        isAskAgentSelected ? undefined : handleSwitchMode
+                      }
+                      onSelectModel={handleSelectModel}
+                      onSetCondenseThreshold={
+                        isAskAgentSelected
+                          ? undefined
+                          : handleSetCondenseThreshold
+                      }
+                      onResetCondenseThreshold={
+                        isAskAgentSelected
+                          ? undefined
+                          : handleResetCondenseThreshold
+                      }
+                      onSignIn={isAskAgentSelected ? undefined : handleSignIn}
+                      agentWriteApproval={
+                        isAskAgentSelected
+                          ? undefined
+                          : (foreground?.agentWriteApproval ?? "prompt")
+                      }
+                      onSetAgentWriteApproval={
+                        isAskAgentSelected ? undefined : handleSetWriteApproval
+                      }
+                      sessionApprovalMode={snapshot?.approvalMode}
+                      onSetSessionApprovalMode={
+                        assistantFleet && snapshot?.approvalMode
+                          ? handleSetSessionApprovalMode
+                          : undefined
+                      }
+                      commandApprovalPolicy={
+                        isAskAgentSelected
+                          ? askAgentCommandPolicy.approveForMe
+                            ? "approve-for-me"
+                            : "safe"
+                          : (foreground?.commandApprovalPolicy ?? "safe")
+                      }
+                      approveForMeTitles={
+                        isAskAgentSelected
+                          ? {
+                              on: "Approve for Me is on: commands and file edits in granted folders run without asking. They still run in the sandbox; agent instruction files, Prompt and Forbidden rules, internet destinations and full terminal access still ask.",
+                              off: "Run commands and file edits in granted folders without asking. They still run in the sandbox; agent instruction files, Prompt and Forbidden rules, internet destinations and full terminal access still ask. Can be turned on only on the computer running AgentLink.",
+                            }
+                          : undefined
+                      }
+                      configuredCommandApprovalPolicy={
+                        isAskAgentSelected
+                          ? "safe"
+                          : (foreground?.configuredCommandApprovalPolicy ??
+                            "safe")
+                      }
+                      onSetCommandApprovalPolicy={
+                        isAskAgentSelected
+                          ? (policy) =>
+                              void updateAskAgentCommandPolicy({
+                                kind: "approve-for-me",
+                                enabled: policy === "approve-for-me",
+                              })
+                          : handleSetCommandApprovalPolicy
+                      }
+                      autoContinueEnabled={
+                        isAskAgentSelected ? false : autoContinueEnabled
+                      }
+                      onToggleAutoContinue={
+                        isAskAgentSelected
+                          ? undefined
+                          : handleToggleAutoContinue
+                      }
+                      autoContinueStatus={
+                        isAskAgentSelected ? "" : autoContinueStatus
+                      }
+                      allowAttachments={!isAskAgentSelected}
+                      allowMediaPaste={true}
+                      mediaPickerSources={
+                        isAskAgentSelected && (mobileLayout || touchInput)
+                          ? ASK_AGENT_MOBILE_MEDIA_PICKER_SOURCES
+                          : undefined
+                      }
+                      allowUriAttachments={false}
+                      allowThinkingToggle={true}
+                      allowExportTranscript={isAskAgentSelected}
+                      allowFileMentions={!isAskAgentSelected}
+                      disabled={
+                        !isAskAgentSelected &&
+                        foreground?.project?.availability === "unavailable"
+                      }
+                      disabledReason={
+                        !isAskAgentSelected &&
+                        foreground?.project?.availability === "unavailable"
+                          ? `Project unavailable: ${foreground.project.displayName}`
+                          : undefined
+                      }
+                      sendBlockedReason={browserSendBlockedReason}
+                    />
+                  </div>
                 </div>
               )}
             </div>

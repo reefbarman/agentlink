@@ -19,6 +19,7 @@ import {
   BROWSER_GATEWAY_DATA_PLANE_LIMITS,
   browserGatewayDetailResponseByteLimit,
 } from "../dataPlane/limits.js";
+import { writeCompressedResponse } from "../httpCompression.js";
 import { readBoundedBody, readJsonBody } from "../nodeHttpPrimitives.js";
 import type { HelperLifecycleCoordinator } from "./HelperLifecycleCoordinator.js";
 import type { InternalDataPlaneRouteHandler } from "./helperRouteFamilies.js";
@@ -664,10 +665,8 @@ function writeJson(
   payload: unknown,
 ): void {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
+  writeCompressedResponse(res, status, body, {
     "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
   });
-  res.end(body);
 }

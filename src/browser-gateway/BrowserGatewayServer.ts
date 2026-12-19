@@ -19,6 +19,7 @@ import {
   clearBrowserGatewayDiscovery,
   writeBrowserGatewayDiscovery,
 } from "./browserGatewayDiscovery.js";
+import { writeCompressedResponse } from "./httpCompression.js";
 import type { BrowserGatewayDataPlaneMode } from "./browserGatewayDataPlaneMode.js";
 import {
   getBrowserGatewayRegistryPath,
@@ -3649,10 +3650,9 @@ export class BrowserGatewayServer implements vscode.Disposable {
     status: number,
     body: unknown,
   ): void {
-    res.writeHead(status, {
+    writeCompressedResponse(res, status, JSON.stringify(body), {
       "Content-Type": "application/json",
     });
-    res.end(JSON.stringify(body));
   }
 }
 

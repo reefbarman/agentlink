@@ -2017,7 +2017,9 @@ describe("BrowserGatewayHelper proxy routing", () => {
     );
     expect(iconResponse.ok).toBe(true);
     expect(iconResponse.headers.get("content-type")).toBe("image/png");
-    expect(iconResponse.headers.get("cache-control")).toBe("no-cache");
+    expect(iconResponse.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
     expect(iconResponse.headers.get("x-agentlink-helper-version")).toBe(
       "test version/with spaces",
     );
@@ -2029,7 +2031,9 @@ describe("BrowserGatewayHelper proxy routing", () => {
     expect(svgIconResponse.headers.get("content-type")).toBe(
       "image/svg+xml; charset=utf-8",
     );
-    expect(svgIconResponse.headers.get("cache-control")).toBe("no-cache");
+    expect(svgIconResponse.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
 
     const manifestResponse = await fetch(
       `${helperBase}/site.webmanifest?v=${encodedVersion}`,
@@ -2062,13 +2066,26 @@ describe("BrowserGatewayHelper proxy routing", () => {
       `${helperBase}/browser-gateway.js?v=${encodedVersion}`,
     );
     expect(scriptResponse.ok).toBe(true);
-    expect(scriptResponse.headers.get("cache-control")).toBe("no-cache");
+    expect(scriptResponse.headers.get("cache-control")).toBe(
+      "public, max-age=31536000, immutable",
+    );
     expect(scriptResponse.headers.get("x-agentlink-helper-version")).toBe(
       "test version/with spaces",
     );
     expect(scriptResponse.headers.get("etag")).toBe(
       '"test version/with spaces:dist/browser-gateway.js"',
     );
+
+    const notModifiedResponse = await fetch(
+      `${helperBase}/browser-gateway.js`,
+      {
+        headers: {
+          "If-None-Match": '"test version/with spaces:dist/browser-gateway.js"',
+        },
+      },
+    );
+    expect(notModifiedResponse.status).toBe(304);
+    expect(notModifiedResponse.headers.get("cache-control")).toBe("no-cache");
 
     const chunkResponse = await fetch(
       `${helperBase}/browser-gateway-chunks/mermaid-ABC123.js`,
@@ -5301,7 +5318,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
         signal,
         onDelta,
       }: Parameters<BrowserGatewayAskAgentModelClient["complete"]>[0]) => {
-        signalFromCall = signal;
+        signalFromCall ??= signal;
         onDelta?.("Partial response");
         resolveStarted?.();
         return await new Promise<string>((_resolve, reject) => {
@@ -5476,7 +5493,10 @@ describe("BrowserGatewayHelper proxy routing", () => {
       ]),
     );
     expect(signalFromCall?.aborted).toBe(true);
-    const stopPublication = publications.at(-1);
+    const stopSerialized = JSON.stringify(stopBody.snapshot);
+    const stopPublication = publications.find(
+      (publication) => publication.serialized === stopSerialized,
+    );
     expect(publications.length).toBeGreaterThan(1);
     expect(
       publications.every(
@@ -5488,7 +5508,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
       ),
     ).toBe(true);
     expect(stopPublication?.snapshot).toEqual(stopBody.snapshot);
-    expect(stopPublication?.serialized).toBe(JSON.stringify(stopBody.snapshot));
+    expect(stopPublication?.serialized).toBe(stopSerialized);
     expect(stopPublication?.revision).toBeGreaterThan(1);
 
     const sendResponse = await sendPromise;
@@ -13906,5 +13926,137 @@ describe("BrowserGatewayHelper proxy routing", () => {
     }
 
     await fs.rm(extensionRootPath, { recursive: true, force: true });
+  });
+
+  it("coalesces concurrent and burst /api/instances fan-out requests", async () => {
+    let statusRequests = 0;
+    let releaseStatus!: () => void;
+    let firstStatusStarted!: () => void;
+    const statusGate = new Promise<void>((resolve) => {
+      releaseStatus = resolve;
+    });
+    const statusStarted = new Promise<void>((resolve) => {
+      firstStatusStarted = resolve;
+    });
+
+    const upstream = http.createServer((req, res) => {
+      const url = req.url ?? "/";
+      if (url === "/health") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ status: "ok" }));
+        return;
+      }
+      if (url === "/api/instance-status") {
+        statusRequests += 1;
+        if (statusRequests === 1) {
+          firstStatusStarted();
+          void statusGate.then(() => {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ kind: "idle", label: "Idle" }));
+          });
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ kind: "idle", label: "Idle" }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    servers.push(upstream);
+
+    await new Promise<void>((resolve) =>
+      upstream.listen(0, "127.0.0.1", resolve),
+    );
+    const upstreamPort = (upstream.address() as { port: number }).port;
+    const instanceId = `instance-coalesce-${Date.now()}`;
+    const registryDir = path.join(os.homedir(), ".agentlink");
+    const registryPath = path.join(registryDir, "browser-gateways.json");
+    await fs.mkdir(registryDir, { recursive: true });
+    await fs.writeFile(
+      registryPath,
+      JSON.stringify([
+        {
+          instanceId,
+          workspaceName: "Coalesce Workspace",
+          workspacePath: "/tmp/coalesce",
+          pid: process.pid,
+          port: upstreamPort,
+          url: `http://127.0.0.1:${upstreamPort}`,
+          protocolVersion: 1,
+          authToken: "token-coalesce",
+          startedAt: new Date().toISOString(),
+        },
+      ]),
+      "utf-8",
+    );
+
+    const extensionRootPath = await makeExtensionRoot();
+    const helperServer = http.createServer();
+    servers.push(helperServer);
+    const options: HelperRuntimeOptions = {
+      port: 0,
+      helperVersion: "test-version",
+      idleShutdownMs: 120_000,
+      extensionRootPath,
+    };
+    helper = await createIsolatedHelper(options, helperServer);
+    helperServer.on("request", helper.handleRequest);
+    await helper.start();
+    const helperPort = (helperServer.address() as { port: number }).port;
+    const helperBase = `http://127.0.0.1:${helperPort}`;
+
+    try {
+      const root = await fetch(`${helperBase}/`);
+      expect(root.ok).toBe(true);
+      const cookie = String(
+        root.headers.get("set-cookie")?.split(";")[0] ?? "",
+      );
+
+      const firstPromise = fetch(
+        `${helperBase}/api/instances?instanceId=${encodeURIComponent(instanceId)}`,
+        { headers: { Cookie: cookie } },
+      );
+      await statusStarted;
+      const secondPromise = fetch(`${helperBase}/api/instances`, {
+        headers: { Cookie: cookie },
+      });
+      releaseStatus();
+
+      const [firstRes, secondRes] = await Promise.all([
+        firstPromise,
+        secondPromise,
+      ]);
+      expect(firstRes.ok).toBe(true);
+      expect(secondRes.ok).toBe(true);
+      const firstBody = (await firstRes.json()) as {
+        currentInstanceId: string;
+        instances: Array<{ instanceId: string; status?: { kind: string } }>;
+      };
+      const secondBody = (await secondRes.json()) as {
+        currentInstanceId: string;
+        instances: Array<{ instanceId: string; status?: { kind: string } }>;
+      };
+      expect(firstBody.currentInstanceId).toBe(instanceId);
+      expect(
+        firstBody.instances.find((item) => item.instanceId === instanceId)
+          ?.status?.kind,
+      ).toBe("idle");
+      expect(
+        secondBody.instances.find((item) => item.instanceId === instanceId)
+          ?.status?.kind,
+      ).toBe("idle");
+      expect(statusRequests).toBe(1);
+
+      // Immediate burst request within TTL reuses the cached catalog without extra fan-out.
+      const thirdRes = await fetch(
+        `${helperBase}/api/instances?instanceId=${encodeURIComponent(instanceId)}`,
+        { headers: { Cookie: cookie } },
+      );
+      expect(thirdRes.ok).toBe(true);
+      expect(statusRequests).toBe(1);
+    } finally {
+      await fs.rm(extensionRootPath, { recursive: true, force: true });
+    }
   });
 });

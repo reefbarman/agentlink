@@ -1340,6 +1340,84 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     expect(parseBody).not.toHaveBeenCalled();
   });
 
+  it("slows and visibility-gates /api/product-updates polling", async () => {
+    vi.useFakeTimers();
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      document,
+      "visibilityState",
+    );
+    let visibilityState: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibilityState,
+    });
+    try {
+      const fetchMock = vi.mocked(globalThis.fetch);
+      const originalFetch = fetchMock.getMockImplementation()!;
+      let updateCalls = 0;
+      fetchMock.mockImplementation((input, init) => {
+        if (String(input).includes("/api/ask-agent/product-updates")) {
+          updateCalls += 1;
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        return originalFetch(input, init);
+      });
+
+      await act(async () => {
+        render(
+          h(BrowserGatewayApp, {
+            authToken: "test-token",
+            currentInstanceId: "",
+            workspaceName: "Ask Agent",
+            routeByInstance: true,
+          }),
+        );
+      });
+
+      // Hidden tab: no initial fetch and no background polling even after 10 minutes.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+      });
+      expect(updateCalls).toBe(0);
+
+      // Becoming visible triggers one fetch and arms the 5-minute interval.
+      visibilityState = "visible";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await Promise.resolve();
+      });
+      expect(updateCalls).toBe(1);
+
+      // Must not poll at the old 5s interval or within 4 minutes.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4 * 60_000);
+      });
+      expect(updateCalls).toBe(1);
+
+      // Polls once at the 5-minute mark.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(updateCalls).toBe(2);
+
+      // Hiding stops the timer: 10 more minutes triggers zero fetches.
+      visibilityState = "hidden";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+      });
+      expect(updateCalls).toBe(2);
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(document, "visibilityState", originalVisibility);
+      } else {
+        delete (document as { visibilityState?: DocumentVisibilityState })
+          .visibilityState;
+      }
+      vi.useRealTimers();
+    }
+  });
+
   it("forwards expanded Ask Agent tool details through the app's real provider and renderer", async () => {
     const source: TranscriptDisplayBlock = {
       type: "tool_call",
@@ -10614,11 +10692,16 @@ describe("BrowserGatewayApp /mcp behavior", () => {
       const fetchUrls = fetchMock.mock.calls.map(([input]) => String(input));
       expect(
         fetchUrls.some((url) =>
-          url.includes("/api/sessions?instanceId=instance-1"),
+          url.includes("/api/models?instanceId=instance-1"),
         ),
         fetchUrls.join("\n"),
       ).toBe(true);
     });
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input).includes("/api/sessions?instanceId=instance-1"),
+      ),
+    ).toBe(false);
 
     expect(
       screen

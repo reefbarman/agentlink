@@ -134,7 +134,7 @@ export interface RelayGatewayConnection {
     operationId?: string,
   ) => Promise<RelayCommandDispatchResult>;
   requestSessionDetail: (
-    request: RelaySessionDetailRequest,
+    request: RelaySessionDetailRequest & { signal?: AbortSignal },
   ) => Promise<RelaySessionDetailResponse | null>;
   /**
    * Discard the selected owner's cached state and rebuild it, asking VS Code
@@ -236,7 +236,7 @@ export function useRelayGatewayConnection(
 
   const requestSessionDetail = useCallback(
     async (
-      request: RelaySessionDetailRequest,
+      request: RelaySessionDetailRequest & { signal?: AbortSignal },
     ): Promise<RelaySessionDetailResponse | null> => {
       const current = latest.current;
       if (!current.enabled) return null;
@@ -251,16 +251,39 @@ export function useRelayGatewayConnection(
       if (
         !manager ||
         !owner ||
+        owner.status !== "connected" ||
         owner.instanceId !== request.instanceId ||
-        capability?.state !== "enabled" ||
-        !manager.isSubscribedTo(owner)
+        capability?.state !== "enabled"
       ) {
         return null;
       }
 
       const selectedTabId = current.selectedTabId;
       const selectedTabGeneration = current.selectedTabGeneration;
-      const result = await manager.requestSessionDetail(request);
+      if (!manager.isSubscribedTo(owner)) {
+        selectCurrentTab(manager, catalogRef.current, selectedTabId);
+        const subscribed = await manager.waitForSubscription(
+          owner,
+          request.signal,
+        );
+        if (!subscribed || request.signal?.aborted) return null;
+        const afterWaitOptions = latest.current;
+        const afterWaitOwner = resolveOwnerForTab(
+          catalogRef.current,
+          afterWaitOptions.selectedTabId,
+        );
+        if (
+          afterWaitOptions.selectedTabId !== selectedTabId ||
+          afterWaitOptions.selectedTabGeneration !== selectedTabGeneration ||
+          afterWaitOwner?.ownerId !== owner.ownerId ||
+          afterWaitOwner.ownerGenerationId !== owner.ownerGenerationId
+        ) {
+          return null;
+        }
+      }
+
+      const { signal: _signal, ...detailRequest } = request;
+      const result = await manager.requestSessionDetail(detailRequest);
       const latestOptions = latest.current;
       const latestOwner = resolveOwnerForTab(
         catalogRef.current,

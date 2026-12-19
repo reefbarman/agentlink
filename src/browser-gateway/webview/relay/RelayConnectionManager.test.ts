@@ -1327,4 +1327,71 @@ describe("RelayConnectionManager", () => {
     ).toHaveLength(1);
     manager.close();
   });
+
+  it("waitForSubscription resolves true when the subscription completes and false on switch or abort", async () => {
+    const sources: EventSourceFixture[] = [];
+    let resolveSubscription!: (value: Response) => void;
+    const fetch = vi.fn(
+      async () =>
+        await new Promise<Response>((resolve) => {
+          resolveSubscription = resolve;
+        }),
+    );
+    const manager = new RelayConnectionManager({
+      store: new RelayOwnerStore(),
+      eventSourceFactory: (url) => {
+        const source = new EventSourceFixture(url);
+        sources.push(source);
+        return source;
+      },
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    });
+
+    manager.selectOwner({ ownerId, ownerGenerationId });
+    manager.start();
+    sources[0]!.emit("hello", hello("connection-1"));
+
+    const abortController = new AbortController();
+    const abortedWait = manager.waitForSubscription(
+      { ownerId, ownerGenerationId },
+      abortController.signal,
+    );
+    const activeWait = manager.waitForSubscription({
+      ownerId,
+      ownerGenerationId,
+    });
+
+    abortController.abort();
+    await expect(abortedWait).resolves.toBe(false);
+
+    resolveSubscription(
+      jsonResponse(
+        {
+          ok: true,
+          protocolVersion: BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION,
+          helperGenerationId,
+          browserConnectionId: "connection-1",
+          subscriptionId: "sub-1",
+          ownerId,
+          ownerGenerationId,
+        },
+        202,
+      ),
+    );
+    await expect(activeWait).resolves.toBe(true);
+
+    // Already subscribed resolves true immediately.
+    await expect(
+      manager.waitForSubscription({ ownerId, ownerGenerationId }),
+    ).resolves.toBe(true);
+
+    // Switching away resolves pending waiters for the previous owner false.
+    const nextOwner = { ownerId: "owner-2", ownerGenerationId: "gen-2" };
+    manager.selectOwner(nextOwner);
+    const switchedWait = manager.waitForSubscription(nextOwner);
+    manager.selectOwner({ ownerId, ownerGenerationId });
+    await expect(switchedWait).resolves.toBe(false);
+
+    manager.close();
+  });
 });

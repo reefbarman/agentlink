@@ -40,12 +40,14 @@ export interface GatewaySnapshotConnectionOptions<TSnapshot, TCapability> {
     instanceId: string,
     askAgentSelected: boolean,
   ) => Promise<unknown>;
-  fetchSessions: (
+  fetchSessions?: (
     instanceId: string,
     askAgentSelected: boolean,
   ) => Promise<unknown>;
-  fetchDebugInfo: (instanceId: string) => Promise<unknown>;
+  fetchDebugInfo?: (instanceId: string) => Promise<unknown>;
   fetchInstances: (options?: { commitSelection?: boolean }) => Promise<unknown>;
+  isPollingActive?: () => boolean;
+  instancePollIntervalMs?: number;
   observeConnection?: (
     observation: GatewaySnapshotConnectionObservation,
   ) => void;
@@ -73,9 +75,9 @@ export function useGatewaySnapshotConnection<TSnapshot, TCapability>(
     fetchModes,
     fetchModels,
     fetchSlashCommands,
-    fetchSessions,
-    fetchDebugInfo,
     fetchInstances,
+    isPollingActive,
+    instancePollIntervalMs = 2_000,
     observeConnection,
     now = Date.now,
   } = options;
@@ -279,22 +281,42 @@ export function useGatewaySnapshotConnection<TSnapshot, TCapability>(
     }, 500);
     // Workspace modes and slash commands defer until the first snapshot supplies
     // an explicit project ID; Ask Agent remains projectless and loads immediately.
+    // Session history and debug info defer until their panels are opened.
     void fetchModes(instanceId);
     void fetchModels(instanceId, askAgentSelected);
     void fetchSlashCommands(instanceId, askAgentSelected);
-    if (!askAgentSelected) {
-      void fetchSessions(instanceId, false);
-      void fetchDebugInfo(instanceId);
-    }
-    void fetchInstances();
-    instanceRefreshTimer = setInterval(() => {
+    const refreshInstancesIfVisible = () => {
+      if (isPollingActive && !isPollingActive()) {
+        return;
+      }
+      if (
+        typeof document === "undefined" ||
+        document.visibilityState === "visible"
+      ) {
+        void fetchInstances();
+      }
+    };
+    if (!isPollingActive || isPollingActive()) {
       void fetchInstances();
-    }, 5_000);
+    }
+    instanceRefreshTimer = setInterval(
+      refreshInstancesIfVisible,
+      instancePollIntervalMs,
+    );
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", refreshInstancesIfVisible);
+    }
 
     return () => {
       closed = true;
       if (instanceRefreshTimer) {
         clearInterval(instanceRefreshTimer);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener(
+          "visibilitychange",
+          refreshInstancesIfVisible,
+        );
       }
       if (streamCoalesceTimer !== undefined) {
         clearTimeout(streamCoalesceTimer);

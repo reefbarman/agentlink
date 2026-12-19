@@ -169,6 +169,14 @@ import {
   renderBrowserGatewayIndexHtml,
   renderBrowserGatewayPairingHtml,
 } from "../browserGatewayPages.js";
+import {
+  COMPRESSION_MIN_BYTES,
+  compressBuffer,
+  ifNoneMatchMatches,
+  isCompressibleContentType,
+  negotiateContentEncoding,
+  writeCompressedResponse,
+} from "../httpCompression.js";
 import type { UserQuestion as Question } from "@agentlink/protocol/structured-question";
 import type { ChatMessage } from "@agentlink/protocol/chat-transcript";
 import type {
@@ -748,13 +756,11 @@ function writeJson(
   extraHeaders: http.OutgoingHttpHeaders = {},
 ): void {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
+  writeCompressedResponse(res, status, body, {
     "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
     ...extraHeaders,
   });
-  res.end(body);
 }
 
 function assertSuccessfulAskAgentCommand(
@@ -828,12 +834,11 @@ function writeHtml(
   body: string,
   headers: http.OutgoingHttpHeaders = {},
 ): void {
-  res.writeHead(status, {
+  writeCompressedResponse(res, status, body, {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
     ...headers,
   });
-  res.end(body);
 }
 
 function isLoopbackAddress(addr: string | undefined): boolean {
@@ -1104,8 +1109,45 @@ type AskAgentAcknowledgement = {
   readonly payload: unknown;
 };
 
+type CachedStaticAsset = {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly raw: Buffer;
+  br?: Buffer;
+  gzip?: Buffer;
+};
+
+type InstanceStatusSnapshot = {
+  status: BrowserGatewayInstanceStatusSummary;
+  chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
+};
+
+type InstancesCatalogSnapshot = {
+  readonly registeredInstances: BrowserGatewayInstanceRecord[];
+  readonly visibleRegisteredInstances: BrowserGatewayInstanceRecord[];
+  readonly visibleHealthyInstances: BrowserGatewayInstanceRecord[];
+  readonly healthyInstances: BrowserGatewayInstanceRecord[];
+  readonly enrichedInstances: BrowserGatewayInstanceListItem[];
+  readonly dataPlaneMode: BrowserGatewayDataPlaneMode;
+};
+
+const INSTANCES_CATALOG_CACHE_TTL_MS = 1_000;
+
 export class BrowserGatewayHelper {
   private readonly startedAt = new Date();
+  private readonly staticAssetCache = new Map<string, CachedStaticAsset>();
+  private readonly instancesCatalogCacheTtlMs: number;
+  private instancesCatalogGeneration = 0;
+  private instancesCatalogInFlight: Promise<InstancesCatalogSnapshot> | null =
+    null;
+  private instancesCatalogCache: {
+    snapshot: InstancesCatalogSnapshot;
+    cachedAt: number;
+  } | null = null;
+  private readonly instanceStatusInFlight = new Map<
+    string,
+    Promise<InstanceStatusSnapshot | undefined>
+  >();
   private readonly startedAtMs = this.startedAt.getTime();
   private readonly browserBootstrapToken = randomUUID();
   private readonly clientSharedSecret = randomUUID();
@@ -1336,8 +1378,11 @@ export class BrowserGatewayHelper {
       beforeAskAgentSnapshotPublish?: (
         publication: AskAgentControllerPublication,
       ) => void | Promise<void>;
+      instancesCatalogCacheTtlMs?: number;
     } = {},
   ) {
+    this.instancesCatalogCacheTtlMs =
+      injectables.instancesCatalogCacheTtlMs ?? INSTANCES_CATALOG_CACHE_TTL_MS;
     this.lifecycle = new HelperLifecycleCoordinator({
       server,
       shutdownTimeoutMs: options.shutdownTimeoutMs,
@@ -2089,36 +2134,49 @@ export class BrowserGatewayHelper {
         return this.handleRootRequest(req, requestUrl, res);
       case "browserGatewayJs":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/browser-gateway.js",
           "text/javascript; charset=utf-8",
           res,
         );
       case "browserGatewayCss":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/browser-gateway.css",
           "text/css; charset=utf-8",
           res,
         );
       case "browserGatewayMonacoJs":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/browser-gateway-monaco.js",
           "text/javascript; charset=utf-8",
           res,
         );
       case "browserGatewayMonacoCss":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/browser-gateway-monaco.css",
           "text/css; charset=utf-8",
           res,
         );
       case "browserGatewayNotificationsWorker":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/browser-gateway-notifications.js",
           "text/javascript; charset=utf-8",
           res,
+          "no-cache",
         );
       case "browserGatewayChunk":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           `dist${pathname}`,
           "text/javascript; charset=utf-8",
           res,
@@ -2126,32 +2184,42 @@ export class BrowserGatewayHelper {
         );
       case "monacoWorker":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           `dist/${pathname.slice(1)}`,
           "text/javascript; charset=utf-8",
           res,
         );
       case "monacoWorkerMap":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           `dist/${pathname.slice(1)}`,
           "application/json; charset=utf-8",
           res,
         );
       case "codiconCss":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/codicon.css",
           "text/css; charset=utf-8",
           res,
         );
       case "codiconFont":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "dist/codicon.ttf",
           "font/ttf",
           res,
         );
       case "appIcon":
-        return this.handleAppIconRequest(res);
+        return this.handleAppIconRequest(req, requestUrl, res);
       case "appIconSvg":
         return this.handleStaticAssetRequest(
+          req,
+          requestUrl,
           "media/agentlink-terminal.svg",
           "image/svg+xml; charset=utf-8",
           res,
@@ -2349,10 +2417,13 @@ export class BrowserGatewayHelper {
     void this.recordDeviceActivity(auth);
   }
 
-  private async handleInstancesRequest(
-    requestUrl: URL,
-    res: http.ServerResponse,
-  ): Promise<void> {
+  private invalidateInstancesCatalogCache(): void {
+    this.instancesCatalogGeneration += 1;
+    this.instancesCatalogCache = null;
+    this.instancesCatalogInFlight = null;
+  }
+
+  private async loadInstancesCatalog(): Promise<InstancesCatalogSnapshot> {
     const { registered: registeredInstances, healthy: healthyInstances } =
       await listCheckedBrowserGatewayInstances();
     const coreOwners = this.coreOwnerRegistry.list(Date.now());
@@ -2366,18 +2437,75 @@ export class BrowserGatewayHelper {
     const visibleHealthyInstances = healthyInstances.filter((instance) =>
       visibleInstanceIds.has(instance.instanceId),
     );
+    const enrichedInstances = await this.buildInstanceListItems(
+      visibleRegisteredInstances,
+    );
+    const dataPlaneMode = this.resolveEffectiveDataPlaneModeFromInstances(
+      visibleRegisteredInstances,
+    );
+    return {
+      registeredInstances,
+      visibleRegisteredInstances,
+      visibleHealthyInstances,
+      healthyInstances,
+      enrichedInstances,
+      dataPlaneMode,
+    };
+  }
+
+  private async getInstancesCatalog(): Promise<InstancesCatalogSnapshot> {
+    if (
+      this.instancesCatalogCache &&
+      this.instancesCatalogCacheTtlMs > 0 &&
+      Date.now() - this.instancesCatalogCache.cachedAt <
+        this.instancesCatalogCacheTtlMs
+    ) {
+      return this.instancesCatalogCache.snapshot;
+    }
+    if (this.instancesCatalogInFlight) {
+      return await this.instancesCatalogInFlight;
+    }
+    const generation = this.instancesCatalogGeneration;
+    const inFlight = this.loadInstancesCatalog()
+      .then((snapshot) => {
+        if (
+          this.instancesCatalogGeneration === generation &&
+          this.instancesCatalogCacheTtlMs > 0
+        ) {
+          this.instancesCatalogCache = {
+            snapshot,
+            cachedAt: Date.now(),
+          };
+        }
+        return snapshot;
+      })
+      .finally(() => {
+        if (this.instancesCatalogInFlight === inFlight) {
+          this.instancesCatalogInFlight = null;
+        }
+      });
+    this.instancesCatalogInFlight = inFlight;
+    return await inFlight;
+  }
+
+  private async handleInstancesRequest(
+    requestUrl: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    const {
+      registeredInstances,
+      visibleRegisteredInstances,
+      visibleHealthyInstances,
+      healthyInstances,
+      enrichedInstances,
+      dataPlaneMode,
+    } = await this.getInstancesCatalog();
     const requestedInstanceId = requestUrl.searchParams
       .get("instanceId")
       ?.trim();
     const selectedInstance = this.selectInstance(
       visibleHealthyInstances,
       requestedInstanceId,
-    );
-    const enrichedInstances = await this.buildInstanceListItems(
-      visibleRegisteredInstances,
-    );
-    const dataPlaneMode = this.resolveEffectiveDataPlaneModeFromInstances(
-      visibleRegisteredInstances,
     );
     logHelper(
       `/api/instances requestedInstanceId=${requestedInstanceId || "none"} selected=${selectedInstance?.instanceId ?? "none"} registered=${registeredInstances.length} visible=${visibleRegisteredInstances.length} healthy=${healthyInstances.length} registeredIds=${registeredInstances.map((instance) => instance.instanceId).join(",") || "none"}`,
@@ -12011,17 +12139,26 @@ export class BrowserGatewayHelper {
     );
   }
 
-  private async fetchInstanceStatus(
+  private fetchInstanceStatus(
     instance: BrowserGatewayInstanceRecord,
-  ): Promise<
-    | {
-        status: BrowserGatewayInstanceStatusSummary;
-        chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
+  ): Promise<InstanceStatusSnapshot | undefined> {
+    const key = `${instance.instanceId}:${instance.pid}:${instance.port}:${instance.startedAt}`;
+    const existing = this.instanceStatusInFlight.get(key);
+    if (existing) return existing;
+    const request = this.fetchInstanceStatusUncached(instance).finally(() => {
+      if (this.instanceStatusInFlight.get(key) === request) {
+        this.instanceStatusInFlight.delete(key);
       }
-    | undefined
-  > {
+    });
+    this.instanceStatusInFlight.set(key, request);
+    return request;
+  }
+
+  private async fetchInstanceStatusUncached(
+    instance: BrowserGatewayInstanceRecord,
+  ): Promise<InstanceStatusSnapshot | undefined> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 750);
+    const timer = setTimeout(() => controller.abort(), 1_500);
     try {
       const response = await fetch(`${instance.url}/api/instance-status`, {
         headers: {
@@ -12125,6 +12262,7 @@ export class BrowserGatewayHelper {
 
       proxyReq.on("error", (error) => {
         invalidateBrowserGatewayInstanceHealth(instance.instanceId);
+        this.invalidateInstancesCatalogCache();
         if (!res.headersSent) {
           writeJson(res, 502, {
             error: "proxy_error",
@@ -12356,6 +12494,7 @@ export class BrowserGatewayHelper {
           ownerRegistration = this.coreOwnerRegistry.markDisconnected(
             body.ownerId.trim(),
           );
+          this.invalidateInstancesCatalogCache();
         }
       }
       this.lastLeaseActivityAtMs = Date.now();
@@ -12429,6 +12568,7 @@ export class BrowserGatewayHelper {
         registration.effectiveOwnerId,
         registration.registration.ownerGenerationId,
       );
+      this.invalidateInstancesCatalogCache();
       this.lastLeaseActivityAtMs = now;
       logHelper(
         `core-owner register requestedOwnerId=${registration.requestedOwnerId} effectiveOwnerId=${registration.effectiveOwnerId} resolution=${registration.resolution} generation=${registration.registration.ownerGenerationId} kind=${registration.registration.owner.ownerKind}`,
@@ -13690,24 +13830,18 @@ export class BrowserGatewayHelper {
     await writeBrowserGatewayHelperDiscovery(record);
   }
 
-  private async handleAppIconRequest(res: http.ServerResponse): Promise<void> {
-    try {
-      const iconPath = path.join(
-        this.options.extensionRootPath,
-        "media",
-        "icon.png",
-      );
-      const content = await fs.readFile(iconPath);
-      res.writeHead(200, {
-        "Content-Type": "image/png",
-        "Cache-Control": "no-cache",
-        ETag: JSON.stringify(`${this.options.helperVersion}:media/icon.png`),
-        "X-AgentLink-Helper-Version": this.options.helperVersion,
-      });
-      res.end(content);
-    } catch {
-      writeJson(res, 404, { error: "not_found" });
-    }
+  private async handleAppIconRequest(
+    req: http.IncomingMessage,
+    requestUrl: URL,
+    res: http.ServerResponse,
+  ): Promise<void> {
+    return this.handleStaticAssetRequest(
+      req,
+      requestUrl,
+      "media/icon.png",
+      "image/png",
+      res,
+    );
   }
 
   private handleWebManifestRequest(res: http.ServerResponse): void {
@@ -13745,21 +13879,82 @@ export class BrowserGatewayHelper {
   }
 
   private async handleStaticAssetRequest(
+    req: http.IncomingMessage,
+    requestUrl: URL,
     relativePath: string,
     contentType: string,
     res: http.ServerResponse,
-    cacheControl = "no-cache",
+    cacheControl?: string,
   ): Promise<void> {
+    const etag = JSON.stringify(
+      `${this.options.helperVersion}:${relativePath}`,
+    );
+    const effectiveCacheControl =
+      cacheControl ??
+      (requestUrl.searchParams.get("v") === this.options.helperVersion
+        ? "public, max-age=31536000, immutable"
+        : "no-cache");
+    const compressibleType = isCompressibleContentType(contentType);
+
+    if (ifNoneMatchMatches(req.headers["if-none-match"], etag)) {
+      const notModifiedHeaders: http.OutgoingHttpHeaders = {
+        "Cache-Control": effectiveCacheControl,
+        ETag: etag,
+        "X-AgentLink-Helper-Version": this.options.helperVersion,
+      };
+      if (compressibleType) {
+        notModifiedHeaders.Vary = "Accept-Encoding";
+      }
+      res.writeHead(304, notModifiedHeaders);
+      res.end();
+      return;
+    }
+
     try {
       const assetPath = path.join(this.options.extensionRootPath, relativePath);
-      const content = await fs.readFile(assetPath);
-      res.writeHead(200, {
+      const stat = await fs.stat(assetPath);
+      let entry = this.staticAssetCache.get(relativePath);
+      if (
+        !entry ||
+        entry.mtimeMs !== stat.mtimeMs ||
+        entry.size !== stat.size
+      ) {
+        const raw = await fs.readFile(assetPath);
+        entry = {
+          mtimeMs: stat.mtimeMs,
+          size: stat.size,
+          raw,
+        };
+        this.staticAssetCache.set(relativePath, entry);
+      }
+
+      const compressible =
+        compressibleType && entry.raw.byteLength >= COMPRESSION_MIN_BYTES;
+      const encoding = compressible
+        ? negotiateContentEncoding(req.headers["accept-encoding"])
+        : null;
+      let payload = entry.raw;
+      const responseHeaders: http.OutgoingHttpHeaders = {
         "Content-Type": contentType,
-        "Cache-Control": cacheControl,
-        ETag: JSON.stringify(`${this.options.helperVersion}:${relativePath}`),
+        "Cache-Control": effectiveCacheControl,
+        ETag: etag,
         "X-AgentLink-Helper-Version": this.options.helperVersion,
-      });
-      res.end(content);
+      };
+      if (compressible) {
+        responseHeaders.Vary = "Accept-Encoding";
+      }
+      if (encoding === "br") {
+        entry.br ??= compressBuffer(entry.raw, "br", { staticAsset: true });
+        payload = entry.br;
+        responseHeaders["Content-Encoding"] = "br";
+      } else if (encoding === "gzip") {
+        entry.gzip ??= compressBuffer(entry.raw, "gzip", { staticAsset: true });
+        payload = entry.gzip;
+        responseHeaders["Content-Encoding"] = "gzip";
+      }
+      responseHeaders["Content-Length"] = payload.byteLength;
+      res.writeHead(200, responseHeaders);
+      res.end(req.method === "HEAD" ? undefined : payload);
     } catch {
       writeJson(res, 404, { error: "not_found" });
     }

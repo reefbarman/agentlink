@@ -7,6 +7,7 @@ import {
   BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION,
   type BrowserGatewayOperationState,
 } from "../dataPlane/protocol.js";
+import { writeCompressedResponse } from "../httpCompression.js";
 import { readBoundedBody, readJsonBody } from "../nodeHttpPrimitives.js";
 import type { HelperLifecycleCoordinator } from "./HelperLifecycleCoordinator.js";
 import {
@@ -556,13 +557,11 @@ export class BrowserGatewayRelayRoutes {
       writeJson(res, 404, { error: "detail_not_found" });
       return;
     }
-    res.writeHead(200, {
+    writeCompressedResponse(res, 200, detail.content, {
       "Content-Type": detail.handle.mediaType ?? "application/octet-stream",
-      "Content-Length": detail.content.byteLength,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     });
-    res.end(detail.content);
   }
 
   private selectOwner(
@@ -1017,10 +1016,8 @@ function writeJson(
   payload: unknown,
 ): void {
   const body = JSON.stringify(payload);
-  res.writeHead(status, {
+  writeCompressedResponse(res, status, body, {
     "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
     "Cache-Control": "no-store",
   });
-  res.end(body);
 }

@@ -1516,6 +1516,38 @@
   margin-bottom: 22px;
 }
 
+.browser-shell.browser-shell-desktop .browser-chat-composer-collapsed {
+  margin-bottom: 12px;
+}
+
+.browser-shell.browser-shell-desktop
+  .browser-chat-composer:not(.browser-chat-composer-collapsed)
+  .browser-chat-composer-toggle-row {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 0;
+}
+
+.browser-shell.browser-shell-desktop
+  .browser-chat-composer:not(.browser-chat-composer-collapsed)
+  .browser-chat-composer-toggle {
+  min-height: 18px;
+  padding: 0 10px;
+  background: var(--ag-panel);
+  border-color: #ffffff14;
+}
+
+.browser-shell.browser-shell-desktop
+  .browser-chat-composer-collapsed
+  .browser-chat-composer-toggle {
+  border-color: #ffffff18;
+  background: var(--ag-panel);
+  box-shadow: 0 6px 20px #00000030;
+}
+
 /*
  * Chat Activity Shelf: a soft tray that tucks behind the top edge of the
  * composer instead of a full-width strip stacked on top of it. The tray
@@ -1530,6 +1562,20 @@
   box-sizing: border-box;
   margin-bottom: calc(var(--desktop-shelf-tuck) * -1);
   padding: 0 var(--desktop-shelf-inset) var(--desktop-shelf-tuck);
+}
+
+.browser-shell.browser-shell-desktop
+  .browser-chat-composer-collapsed-pane
+  .chat-activity-shelf {
+  margin-bottom: 6px;
+  padding-bottom: 0;
+}
+
+.browser-shell.browser-shell-desktop
+  .browser-chat-composer-collapsed-pane
+  .chat-activity-shelf::before {
+  border-bottom: 1px solid #ffffff12;
+  border-radius: 18px;
 }
 
 .browser-shell.browser-shell-desktop .chat-activity-shelf::before {
@@ -2017,8 +2063,14 @@ body.desktop-sidebar-resizing iframe {
 
 /* Keep the pane painted to the bottom. The inset replaces the normal composer
    padding when it is larger, rather than adding a second gap below it. */
-.browser-shell-workspace-frame .browser-chat-composer > .input-area {
+.browser-shell-workspace-frame .browser-chat-composer .input-area {
   padding-bottom: max(12px, var(--browser-safe-area-bottom, 0px));
+}
+
+.browser-shell-workspace-frame
+  .browser-chat-composer-collapsed
+  .browser-chat-composer-toggle-row {
+  padding-bottom: max(6px, var(--browser-safe-area-bottom, 0px));
 }
 
 .browser-shell-workspace-frame .chat-header {
