@@ -185,7 +185,6 @@ import type {
   RevertPreview,
 } from "./CheckpointManager.js";
 import type {
-  PromptResponse,
   RequestPermissionRequest,
   RequestPermissionResponse,
   SessionUpdate,
@@ -194,6 +193,11 @@ import type {
   ToolCallStatus,
   ToolKind,
 } from "@agentclientprotocol/sdk" with { "resolution-mode": "import" };
+// ACP SDK 2.x moved PromptResponse.usage into the unstable schema. Agents
+// still send it and the SDK passes prompt responses through unvalidated.
+import type { PromptResponse } from "@agentclientprotocol/sdk/unstable" with {
+  "resolution-mode": "import",
+};
 import {
   isAcpBackgroundAgentReference,
   normalizeBackgroundAgentSettings,
