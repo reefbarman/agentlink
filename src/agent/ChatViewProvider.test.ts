@@ -8644,6 +8644,25 @@ describe("ChatViewProvider session state sync", () => {
         message: "Which colour?",
       });
     });
+
+    it("adds the host's focus link as openUrl", async () => {
+      const { provider, notifyAttentionHook, finishTurn } = await setup({
+        status: "completed",
+        source: "tool",
+      });
+      provider.setAttentionOpenUrlProvider(
+        (sessionId) =>
+          `vscode://agentlink.agentlink/focus-session?session=${sessionId}`,
+      );
+      finishTurn();
+      expect(notifyAttentionHook).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notificationType: "idle_prompt",
+          openUrl:
+            "vscode://agentlink.agentlink/focus-session?session=foreground-1",
+        }),
+      );
+    });
   });
 
   it("posts the resolved background result on agentBgDone", async () => {

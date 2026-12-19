@@ -70,7 +70,7 @@ The observe-only `Notification` hook fires when AgentLink needs you, so a local 
 - `elicitation_dialog`: an `ask_user` question is waiting, including one escalated from a background agent.
 - `idle_prompt`: a chat turn has truly stopped and is waiting for your next message. It does not fire while Auto Continue is continuing, while queued messages will start another turn, or after you press Stop. Input adds `task_status` (`completed`, `waiting_for_user`, `blocked`, `cancelled`, or `null` when the agent set none).
 
-Every input also carries `session_id`, `cwd`, `model`, `title`, `message`, and `session_title`. The hook runs in the background with a default 5-second timeout (maximum 30), and its output never affects the session. For example, `~/.agentlink/hooks.json`:
+Every input also carries `session_id`, `cwd`, `model`, `title`, `message`, `session_title`, and `open_url`. Opening `open_url` (a `vscode://agentlink.agentlink/focus-session?...` link) focuses that chat and its pending approval or question. If another VS Code window owns the chat, AgentLink brings forward the window that has the chat's project folder open and focuses the chat there. The hook runs in the background with a default 5-second timeout (maximum 30), and its output never affects the session. For example, `~/.agentlink/hooks.json`:
 
 ```json
 {

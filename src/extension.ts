@@ -111,6 +111,12 @@ import { AgentPluginCatalog } from "./agent/AgentPluginCatalog.js";
 import { AgentPluginInstaller } from "./agent/AgentPluginInstaller.js";
 import { AgentPluginManagerHost } from "./agent/AgentPluginManagerHost.js";
 import { HookService } from "./agent/HookService.js";
+import {
+  buildFocusSessionLink,
+  FocusSessionLinkHandler,
+  parseFocusSessionLink,
+  type PendingFocusSessionRequest,
+} from "./agent/FocusSessionLinkHandler.js";
 import { getConfiguredBaseThresholdForModel } from "./agent/modelCondenseThresholds.js";
 import {
   getNewSessionMode,
@@ -3541,6 +3547,71 @@ export async function activate(
     // An optional Explorer integration must not prevent chat startup.
     log(`[checkpoints] Timeline registration failed: ${String(error)}`);
   }
+
+  // `vscode://agentlink.agentlink/focus-session?...` links, offered to
+  // Notification hooks as `open_url`. globalStorageUri is shared by every
+  // window of this profile, so it carries the cross-window hand-off.
+  const pendingFocusPath = path.join(
+    context.globalStorageUri.fsPath,
+    "pending-focus-session.json",
+  );
+  const focusSessionLinks = new FocusSessionLinkHandler({
+    ownsSession: (sessionId) => !!agentSessionManager.getSession(sessionId),
+    focusSession: (sessionId) =>
+      chatViewProvider.focusPendingInteraction(sessionId),
+    openFolderWindow: async (folder) => {
+      // Focuses the window that already has this folder open.
+      await vscode.commands.executeCommand(
+        "vscode.openFolder",
+        vscode.Uri.file(folder),
+        { forceNewWindow: true },
+      );
+    },
+    readPending: async () => {
+      try {
+        return JSON.parse(
+          await fs.promises.readFile(pendingFocusPath, "utf8"),
+        ) as PendingFocusSessionRequest;
+      } catch {
+        return undefined;
+      }
+    },
+    writePending: async (request) => {
+      await fs.promises.mkdir(path.dirname(pendingFocusPath), {
+        recursive: true,
+      });
+      await fs.promises.writeFile(pendingFocusPath, JSON.stringify(request));
+    },
+    clearPending: () => fs.promises.rm(pendingFocusPath, { force: true }),
+    log,
+  });
+  const resumePendingFocus = () =>
+    void focusSessionLinks.resumePending().catch((error) => {
+      log(`[focus-link] resume failed: ${String(error)}`);
+    });
+  context.subscriptions.push(
+    vscode.window.registerUriHandler({
+      handleUri: (uri) => {
+        const request = parseFocusSessionLink(uri.path, uri.query);
+        if (!request) return;
+        void focusSessionLinks.handle(request).catch((error) => {
+          log(`[focus-link] failed: ${String(error)}`);
+        });
+      },
+    }),
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) resumePendingFocus();
+    }),
+  );
+  chatViewProvider.setAttentionOpenUrlProvider((sessionId) =>
+    buildFocusSessionLink({
+      scheme: vscode.env.uriScheme,
+      extensionId: context.extension.id,
+      sessionId,
+      folder: agentSessionManager.getSession(sessionId)?.projectScope?.rootPath,
+    }),
+  );
+  void chatTabStartupRestore.then(resumePendingFocus, () => undefined);
 
   void Promise.all([chatTabStartupRestore, chatViewProviderInitialization])
     .then(async () => {

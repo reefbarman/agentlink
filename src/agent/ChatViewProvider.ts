@@ -1560,6 +1560,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly browserSessionOwnerStateChangeEmitter =
     new vscode.EventEmitter<void>();
   /** Auto Continue is per session and shared by VS Code and the browser. */
+  private attentionOpenUrl:
+    | ((sessionId: string) => string | undefined)
+    | undefined;
   private readonly autoContinue = new SessionAutoContinueController({
     sendPrompt: (request) => this.sendAutoContinuePrompt(request),
     publish: (update) => this.publishAutoContinueState(update),
@@ -2291,6 +2294,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     showAlert: (message: string, command: vscode.Command) => vscode.Disposable,
   ): void {
     this.showPendingInteractionAlert = showAlert;
+  }
+
+  /** Builds the `open_url` a Notification hook can use to focus a session. */
+  setAttentionOpenUrlProvider(
+    provider: ((sessionId: string) => string | undefined) | undefined,
+  ): void {
+    this.attentionOpenUrl = provider;
   }
 
   setContextUsageTelemetry(
@@ -13182,7 +13192,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   ): void {
     try {
       const request = build();
-      if (request) this.sessionManager?.notifyAttentionHook(request);
+      if (!request) return;
+      const openUrl =
+        request.openUrl ?? this.attentionOpenUrl?.(request.sessionId);
+      this.sessionManager?.notifyAttentionHook(
+        openUrl ? { ...request, openUrl } : request,
+      );
     } catch (error) {
       this.log(`[hooks] Notification hook skipped: ${String(error)}`);
     }

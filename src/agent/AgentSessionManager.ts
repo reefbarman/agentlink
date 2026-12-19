@@ -563,6 +563,8 @@ export interface AttentionHookRequest {
   readonly taskStatus?: string | null;
   /** permission_prompt only: the approval category, e.g. command or write. */
   readonly approvalKind?: string;
+  /** Host link that focuses this session's chat when opened. */
+  readonly openUrl?: string;
 }
 
 export interface BtwQuestionOptions {
@@ -11408,6 +11410,7 @@ export class AgentSessionManager {
         ...(request.approvalKind
           ? { approval_kind: request.approvalKind }
           : {}),
+        ...(request.openUrl ? { open_url: request.openUrl } : {}),
       });
     })().catch((error: unknown) => {
       this.log?.(`[hooks] Notification hook failed: ${String(error)}`);

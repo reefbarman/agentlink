@@ -68,6 +68,7 @@ describe("AgentSessionManager.notifyAttentionHook", () => {
       title: "AgentLink finished",
       message: "Shipped the fix.",
       taskStatus: "completed",
+      openUrl: "vscode://agentlink.agentlink/focus-session?session=s1",
     });
 
     await vi.waitFor(() => expect(runs).toHaveLength(1));
@@ -87,6 +88,7 @@ describe("AgentSessionManager.notifyAttentionHook", () => {
       message: "Shipped the fix.",
       session_title: "Fix the lights",
       task_status: "completed",
+      open_url: "vscode://agentlink.agentlink/focus-session?session=s1",
     });
   });
 
