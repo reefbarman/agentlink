@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.129.1
+
+- build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)
+
 ## 1.129.0
 
 - `execute_command` no longer rejects a read-only `sed -n` pipeline as `sed -i` because a later command in the pipe has a flag such as `swiftc -swift-version`. Sandboxed `swiftc` typechecks that fail because Swift's macro plugins cannot start their own nested sandbox, and Terraform runs whose provider plugin cannot bind its Unix socket, now return the reviewed native retry option instead of only cascaded compiler or plugin errors.

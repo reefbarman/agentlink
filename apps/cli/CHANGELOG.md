@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.88.1
+
+- build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)
+
 ## 0.88.0
 
 - feat(sidebar): show feedback list only in the AgentLink project
