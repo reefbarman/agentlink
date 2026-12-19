@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.96.0
+
+- feat(background): route reviews at the foreground model's tier
+
 ## 0.95.0
 
 - feat(mcp): load workspace-approved server skills on demand

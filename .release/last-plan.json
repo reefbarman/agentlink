@@ -1,140 +1,118 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-  "createdAt": "2026-12-18T03:10:59.312Z",
+  "sourceSha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
+  "createdAt": "2026-12-19T00:57:16.643Z",
   "units": {
     "vscode": {
-      "published": "1.124.0",
-      "baselineRef": "v1.124.0",
-      "reserved": "1.124.0",
-      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
-      "changes": [".release/changes/mcp-skills.md"],
+      "published": "1.125.0",
+      "baselineRef": "v1.125.0",
+      "reserved": "1.125.0",
+      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
+      "changes": [".release/changes/same-tier-reviews.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.125.0",
+      "version": "1.126.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.125.0",
+      "tag": "v1.126.0",
       "notes": [
         {
-          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-          "subject": "feat(mcp): load workspace-approved server skills on demand",
+          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
+          "subject": "feat(background): route reviews at the foreground model's tier",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/mcp-skills.md",
+          "file": ".release/changes/same-tier-reviews.md",
           "breaking": false,
-          "note": "- Use **AgentLink: Manage MCP Skills** to choose skills from connected MCP servers for a trusted workspace. Chat loads instructions and supporting text on demand and checks that the files still match the version you approved."
+          "note": "- Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence."
         }
       ]
     },
     "desktop": {
-      "published": "0.122.0",
-      "baselineRef": "desktop-v0.122.0",
-      "reserved": "0.122.0",
-      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
-      "changes": [],
+      "published": "0.123.0",
+      "baselineRef": "desktop-v0.123.0",
+      "reserved": "0.123.0",
+      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
+      "changes": [".release/changes/same-tier-reviews.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.123.0",
+      "version": "0.124.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.123.0",
+      "tag": "desktop-v0.124.0",
       "notes": [
         {
-          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-          "subject": "feat(mcp): load workspace-approved server skills on demand",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.86.0",
-      "baselineRef": "cli-v0.86.0",
-      "reserved": "0.86.0",
-      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.87.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.87.0",
-      "notes": [
-        {
-          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-          "subject": "feat(mcp): load workspace-approved server skills on demand",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.66.1",
-      "baselineRef": "sdk-v0.66.1",
-      "reserved": "0.66.1",
-      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
-      "changes": [".release/changes/node-host-mcp-skills.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.67.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.67.0",
-      "notes": [
-        {
-          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-          "subject": "feat(mcp): load workspace-approved server skills on demand",
+          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
+          "subject": "feat(background): route reviews at the foreground model's tier",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/node-host-mcp-skills.md",
+          "file": ".release/changes/same-tier-reviews.md",
           "breaking": false,
-          "note": "- Node hosts can opt into MCP Skills with `enableSkills`, list manifests on connected servers and verify individual text files on demand. Hosts control which skills users approve."
+          "note": "- Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence."
         }
       ]
     },
+    "cli": {
+      "published": "0.87.0",
+      "baselineRef": "cli-v0.87.0",
+      "reserved": "0.87.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.67.0",
+      "baselineRef": "sdk-v0.67.0",
+      "reserved": "0.67.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
     "assistant": {
-      "published": "0.94.0",
-      "baselineRef": "assistant-v0.94.0",
-      "reserved": "0.94.0",
-      "commits": ["1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80"],
+      "published": "0.95.0",
+      "baselineRef": "assistant-v0.95.0",
+      "reserved": "0.95.0",
+      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.95.0",
+      "version": "0.96.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.95.0",
+      "tag": "assistant-v0.96.0",
       "notes": [
         {
-          "sha": "1ec5e1fe8e28d5714efa3c8e4ad49b5b36ce3a80",
-          "subject": "feat(mcp): load workspace-approved server skills on demand",
+          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
+          "subject": "feat(background): route reviews at the foreground model's tier",
           "breaking": false
         }
       ],

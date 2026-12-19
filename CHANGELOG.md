@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.126.0
+
+- Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence.
+
 ## 1.125.0
 
 - Use **AgentLink: Manage MCP Skills** to choose skills from connected MCP servers for a trusted workspace. Chat loads instructions and supporting text on demand and checks that the files still match the version you approved.
