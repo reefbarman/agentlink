@@ -1,123 +1,123 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "27098a3082ac25bab82d3b9a9672fe26038be954",
-  "createdAt": "2026-12-19T12:22:38.875Z",
+  "sourceSha": "62b551946c7a036756613cb3f795ee5ad7d05635",
+  "createdAt": "2026-12-19T12:50:55.822Z",
   "units": {
     "vscode": {
-      "published": "1.130.1",
-      "baselineRef": "v1.130.1",
-      "reserved": "1.130.1",
+      "published": "1.130.2",
+      "baselineRef": "v1.130.2",
+      "reserved": "1.130.2",
       "commits": [
-        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-        "27098a3082ac25bab82d3b9a9672fe26038be954"
+        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+        "62b551946c7a036756613cb3f795ee5ad7d05635"
       ],
       "changes": [
-        ".release/changes/web-fetch-cached-crawl-hint.md",
-        ".release/changes/web-search-multi-query-share.md",
-        ".release/changes/web-fetch-revert-url-encoding.md"
+        ".release/changes/browser-gateway-chat-efficiency.md",
+        ".release/changes/mcp-partial-reload.md",
+        ".release/changes/web-search-detect-location.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.130.2",
-      "effectiveBump": "patch",
+      "version": "1.131.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.130.2",
+      "tag": "v1.131.0",
       "notes": [
         {
-          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-          "subject": "fix(web): revert web_fetch URL percent-encoding",
+          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
           "breaking": false
         },
         {
-          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-          "subject": "fix(web): give each web_search query its share of results",
+          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+          "subject": "feat(web): detect approximate location from the system timezone",
           "breaking": false
         },
         {
-          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
-          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
+          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
+          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "file": ".release/changes/browser-gateway-chat-efficiency.md",
           "breaking": false,
-          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
+          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
         },
         {
-          "file": ".release/changes/web-search-multi-query-share.md",
+          "file": ".release/changes/mcp-partial-reload.md",
           "breaking": false,
-          "note": "- ChatGPT/Codex `web_search` with extra `queries` now shows results for every query. Previously the first query's results filled every slot, so a search for two topics could return nothing about the second."
+          "note": "- Editing one MCP server no longer restarts unrelated healthy connections in idle project hubs across VS Code windows."
         },
         {
-          "file": ".release/changes/web-fetch-revert-url-encoding.md",
+          "file": ".release/changes/web-search-detect-location.md",
           "breaking": false,
-          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
+          "note": "- ChatGPT/Codex web searches now use your country and timezone, worked out locally from your computer's timezone, so searches like \"weather this weekend\" return local results instead of US ones. Nothing is looked up online, and nothing is sent when the country can't be worked out. Fields you set in `agentlink.webAccess.approximateLocation` take priority. Turn it off with `agentlink.webAccess.detectApproximateLocation`."
         }
       ]
     },
     "desktop": {
-      "published": "0.128.1",
-      "baselineRef": "desktop-v0.128.1",
-      "reserved": "0.128.1",
+      "published": "0.128.2",
+      "baselineRef": "desktop-v0.128.2",
+      "reserved": "0.128.2",
       "commits": [
-        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-        "27098a3082ac25bab82d3b9a9672fe26038be954"
+        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+        "62b551946c7a036756613cb3f795ee5ad7d05635"
       ],
       "changes": [
-        ".release/changes/web-fetch-cached-crawl-hint.md",
-        ".release/changes/web-search-multi-query-share.md",
-        ".release/changes/web-fetch-revert-url-encoding.md"
+        ".release/changes/browser-gateway-chat-efficiency.md",
+        ".release/changes/mcp-partial-reload.md",
+        ".release/changes/web-search-detect-location.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.128.2",
-      "effectiveBump": "patch",
+      "version": "0.129.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.128.2",
+      "tag": "desktop-v0.129.0",
       "notes": [
         {
-          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-          "subject": "fix(web): revert web_fetch URL percent-encoding",
+          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
           "breaking": false
         },
         {
-          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-          "subject": "fix(web): give each web_search query its share of results",
+          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+          "subject": "feat(web): detect approximate location from the system timezone",
           "breaking": false
         },
         {
-          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
-          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
+          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
+          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "file": ".release/changes/browser-gateway-chat-efficiency.md",
           "breaking": false,
-          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
+          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
         },
         {
-          "file": ".release/changes/web-search-multi-query-share.md",
+          "file": ".release/changes/mcp-partial-reload.md",
           "breaking": false,
-          "note": "- ChatGPT/Codex `web_search` with extra `queries` now shows results for every query. Previously the first query's results filled every slot, so a search for two topics could return nothing about the second."
+          "note": "- Editing one MCP server no longer restarts unrelated healthy connections in idle project hubs across VS Code windows."
         },
         {
-          "file": ".release/changes/web-fetch-revert-url-encoding.md",
+          "file": ".release/changes/web-search-detect-location.md",
           "breaking": false,
-          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
+          "note": "- ChatGPT/Codex web searches now use your country and timezone, worked out locally from your computer's timezone, so searches like \"weather this weekend\" return local results instead of US ones. Nothing is looked up online, and nothing is sent when the country can't be worked out. Fields you set in `agentlink.webAccess.approximateLocation` take priority. Turn it off with `agentlink.webAccess.detectApproximateLocation`."
         }
       ]
     },
@@ -125,80 +125,94 @@
       "published": "0.89.1",
       "baselineRef": "cli-v0.89.1",
       "reserved": "0.89.1",
-      "commits": [],
+      "commits": ["aa06c5cc1e822eca185b989db2ddbba90f4d2542"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.90.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.90.0",
+      "notes": [
+        {
+          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+          "subject": "feat(web): detect approximate location from the system timezone",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.70.0",
       "baselineRef": "sdk-v0.70.0",
       "reserved": "0.70.0",
-      "commits": [],
+      "commits": ["aa06c5cc1e822eca185b989db2ddbba90f4d2542"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.101.0",
-      "baselineRef": "assistant-v0.101.0",
-      "reserved": "0.101.0",
-      "commits": [
-        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-        "27098a3082ac25bab82d3b9a9672fe26038be954"
-      ],
-      "changes": [
-        ".release/changes/web-fetch-cached-crawl-hint.md",
-        ".release/changes/web-fetch-revert-url-encoding.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.101.1",
-      "effectiveBump": "patch",
+      "version": "0.71.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.101.1",
+      "tag": "sdk-v0.71.0",
       "notes": [
         {
-          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
-          "subject": "fix(web): revert web_fetch URL percent-encoding",
+          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+          "subject": "feat(web): detect approximate location from the system timezone",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.101.1",
+      "baselineRef": "assistant-v0.101.1",
+      "reserved": "0.101.1",
+      "commits": [
+        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+        "62b551946c7a036756613cb3f795ee5ad7d05635"
+      ],
+      "changes": [".release/changes/browser-gateway-chat-efficiency.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.102.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.102.0",
+      "notes": [
+        {
+          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
+          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
           "breaking": false
         },
         {
-          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
-          "subject": "fix(web): give each web_search query its share of results",
+          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
+          "subject": "feat(web): detect approximate location from the system timezone",
           "breaking": false
         },
         {
-          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
-          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
+          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
+          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "file": ".release/changes/browser-gateway-chat-efficiency.md",
           "breaking": false,
-          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
-        },
-        {
-          "file": ".release/changes/web-fetch-revert-url-encoding.md",
-          "breaking": false,
-          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
+          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
         }
       ]
     }

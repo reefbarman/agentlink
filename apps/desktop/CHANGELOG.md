@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.129.0
+
+- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions.
+- Editing one MCP server no longer restarts unrelated healthy connections in idle project hubs across VS Code windows.
+- ChatGPT/Codex web searches now use your country and timezone, worked out locally from your computer's timezone, so searches like "weather this weekend" return local results instead of US ones. Nothing is looked up online, and nothing is sent when the country can't be worked out. Fields you set in `agentlink.webAccess.approximateLocation` take priority. Turn it off with `agentlink.webAccess.detectApproximateLocation`.
+
 ## 0.128.2
 
 - When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL.
