@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.129.0
+
+- `execute_command` no longer rejects a read-only `sed -n` pipeline as `sed -i` because a later command in the pipe has a flag such as `swiftc -swift-version`. Sandboxed `swiftc` typechecks that fail because Swift's macro plugins cannot start their own nested sandbox, and Terraform runs whose provider plugin cannot bind its Unix socket, now return the reviewed native retry option instead of only cascaded compiler or plugin errors.
+- `web_fetch` now percent-encodes characters such as `[`, `]`, `{` and `}` in a URL's path, query and fragment before opening it. Previously URLs like `?game_versions=["26.3"]` failed as not accessible with the Codex page reader.
+
 ## 1.128.0
 
 - `Notification` lifecycle hooks now receive an `open_url` link. Opening it focuses the chat that raised the notification and its pending approval or question, even when that chat is in a different VS Code window, so a notification can take you straight back to the right session.

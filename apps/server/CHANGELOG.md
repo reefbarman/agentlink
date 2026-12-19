@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.99.0
+
+- `web_fetch` now percent-encodes characters such as `[`, `]`, `{` and `}` in a URL's path, query and fragment before opening it. Previously URLs like `?game_versions=["26.3"]` failed as not accessible with the Codex page reader.
+
 ## 0.98.0
 
 - feat(hooks): add Notification lifecycle hook for attention events

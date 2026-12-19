@@ -1,148 +1,190 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
-  "createdAt": "2026-12-19T07:19:33.002Z",
+  "sourceSha": "e66edb7fb1d84249edf01bfa85119586b61cd189",
+  "createdAt": "2026-12-19T08:45:36.610Z",
   "units": {
     "vscode": {
-      "published": "1.127.1",
-      "baselineRef": "v1.127.1",
-      "reserved": "1.127.1",
+      "published": "1.128.0",
+      "baselineRef": "v1.128.0",
+      "reserved": "1.128.0",
       "commits": [
-        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
+        "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+        "e66edb7fb1d84249edf01bfa85119586b61cd189"
       ],
       "changes": [
-        ".release/changes/notification-open-url.md",
-        ".release/changes/notification-lifecycle-hook.md"
+        ".release/changes/execute-command-false-positives-and-sandbox-hints.md",
+        ".release/changes/web-fetch-encode-unsafe-url-characters.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.128.0",
+      "version": "1.129.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.128.0",
+      "tag": "v1.129.0",
       "notes": [
         {
-          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
+          "sha": "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+          "subject": "feat(sidebar): show feedback list only in the AgentLink project",
           "breaking": false
         },
         {
-          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
-          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
+          "sha": "e66edb7fb1d84249edf01bfa85119586b61cd189",
+          "subject": "fix: sed pipeline false positive, web_fetch URL encoding, swiftc/terraform sandbox hints",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/notification-open-url.md",
+          "file": ".release/changes/execute-command-false-positives-and-sandbox-hints.md",
           "breaking": false,
-          "note": "- `Notification` lifecycle hooks now receive an `open_url` link. Opening it focuses the chat that raised the notification and its pending approval or question, even when that chat is in a different VS Code window, so a notification can take you straight back to the right session."
+          "note": "- `execute_command` no longer rejects a read-only `sed -n` pipeline as `sed -i` because a later command in the pipe has a flag such as `swiftc -swift-version`. Sandboxed `swiftc` typechecks that fail because Swift's macro plugins cannot start their own nested sandbox, and Terraform runs whose provider plugin cannot bind its Unix socket, now return the reviewed native retry option instead of only cascaded compiler or plugin errors."
         },
         {
-          "file": ".release/changes/notification-lifecycle-hook.md",
+          "file": ".release/changes/web-fetch-encode-unsafe-url-characters.md",
           "breaking": false,
-          "note": "- Adds a `Notification` lifecycle hook so a local script can alert you when AgentLink needs you: `permission_prompt` when an approval is waiting, `elicitation_dialog` when a question is waiting, and `idle_prompt` when a chat has truly stopped (not while Auto Continue is still continuing, and never after you press Stop), with the final task status included. It uses the Claude Code-compatible event shape in `hooks.json`, so you can drive desktop alerts, lights or a webhook without anything device-specific in AgentLink."
+          "note": "- `web_fetch` now percent-encodes characters such as `[`, `]`, `{` and `}` in a URL's path, query and fragment before opening it. Previously URLs like `?game_versions=[\"26.3\"]` failed as not accessible with the Codex page reader."
         }
       ]
     },
     "desktop": {
-      "published": "0.125.0",
-      "baselineRef": "desktop-v0.125.0",
-      "reserved": "0.125.0",
+      "published": "0.126.0",
+      "baselineRef": "desktop-v0.126.0",
+      "reserved": "0.126.0",
       "commits": [
-        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
+        "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+        "e66edb7fb1d84249edf01bfa85119586b61cd189"
       ],
-      "changes": [],
+      "changes": [
+        ".release/changes/execute-command-false-positives-and-sandbox-hints.md",
+        ".release/changes/web-fetch-encode-unsafe-url-characters.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.126.0",
+      "version": "0.127.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.126.0",
+      "tag": "desktop-v0.127.0",
       "notes": [
         {
-          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
+          "sha": "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+          "subject": "feat(sidebar): show feedback list only in the AgentLink project",
           "breaking": false
         },
         {
-          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
-          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
+          "sha": "e66edb7fb1d84249edf01bfa85119586b61cd189",
+          "subject": "fix: sed pipeline false positive, web_fetch URL encoding, swiftc/terraform sandbox hints",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/execute-command-false-positives-and-sandbox-hints.md",
+          "breaking": false,
+          "note": "- `execute_command` no longer rejects a read-only `sed -n` pipeline as `sed -i` because a later command in the pipe has a flag such as `swiftc -swift-version`. Sandboxed `swiftc` typechecks that fail because Swift's macro plugins cannot start their own nested sandbox, and Terraform runs whose provider plugin cannot bind its Unix socket, now return the reviewed native retry option instead of only cascaded compiler or plugin errors."
+        },
+        {
+          "file": ".release/changes/web-fetch-encode-unsafe-url-characters.md",
+          "breaking": false,
+          "note": "- `web_fetch` now percent-encodes characters such as `[`, `]`, `{` and `}` in a URL's path, query and fragment before opening it. Previously URLs like `?game_versions=[\"26.3\"]` failed as not accessible with the Codex page reader."
+        }
+      ]
     },
     "cli": {
       "published": "0.87.1",
       "baselineRef": "cli-v0.87.1",
       "reserved": "0.87.1",
-      "commits": [],
+      "commits": ["a253aea81a2c76dd3dfbe4e749d8dbed243abb36"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.88.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.88.0",
+      "notes": [
+        {
+          "sha": "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+          "subject": "feat(sidebar): show feedback list only in the AgentLink project",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.67.1",
       "baselineRef": "sdk-v0.67.1",
       "reserved": "0.67.1",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.97.1",
-      "baselineRef": "assistant-v0.97.1",
-      "reserved": "0.97.1",
-      "commits": [
-        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
-      ],
+      "commits": ["a253aea81a2c76dd3dfbe4e749d8dbed243abb36"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.98.0",
+      "version": "0.68.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.98.0",
+      "tag": "sdk-v0.68.0",
       "notes": [
         {
-          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
-          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
-          "breaking": false
-        },
-        {
-          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
-          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
+          "sha": "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+          "subject": "feat(sidebar): show feedback list only in the AgentLink project",
           "breaking": false
         }
       ],
       "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.98.0",
+      "baselineRef": "assistant-v0.98.0",
+      "reserved": "0.98.0",
+      "commits": [
+        "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+        "e66edb7fb1d84249edf01bfa85119586b61cd189"
+      ],
+      "changes": [".release/changes/web-fetch-encode-unsafe-url-characters.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.99.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.99.0",
+      "notes": [
+        {
+          "sha": "a253aea81a2c76dd3dfbe4e749d8dbed243abb36",
+          "subject": "feat(sidebar): show feedback list only in the AgentLink project",
+          "breaking": false
+        },
+        {
+          "sha": "e66edb7fb1d84249edf01bfa85119586b61cd189",
+          "subject": "fix: sed pipeline false positive, web_fetch URL encoding, swiftc/terraform sandbox hints",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/web-fetch-encode-unsafe-url-characters.md",
+          "breaking": false,
+          "note": "- `web_fetch` now percent-encodes characters such as `[`, `]`, `{` and `}` in a URL's path, query and fragment before opening it. Previously URLs like `?game_versions=[\"26.3\"]` failed as not accessible with the Codex page reader."
+        }
+      ]
     }
   }
 }

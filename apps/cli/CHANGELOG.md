@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.88.0
+
+- feat(sidebar): show feedback list only in the AgentLink project
+
 ## 0.87.1
 
 - build(deps): apply the minor-and-patch group (dependabot #45)
