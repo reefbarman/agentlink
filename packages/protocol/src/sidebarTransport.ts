@@ -52,6 +52,8 @@ export type WriteApprovalMode = "prompt" | "session" | "project" | "global";
 export interface SidebarState {
   masterBypass: boolean;
   hasWorkspace: boolean;
+  /** True when a workspace folder is the AgentLink source repository. */
+  isAgentLinkProject?: boolean;
   writeApproval?: WriteApprovalMode;
   globalCommandRules?: CommandRule[];
   projectCommandRules?: CommandRule[];

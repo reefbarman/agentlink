@@ -112,7 +112,7 @@ export function App({ vscodeApi }: AppProps) {
       <TrustedPaths state={state.sidebar} postCommand={postCommand} />
       <TrustedCommands state={state.sidebar} postCommand={postCommand} />
       <ActivityShortcuts postCommand={postCommand} />
-      {__DEV_BUILD__ && (
+      {__DEV_BUILD__ && state.sidebar.isAgentLinkProject && (
         <FeedbackList
           entries={state.feedbackEntries}
           postCommand={postCommand}

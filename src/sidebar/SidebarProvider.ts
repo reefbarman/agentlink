@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -30,6 +31,22 @@ import { withPrimaryEditorColumn } from "../util/editorPlacement.js";
 
 export type { SidebarState };
 
+/** True when any folder is the AgentLink extension's own source checkout. */
+export function isAgentLinkProject(folderPaths: readonly string[]): boolean {
+  return folderPaths.some((folderPath) => {
+    try {
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(folderPath, "package.json"), "utf8"),
+      ) as { name?: unknown; publisher?: unknown };
+      return (
+        manifest.name === "agentlink" && manifest.publisher === "agentlink"
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 export class SidebarProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "agentLink.statusView";
 
@@ -44,6 +61,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     | undefined;
   private toolCallTracker: AgentToolCallTracker | undefined;
   private activeToolCalls: TrackedCallInfo[] = [];
+  private agentLinkProjectCache: { key: string; value: boolean } | undefined;
   private log: (msg: string) => void;
 
   constructor(
@@ -84,10 +102,25 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       type: "updateToolCalls",
       calls: this.activeToolCalls,
     });
-    // Refresh feedback alongside tool activity in development builds.
-    if (__DEV_BUILD__) {
+    // Refresh feedback alongside tool activity in development builds, only
+    // when the AgentLink project itself is open (where the list is shown).
+    if (__DEV_BUILD__ && this.isAgentLinkWorkspace()) {
       this.refreshFeedback();
     }
+  }
+
+  private isAgentLinkWorkspace(): boolean {
+    const folderPaths = (vscode.workspace.workspaceFolders ?? []).map(
+      (folder) => folder.uri.fsPath,
+    );
+    const key = folderPaths.join("\n");
+    if (this.agentLinkProjectCache?.key !== key) {
+      this.agentLinkProjectCache = {
+        key,
+        value: isAgentLinkProject(folderPaths),
+      };
+    }
+    return this.agentLinkProjectCache.value;
   }
 
   private refreshFeedback(): void {
@@ -665,6 +698,9 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       });
     }
     this.state.masterBypass = getConfiguredMasterBypass();
+    this.state.hasWorkspace =
+      (vscode.workspace.workspaceFolders ?? []).length > 0;
+    this.state.isAgentLinkProject = this.isAgentLinkWorkspace();
     // Send state via postMessage instead of full HTML replacement
     this.view?.webview.postMessage({ type: "stateUpdate", state: this.state });
   }

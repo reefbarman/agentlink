@@ -1,3 +1,6 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type MessageHandler = (message: Record<string, unknown>) => void;
@@ -628,4 +631,36 @@ describe("SidebarProvider retained activity behavior", () => {
       expect(commandExec).toHaveBeenCalledWith(id, "tool-1");
     },
   );
+});
+
+describe("isAgentLinkProject", () => {
+  function folderWithManifest(manifest?: object): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agentlink-sidebar-"));
+    if (manifest) {
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify(manifest),
+      );
+    }
+    return dir;
+  }
+
+  it("detects only the AgentLink source checkout", async () => {
+    const { isAgentLinkProject } = await import("./SidebarProvider.js");
+    const agentlink = folderWithManifest({
+      name: "agentlink",
+      publisher: "agentlink",
+    });
+    const other = folderWithManifest({ name: "agentlink", publisher: "x" });
+    const empty = folderWithManifest();
+    try {
+      expect(isAgentLinkProject([other, empty])).toBe(false);
+      expect(isAgentLinkProject([empty, agentlink])).toBe(true);
+      expect(isAgentLinkProject([])).toBe(false);
+    } finally {
+      for (const dir of [agentlink, other, empty]) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
 });
