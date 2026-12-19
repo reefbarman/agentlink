@@ -922,6 +922,7 @@
       "parameters": [
         "language",
         "max_results",
+        "queries",
         "query",
         "safe_search",
         "time_range"
@@ -948,5 +949,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "36380ea899e7ebe281096a357d690aadb1193c60bd6330519cd4b102de0f8a96"
+  "revision": "cf82a5028bb5f021d4eacdd388d9e8e077c9becbe7d876e7aed5ffca632d6f28"
 }

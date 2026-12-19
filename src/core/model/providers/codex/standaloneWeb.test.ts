@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   executeCodexStandaloneWeb,
   prepareCodexStandaloneWebRequest,
+  selectCodexWebConversation,
 } from "./standaloneWeb.js";
 
 import { normalizeCoreWebAccessSettings } from "@agentlink/core/web-access";
@@ -892,5 +893,235 @@ describe("executeCodexStandaloneWeb", () => {
     expect(prepared.body).toMatchObject({
       commands: { open: [{ ref_id: "https://example.com/", lineno: 42 }] },
     });
+  });
+});
+
+describe("Codex standalone web API features", () => {
+  const searchResponse = (results: Array<Record<string, string>>) =>
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ output: "search output", results }), {
+          status: 200,
+        }),
+    );
+
+  it("reuses one provider request id for every call in a session", () => {
+    const search = prepareCodexStandaloneWebRequest({
+      sessionId: "session-stable",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "one" },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    const fetch = prepareCodexStandaloneWebRequest({
+      sessionId: "session-stable",
+      model: "gpt-test",
+      operation: "fetch",
+      input: { url: "https://example.com" },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    expect(search.body.id).toBe("session-stable:web");
+    expect(fetch.body.id).toBe("session-stable:web");
+  });
+
+  it("sends extra queries in one search_query command", () => {
+    const prepared = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "search",
+      input: {
+        query: "rust release notes",
+        queries: ["node release date", "rust release notes", " ", 7],
+        max_results: 4,
+      },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    expect(prepared.body.commands).toMatchObject({
+      search_query: [{ q: "rust release notes" }, { q: "node release date" }],
+    });
+    expect(prepared.maxResults).toBe(8);
+    expect(prepared.query).toBe("rust release notes; node release date");
+    expect(JSON.stringify(prepared.body.input)).toContain("each of these");
+  });
+
+  it("caps the query count and total visible results", () => {
+    const prepared = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "q0", queries: ["q1", "q2", "q3", "q4", "q5", "q6"] },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    expect(
+      (prepared.body.commands as { search_query: unknown[] }).search_query,
+    ).toHaveLength(5);
+    expect(prepared.maxResults).toBe(20);
+  });
+
+  it("sends a configured approximate location as user_location only", () => {
+    const located = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "weather" },
+      settings: normalizeCoreWebAccessSettings({
+        approximateLocation: {
+          country: "au",
+          city: "Cairns",
+          timezone: "Australia/Brisbane",
+        },
+      }),
+    });
+    expect(located.body.settings).toMatchObject({
+      user_location: {
+        type: "approximate",
+        country: "AU",
+        city: "Cairns",
+        timezone: "Australia/Brisbane",
+      },
+    });
+    const unlocated = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "weather" },
+      settings: normalizeCoreWebAccessSettings({ approximateLocation: {} }),
+    });
+    expect(unlocated.body.settings).not.toHaveProperty("user_location");
+  });
+
+  it("selects the Codex conversation window", () => {
+    const longAssistant = "a".repeat(5_000);
+    expect(
+      selectCodexWebConversation([
+        { role: "user", text: "old question" },
+        { role: "assistant", text: "old answer" },
+        { role: "user", text: "previous question" },
+        { role: "assistant", text: longAssistant },
+        { role: "assistant", text: "dropped after budget" },
+        { role: "user", text: "current question" },
+        { role: "assistant", text: "current commentary" },
+      ]),
+    ).toEqual([
+      { role: "user", text: "previous question" },
+      { role: "assistant", text: `${"a".repeat(4_000)}…` },
+      { role: "user", text: "current question" },
+    ]);
+    expect(
+      selectCodexWebConversation([{ role: "assistant", text: "no user" }]),
+    ).toEqual([]);
+  });
+
+  it("puts the conversation before the operation prompt", () => {
+    const prepared = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "codex search client" },
+      settings: normalizeCoreWebAccessSettings(),
+      conversation: [
+        { role: "user", text: "We build a VS Code extension." },
+        { role: "assistant", text: "Compared the client upstream." },
+        { role: "user", text: "Find the search client source." },
+      ],
+    });
+    const input = prepared.body.input as Array<{
+      role: string;
+      content: Array<{ type: string; text: string }>;
+    }>;
+    expect(input.map((item) => item.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+      "user",
+    ]);
+    expect(input[1]!.content[0]).toEqual({
+      type: "output_text",
+      text: "Compared the client upstream.",
+    });
+    expect(input[3]!.content[0]!.text).toContain("codex search client");
+  });
+
+  it("lists result ids and opens a result by id after the domain check", async () => {
+    const settings = normalizeCoreWebAccessSettings({
+      blockedDomains: ["blocked.example.com"],
+    });
+    const result = await executeCodexStandaloneWeb({
+      auth,
+      sessionId: "session-refs",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "docs" },
+      settings,
+      resultReferences: true,
+      fetch: searchResponse([
+        {
+          ref_id: "turn2search0",
+          url: "https://docs.example.com/guide",
+          title: "Guide",
+        },
+      ]) as typeof globalThis.fetch,
+    });
+    expect(result.content).toContain("Result id: turn2search0");
+
+    let sentBody: Record<string, unknown> | undefined;
+    const pageFetch = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({ output: "Guide body text" }), {
+        status: 200,
+      });
+    });
+    const page = await executeCodexStandaloneWeb({
+      auth,
+      sessionId: "session-refs",
+      model: "gpt-test",
+      operation: "fetch",
+      input: { url: "turn2search0" },
+      settings,
+      resultReferences: true,
+      fetch: pageFetch as typeof globalThis.fetch,
+    });
+    expect(sentBody?.commands).toMatchObject({
+      open: [{ ref_id: "https://docs.example.com/guide" }],
+    });
+    expect(page.activities[0]?.url).toBe("https://docs.example.com/guide");
+  });
+
+  it("rejects unknown and opted-out result ids before any request", async () => {
+    const fetchNever = vi.fn() as unknown as typeof globalThis.fetch;
+    const base = {
+      auth,
+      model: "gpt-test",
+      operation: "fetch" as const,
+      input: { url: "turn9search9" },
+      settings: normalizeCoreWebAccessSettings(),
+      fetch: fetchNever,
+    };
+    await expect(
+      executeCodexStandaloneWeb({
+        ...base,
+        sessionId: "session-unknown",
+        resultReferences: true,
+      }),
+    ).rejects.toThrow("Unknown web result id turn9search9");
+    await expect(
+      executeCodexStandaloneWeb({ ...base, sessionId: "session-unknown" }),
+    ).rejects.toThrow("not supported here");
+    expect(fetchNever).not.toHaveBeenCalled();
+  });
+
+  it("does not list result ids unless the caller opts in", async () => {
+    const result = await executeCodexStandaloneWeb({
+      auth,
+      sessionId: "session-no-refs",
+      model: "gpt-test",
+      operation: "search",
+      input: { query: "docs" },
+      settings: normalizeCoreWebAccessSettings(),
+      fetch: searchResponse([
+        { ref_id: "turn0search0", url: "https://a.example.com", title: "A" },
+      ]) as typeof globalThis.fetch,
+    });
+    expect(result.content).not.toContain("Result id");
   });
 });

@@ -55,6 +55,7 @@ The standalone CLI uses the shared `code` model and thinking preference when tha
 - `webAccess.imageRetrieval` — `enabled` (default), `prompt` (ask before each new site and show a load button for every web image in replies), or `disabled` for web images in chat Markdown, `inspect_page_images` and `present_images`; also disabled when `webAccess.fetchBackend` is `disabled`
 - `webAccess.allowedDomains` / `webAccess.blockedDomains` — mutually exclusive domain lists; a native route is omitted for the turn if its provider cannot enforce them
 - `webAccess.maxSearchUsesPerTurn`, `webAccess.maxFetchUsesPerTurn`, `webAccess.maxFetchContentTokens`, `webAccess.maxReplayBytesPerTurn` — per-turn caps
+- `webAccess.approximateLocation` — optional `country` (two-letter code), `region`, `city` and `timezone` sent with ChatGPT/Codex web searches so results can be local; unset by default, and empty fields are not sent
 
 ## MCP
 

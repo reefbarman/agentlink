@@ -6,6 +6,7 @@ import type {
   CoreResolvedWebAccessPolicy,
   CoreResolvedWebAccessRoute,
   CoreWebAccessResolutionReason,
+  CoreWebApproximateLocation,
   CoreWebAccessSelection,
   CoreWebAccessSettings,
   CoreWebAccessSettingsInput,
@@ -38,6 +39,13 @@ it("pins web access policy contracts", () => {
     maxFetchUsesPerTurn: number;
     maxFetchContentTokens: number;
     maxReplayBytesPerTurn: number;
+    approximateLocation?: CoreWebApproximateLocation;
+  }>();
+  expectTypeOf<CoreWebApproximateLocation>().toEqualTypeOf<{
+    country?: string;
+    region?: string;
+    city?: string;
+    timezone?: string;
   }>();
   expectTypeOf<CoreWebAccessSettingsInput>().toEqualTypeOf<
     Partial<CoreWebAccessSettings>

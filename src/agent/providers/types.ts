@@ -65,6 +65,12 @@ export const toSupportedImageMediaType = toCoreModelImageMediaType;
 
 // ── Legacy provider interface ──
 
+/** One visible conversation message reduced to plain text, for web search context. */
+export interface NativeWebConversationMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export interface ModelProvider {
   readonly id: string;
   readonly displayName: string;
@@ -163,6 +169,11 @@ export interface ModelProvider {
     input: Record<string, unknown>;
     settings: CoreWebAccessSettings;
     signal?: AbortSignal;
+    /**
+     * Recent visible conversation as search context. Set only when this
+     * provider runs the session's own model, never on a lent route.
+     */
+    conversation?: readonly NativeWebConversationMessage[];
   }): Promise<unknown | null>;
 
   /**

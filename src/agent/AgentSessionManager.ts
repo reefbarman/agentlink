@@ -76,6 +76,7 @@ import type {
   BackgroundAgentResultsContent,
   BackgroundAgentResultsRequest,
 } from "../core/capabilities/background.js";
+import { buildWebSearchConversation } from "./webSearchConversation.js";
 import type { NativeWebToolExecutionRequest } from "../core/capabilities/web.js";
 import type { McpSessionContext } from "../core/capabilities/mcp.js";
 import { buildSessionLabel } from "./sessionIdentity.js";
@@ -2902,6 +2903,11 @@ export class AgentSessionManager {
                             input: request.input,
                             settings: policy.settings,
                             signal: request.signal,
+                            // The session's own provider already holds this
+                            // conversation; lent routes above never get it.
+                            conversation: buildWebSearchConversation(
+                              session.getMessages(),
+                            ),
                           });
                         if (directResult !== null) return directResult;
                       } catch (error) {

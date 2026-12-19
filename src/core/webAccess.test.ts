@@ -71,6 +71,31 @@ describe("normalizeCoreWebAccessSettings", () => {
       }),
     ).toThrow("Invalid web access nativeSearchMode");
   });
+
+  it("keeps only configured approximate location fields", () => {
+    expect(
+      normalizeCoreWebAccessSettings({
+        approximateLocation: {
+          country: " au ",
+          region: "",
+          city: "Cairns",
+          timezone: "Australia/Brisbane",
+        },
+      }).approximateLocation,
+    ).toEqual({
+      country: "AU",
+      city: "Cairns",
+      timezone: "Australia/Brisbane",
+    });
+    expect(
+      normalizeCoreWebAccessSettings({ approximateLocation: { city: " " } }),
+    ).not.toHaveProperty("approximateLocation");
+    expect(() =>
+      normalizeCoreWebAccessSettings({
+        approximateLocation: { city: 7 as unknown as string },
+      }),
+    ).toThrow("approximateLocation.city must be a string");
+  });
 });
 
 describe("resolveCoreWebAccessPolicy", () => {

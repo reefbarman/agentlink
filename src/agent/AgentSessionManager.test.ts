@@ -4454,6 +4454,10 @@ describe("AgentSessionManager host injection", () => {
         input: { query: "agentlink" },
       }),
     );
+    // The session transcript is never lent to another provider.
+    expect(
+      (executeNativeWebTool.mock.calls[0] as unknown[])[0],
+    ).not.toHaveProperty("conversation");
 
     // A lent route never falls back to delegated hosted-tool execution.
     executeNativeWebTool.mockResolvedValueOnce(null);

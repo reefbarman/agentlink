@@ -575,6 +575,31 @@
           "default": 5242880,
           "description": "Maximum private provider replay bytes retained for exact hosted-tool continuation. Oversized replay is discarded rather than truncated and is never exposed in browser or transcript projections."
         },
+        "agentlink.webAccess.approximateLocation": {
+          "scope": "window",
+          "type": "object",
+          "properties": {
+            "country": {
+              "type": "string",
+              "description": "ISO 3166-1 alpha-2 country code, such as AU."
+            },
+            "region": {
+              "type": "string",
+              "description": "State or region, such as Queensland."
+            },
+            "city": {
+              "type": "string",
+              "description": "City, such as Cairns."
+            },
+            "timezone": {
+              "type": "string",
+              "description": "IANA time zone, such as Australia/Brisbane."
+            }
+          },
+          "additionalProperties": false,
+          "default": {},
+          "description": "Optional approximate location used to rank local results (weather, shops, events) in native web search. Sent to OpenAI only with Codex (ChatGPT sign-in) web searches; other providers ignore it. Leave empty to send no location."
+        },
         "agentlink.voiceInput.autoStopAfterSilenceMs": {
           "scope": "window",
           "type": "number",

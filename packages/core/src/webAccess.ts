@@ -22,6 +22,7 @@ export type {
   CoreWebAccessSelection,
   CoreWebAccessSettings,
   CoreWebAccessSettingsInput,
+  CoreWebApproximateLocation,
   CoreWebSearchMode,
 } from "@agentlink/protocol/web-access-policy";
 export type { CoreWebImageRetrievalMode } from "@agentlink/protocol/web-access-policy";
@@ -36,6 +37,7 @@ import type {
   CoreWebAccessSelection,
   CoreWebAccessSettings,
   CoreWebAccessSettingsInput,
+  CoreWebApproximateLocation,
   CoreWebSearchMode,
   CoreWebImageRetrievalMode as WebImageRetrievalMode,
 } from "@agentlink/protocol/web-access-policy";
@@ -83,6 +85,9 @@ export function normalizeCoreWebAccessSettings(
   const nativeSearchMode = resolveSearchMode(value.nativeSearchMode);
   const imageRetrieval = resolveImageRetrievalMode(value.imageRetrieval);
 
+  const approximateLocation = normalizeApproximateLocation(
+    value.approximateLocation,
+  );
   const allowedDomains = normalizeDomainList(value.allowedDomains ?? []);
   const blockedDomains = normalizeDomainList(value.blockedDomains ?? []);
   if (allowedDomains.length > 0 && blockedDomains.length > 0) {
@@ -118,7 +123,36 @@ export function normalizeCoreWebAccessSettings(
       DEFAULT_CORE_WEB_ACCESS_SETTINGS.maxReplayBytesPerTurn,
       "maxReplayBytesPerTurn",
     ),
+    ...(approximateLocation ? { approximateLocation } : {}),
   };
+}
+
+const MAX_LOCATION_FIELD_LENGTH = 100;
+
+/**
+ * Keeps only non-empty string fields. An unset or empty location stays
+ * absent, so nothing is sent to the provider.
+ */
+function normalizeApproximateLocation(
+  value: unknown,
+): CoreWebApproximateLocation | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("webAccess.approximateLocation must be an object");
+  }
+  const record = value as Record<string, unknown>;
+  const location: CoreWebApproximateLocation = {};
+  for (const key of ["country", "region", "city", "timezone"] as const) {
+    const field = record[key];
+    if (field === undefined || field === null) continue;
+    if (typeof field !== "string") {
+      throw new Error(`webAccess.approximateLocation.${key} must be a string`);
+    }
+    const trimmed = field.trim().slice(0, MAX_LOCATION_FIELD_LENGTH);
+    if (trimmed) location[key] = trimmed;
+  }
+  if (location.country) location.country = location.country.toUpperCase();
+  return Object.keys(location).length > 0 ? location : undefined;
 }
 
 function resolveSearchMode(value: unknown): CoreWebSearchMode {

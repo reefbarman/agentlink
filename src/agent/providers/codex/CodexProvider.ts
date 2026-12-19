@@ -28,6 +28,7 @@ import type {
   ProviderStreamEvent,
   ModelCapabilities,
   ModelInfo,
+  NativeWebConversationMessage,
 } from "../types.js";
 import { collectCoreModelCompleteResult } from "@agentlink/core/model-runtime";
 import {
@@ -273,6 +274,7 @@ export class CodexProvider implements ModelProvider {
     input: Record<string, unknown>;
     settings: CoreWebAccessSettings;
     signal?: AbortSignal;
+    conversation?: readonly NativeWebConversationMessage[];
   }): Promise<unknown | null> {
     const auth = await this.getModelAuthOrThrow();
     if (!canUseCodexStandaloneWeb(auth)) return null;
@@ -294,6 +296,10 @@ export class CodexProvider implements ModelProvider {
       settings: request.settings,
       signal: request.signal,
       retainOutput: saveOutputTempFile,
+      // Search and fetch both run through this transport in VS Code, so the
+      // model can open a search result by its provider id.
+      resultReferences: true,
+      ...(request.conversation ? { conversation: request.conversation } : {}),
     });
   }
 

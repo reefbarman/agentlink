@@ -44,11 +44,17 @@ export const CORE_NATIVE_WEB_TOOL_DEFINITIONS: Readonly<
       type: "object",
       properties: {
         query: { type: "string", description: "Web search query" },
+        queries: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 4,
+          description: "Extra queries run in the same call",
+        },
         max_results: {
           type: "number",
           minimum: 1,
           maximum: 20,
-          description: "Maximum number of search results to request",
+          description: "Max results per query",
         },
         language: {
           type: "string",
@@ -79,7 +85,8 @@ export const CORE_NATIVE_WEB_TOOL_DEFINITIONS: Readonly<
       properties: {
         url: {
           type: "string",
-          description: "Absolute HTTP or HTTPS URL to open and read",
+          description:
+            "HTTP(S) URL, or a web_search result id such as turn0search3",
         },
         max_length: {
           type: "number",
@@ -138,6 +145,9 @@ export function buildNativeWebDelegationPrompt(
 
   if (kind === "search") {
     const query = requiredString(input.query, "query");
+    const extraQueries = Array.isArray(input.queries)
+      ? input.queries.flatMap((entry) => optionalString(entry) ?? [])
+      : [];
     const options = compactObject({
       maxResults: optionalPositiveInteger(input.max_results),
       language: optionalString(input.language),
@@ -147,7 +157,9 @@ export function buildNativeWebDelegationPrompt(
     return {
       systemPrompt,
       userPrompt: [
-        `Search the public web for this exact query: ${JSON.stringify(query)}.`,
+        extraQueries.length === 0
+          ? `Search the public web for this exact query: ${JSON.stringify(query)}.`
+          : `Search the public web for each of these exact queries: ${[query, ...extraQueries].map((entry) => JSON.stringify(entry)).join(", ")}.`,
         Object.keys(options).length > 0
           ? `Requested search preferences: ${JSON.stringify(options)}.`
           : "",

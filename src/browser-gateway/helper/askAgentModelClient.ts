@@ -651,6 +651,8 @@ export class BrowserGatewayAskAgentModelClient {
       settings: params.settings,
       signal: params.signal,
       fetch: this.options.webFetch,
+      // Ask Agent runs search and fetch through this same transport.
+      resultReferences: true,
     });
   }
 

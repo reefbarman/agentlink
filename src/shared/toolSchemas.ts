@@ -39,29 +39,51 @@ export const listModelsSchema = {
 
 export const webSearchSchema = {
   query: z.string().min(1).describe("Web search query"),
+  queries: z
+    .array(z.string().min(1))
+    .max(4)
+    .optional()
+    .describe("Extra queries for the same call"),
   max_results: z.coerce
     .number()
     .int()
     .min(1)
     .max(20)
     .optional()
-    .describe("Maximum number of search results to request (default: 10)"),
-  language: z
-    .string()
-    .optional()
-    .describe("Optional language code for search results, such as en or fr"),
+    .describe("Max results per query (default: 10)"),
+  language: z.string().optional().describe("Language code, e.g. en"),
   time_range: z
     .enum(["day", "week", "month", "year"])
     .optional()
-    .describe("Optional recency window for search results"),
+    .describe("Recency window"),
   safe_search: z
     .enum(["off", "moderate", "strict"])
     .optional()
-    .describe("Optional safe-search level"),
+    .describe("Safe-search level"),
 };
 
+const WEB_RESULT_ID_PATTERN = /^turn\d+[a-z]+\d+$/;
+
 export const webFetchSchema = {
-  url: z.string().url().describe("Absolute HTTP or HTTPS URL to open and read"),
+  url: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => {
+        if (WEB_RESULT_ID_PATTERN.test(value.trim())) return true;
+        try {
+          const parsed = new URL(value);
+          return parsed.protocol === "http:" || parsed.protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      {
+        message:
+          "url must be an absolute HTTP or HTTPS URL, or a result id from an earlier web_search",
+      },
+    )
+    .describe("HTTP(S) URL, or a web_search result id such as turn0search3"),
   max_length: z.coerce
     .number()
     .int()

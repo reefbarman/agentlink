@@ -19,9 +19,16 @@ import {
 const CODEX_STANDALONE_WEB_PATH = "alpha/search";
 const DEFAULT_SEARCH_RESULT_LIMIT = 10;
 const MAX_SEARCH_RESULT_LIMIT = 20;
+export const CODEX_WEB_MAX_SEARCH_QUERIES = 5;
 const MAX_STANDALONE_OUTPUT_TOKENS = 16_384;
 const FETCH_CHARS_PER_TOKEN = 4;
 const MAX_FETCH_PAGE_REQUESTS = 64;
+// Codex keeps up to ~1k tokens of assistant text in the search context.
+const CONVERSATION_ASSISTANT_CHAR_LIMIT = 4_000;
+const CONVERSATION_USER_CHAR_LIMIT = 4_000;
+const MAX_REFERENCE_SESSIONS = 64;
+const MAX_REFERENCES_PER_SESSION = 512;
+const RESULT_REFERENCE_PATTERN = /^turn\d+[a-z]+\d+$/;
 
 type ProviderPageFailureDetail =
   | "cache_miss"
@@ -67,6 +74,12 @@ interface CodexStandaloneWebResultRecord {
   snippet?: string;
 }
 
+/** One visible conversation message, already reduced to plain text. */
+export interface CodexWebConversationMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export interface CodexStandaloneWebRequest {
   auth: CodexResolvedAuthForClient;
   sessionId: string;
@@ -77,6 +90,122 @@ export interface CodexStandaloneWebRequest {
   signal?: AbortSignal;
   fetch?: typeof globalThis.fetch;
   retainOutput?: (content: string) => string | null;
+  /**
+   * List provider result ids (such as `turn0search3`) in search output and
+   * accept them as the `web_fetch` url. Enable only when this session's
+   * `web_fetch` also runs through this transport.
+   */
+  resultReferences?: boolean;
+  /**
+   * Recent visible conversation, sent as search context the way Codex does.
+   * Pass it only to the session's own model provider, never to a lent one.
+   */
+  conversation?: readonly CodexWebConversationMessage[];
+}
+
+/** Whether a web_fetch url is a provider result id rather than a URL. */
+export function isCodexWebResultReference(value: unknown): value is string {
+  return (
+    typeof value === "string" && RESULT_REFERENCE_PATTERN.test(value.trim())
+  );
+}
+
+/**
+ * Codex's search context: the previous user message, up to ~1k tokens of
+ * assistant text after it, and the current user message.
+ */
+export function selectCodexWebConversation(
+  messages: readonly CodexWebConversationMessage[],
+): CodexWebConversationMessage[] {
+  const visible = messages
+    .map((message) => ({ role: message.role, text: message.text.trim() }))
+    .filter((message) => message.text.length > 0);
+  const userIndexes = visible.flatMap((message, index) =>
+    message.role === "user" ? [index] : [],
+  );
+  const current = userIndexes.at(-1);
+  if (current === undefined) return [];
+  const previous = userIndexes.at(-2);
+  const selected: CodexWebConversationMessage[] = [];
+  if (previous !== undefined) {
+    selected.push(
+      truncateText(visible[previous]!, CONVERSATION_USER_CHAR_LIMIT),
+    );
+    let assistantBudget = CONVERSATION_ASSISTANT_CHAR_LIMIT;
+    for (const message of visible.slice(previous + 1, current)) {
+      if (message.role !== "assistant" || assistantBudget <= 0) continue;
+      const kept = truncateText(message, assistantBudget);
+      assistantBudget -= kept.text.length;
+      selected.push(kept);
+    }
+  }
+  selected.push(truncateText(visible[current]!, CONVERSATION_USER_CHAR_LIMIT));
+  return selected;
+}
+
+function truncateText(
+  message: CodexWebConversationMessage,
+  limit: number,
+): CodexWebConversationMessage {
+  return message.text.length <= limit
+    ? message
+    : {
+        role: message.role,
+        text: `${message.text.slice(0, limit).trimEnd()}…`,
+      };
+}
+
+// Provider result ids from earlier searches, per session, so web_fetch can
+// open one by id after the URL passes the same domain policy as any URL.
+const resultReferenceUrls = new Map<string, Map<string, string>>();
+
+function rememberResultReferences(
+  sessionId: string,
+  records: readonly CodexStandaloneWebResultRecord[],
+): void {
+  const entries = records.filter(
+    (
+      record,
+    ): record is CodexStandaloneWebResultRecord & {
+      refId: string;
+      url: string;
+    } => Boolean(record.refId && record.url),
+  );
+  if (entries.length === 0) return;
+  const refs = resultReferenceUrls.get(sessionId) ?? new Map<string, string>();
+  resultReferenceUrls.delete(sessionId);
+  resultReferenceUrls.set(sessionId, refs);
+  for (const entry of entries) {
+    refs.delete(entry.refId);
+    refs.set(entry.refId, entry.url);
+  }
+  while (refs.size > MAX_REFERENCES_PER_SESSION) {
+    refs.delete(refs.keys().next().value!);
+  }
+  while (resultReferenceUrls.size > MAX_REFERENCE_SESSIONS) {
+    resultReferenceUrls.delete(resultReferenceUrls.keys().next().value!);
+  }
+}
+
+function resolveResultReference(
+  request: CodexStandaloneWebRequest,
+): CodexStandaloneWebRequest {
+  if (request.operation !== "fetch") return request;
+  const raw =
+    typeof request.input.url === "string" ? request.input.url.trim() : "";
+  if (!isCodexWebResultReference(raw)) return request;
+  if (!request.resultReferences) {
+    throw new Error(
+      `web_fetch url must be an absolute HTTP or HTTPS URL; result ids such as ${raw} are not supported here.`,
+    );
+  }
+  const url = resultReferenceUrls.get(request.sessionId)?.get(raw);
+  if (!url) {
+    throw new Error(
+      `Unknown web result id ${raw}: it is not from a web_search in this session. Pass the result's URL instead.`,
+    );
+  }
+  return { ...request, input: { ...request.input, url } };
 }
 
 export function canUseCodexStandaloneWeb(
@@ -86,17 +215,18 @@ export function canUseCodexStandaloneWeb(
 }
 
 export async function executeCodexStandaloneWeb(
-  request: CodexStandaloneWebRequest,
+  original: CodexStandaloneWebRequest,
 ): Promise<CoreNativeWebToolResult> {
-  if (!canUseCodexStandaloneWeb(request.auth)) {
+  if (!canUseCodexStandaloneWeb(original.auth)) {
     throw new Error("Codex standalone web requires ChatGPT/Codex OAuth.");
   }
 
-  const endpoint = getCodexEndpointConfig(request.auth, request.sessionId);
+  const endpoint = getCodexEndpointConfig(original.auth, original.sessionId);
   if (endpoint.baseURL !== CODEX_API_BASE_URL) {
     throw new Error("Codex standalone web is unavailable for this endpoint.");
   }
 
+  const request = resolveResultReference(original);
   const prepared = prepareCodexStandaloneWebRequest(request);
   const executeRequest = async (
     body: Record<string, unknown>,
@@ -149,6 +279,9 @@ export async function executeCodexStandaloneWeb(
     request.operation === "search"
       ? records.slice(0, prepared.maxResults)
       : records;
+  if (request.operation === "search" && request.resultReferences) {
+    rememberResultReferences(request.sessionId, visibleRecords);
+  }
   // Search snippets are already in the formatted content, so search citations
   // keep only the URL and title.
   const citations = citationsFromRecords(visibleRecords, {
@@ -206,7 +339,11 @@ export async function executeCodexStandaloneWeb(
   }
   const visibleContent =
     request.operation === "search" && visibleRecords.length > 0
-      ? { content: formatSearchRecords(visibleRecords) }
+      ? {
+          content: formatSearchRecords(visibleRecords, {
+            includeReferences: request.resultReferences === true,
+          }),
+        }
       : prepareVisibleContent({
           visible: visibleOutput,
           available: availableOutput,
@@ -261,7 +398,8 @@ export function prepareCodexStandaloneWebRequest(
   request: Pick<
     CodexStandaloneWebRequest,
     "input" | "model" | "operation" | "sessionId" | "settings"
-  >,
+  > &
+    Partial<Pick<CodexStandaloneWebRequest, "conversation">>,
 ): {
   body: Record<string, unknown>;
   maxContentCharacters: number;
@@ -272,7 +410,8 @@ export function prepareCodexStandaloneWebRequest(
   url?: string;
 } {
   const mode = request.settings.nativeSearchMode;
-  const maxResults = normalizeResultLimit(request.input.max_results);
+  const perQueryResults = normalizeResultLimit(request.input.max_results);
+  let maxResults = perQueryResults;
   const maxRetainedCharacters =
     request.settings.maxFetchContentTokens * FETCH_CHARS_PER_TOKEN;
   const maxContentCharacters = resolveMaxContentCharacters(
@@ -296,22 +435,22 @@ export function prepareCodexStandaloneWebRequest(
   let query: string | undefined;
   let url: string | undefined;
   if (request.operation === "search") {
-    query = requiredString(request.input.query, "query");
+    const queries = searchQueries(request.input);
+    query = queries.join("; ");
+    maxResults = Math.min(
+      perQueryResults * queries.length,
+      MAX_SEARCH_RESULT_LIMIT,
+    );
     const recency = searchRecencyDays(request.input.time_range);
+    const domains =
+      request.settings.allowedDomains.length > 0
+        ? request.settings.allowedDomains
+        : undefined;
     commands = {
-      search_query: [
-        compactObject({
-          q: query,
-          recency,
-          domains:
-            request.settings.allowedDomains.length > 0
-              ? request.settings.allowedDomains
-              : undefined,
-        }),
-      ],
+      search_query: queries.map((q) => compactObject({ q, recency, domains })),
       response_length: "short",
     };
-    prompt = buildSearchInputPrompt(query, request.input);
+    prompt = buildSearchInputPrompt(queries, request.input);
   } else {
     url = requiredAllowedHttpUrl(request.input.url, request.settings);
     const find = optionalString(request.input.find);
@@ -333,12 +472,16 @@ export function prepareCodexStandaloneWebRequest(
     prompt = buildFetchInputPrompt(url, request.input);
   }
 
-  const requestId = `${request.sessionId}:web:${request.operation}:${randomUUID()}`;
+  // Codex reuses one id for the whole conversation, so the provider keeps
+  // browsing state between calls and numbers results turn0…, turn1….
+  const requestId = `${request.sessionId}:web`;
+  const location = userLocation(request.settings);
   return {
     body: {
       id: requestId,
       model: request.model,
       input: [
+        ...conversationInput(request.conversation),
         {
           role: "user",
           content: [{ type: "input_text", text: prompt }],
@@ -346,6 +489,7 @@ export function prepareCodexStandaloneWebRequest(
       ],
       commands,
       settings: {
+        ...(location ? { user_location: location } : {}),
         allowed_callers: ["direct"],
         external_web_access: externalWebAccess(mode),
         ...(Object.keys(filters).length > 0 ? { filters } : {}),
@@ -380,8 +524,51 @@ function externalWebAccess(mode: CoreWebSearchMode): boolean | "indexed" {
   return true;
 }
 
+function searchQueries(input: Record<string, unknown>): string[] {
+  const primary = requiredString(input.query, "query");
+  const extra = Array.isArray(input.queries)
+    ? input.queries.flatMap((entry) => optionalString(entry) ?? [])
+    : [];
+  return [...new Set([primary, ...extra])].slice(
+    0,
+    CODEX_WEB_MAX_SEARCH_QUERIES,
+  );
+}
+
+function userLocation(
+  settings: CoreWebAccessSettings,
+): Record<string, string> | undefined {
+  const location = settings.approximateLocation;
+  if (!location) return undefined;
+  const fields = compactObject({
+    country: location.country,
+    region: location.region,
+    city: location.city,
+    timezone: location.timezone,
+  }) as Record<string, string>;
+  return Object.keys(fields).length > 0
+    ? { type: "approximate", ...fields }
+    : undefined;
+}
+
+function conversationInput(
+  conversation: readonly CodexWebConversationMessage[] | undefined,
+): Record<string, unknown>[] {
+  if (!conversation?.length) return [];
+  return selectCodexWebConversation(conversation).map((message) => ({
+    type: "message",
+    role: message.role,
+    content: [
+      {
+        type: message.role === "user" ? "input_text" : "output_text",
+        text: message.text,
+      },
+    ],
+  }));
+}
+
 function buildSearchInputPrompt(
-  query: string,
+  queries: readonly string[],
   input: Record<string, unknown>,
 ): string {
   const preferences = compactObject({
@@ -389,7 +576,9 @@ function buildSearchInputPrompt(
     safe_search: optionalString(input.safe_search),
   });
   return [
-    `Search the public web for: ${query}`,
+    queries.length === 1
+      ? `Search the public web for: ${queries[0]}`
+      : `Search the public web for each of these queries: ${queries.map((query) => JSON.stringify(query)).join(", ")}`,
     Object.keys(preferences).length > 0
       ? `Preferences: ${JSON.stringify(preferences)}`
       : undefined,
@@ -565,12 +754,16 @@ function citationsFromRecords(
 
 function formatSearchRecords(
   records: readonly CodexStandaloneWebResultRecord[],
+  options: { includeReferences: boolean },
 ): string {
   return records
     .map((record, index) =>
       [
         `${index + 1}. ${record.title ?? record.url ?? "Search result"}`,
         record.url ? `URL: ${record.url}` : undefined,
+        options.includeReferences && record.refId && record.url
+          ? `Result id: ${record.refId}`
+          : undefined,
         record.snippet ? `Snippet: ${record.snippet}` : undefined,
       ]
         .filter(Boolean)

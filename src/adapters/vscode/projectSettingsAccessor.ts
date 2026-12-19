@@ -76,6 +76,7 @@ export const WINDOW_SCOPED_AGENTLINK_SETTINGS = [
   "webAccess.maxFetchUsesPerTurn",
   "webAccess.maxFetchContentTokens",
   "webAccess.maxReplayBytesPerTurn",
+  "webAccess.approximateLocation",
   "browserGatewayPort",
   "browserGatewayLanAccess",
   "browserGatewayMdnsName",

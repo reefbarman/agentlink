@@ -5,6 +5,19 @@ export type CoreWebSearchMode = "cached" | "indexed" | "live";
 /** Host-side public image/page retrieval used by inspect_page_images, present_images and Markdown images. */
 export type CoreWebImageRetrievalMode = "prompt" | "enabled" | "disabled";
 
+/**
+ * Approximate user location for hosted web search ranking. Codex sends it as
+ * `user_location`; every field is optional.
+ */
+export interface CoreWebApproximateLocation {
+  /** ISO 3166-1 alpha-2 country code, such as AU. */
+  country?: string;
+  region?: string;
+  city?: string;
+  /** IANA time zone, such as Australia/Brisbane. */
+  timezone?: string;
+}
+
 export interface CoreWebAccessSettings {
   searchBackend: CoreWebAccessSelection;
   fetchBackend: CoreWebAccessSelection;
@@ -17,6 +30,8 @@ export interface CoreWebAccessSettings {
   maxFetchUsesPerTurn: number;
   maxFetchContentTokens: number;
   maxReplayBytesPerTurn: number;
+  /** Present only when at least one field is configured. */
+  approximateLocation?: CoreWebApproximateLocation;
 }
 
 export type CoreWebAccessSettingsInput = Partial<CoreWebAccessSettings>;
