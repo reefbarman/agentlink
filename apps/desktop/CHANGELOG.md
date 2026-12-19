@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.125.0
+
+- Pressing Cmd+Q (or Ctrl+Q on Linux) in AgentLink Desktop now hides all open windows to the menu bar by default so the Quick Ask shortcut stays active. Use Option+Cmd+Q (Alt+Ctrl+Q), Quit AgentLink in the menu bar icon, or Dock Quit to exit completely, or turn off **Keep running on Quit shortcut** in Settings to restore standard Cmd+Q quitting.
+- Speed up browser gateway startup and page loads by starting mDNS advertisement after the helper server is ready, avoiding full transcript serialization during `/api/instance-status` polling, and returning workspace tab summaries directly in the instance list instead of fetching every window's full snapshot on each poll.
+
 ## 0.124.0
 
 - Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence.

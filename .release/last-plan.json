@@ -1,67 +1,91 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
-  "createdAt": "2026-12-19T00:57:16.643Z",
+  "sourceSha": "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
+  "createdAt": "2026-12-19T06:25:47.586Z",
   "units": {
     "vscode": {
-      "published": "1.125.0",
-      "baselineRef": "v1.125.0",
-      "reserved": "1.125.0",
-      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
-      "changes": [".release/changes/same-tier-reviews.md"],
+      "published": "1.126.0",
+      "baselineRef": "v1.126.0",
+      "reserved": "1.126.0",
+      "commits": [
+        "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+        "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6"
+      ],
+      "changes": [".release/changes/browser-gateway-startup-polling-perf.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.126.0",
+      "version": "1.127.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.126.0",
+      "tag": "v1.127.0",
       "notes": [
         {
-          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
-          "subject": "feat(background): route reviews at the foreground model's tier",
+          "sha": "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+          "subject": "fix(browser-gateway): speed up helper startup and instance polling",
+          "breaking": false
+        },
+        {
+          "sha": "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
+          "subject": "feat(desktop): keep running in menu bar on Cmd+Q",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/same-tier-reviews.md",
+          "file": ".release/changes/browser-gateway-startup-polling-perf.md",
           "breaking": false,
-          "note": "- Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence."
+          "note": "- Speed up browser gateway startup and page loads by starting mDNS advertisement after the helper server is ready, avoiding full transcript serialization during `/api/instance-status` polling, and returning workspace tab summaries directly in the instance list instead of fetching every window's full snapshot on each poll."
         }
       ]
     },
     "desktop": {
-      "published": "0.123.0",
-      "baselineRef": "desktop-v0.123.0",
-      "reserved": "0.123.0",
-      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
-      "changes": [".release/changes/same-tier-reviews.md"],
+      "published": "0.124.0",
+      "baselineRef": "desktop-v0.124.0",
+      "reserved": "0.124.0",
+      "commits": [
+        "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+        "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6"
+      ],
+      "changes": [
+        ".release/changes/desktop-keep-running-on-quit.md",
+        ".release/changes/browser-gateway-startup-polling-perf.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.124.0",
+      "version": "0.125.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.124.0",
+      "tag": "desktop-v0.125.0",
       "notes": [
         {
-          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
-          "subject": "feat(background): route reviews at the foreground model's tier",
+          "sha": "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+          "subject": "fix(browser-gateway): speed up helper startup and instance polling",
+          "breaking": false
+        },
+        {
+          "sha": "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
+          "subject": "feat(desktop): keep running in menu bar on Cmd+Q",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/same-tier-reviews.md",
+          "file": ".release/changes/desktop-keep-running-on-quit.md",
           "breaking": false,
-          "note": "- Automatic code and plan reviews now run at the same model tier as the foreground model, on the opposite provider when one is available. An Opus 5.5 session is now reviewed by GPT-6.3 Astra, and a GPT-6.3 Astra session by a deep-reasoning Claude model. Previously reviews ran one tier lower, so Opus 5.5 work was reviewed by GPT-6.2 Sol. An explicit `modelTier`, `model` or `agentlink.background.reviewTarget` still takes precedence."
+          "note": "- Pressing Cmd+Q (or Ctrl+Q on Linux) in AgentLink Desktop now hides all open windows to the menu bar by default so the Quick Ask shortcut stays active. Use Option+Cmd+Q (Alt+Ctrl+Q), Quit AgentLink in the menu bar icon, or Dock Quit to exit completely, or turn off **Keep running on Quit shortcut** in Settings to restore standard Cmd+Q quitting."
+        },
+        {
+          "file": ".release/changes/browser-gateway-startup-polling-perf.md",
+          "breaking": false,
+          "note": "- Speed up browser gateway startup and page loads by starting mDNS advertisement after the helper server is ready, avoiding full transcript serialization during `/api/instance-status` polling, and returning workspace tab summaries directly in the instance list instead of fetching every window's full snapshot on each poll."
         }
       ]
     },
@@ -94,29 +118,43 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.95.0",
-      "baselineRef": "assistant-v0.95.0",
-      "reserved": "0.95.0",
-      "commits": ["eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105"],
-      "changes": [],
+      "published": "0.96.0",
+      "baselineRef": "assistant-v0.96.0",
+      "reserved": "0.96.0",
+      "commits": [
+        "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+        "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6"
+      ],
+      "changes": [".release/changes/browser-gateway-startup-polling-perf.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.96.0",
+      "version": "0.97.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.96.0",
+      "tag": "assistant-v0.97.0",
       "notes": [
         {
-          "sha": "eb4a2aa69ccb63f54dd225aa9e18bde2ab38e105",
-          "subject": "feat(background): route reviews at the foreground model's tier",
+          "sha": "0f980b3a37cbef4f4ddc9859738cdbf453571574",
+          "subject": "fix(browser-gateway): speed up helper startup and instance polling",
+          "breaking": false
+        },
+        {
+          "sha": "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
+          "subject": "feat(desktop): keep running in menu bar on Cmd+Q",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/browser-gateway-startup-polling-perf.md",
+          "breaking": false,
+          "note": "- Speed up browser gateway startup and page loads by starting mDNS advertisement after the helper server is ready, avoiding full transcript serialization during `/api/instance-status` polling, and returning workspace tab summaries directly in the instance list instead of fetching every window's full snapshot on each poll."
+        }
+      ]
     }
   }
 }
