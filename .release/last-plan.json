@@ -1,78 +1,78 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "056400dad186ad51781935a1de30034b3381843a",
-  "createdAt": "2026-12-19T09:42:31.377Z",
+  "sourceSha": "f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d",
+  "createdAt": "2026-12-19T10:54:29.248Z",
   "units": {
     "vscode": {
-      "published": "1.129.0",
-      "baselineRef": "v1.129.0",
-      "reserved": "1.129.0",
-      "commits": ["056400dad186ad51781935a1de30034b3381843a"],
+      "published": "1.129.1",
+      "baselineRef": "v1.129.1",
+      "reserved": "1.129.1",
+      "commits": ["f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.129.1",
+      "version": "1.129.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.129.1",
+      "tag": "v1.129.2",
       "notes": [
         {
-          "sha": "056400dad186ad51781935a1de30034b3381843a",
-          "subject": "build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)",
+          "sha": "f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d",
+          "subject": "build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "desktop": {
-      "published": "0.127.0",
-      "baselineRef": "desktop-v0.127.0",
-      "reserved": "0.127.0",
-      "commits": ["056400dad186ad51781935a1de30034b3381843a"],
+      "published": "0.127.1",
+      "baselineRef": "desktop-v0.127.1",
+      "reserved": "0.127.1",
+      "commits": ["f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.127.1",
+      "version": "0.127.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.127.1",
+      "tag": "desktop-v0.127.2",
       "notes": [
         {
-          "sha": "056400dad186ad51781935a1de30034b3381843a",
-          "subject": "build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)",
+          "sha": "f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d",
+          "subject": "build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.88.0",
-      "baselineRef": "cli-v0.88.0",
-      "reserved": "0.88.0",
-      "commits": ["056400dad186ad51781935a1de30034b3381843a"],
+      "published": "0.88.1",
+      "baselineRef": "cli-v0.88.1",
+      "reserved": "0.88.1",
+      "commits": ["f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.88.1",
+      "version": "0.88.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.88.1",
+      "tag": "cli-v0.88.2",
       "notes": [
         {
-          "sha": "056400dad186ad51781935a1de30034b3381843a",
-          "subject": "build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)",
+          "sha": "f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d",
+          "subject": "build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)",
           "breaking": false
         }
       ],
@@ -93,25 +93,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.99.0",
-      "baselineRef": "assistant-v0.99.0",
-      "reserved": "0.99.0",
-      "commits": ["056400dad186ad51781935a1de30034b3381843a"],
+      "published": "0.99.1",
+      "baselineRef": "assistant-v0.99.1",
+      "reserved": "0.99.1",
+      "commits": ["f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.99.1",
+      "version": "0.99.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.99.1",
+      "tag": "assistant-v0.99.2",
       "notes": [
         {
-          "sha": "056400dad186ad51781935a1de30034b3381843a",
-          "subject": "build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)",
+          "sha": "f13148c6ebb4d6e5e0f3729d1361a2c258a4d65d",
+          "subject": "build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)",
           "breaking": false
         }
       ],

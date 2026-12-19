@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.129.2
+
+- build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)
+
 ## 1.129.1
 
 - build(deps-dev): bump electron from 44.7.0 to 45.6.0 (#33)
