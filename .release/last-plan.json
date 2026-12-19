@@ -1,177 +1,144 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2fc3f67264b875a3052f69e8a545f810d700e121",
-  "createdAt": "2026-12-19T06:49:41.137Z",
+  "sourceSha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
+  "createdAt": "2026-12-19T07:19:33.002Z",
   "units": {
     "vscode": {
-      "published": "1.127.0",
-      "baselineRef": "v1.127.0",
-      "reserved": "1.127.0",
+      "published": "1.127.1",
+      "baselineRef": "v1.127.1",
+      "reserved": "1.127.1",
       "commits": [
-        "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-        "2fc3f67264b875a3052f69e8a545f810d700e121"
+        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
       ],
-      "changes": [".release/changes/ask-agent-first-message-composer-clear.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "1.127.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.127.1",
-      "notes": [
-        {
-          "sha": "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-          "subject": "build(deps): apply the minor-and-patch group (dependabot #45)",
-          "breaking": false
-        },
-        {
-          "sha": "2fc3f67264b875a3052f69e8a545f810d700e121",
-          "subject": "fix(ask-agent): clear the composer after a new chat's first message",
-          "breaking": false
-        }
+      "changes": [
+        ".release/changes/notification-open-url.md",
+        ".release/changes/notification-lifecycle-hook.md"
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/ask-agent-first-message-composer-clear.md",
-          "breaking": false,
-          "note": "- Fixes Ask Agent keeping your text and attachments in the composer after the first message of a new chat was sent. A live update could briefly report no current chat until that first message was saved, and the composer read that as switching chats, so it kept the draft even though the message had gone through. The live view now keeps a new chat in place, and a chat that briefly disappears and comes back no longer stops the composer from clearing."
-        }
-      ]
-    },
-    "desktop": {
-      "published": "0.124.0",
-      "baselineRef": "desktop-v0.124.0",
-      "reserved": "0.125.0",
-      "commits": [
-        "0f980b3a37cbef4f4ddc9859738cdbf453571574",
-        "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
-        "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-        "2fc3f67264b875a3052f69e8a545f810d700e121"
-      ],
-      "changes": [".release/changes/ask-agent-first-message-composer-clear.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.125.0",
+      "version": "1.128.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.125.0",
-      "pendingBump": "minor",
+      "tag": "v1.128.0",
       "notes": [
         {
-          "sha": "0f980b3a37cbef4f4ddc9859738cdbf453571574",
-          "subject": "fix(browser-gateway): speed up helper startup and instance polling",
+          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
           "breaking": false
         },
         {
-          "sha": "7c21bac8f780bddbc9b824eb0819a4bf2cdc89b6",
-          "subject": "feat(desktop): keep running in menu bar on Cmd+Q",
-          "breaking": false
-        },
-        {
-          "sha": "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-          "subject": "build(deps): apply the minor-and-patch group (dependabot #45)",
-          "breaking": false
-        },
-        {
-          "sha": "2fc3f67264b875a3052f69e8a545f810d700e121",
-          "subject": "fix(ask-agent): clear the composer after a new chat's first message",
+          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
+          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/ask-agent-first-message-composer-clear.md",
+          "file": ".release/changes/notification-open-url.md",
           "breaking": false,
-          "note": "- Fixes Ask Agent keeping your text and attachments in the composer after the first message of a new chat was sent. A live update could briefly report no current chat until that first message was saved, and the composer read that as switching chats, so it kept the draft even though the message had gone through. The live view now keeps a new chat in place, and a chat that briefly disappears and comes back no longer stops the composer from clearing."
+          "note": "- `Notification` lifecycle hooks now receive an `open_url` link. Opening it focuses the chat that raised the notification and its pending approval or question, even when that chat is in a different VS Code window, so a notification can take you straight back to the right session."
+        },
+        {
+          "file": ".release/changes/notification-lifecycle-hook.md",
+          "breaking": false,
+          "note": "- Adds a `Notification` lifecycle hook so a local script can alert you when AgentLink needs you: `permission_prompt` when an approval is waiting, `elicitation_dialog` when a question is waiting, and `idle_prompt` when a chat has truly stopped (not while Auto Continue is still continuing, and never after you press Stop), with the final task status included. It uses the Claude Code-compatible event shape in `hooks.json`, so you can drive desktop alerts, lights or a webhook without anything device-specific in AgentLink."
         }
       ]
     },
-    "cli": {
-      "published": "0.87.0",
-      "baselineRef": "cli-v0.87.0",
-      "reserved": "0.87.0",
-      "commits": ["f54e02ec0221d8f3ed2019a21cc0211afd926851"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.87.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.87.1",
-      "notes": [
-        {
-          "sha": "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-          "subject": "build(deps): apply the minor-and-patch group (dependabot #45)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.67.0",
-      "baselineRef": "sdk-v0.67.0",
-      "reserved": "0.67.0",
-      "commits": ["f54e02ec0221d8f3ed2019a21cc0211afd926851"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.67.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.67.1",
-      "notes": [
-        {
-          "sha": "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-          "subject": "build(deps): apply the minor-and-patch group (dependabot #45)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.97.0",
-      "baselineRef": "assistant-v0.97.0",
-      "reserved": "0.97.0",
+    "desktop": {
+      "published": "0.125.0",
+      "baselineRef": "desktop-v0.125.0",
+      "reserved": "0.125.0",
       "commits": [
-        "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-        "2fc3f67264b875a3052f69e8a545f810d700e121"
+        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
       ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.97.1",
-      "effectiveBump": "patch",
+      "version": "0.126.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.97.1",
+      "tag": "desktop-v0.126.0",
       "notes": [
         {
-          "sha": "f54e02ec0221d8f3ed2019a21cc0211afd926851",
-          "subject": "build(deps): apply the minor-and-patch group (dependabot #45)",
+          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
           "breaking": false
         },
         {
-          "sha": "2fc3f67264b875a3052f69e8a545f810d700e121",
-          "subject": "fix(ask-agent): clear the composer after a new chat's first message",
+          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
+          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "cli": {
+      "published": "0.87.1",
+      "baselineRef": "cli-v0.87.1",
+      "reserved": "0.87.1",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.67.1",
+      "baselineRef": "sdk-v0.67.1",
+      "reserved": "0.67.1",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.97.1",
+      "baselineRef": "assistant-v0.97.1",
+      "reserved": "0.97.1",
+      "commits": [
+        "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+        "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.98.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.98.0",
+      "notes": [
+        {
+          "sha": "6bd84c2d2ebb83c8f2a75f9c9bfcbac21359093d",
+          "subject": "feat(hooks): add Notification lifecycle hook for attention events",
+          "breaking": false
+        },
+        {
+          "sha": "f0521b56f5aadc4e8c0d9d4bef3cbed64fde7b5c",
+          "subject": "feat(hooks): pass a focus-session open_url to Notification hooks",
           "breaking": false
         }
       ],

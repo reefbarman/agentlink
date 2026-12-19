@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.128.0
+
+- `Notification` lifecycle hooks now receive an `open_url` link. Opening it focuses the chat that raised the notification and its pending approval or question, even when that chat is in a different VS Code window, so a notification can take you straight back to the right session.
+- Adds a `Notification` lifecycle hook so a local script can alert you when AgentLink needs you: `permission_prompt` when an approval is waiting, `elicitation_dialog` when a question is waiting, and `idle_prompt` when a chat has truly stopped (not while Auto Continue is still continuing, and never after you press Stop), with the final task status included. It uses the Claude Code-compatible event shape in `hooks.json`, so you can drive desktop alerts, lights or a webhook without anything device-specific in AgentLink.
+
 ## 1.127.1
 
 - Fixes Ask Agent keeping your text and attachments in the composer after the first message of a new chat was sent. A live update could briefly report no current chat until that first message was saved, and the composer read that as switching chats, so it kept the draft even though the message had gone through. The live view now keeps a new chat in place, and a chat that briefly disappears and comes back no longer stops the composer from clearing.

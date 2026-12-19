@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.98.0
+
+- feat(hooks): add Notification lifecycle hook for attention events
+- feat(hooks): pass a focus-session open_url to Notification hooks
+
 ## 0.97.1
 
 - build(deps): apply the minor-and-patch group (dependabot #45)
