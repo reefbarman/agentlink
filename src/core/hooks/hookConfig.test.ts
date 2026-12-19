@@ -30,9 +30,11 @@ describe("parseHookSources", () => {
       },
     ]);
 
-    expect(result.handlers).toHaveLength(13);
+    // One handler per event from the first source, plus the second source's.
+    const expectedCount = HOOK_EVENT_NAMES.length + 1;
+    expect(result.handlers).toHaveLength(expectedCount);
     expect(result.handlers.map((handler) => handler.declarationIndex)).toEqual(
-      Array.from({ length: 13 }, (_, index) => index),
+      Array.from({ length: expectedCount }, (_, index) => index),
     );
     expect(result.handlers.at(-1)?.source.id).toBe("second");
     expect(

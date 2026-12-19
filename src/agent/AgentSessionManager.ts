@@ -546,6 +546,25 @@ export type BtwProgressEvent =
       maxToolCalls: number;
     };
 
+/**
+ * Input for the `Notification` lifecycle hook. `notificationType` uses the
+ * Claude Code-compatible values so existing hook scripts can match on it.
+ */
+export interface AttentionHookRequest {
+  readonly sessionId: string;
+  /** An approval card, a question/form, or a fully stopped turn. */
+  readonly notificationType:
+    | "permission_prompt"
+    | "elicitation_dialog"
+    | "idle_prompt";
+  readonly title: string;
+  readonly message: string;
+  /** idle_prompt only: the turn's final status, or null when none was set. */
+  readonly taskStatus?: string | null;
+  /** permission_prompt only: the approval category, e.g. command or write. */
+  readonly approvalKind?: string;
+}
+
 export interface BtwQuestionOptions {
   /** Session whose context should seed the side question. Defaults to foreground. */
   sessionId?: string;
@@ -11350,6 +11369,48 @@ export class AgentSessionManager {
       activeGlobal: this.activeBackgroundCount(),
       activeForRoot: root ? this.activeBackgroundCountForRoot(root) : 0,
       activeForProvider: this.activeBackgroundCountForProvider(provider),
+    });
+  }
+
+  /**
+   * Fire the observe-only `Notification` lifecycle hook when a session needs
+   * the user's attention. Never blocks the caller and never throws: a slow or
+   * failing notifier must not delay approvals, questions, or turn completion.
+   */
+  notifyAttentionHook(request: AttentionHookRequest): void {
+    const session = this.sessions.get(request.sessionId);
+    if (!session || !this.hookRuntimeProvider) return;
+    void (async () => {
+      const runtime = await this.hookRuntimeProvider!.getRuntime(
+        session.projectScope,
+        session.id,
+      );
+      const rootSessionId =
+        session.fleetMetadata?.rootSessionId ??
+        session.fleetMetadata?.parentSessionId;
+      await runtime.notification({
+        session_id: session.id,
+        transcript_path: null,
+        cwd: session.projectScope?.rootPath ?? this.cwd,
+        hook_event_name: "Notification",
+        model: session.model,
+        permission_mode: "default",
+        notification_type: request.notificationType,
+        title: request.title,
+        message: request.message,
+        session_title: session.title ?? null,
+        ...(rootSessionId && rootSessionId !== session.id
+          ? { root_session_id: rootSessionId }
+          : {}),
+        ...(request.taskStatus !== undefined
+          ? { task_status: request.taskStatus }
+          : {}),
+        ...(request.approvalKind
+          ? { approval_kind: request.approvalKind }
+          : {}),
+      });
+    })().catch((error: unknown) => {
+      this.log?.(`[hooks] Notification hook failed: ${String(error)}`);
     });
   }
 

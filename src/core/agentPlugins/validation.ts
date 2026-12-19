@@ -75,6 +75,7 @@ const HOOK_EVENT_NAMES = [
   "SubagentStop",
   "Stop",
   "Interrupt",
+  "Notification",
 ] as const satisfies readonly AgentPluginHookEventName[];
 const HOOK_EVENT_NAME_SET = new Set<string>(HOOK_EVENT_NAMES);
 const MAX_HOOK_FILE_CHARS = 1_048_576;

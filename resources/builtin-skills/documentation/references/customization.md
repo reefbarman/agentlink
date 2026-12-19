@@ -58,9 +58,34 @@ The bundled `skill-writing` skill documents the authoring spec and AgentLink's f
 
 ## Lifecycle hooks
 
-AgentLink supports additive `hooks.json` command hooks using a common Codex/Claude-compatible shape. It loads global sources from `~/.agents`, `~/.claude`, `~/.codex`, and `~/.agentlink`, then the same directories in the current project, then enabled Agent Plugin hooks. Hook definitions can use `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `SubagentStop`, `Stop`, and `Interrupt` events. Matchers, command timeouts, asynchronous handlers, compact JSON stdin, exit-code blocking, and event-specific JSON output follow the compatible conventions. Recognized `mcp_tool`, `prompt`, and `agent` handlers are currently skipped with diagnostics.
+AgentLink supports additive `hooks.json` command hooks using a common Codex/Claude-compatible shape. It loads global sources from `~/.agents`, `~/.claude`, `~/.codex`, and `~/.agentlink`, then the same directories in the current project, then enabled Agent Plugin hooks. Hook definitions can use `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PreCompact`, `PostCompact`, `SubagentStart`, `SubagentStop`, `Stop`, `Interrupt`, and `Notification` events. Matchers, command timeouts, asynchronous handlers, compact JSON stdin, exit-code blocking, and event-specific JSON output follow the compatible conventions. Recognized `mcp_tool`, `prompt`, and `agent` handlers are currently skipped with diagnostics.
 
 Manual command hooks require explicit definition-hash trust before first execution. Changing the event, matcher, or handler invalidates that trust. Plugin commands are disclosed during install/update review and run only from the enabled immutable package generation. Hook commands execute locally outside AgentLink's command sandbox, but hook decisions never grant AgentLink tool authority: rewritten calls still pass normal validation and approvals, and `PermissionRequest` hooks may deny but do not auto-approve AgentLink actions.
+
+### Attention notifications
+
+The observe-only `Notification` hook fires when AgentLink needs you, so a local script can drive desktop alerts, lights, or a webhook. Its matcher tests `notification_type`:
+
+- `permission_prompt`: an approval card is waiting (hook-trust cards excluded). Input adds `approval_kind`, such as `command` or `write`.
+- `elicitation_dialog`: an `ask_user` question is waiting, including one escalated from a background agent.
+- `idle_prompt`: a chat turn has truly stopped and is waiting for your next message. It does not fire while Auto Continue is continuing, while queued messages will start another turn, or after you press Stop. Input adds `task_status` (`completed`, `waiting_for_user`, `blocked`, `cancelled`, or `null` when the agent set none).
+
+Every input also carries `session_id`, `cwd`, `model`, `title`, `message`, and `session_title`. The hook runs in the background with a default 5-second timeout (maximum 30), and its output never affects the session. For example, `~/.agentlink/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|idle_prompt",
+        "hooks": [{ "type": "command", "command": "~/bin/agent-notify" }]
+      }
+    ]
+  }
+}
+```
+
+The script reads the JSON input on stdin. Lifecycle hooks currently run in the VS Code extension, which also covers project chats opened from Desktop or the browser. The standalone CLI and Ask Agent do not run lifecycle hooks yet.
 
 Tool matchers accept AgentLink's canonical names plus common command/edit aliases (`Bash`, `Shell`, `shell_command`, `apply_patch`, `Edit`, `Write`). AgentLink runs tool hooks around in-process tools, including nested calls and `todo_write`. External ACP agents execute their own tools, so AgentLink emits subagent lifecycle hooks for them without claiming pre/post interception inside the external process.
 

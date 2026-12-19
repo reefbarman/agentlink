@@ -202,6 +202,19 @@ export class HookRuntime {
     return this.dispatch({ event: "Interrupt", input, signal });
   }
 
+  /** Observe-only attention signal, matched on `notification_type`. */
+  notification(
+    input: HookInput,
+    signal?: AbortSignal,
+  ): Promise<HookDispatchResult> {
+    return this.dispatch({
+      event: "Notification",
+      input,
+      matcherValue: stringValue(input.notification_type),
+      signal,
+    });
+  }
+
   private async executeHandler(
     registered: RegisteredHookHandler,
     request: Readonly<HookDispatchRequest>,
@@ -557,6 +570,10 @@ function normalizeTimeoutMs(
   if (event === "SessionEnd" || event === "Interrupt") {
     const requested = timeoutSeconds ?? 1;
     return Math.min(3, Math.max(1, Math.floor(requested))) * 1_000;
+  }
+  if (event === "Notification") {
+    const requested = timeoutSeconds ?? 5;
+    return Math.min(30, Math.max(1, Math.floor(requested))) * 1_000;
   }
   return timeoutSeconds !== undefined
     ? Math.max(1, Math.floor(timeoutSeconds)) * 1_000

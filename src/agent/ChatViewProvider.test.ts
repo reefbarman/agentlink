@@ -8508,6 +8508,144 @@ describe("ChatViewProvider session state sync", () => {
     );
   });
 
+  describe("Notification lifecycle hook", () => {
+    async function setup(marker: Record<string, unknown> | null) {
+      const { ChatViewProvider } = await import("./ChatViewProvider.js");
+      const provider = new ChatViewProvider(
+        { fsPath: "/tmp/ext" } as never,
+        { get: vi.fn(), update: vi.fn() } as never,
+      );
+      (provider as unknown as { view: unknown }).view = {
+        webview: { postMessage: mockPostMessage },
+      };
+      (provider as unknown as { webviewReady: boolean }).webviewReady = true;
+      // The final marker appears only once the turn ends, so enabling Auto
+      // Continue beforehand does not continue an already-finished turn.
+      let turnFinished = false;
+      const session = {
+        id: "foreground-1",
+        background: false,
+        transcriptRevision: 3,
+        getAllMessages: () =>
+          turnFinished
+            ? [
+                { role: "user", content: "do the thing" },
+                {
+                  role: "assistant",
+                  content: "done",
+                  ...(marker ? { uiHint: { finalMarker: marker } } : {}),
+                },
+              ]
+            : [{ role: "user", content: "do the thing" }],
+      };
+      const notifyAttentionHook = vi.fn();
+      (provider as unknown as { sessionManager: unknown }).sessionManager = {
+        getSession: () => session,
+        getForegroundSession: () => session,
+        listPersistedSessions: () => [],
+        notifyAttentionHook,
+      };
+      const internals = provider as unknown as {
+        handleAgentEvent: (sessionId: string, event: unknown) => void;
+        autoContinue: { setEnabled(id: string, enabled: boolean): void };
+      };
+      const finishTurn = () => {
+        turnFinished = true;
+        if (marker) {
+          internals.handleAgentEvent("foreground-1", {
+            type: "final_marker",
+            marker,
+          });
+        }
+        internals.handleAgentEvent("foreground-1", {
+          type: "done",
+          totalInputTokens: 0,
+          totalOutputTokens: 0,
+          totalCacheReadTokens: 0,
+          totalCacheCreationTokens: 0,
+        });
+      };
+      return { provider, internals, notifyAttentionHook, finishTurn };
+    }
+
+    it("sends idle_prompt with the final status when the turn truly stops", async () => {
+      const { notifyAttentionHook, finishTurn } = await setup({
+        status: "completed",
+        summary: "Shipped   the\nfix.",
+        source: "tool",
+      });
+      finishTurn();
+      expect(notifyAttentionHook).toHaveBeenCalledWith({
+        sessionId: "foreground-1",
+        notificationType: "idle_prompt",
+        title: "AgentLink finished",
+        message: "Shipped the fix.",
+        taskStatus: "completed",
+      });
+    });
+
+    it("stays quiet while Auto Continue continues, then fires when it stops", async () => {
+      vi.useFakeTimers();
+      try {
+        const continuing = await setup({
+          status: "completed",
+          summary: "Phase 1 done",
+          source: "tool",
+        });
+        continuing.internals.autoContinue.setEnabled("foreground-1", true);
+        continuing.finishTurn();
+        expect(continuing.notifyAttentionHook).not.toHaveBeenCalled();
+
+        const stopping = await setup({
+          status: "waiting_for_user",
+          summary: "Which option?",
+          source: "tool",
+        });
+        stopping.internals.autoContinue.setEnabled("foreground-1", true);
+        stopping.finishTurn();
+        expect(stopping.notifyAttentionHook).toHaveBeenCalledWith(
+          expect.objectContaining({
+            notificationType: "idle_prompt",
+            title: "AgentLink is waiting for you",
+            taskStatus: "waiting_for_user",
+          }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("sends permission_prompt and elicitation_dialog for approvals and questions", async () => {
+      const { provider, notifyAttentionHook } = await setup(null);
+      void provider.requestApproval(
+        {
+          kind: "command",
+          title: "Run npm test?",
+          choices: [{ label: "Run", value: "run" }],
+        } as never,
+        "foreground-1",
+      );
+      void provider.requestQuestion(
+        "Need a decision",
+        [{ id: "q1", type: "text", question: "Which colour?" }],
+        "foreground-1",
+      );
+      expect(notifyAttentionHook).toHaveBeenCalledWith({
+        sessionId: "foreground-1",
+        notificationType: "permission_prompt",
+        title: "Command approval required",
+        message: "Run npm test?",
+        approvalKind: "command",
+      });
+      expect(notifyAttentionHook).toHaveBeenCalledWith({
+        sessionId: "foreground-1",
+        notificationType: "elicitation_dialog",
+        title: "AgentLink needs your input",
+        message: "Which colour?",
+      });
+    });
+  });
+
   it("posts the resolved background result on agentBgDone", async () => {
     const { ChatViewProvider } = await import("./ChatViewProvider.js");
     const provider = new ChatViewProvider(

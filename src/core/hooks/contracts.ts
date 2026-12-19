@@ -11,6 +11,7 @@ export const HOOK_EVENT_NAMES = [
   "SubagentStop",
   "Stop",
   "Interrupt",
+  "Notification",
 ] as const;
 
 export type HookEventName = (typeof HOOK_EVENT_NAMES)[number];

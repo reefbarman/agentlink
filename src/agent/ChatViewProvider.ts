@@ -71,6 +71,7 @@ import {
 import { resolveReasoningEffortForMode } from "./modeReasoningEffortPreferences.js";
 import type {
   AgentSessionManager,
+  AttentionHookRequest,
   BtwExchange,
   CheckpointRevertResult,
   PersistedSessionMutationResult,
@@ -360,6 +361,21 @@ export function resolveReasoningEffortMessage(
 
 /** Quiet period before a skill/instruction watcher burst triggers a rebuild. */
 const PROMPT_REBUILD_DEBOUNCE_MS = 300;
+
+const APPROVAL_ATTENTION_LABELS: Readonly<Record<string, string>> = {
+  mcp: "Tool approval required",
+  write: "Write approval required",
+  rename: "Rename approval required",
+  command: "Command approval required",
+  "mode-switch": "Mode switch approval required",
+  memory: "Memory approval required",
+  worktree: "Worktree approval required",
+  hook: "Hook approval required",
+};
+
+function approvalAttentionLabel(kind: string): string {
+  return APPROVAL_ATTENTION_LABELS[kind] ?? "Approval required";
+}
 
 function hasFinalContinueAction(message: ChatMessage): boolean {
   return Boolean(
@@ -4104,6 +4120,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         resolve(result);
       });
       this.showApprovalAttention(id, ownerSessionId, request.kind);
+      // Hook-trust cards are excluded: the untrusted hook could not run yet.
+      if (request.kind !== "hook") {
+        this.notifyAttentionHook(() => ({
+          sessionId: ownerSessionId,
+          notificationType: "permission_prompt",
+          title: approvalAttentionLabel(request.kind),
+          message:
+            request.title.trim() || "An agent action is waiting for approval.",
+          approvalKind: request.kind,
+        }));
+      }
       this.showApprovalRequest(ownerSessionId, approvalRequest);
       signal?.addEventListener("abort", cancel, { once: true });
       if (signal?.aborted) cancel();
@@ -4121,19 +4148,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   ): void {
     if (this.approvalAttentionById.has(id) || !this.showPendingInteractionAlert)
       return;
-    const label: Record<string, string> = {
-      mcp: "Tool approval required",
-      write: "Write approval required",
-      rename: "Rename approval required",
-      command: "Command approval required",
-      "mode-switch": "Mode switch approval required",
-      memory: "Memory approval required",
-      worktree: "Worktree approval required",
-      hook: "Hook approval required",
-    };
     this.approvalAttentionById.set(
       id,
-      this.showPendingInteractionAlert(label[kind] ?? "Approval required", {
+      this.showPendingInteractionAlert(approvalAttentionLabel(kind), {
         command: "agentLink.focusApproval",
         title: "Focus pending AgentLink approval",
         arguments: [{ sessionId }],
@@ -4432,6 +4449,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.questionSessionIndex.set(sessionId, sessionSet);
     this.questionSessionById.set(id, sessionId);
     this.showQuestionAttention(id, sessionId);
+    this.notifyAttentionHook(() => ({
+      sessionId,
+      notificationType: "elicitation_dialog",
+      title: backgroundTask
+        ? `AgentLink background agent needs input: ${backgroundTask}`
+        : "AgentLink needs your input",
+      message:
+        questions[0]?.question.trim() ||
+        context.trim() ||
+        "An agent has a question for you.",
+    }));
     return new Promise((resolve) => {
       this.pendingQuestions.set(id, (raw) => {
         this.questionSessionIndex.get(sessionId)?.delete(id);
@@ -13123,6 +13151,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           this.sessionManager?.markBackgroundResultsAnnounced?.([sessionId]);
         }
         if (!isBackground) {
+          // postMessage above let Auto Continue decide; check before draining.
+          if (completedSession) {
+            this.notifyAttentionHook(() =>
+              this.buildIdleAttention(completedSession),
+            );
+          }
           this.drainBrowserQueuedMessage(sessionId);
         }
         // Refresh session list after save (SessionStore.save is called in SessionManager)
@@ -13137,6 +13171,64 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         }
         break;
     }
+  }
+
+  /**
+   * Send a `Notification` lifecycle hook. Best-effort: a failure here must
+   * never interrupt the approval, question, or turn-completion path.
+   */
+  private notifyAttentionHook(
+    build: () => AttentionHookRequest | undefined,
+  ): void {
+    try {
+      const request = build();
+      if (request) this.sessionManager?.notifyAttentionHook(request);
+    } catch (error) {
+      this.log(`[hooks] Notification hook skipped: ${String(error)}`);
+    }
+  }
+
+  /**
+   * The `idle_prompt` notification, only when a top-level turn has truly
+   * stopped: Auto Continue is not continuing it, nothing queued will start
+   * another turn, and no question or approval is still pending (those already
+   * sent their own notification).
+   */
+  private buildIdleAttention(
+    session: AgentSession,
+  ): AttentionHookRequest | undefined {
+    const sessionId = session.id;
+    if (this.autoContinue.getState(sessionId).enabled) return undefined;
+    if (session.hasQueuedUiMessages || session.hasPendingInterjections) {
+      return undefined;
+    }
+    if (this.getBrowserMessageQueue(sessionId).length > 0) return undefined;
+    if ((this.questionSessionIndex.get(sessionId)?.size ?? 0) > 0) {
+      return undefined;
+    }
+    if ((this.approvalSessionIndex.get(sessionId)?.size ?? 0) > 0) {
+      return undefined;
+    }
+    const marker = getLatestTurnFinalMarker(session.getAllMessages());
+    const status = marker?.status ?? null;
+    const title =
+      status === "waiting_for_user"
+        ? "AgentLink is waiting for you"
+        : status === "blocked"
+          ? "AgentLink is blocked"
+          : status === "cancelled"
+            ? "AgentLink stopped"
+            : "AgentLink finished";
+    const summary = marker?.summary?.replace(/\s+/g, " ").trim() ?? "";
+    return {
+      sessionId,
+      notificationType: "idle_prompt",
+      title,
+      message:
+        (summary.length > 280 ? `${summary.slice(0, 279)}…` : summary) ||
+        "The agent has stopped and is waiting for your next message.",
+      taskStatus: status,
+    };
   }
 
   private requireSessionArtifactRoot(sessionId?: string): string {

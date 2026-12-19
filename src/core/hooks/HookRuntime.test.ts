@@ -278,6 +278,41 @@ describe("HookRuntime", () => {
     expect(commands).toEqual(["resume", "edit"]);
   });
 
+  it("matches Notification on notification_type with a bounded timeout", async () => {
+    const requests: Array<{ command: string; timeoutMs: number }> = [];
+    const runtime = new HookRuntime({
+      configuration: configuration({
+        Notification: [
+          {
+            matcher: "permission_prompt|elicitation_dialog",
+            hooks: [{ type: "command", command: "attention" }],
+          },
+          {
+            matcher: "idle_prompt",
+            hooks: [{ type: "command", command: "idle", timeout: 600 }],
+          },
+        ],
+      }),
+      trust: () => true,
+      processRunner: async (request) => {
+        requests.push({
+          command: request.command,
+          timeoutMs: request.timeoutMs,
+        });
+        return processResult("");
+      },
+    });
+
+    await runtime.notification({ notification_type: "permission_prompt" });
+    await runtime.notification({ notification_type: "idle_prompt" });
+    await runtime.notification({ notification_type: "auth_success" });
+
+    expect(requests).toEqual([
+      { command: "attention", timeoutMs: 5_000 },
+      { command: "idle", timeoutMs: 30_000 },
+    ]);
+  });
+
   it("fails open on trust and runner errors while reporting diagnostics", async () => {
     const onDiagnostic = vi.fn();
     const trust = vi

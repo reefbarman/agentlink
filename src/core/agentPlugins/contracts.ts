@@ -93,7 +93,8 @@ export type AgentPluginHookEventName =
   | "SubagentStart"
   | "SubagentStop"
   | "Stop"
-  | "Interrupt";
+  | "Interrupt"
+  | "Notification";
 
 export interface AgentPluginCommandHookHandler {
   readonly type: "command";
