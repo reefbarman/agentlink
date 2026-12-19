@@ -18,6 +18,10 @@ interface OpenAtLoginStatus {
   requiresApproval: boolean;
 }
 
+interface KeepRunningOnQuitStatus {
+  enabled: boolean;
+}
+
 interface DesktopAssistantSettings {
   origin: string;
   defaultOrigin: string;
@@ -64,6 +68,10 @@ declare global {
       }): Promise<DesktopAssistantSettings>;
       openAtLogin(): Promise<OpenAtLoginStatus>;
       setOpenAtLogin(enabled: boolean): Promise<OpenAtLoginStatus>;
+      keepRunningOnQuitShortcut(): Promise<KeepRunningOnQuitStatus>;
+      setKeepRunningOnQuitShortcut(
+        enabled: boolean,
+      ): Promise<KeepRunningOnQuitStatus>;
       getReleaseInstallState(): Promise<ReleaseInstallState>;
       onReleaseInstallState(
         listener: (state: ReleaseInstallState) => void,
@@ -101,6 +109,11 @@ const shortcutNote = document.querySelector<HTMLElement>("#shortcut-note")!;
 const openAtLoginInput =
   document.querySelector<HTMLInputElement>("#open-at-login")!;
 const loginNote = document.querySelector<HTMLElement>("#login-note")!;
+const keepRunningOnQuitInput = document.querySelector<HTMLInputElement>(
+  "#keep-running-on-quit",
+)!;
+const keepRunningNote =
+  document.querySelector<HTMLElement>("#keep-running-note")!;
 const updateVersion = document.querySelector<HTMLElement>("#update-version")!;
 const updateDetails = document.querySelector<HTMLElement>("#update-details")!;
 const updateCandidate =
@@ -244,6 +257,22 @@ openAtLoginInput.addEventListener("change", () => {
     });
 });
 
+keepRunningOnQuitInput.addEventListener("change", () => {
+  const enabled = keepRunningOnQuitInput.checked;
+  keepRunningOnQuitInput.disabled = true;
+  void window.agentlinkDesktop
+    .setKeepRunningOnQuitShortcut(enabled)
+    .then(renderKeepRunningOnQuit)
+    .catch(() => {
+      keepRunningOnQuitInput.checked = !enabled;
+      keepRunningOnQuitInput.disabled = false;
+      showKeepRunningNote(
+        "AgentLink could not save the quit shortcut preference.",
+        true,
+      );
+    });
+});
+
 function renderReleaseUpdateState(state: ReleaseUpdateState): void {
   releaseUpdateState = state;
   renderReleaseInstallState(releaseInstallState);
@@ -301,6 +330,17 @@ function renderOpenAtLogin(next: OpenAtLoginStatus): void {
 function showLoginNote(message: string, isError: boolean): void {
   loginNote.textContent = message;
   loginNote.classList.toggle("error", isError);
+}
+
+function renderKeepRunningOnQuit(next: KeepRunningOnQuitStatus): void {
+  keepRunningOnQuitInput.checked = next.enabled;
+  keepRunningOnQuitInput.disabled = false;
+  showKeepRunningNote("", false);
+}
+
+function showKeepRunningNote(message: string, isError: boolean): void {
+  keepRunningNote.textContent = message;
+  keepRunningNote.classList.toggle("error", isError);
 }
 window.addEventListener(
   "keydown",
@@ -567,6 +607,12 @@ void window.agentlinkDesktop
   .openAtLogin()
   .then(renderOpenAtLogin)
   .catch(() => showLoginNote("Login item settings are unavailable.", true));
+void window.agentlinkDesktop
+  .keepRunningOnQuitShortcut()
+  .then(renderKeepRunningOnQuit)
+  .catch(() =>
+    showKeepRunningNote("Quit shortcut settings are unavailable.", true),
+  );
 
 const assistantForm =
   document.querySelector<HTMLFormElement>("#assistant-form")!;

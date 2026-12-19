@@ -15,6 +15,10 @@ export interface OpenAtLoginStatus {
   requiresApproval: boolean;
 }
 
+export interface KeepRunningOnQuitStatus {
+  enabled: boolean;
+}
+
 export interface DesktopAssistantSettings {
   origin: string;
   defaultOrigin: string;
@@ -70,6 +74,12 @@ contextBridge.exposeInMainWorld("agentlinkDesktop", {
     ipcRenderer.invoke("agentlink:open-at-login:get"),
   setOpenAtLogin: (enabled: boolean): Promise<OpenAtLoginStatus> =>
     ipcRenderer.invoke("agentlink:open-at-login:set", enabled),
+  keepRunningOnQuitShortcut: (): Promise<KeepRunningOnQuitStatus> =>
+    ipcRenderer.invoke("agentlink:keep-running-on-quit:get"),
+  setKeepRunningOnQuitShortcut: (
+    enabled: boolean,
+  ): Promise<KeepRunningOnQuitStatus> =>
+    ipcRenderer.invoke("agentlink:keep-running-on-quit:set", enabled),
   getReleaseInstallState: (): Promise<ReleaseInstallState> =>
     ipcRenderer.invoke("agentlink:release-update:install-state"),
   installReleaseUpdate: (): Promise<ReleaseInstallState> =>

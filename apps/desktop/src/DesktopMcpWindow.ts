@@ -79,6 +79,12 @@ export class DesktopMcpWindow {
           : null;
   }
 
+  close(): void {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.close();
+    }
+  }
+
   async open(request: DesktopMcpManagerOpenRequest): Promise<void> {
     const discovery = this.options.getDiscovery();
     if (!discovery) throw new Error("desktop_service_not_ready");

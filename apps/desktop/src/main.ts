@@ -37,6 +37,12 @@ import {
   desktopWindowChrome,
   isSupportedDesktopPlatform,
 } from "./desktopPlatform.js";
+import {
+  buildQuitMenuItems,
+  DEFAULT_KEEP_RUNNING_ON_QUIT_SHORTCUT,
+  readKeepRunningOnQuitShortcut,
+  setKeepRunningOnQuitShortcut,
+} from "./desktopQuitBehavior.js";
 import { refreshDesktopOwner } from "./desktopOwnerRouting.js";
 import {
   DesktopQuickAsk,
@@ -96,6 +102,7 @@ let releaseUpdateUnsubscribe: (() => void) | null = null;
 let cachedCodexAuth: DesktopResolvedModelAuth | null = null;
 let tray: Tray | null = null;
 let quitting = false;
+let keepRunningOnQuitShortcut = DEFAULT_KEEP_RUNNING_ON_QUIT_SHORTCUT;
 const preferencesPath = path.join(
   app.getPath("userData"),
   "desktop-preferences.json",
@@ -381,6 +388,18 @@ function syncDockVisibility(): void {
   );
   if (visible) void app.dock?.show();
   else app.dock?.hide();
+}
+
+function hideToMenuBar(): void {
+  quickAsk.hide();
+  if (chatWindow && !chatWindow.isDestroyed()) {
+    chatWindow.hide();
+  }
+  if (setupWindow && !setupWindow.isDestroyed()) {
+    setupWindow.close();
+  }
+  mcpManagerWindow.close();
+  syncDockVisibility();
 }
 
 async function revealWindow(window: BrowserWindow): Promise<void> {
@@ -843,6 +862,20 @@ function registerCredentialIpc(): void {
     if (typeof value !== "boolean") throw new Error("invalid_open_at_login");
     return await setOpenAtLogin(app, preferencesPath, value);
   });
+  ipcMain.handle("agentlink:keep-running-on-quit:get", (event) => {
+    assertSetupSender(event.sender);
+    return { enabled: keepRunningOnQuitShortcut };
+  });
+  ipcMain.handle("agentlink:keep-running-on-quit:set", async (event, value) => {
+    assertSetupSender(event.sender);
+    if (typeof value !== "boolean") {
+      throw new Error("invalid_keep_running_on_quit");
+    }
+    const status = await setKeepRunningOnQuitShortcut(preferencesPath, value);
+    keepRunningOnQuitShortcut = status.enabled;
+    installApplicationMenu();
+    return status;
+  });
   ipcMain.handle("agentlink:release-update:get", (event) => {
     assertSetupOrChatSender(event.sender, event.senderFrame);
     if (!releaseUpdateService) throw new Error("release_update_unavailable");
@@ -959,7 +992,12 @@ function installApplicationMenu(): void {
                 { type: "separator" },
               ] satisfies MenuItemConstructorOptions[])
             : []),
-          { role: "quit" },
+          ...buildQuitMenuItems({
+            appName: app.name,
+            keepRunningOnQuitShortcut,
+            onHideToMenuBar: hideToMenuBar,
+            onQuit: () => app.quit(),
+          }),
         ],
       },
       { role: "editMenu" },
@@ -1029,6 +1067,8 @@ async function main(): Promise<void> {
   }
 
   registerCredentialIpc();
+  keepRunningOnQuitShortcut =
+    await readKeepRunningOnQuitShortcut(preferencesPath);
   await quickAsk.initialize();
   installApplicationMenu();
   installTray();

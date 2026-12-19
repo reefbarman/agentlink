@@ -6,6 +6,8 @@ export interface DesktopPreferences {
   quickAskShortcut?: string | null;
   /** Records that the first-run login-item default was applied. */
   openAtLoginInitialized?: boolean;
+  /** Keep running in the menu bar on Cmd+Q / Ctrl+Q (defaults to true). */
+  keepRunningOnQuitShortcut?: boolean;
   automaticUpdateChecks?: boolean;
   /** The AgentLink Assistant's HTTPS origin for the Assistant tab. */
   assistantOrigin?: string;
