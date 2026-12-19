@@ -397,7 +397,7 @@ describe("resolveBackgroundRoute", () => {
     const route = await resolveBackgroundRoute(
       registry,
       generalRequest({ taskClass: "review_code" }),
-      { mode: "code", model: "gpt-6-sol" },
+      { mode: "code", model: "gpt-5.6-luna" },
     );
     expect(route.resolvedModel).toBe("gpt-6-luna");
     expect(route.routingReason).toContain("policy=review-preference");
@@ -599,13 +599,46 @@ describe("resolveBackgroundRoute", () => {
     ).resolves.toMatchObject({ resolvedModel: chatOnly.id });
   });
 
-  it("routes reviews to a lower-tier model on the opposite provider", async () => {
+  it("routes reviews to a same-tier model on the opposite provider", async () => {
     const foreground = tieredModel(
       "custom-opus",
       "openai-compatible:claude",
       "deep_reasoning",
     );
-    const reviewer = makeModel("gpt-5.6-sol", "codex");
+    const reviewer = makeModel("gpt-6.3-astra", "codex");
+    const registry = makeRegistry([
+      makeProvider(foreground.provider, [foreground]),
+      makeProvider(reviewer.provider, [
+        makeModel("gpt-6.2-sol", "codex"),
+        makeModel("gpt-6-astra", "codex"),
+        reviewer,
+      ]),
+    ]);
+
+    const route = await resolveBackgroundRoute(
+      registry,
+      generalRequest({ taskClass: "review_code" }),
+      { mode: "code", model: foreground.id },
+    );
+
+    expect(route).toMatchObject({
+      resolvedProvider: "codex",
+      resolvedModel: reviewer.id,
+      modelTier: "deep_reasoning",
+      resolvedModelTier: "deep_reasoning",
+      resolvedModelTierSource: "builtin",
+      fallbackUsed: false,
+    });
+    expect(route.routingReason).toContain("policy=review-preference");
+  });
+
+  it("applies the balanced review thinking budget to balanced foregrounds", async () => {
+    const foreground = tieredModel(
+      "custom-sonnet",
+      "openai-compatible:claude",
+      "balanced",
+    );
+    const reviewer = makeModel("gpt-6.2-sol", "codex");
     const registry = makeRegistry([
       makeProvider(foreground.provider, [foreground]),
       makeProvider(reviewer.provider, [reviewer]),
@@ -621,21 +654,17 @@ describe("resolveBackgroundRoute", () => {
       resolvedProvider: "codex",
       resolvedModel: reviewer.id,
       modelTier: "balanced",
-      resolvedModelTier: "balanced",
-      resolvedModelTierSource: "builtin",
-      fallbackUsed: false,
       thinkingBudget: 6000,
     });
-    expect(route.routingReason).toContain("policy=review-preference");
   });
 
-  it("falls back to the foreground provider at the same lower tier for reviews", async () => {
+  it("falls back to the foreground provider at the same tier for reviews", async () => {
     const provider = "openai-compatible:claude";
     const foreground = tieredModel("custom-opus", provider, "deep_reasoning");
-    const reviewer = tieredModel("custom-sonnet", provider, "balanced");
-    const unavailable = makeModel("gpt-5.6-sol", "codex");
+    const lowerTier = tieredModel("custom-sonnet", provider, "balanced");
+    const unavailable = makeModel("gpt-6.3-astra", "codex");
     const registry = makeRegistry([
-      makeProvider(provider, [foreground, reviewer]),
+      makeProvider(provider, [foreground, lowerTier]),
       makeProvider("codex", [unavailable], false),
     ]);
 
@@ -647,19 +676,19 @@ describe("resolveBackgroundRoute", () => {
 
     expect(route).toMatchObject({
       resolvedProvider: provider,
-      resolvedModel: reviewer.id,
-      modelTier: "balanced",
+      resolvedModel: foreground.id,
+      modelTier: "deep_reasoning",
       fallbackUsed: true,
     });
   });
 
   it("routes around a provider on availability cooldown", async () => {
     const foreground = makeModel("gpt-6-astra", "codex");
-    const codexReviewer = makeModel("gpt-5.6-sol", "codex");
+    const codexReviewer = makeModel("gpt-6.3-astra", "codex");
     const claudeReviewer = tieredModel(
-      "custom-sonnet",
+      "custom-opus",
       "openai-compatible:claude",
-      "balanced",
+      "deep_reasoning",
     );
     const registry = makeRegistry([
       makeProvider("codex", [foreground, codexReviewer]),
@@ -686,9 +715,9 @@ describe("resolveBackgroundRoute", () => {
   it("honors an explicit provider request during its cooldown", async () => {
     const foreground = makeModel("gpt-6-astra", "codex");
     const reviewer = tieredModel(
-      "custom-sonnet",
+      "custom-opus",
       "openai-compatible:claude",
-      "balanced",
+      "deep_reasoning",
     );
     const registry = makeRegistry([
       makeProvider("codex", [foreground]),
@@ -712,11 +741,13 @@ describe("resolveBackgroundRoute", () => {
   });
 
   it("requires thinking-capable models for code review", async () => {
-    const foreground = makeModel("gpt-6-astra", "codex");
+    const foreground = makeModel("gpt-6-astra", "codex", {
+      supportsThinking: false,
+    });
     const reviewer = tieredModel(
-      "custom-sonnet",
+      "custom-opus",
       "openai-compatible:claude",
-      "balanced",
+      "deep_reasoning",
       {
         supportsThinking: false,
       },
@@ -732,7 +763,7 @@ describe("resolveBackgroundRoute", () => {
         generalRequest({ taskClass: "review_code" }),
         { mode: "code", model: foreground.id },
       ),
-    ).rejects.toThrow(/No eligible balanced background model/);
+    ).rejects.toThrow(/No eligible deep_reasoning background model/);
   });
 
   it.each([["readonly-research"], ["research"]] as const)(

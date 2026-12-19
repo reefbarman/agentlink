@@ -9,12 +9,14 @@
     "review_code": {
       "preferredMode": "review",
       "providerStrategy": "opposite",
+      "modelTier": "same_as_foreground",
       "requireReviewCapableModel": true,
       "thinkingBudgetByTier": { "balanced": 6000 }
     },
     "review_plan": {
       "preferredMode": "review",
       "providerStrategy": "opposite",
+      "modelTier": "same_as_foreground",
       "requireReviewCapableModel": false,
       "thinkingBudgetByTier": { "balanced": 6000 }
     },
