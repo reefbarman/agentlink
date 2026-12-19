@@ -39,14 +39,37 @@ class CodexPageAccessError extends Error {
   constructor(
     reason = "provider_page_internal_error",
     detail?: ProviderPageFailureDetail,
+    url?: string,
   ) {
+    const unreachable = detail === "cache_miss" || detail === "not_accessible";
     super(
       `Codex page access failed (${reason}${detail ? `: ${detail}` : ""}). No successful page result is available. ${
-        detail === "cache_miss" || detail === "not_accessible"
+        unreachable
           ? "The provider could not reach this page, so repeating the same read is unlikely to help. "
           : "One retry may help; repeated failures for the same host usually persist. "
-      }Use another approved web transport such as an MCP page reader, or, as a background agent, ask the coordinator to supply the content.`,
+      }${
+        unreachable && url && isLikelyUncachedUrl(url)
+          ? "The Codex page reader serves previously crawled copies of pages rather than fetching live, so query-string and API URLs are usually unavailable, and re-encoding or reformatting the URL will not help. Read this URL with an approved MCP page reader instead, or, as a background agent, ask the coordinator to supply the content."
+          : "Use another approved web transport such as an MCP page reader, or, as a background agent, ask the coordinator to supply the content."
+      }`,
     );
+  }
+}
+
+// Observed: the Codex reader answered a bare API URL from a months-old crawl
+// but failed every query-string variant, so per-query and API-style URLs are
+// rarely in its cache.
+function isLikelyUncachedUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.search.length > 1 ||
+      /^api\./i.test(parsed.hostname) ||
+      /\/(?:api|graphql)(?:\/|$)/i.test(parsed.pathname) ||
+      /\/v\d+(?:\/|$)/i.test(parsed.pathname)
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -265,6 +288,7 @@ export async function executeCodexStandaloneWeb(
       throw new CodexPageAccessError(
         undefined,
         providerPageFailureDetail(payload.output),
+        prepared.url,
       );
     }
     return payload;

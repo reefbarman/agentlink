@@ -282,6 +282,43 @@ describe("executeCodexStandaloneWeb", () => {
     },
   );
 
+  it.each([
+    ["https://api.modrinth.com/v2/project/sodium/version?loaders=fabric", true],
+    ["https://example.com/search?q=docs", true],
+    ["https://example.com/api/items", true],
+    ["https://example.com/docs/page", false],
+  ])(
+    "explains the crawl cache for not_accessible query or API URLs: %s",
+    async (url, expectHint) => {
+      const error: Error = await executeCodexStandaloneWeb({
+        auth,
+        sessionId: "session-1",
+        model: "gpt-test",
+        operation: "fetch",
+        input: { url },
+        settings: normalizeCoreWebAccessSettings(),
+        fetch: (async () =>
+          new Response(
+            JSON.stringify({
+              output: `Internal Error ()\nL0: URL ${url} is not accessible via this tool.`,
+            }),
+            { status: 200 },
+          )) as typeof globalThis.fetch,
+      }).then(
+        () => new Error("expected rejection"),
+        (reason: unknown) => reason as Error,
+      );
+      expect(error.message).toContain("not_accessible");
+      if (expectHint) {
+        expect(error.message).toContain("previously crawled copies");
+        expect(error.message).toContain("MCP page reader instead");
+      } else {
+        expect(error.message).not.toContain("previously crawled");
+      }
+      expect(error.message).not.toContain(url);
+    },
+  );
+
   it("retains partial content when a continuation page fails internally", async () => {
     const outputs = ["Total lines: 4\nL0: zero\nL1: one", "Internal Error ()"];
     const retainOutput = vi.fn(() => "/tmp/not-complete.txt");
