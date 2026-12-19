@@ -746,6 +746,29 @@ describe("RelaySnapshotProjector", () => {
     });
   });
 
+  it("keeps a projectless owner's new chat before it reaches the catalog", () => {
+    const projectless = checkpoint({
+      catalog: {
+        projects: [],
+        sessions: [],
+        defaultProjectId: null,
+        foregroundSessionId: "session-1",
+      },
+    });
+    const snapshot = new RelaySnapshotProjector().project(projectless);
+    expect(snapshot.session.sessions).toEqual([]);
+    expect(snapshot.session.foreground).toMatchObject({
+      sessionId: projectless.foreground?.sessionId,
+      project: { projectId: "owner:owner-1", availability: "unavailable" },
+    });
+
+    const withProjects = checkpoint();
+    withProjects.catalog.sessions = [];
+    expect(
+      new RelaySnapshotProjector().project(withProjects).session.foreground,
+    ).toBeNull();
+  });
+
   it("preserves typed background result fields", () => {
     const terminalMessage = message("background-result-message", 2);
     terminalMessage.blocks = [

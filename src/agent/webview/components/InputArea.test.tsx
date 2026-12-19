@@ -130,6 +130,53 @@ describe("send acceptance", () => {
     expect(input.value).toBe("yes");
   });
 
+  it.each([
+    ["chat-a", ""],
+    ["chat-b", "Sent message"],
+  ])(
+    "treats a scope that blanks out and returns as %s accordingly",
+    async (returnedScope, expected) => {
+      let accept!: (accepted: boolean) => void;
+      const onDraftChanged = vi.fn();
+      const view = (scope: string | undefined) => (
+        <InputArea
+          onSend={() =>
+            new Promise<boolean>((resolve) => {
+              accept = resolve;
+            })
+          }
+          onStop={vi.fn()}
+          streaming={false}
+          reasoningEffort="none"
+          onSetReasoningEffort={vi.fn()}
+          onExportTranscript={vi.fn()}
+          hasMessages={false}
+          vscodeApi={{ postMessage: vi.fn() }}
+          injection={null}
+          onInjectionConsumed={vi.fn()}
+          sendAcceptanceScope={scope}
+          onDraftChanged={onDraftChanged}
+        />
+      );
+      const { container, rerender } = render(view("chat-a"));
+      const input = container.querySelector(
+        ".chat-input",
+      ) as HTMLTextAreaElement;
+      input.value = "Sent message";
+      fireEvent.input(input);
+      fireEvent.keyDown(input, { key: "Enter" });
+      onDraftChanged.mockClear();
+      // A live update can briefly lose the chat while its first message lands.
+      rerender(view(undefined));
+      rerender(view(returnedScope));
+      expect(onDraftChanged.mock.calls.length > 0).toBe(
+        returnedScope !== "chat-a",
+      );
+      await act(async () => accept(true));
+      expect(input.value).toBe(expected);
+    },
+  );
+
   it.each([false, true])(
     "preserves normal-draft identity across a question while acceptance is %s",
     async (accepted) => {

@@ -427,8 +427,6 @@ export function InputArea({
     [],
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const sendAcceptanceScopeRef = useRef(sendAcceptanceScope);
-  sendAcceptanceScopeRef.current = sendAcceptanceScope;
   const draftVersionRef = useRef(0);
   const draftChangedRef = useRef(onDraftChanged);
   draftChangedRef.current = onDraftChanged;
@@ -445,10 +443,16 @@ export function InputArea({
     mediaAttachments: MediaAttachment[];
   } | null>(null);
   const activeContextKeyRef = useRef<string | null>(null);
+  // The last chat the composer was bound to. A scope that briefly disappears
+  // while the page reloads its snapshot, then returns, is still the same chat:
+  // it must not discard a pending delivery or keep an accepted draft.
   const observedScopeRef = useRef(sendAcceptanceScope);
   const observedNormalDraftRef = useRef<typeof normalDraftRef.current>(null);
   useLayoutEffect(() => {
-    if (observedScopeRef.current !== sendAcceptanceScope) {
+    if (
+      sendAcceptanceScope !== undefined &&
+      observedScopeRef.current !== sendAcceptanceScope
+    ) {
       observedScopeRef.current = sendAcceptanceScope;
       observedNormalDraftRef.current = null;
       draftVersionRef.current += 1;
@@ -966,7 +970,7 @@ export function InputArea({
           .then((accepted) => {
             if (
               accepted === false ||
-              sendAcceptanceScopeRef.current !== sendAcceptanceScope ||
+              observedScopeRef.current !== sendAcceptanceScope ||
               draftVersionRef.current !== submittedDraftVersion
             )
               return;

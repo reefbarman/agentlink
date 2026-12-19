@@ -332,8 +332,14 @@ function resolveForegroundProject(
   const session = checkpoint.catalog.sessions.find(
     (candidate) => candidate.sessionId === checkpoint.foreground?.sessionId,
   );
-  if (!session) return null;
-  if (session.projectId === null) {
+  // A projectless owner (Ask Agent) lists only chats with messages, so a new
+  // chat is missing from the catalog until its first message is stored.
+  // Dropping the foreground then made the page briefly lose the chat it was
+  // sending to, which kept the sent text in the composer.
+  const projectlessOwner =
+    projects.size === 0 && checkpoint.catalog.defaultProjectId === null;
+  if (!session && !projectlessOwner) return null;
+  if (!session || session.projectId === null) {
     return {
       projectId: `owner:${checkpoint.ownerId}`,
       displayName: "Projectless session",
