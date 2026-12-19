@@ -1084,6 +1084,55 @@ describe("Codex standalone web API features", () => {
     expect(fetchNever).not.toHaveBeenCalled();
   });
 
+  it("gives each query its share when results arrive grouped by query", async () => {
+    // Shape of a live two-query response: the first query's results, then
+    // the second query's, then mixed extras, with no query attribution.
+    const codex = (n: number) => ({
+      ref_id: `turn0search${n}`,
+      url: `https://github.com/openai/codex/blob/main/f${n}.rs`,
+      title: `codex search source ${n}`,
+    });
+    const result = await executeCodexStandaloneWeb({
+      auth,
+      sessionId: "session-share",
+      model: "gpt-test",
+      operation: "search",
+      input: {
+        query: "openai codex search source",
+        queries: ["Cairns weather this weekend"],
+        max_results: 3,
+      },
+      settings: normalizeCoreWebAccessSettings(),
+      fetch: searchResponse([
+        ...[0, 1, 2, 3, 4, 5].map(codex),
+        {
+          ref_id: "turn0search6",
+          url: "https://weather.example.com/cairns",
+          title: "Cairns weather",
+        },
+        {
+          ref_id: "turn0search7",
+          url: "https://tutiempo.example.com/cairns/weekend",
+          title: "The weather on the weekend in Cairns",
+        },
+        {
+          ref_id: "turn0news8",
+          url: "https://news.example.com/unrelated",
+          title: "Unrelated headline",
+        },
+      ]) as typeof globalThis.fetch,
+    });
+    const urls = result.citations.map((citation) => citation.url);
+    expect(urls).toEqual([
+      "https://github.com/openai/codex/blob/main/f0.rs",
+      "https://github.com/openai/codex/blob/main/f1.rs",
+      "https://github.com/openai/codex/blob/main/f2.rs",
+      "https://github.com/openai/codex/blob/main/f3.rs",
+      "https://weather.example.com/cairns",
+      "https://tutiempo.example.com/cairns/weekend",
+    ]);
+  });
+
   it("does not list result ids unless the caller opts in", async () => {
     const result = await executeCodexStandaloneWeb({
       auth,

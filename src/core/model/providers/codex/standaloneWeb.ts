@@ -277,7 +277,11 @@ export async function executeCodexStandaloneWeb(
   );
   const visibleRecords =
     request.operation === "search"
-      ? records.slice(0, prepared.maxResults)
+      ? selectSearchRecords(records, {
+          queries: prepared.queries ?? [],
+          perQuery: prepared.perQueryResults ?? prepared.maxResults,
+          maxResults: prepared.maxResults,
+        })
       : records;
   if (request.operation === "search" && request.resultReferences) {
     rememberResultReferences(request.sessionId, visibleRecords);
@@ -407,6 +411,10 @@ export function prepareCodexStandaloneWebRequest(
   maxResults: number;
   startLine?: number;
   query?: string;
+  /** Search only: the distinct queries sent in this call. */
+  queries?: string[];
+  /** Search only: the visible-result share for each query. */
+  perQueryResults?: number;
   url?: string;
 } {
   const mode = request.settings.nativeSearchMode;
@@ -433,9 +441,10 @@ export function prepareCodexStandaloneWebRequest(
   let commands: Record<string, unknown>;
   let prompt: string;
   let query: string | undefined;
+  let queries: string[] | undefined;
   let url: string | undefined;
   if (request.operation === "search") {
-    const queries = searchQueries(request.input);
+    queries = searchQueries(request.input);
     query = queries.join("; ");
     maxResults = Math.min(
       perQueryResults * queries.length,
@@ -514,8 +523,86 @@ export function prepareCodexStandaloneWebRequest(
     maxResults,
     ...(startLine !== undefined ? { startLine } : {}),
     ...(query ? { query } : {}),
+    ...(queries ? { queries, perQueryResults } : {}),
     ...(url ? { url } : {}),
   };
+}
+
+const QUERY_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "this",
+  "that",
+  "from",
+  "what",
+  "when",
+  "where",
+  "how",
+  "are",
+  "was",
+  "near",
+  "about",
+]);
+
+function queryTerms(query: string): string[] {
+  return [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((term) => term.length >= 3 && !QUERY_STOPWORDS.has(term)),
+    ),
+  ];
+}
+
+/**
+ * Picks the visible search results. The provider returns every query's
+ * results in one list without saying which query each came from (observed:
+ * all of the first query's results, then the next query's, then mixed
+ * news/video extras), so a plain cut-off lets the first query fill every
+ * slot. With several queries, each result is matched to the query whose
+ * terms it shares most, each query keeps up to `perQuery` results, and spare
+ * slots are filled in provider order. Provider order is kept in the output.
+ */
+function selectSearchRecords(
+  records: readonly CodexStandaloneWebResultRecord[],
+  options: { queries: readonly string[]; perQuery: number; maxResults: number },
+): CodexStandaloneWebResultRecord[] {
+  if (options.queries.length <= 1 || records.length <= options.maxResults) {
+    return records.slice(0, options.maxResults);
+  }
+  const termsByQuery = options.queries.map(queryTerms);
+  const taken = options.queries.map(() => 0);
+  const selected = new Set<number>();
+  records.forEach((record, index) => {
+    const haystack = [record.title, record.snippet, record.url]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    let best = -1;
+    let bestScore = 0;
+    termsByQuery.forEach((terms, queryIndex) => {
+      const score = terms.filter((term) => haystack.includes(term)).length;
+      if (score > bestScore) {
+        best = queryIndex;
+        bestScore = score;
+      }
+    });
+    if (best >= 0 && taken[best]! < options.perQuery) {
+      taken[best] = taken[best]! + 1;
+      selected.add(index);
+    }
+  });
+  for (
+    let index = 0;
+    index < records.length && selected.size < options.maxResults;
+    index += 1
+  ) {
+    selected.add(index);
+  }
+  return records.filter((_, index) => selected.has(index));
 }
 
 function externalWebAccess(mode: CoreWebSearchMode): boolean | "indexed" {
