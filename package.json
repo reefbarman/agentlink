@@ -598,7 +598,13 @@
           },
           "additionalProperties": false,
           "default": {},
-          "description": "Optional approximate location used to rank local results (weather, shops, events) in native web search. Sent to OpenAI only with Codex (ChatGPT sign-in) web searches; other providers ignore it. Leave empty to send no location."
+          "description": "Optional approximate location used to rank local results (weather, shops, events) in native web search. Sent to OpenAI only with Codex (ChatGPT sign-in) web searches; other providers ignore it. Fields set here override the detected location from agentlink.webAccess.detectApproximateLocation."
+        },
+        "agentlink.webAccess.detectApproximateLocation": {
+          "scope": "window",
+          "type": "boolean",
+          "default": true,
+          "description": "Experimental: fill in the country and timezone for ChatGPT/Codex web searches from this computer's timezone, so local results (weather, shops, news) match your country. Detection runs locally with no network lookup or permissions; nothing is sent when the country cannot be worked out. Setting a country in agentlink.webAccess.approximateLocation replaces it. Turn off to send only the location you configure."
         },
         "agentlink.voiceInput.autoStopAfterSilenceMs": {
           "scope": "window",

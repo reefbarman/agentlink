@@ -40,6 +40,7 @@ it("pins web access policy contracts", () => {
     maxFetchContentTokens: number;
     maxReplayBytesPerTurn: number;
     approximateLocation?: CoreWebApproximateLocation;
+    detectApproximateLocation?: boolean;
   }>();
   expectTypeOf<CoreWebApproximateLocation>().toEqualTypeOf<{
     country?: string;

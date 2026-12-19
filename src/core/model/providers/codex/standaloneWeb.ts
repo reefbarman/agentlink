@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 
 import { agentLinkFetch } from "../../../../util/httpDispatcher.js";
+import { detectSystemApproximateLocation } from "./systemLocation.js";
 import type { CoreNativeWebToolResult } from "@agentlink/core/native-web-tools";
 import type {
   CoreWebAccessSettings,
@@ -649,7 +650,14 @@ function searchQueries(input: Record<string, unknown>): string[] {
 function userLocation(
   settings: CoreWebAccessSettings,
 ): Record<string, string> | undefined {
-  const location = settings.approximateLocation;
+  const configured = settings.approximateLocation;
+  // A configured country is a deliberate choice, so a detected timezone is
+  // not mixed into it. Otherwise detected fields fill the gaps.
+  const detected =
+    settings.detectApproximateLocation !== false && !configured?.country
+      ? detectSystemApproximateLocation()
+      : undefined;
+  const location = detected ? { ...detected, ...configured } : configured;
   if (!location) return undefined;
   const fields = compactObject({
     country: location.country,

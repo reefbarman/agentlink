@@ -67,6 +67,7 @@ export const DEFAULT_CORE_WEB_ACCESS_SETTINGS: Readonly<CoreWebAccessSettings> =
     maxFetchUsesPerTurn: CORE_WEB_ACCESS_DEFAULT_MAX_FETCH_USES_PER_TURN,
     maxFetchContentTokens: CORE_WEB_ACCESS_DEFAULT_MAX_FETCH_CONTENT_TOKENS,
     maxReplayBytesPerTurn: CORE_WEB_ACCESS_DEFAULT_MAX_REPLAY_BYTES_PER_TURN,
+    detectApproximateLocation: true,
   });
 
 export function normalizeCoreWebAccessSettings(
@@ -123,8 +124,25 @@ export function normalizeCoreWebAccessSettings(
       DEFAULT_CORE_WEB_ACCESS_SETTINGS.maxReplayBytesPerTurn,
       "maxReplayBytesPerTurn",
     ),
+    detectApproximateLocation: normalizeBoolean(
+      value.detectApproximateLocation,
+      true,
+      "detectApproximateLocation",
+    ),
     ...(approximateLocation ? { approximateLocation } : {}),
   };
+}
+
+function normalizeBoolean(
+  value: unknown,
+  fallback: boolean,
+  label: string,
+): boolean {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== "boolean") {
+    throw new Error(`webAccess.${label} must be a boolean`);
+  }
+  return value;
 }
 
 const MAX_LOCATION_FIELD_LENGTH = 100;

@@ -7,6 +7,14 @@ import {
 
 import { normalizeCoreWebAccessSettings } from "@agentlink/core/web-access";
 
+// Tests must not depend on the timezone of the machine running them.
+const detectedLocation = vi.hoisted(() => ({
+  value: undefined as { country?: string; timezone?: string } | undefined,
+}));
+vi.mock("./systemLocation.js", () => ({
+  detectSystemApproximateLocation: () => detectedLocation.value,
+}));
+
 const auth = {
   method: "oauth" as const,
   bearerToken: "test-token",
@@ -999,6 +1007,45 @@ describe("Codex standalone web API features", () => {
       settings: normalizeCoreWebAccessSettings({ approximateLocation: {} }),
     });
     expect(unlocated.body.settings).not.toHaveProperty("user_location");
+  });
+
+  it("fills unset location fields from the detected system location", () => {
+    detectedLocation.value = { country: "AU", timezone: "Australia/Brisbane" };
+    try {
+      const search = (
+        input: Parameters<typeof normalizeCoreWebAccessSettings>[0],
+      ) =>
+        prepareCodexStandaloneWebRequest({
+          sessionId: "session-1",
+          model: "gpt-test",
+          operation: "search",
+          input: { query: "weather" },
+          settings: normalizeCoreWebAccessSettings(input),
+        }).body.settings as Record<string, unknown>;
+
+      expect(search({}).user_location).toEqual({
+        type: "approximate",
+        country: "AU",
+        timezone: "Australia/Brisbane",
+      });
+      expect(
+        search({ approximateLocation: { city: "Cairns" } }).user_location,
+      ).toEqual({
+        type: "approximate",
+        country: "AU",
+        timezone: "Australia/Brisbane",
+        city: "Cairns",
+      });
+      // A configured country replaces detection entirely.
+      expect(
+        search({ approximateLocation: { country: "GB" } }).user_location,
+      ).toEqual({ type: "approximate", country: "GB" });
+      expect(search({ detectApproximateLocation: false })).not.toHaveProperty(
+        "user_location",
+      );
+    } finally {
+      detectedLocation.value = undefined;
+    }
   });
 
   it("selects the Codex conversation window", () => {

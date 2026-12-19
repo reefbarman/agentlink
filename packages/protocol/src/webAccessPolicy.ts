@@ -32,6 +32,11 @@ export interface CoreWebAccessSettings {
   maxReplayBytesPerTurn: number;
   /** Present only when at least one field is configured. */
   approximateLocation?: CoreWebApproximateLocation;
+  /**
+   * Fill unset location fields from the host's timezone. Optional on the
+   * wire for older peers; normalization always sets it.
+   */
+  detectApproximateLocation?: boolean;
 }
 
 export type CoreWebAccessSettingsInput = Partial<CoreWebAccessSettings>;

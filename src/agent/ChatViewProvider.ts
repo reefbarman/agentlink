@@ -6098,6 +6098,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       maxFetchContentTokens: config.get("webAccess.maxFetchContentTokens"),
       maxReplayBytesPerTurn: config.get("webAccess.maxReplayBytesPerTurn"),
       approximateLocation: config.get("webAccess.approximateLocation"),
+      detectApproximateLocation: config.get(
+        "webAccess.detectApproximateLocation",
+      ),
     } as Partial<CoreWebAccessSettings>);
     return {
       ok: true,

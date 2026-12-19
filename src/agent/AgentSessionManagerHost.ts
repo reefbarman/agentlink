@@ -318,6 +318,10 @@ export function createDefaultAgentSessionManagerHost(args: {
           const value = config.get<unknown>(key);
           return typeof value === "number" ? value : undefined;
         };
+        const booleanValue = (key: string) => {
+          const value = config.get<unknown>(key);
+          return typeof value === "boolean" ? value : undefined;
+        };
         const objectValue = (key: string) => {
           const value = config.get<unknown>(key);
           return value && typeof value === "object" && !Array.isArray(value)
@@ -343,6 +347,9 @@ export function createDefaultAgentSessionManagerHost(args: {
           maxFetchContentTokens: numberValue("webAccess.maxFetchContentTokens"),
           maxReplayBytesPerTurn: numberValue("webAccess.maxReplayBytesPerTurn"),
           approximateLocation: objectValue("webAccess.approximateLocation"),
+          detectApproximateLocation: booleanValue(
+            "webAccess.detectApproximateLocation",
+          ),
         } as Partial<CoreWebAccessSettings>;
       },
     },

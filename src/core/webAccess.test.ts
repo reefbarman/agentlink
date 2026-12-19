@@ -96,6 +96,21 @@ describe("normalizeCoreWebAccessSettings", () => {
       }),
     ).toThrow("approximateLocation.city must be a string");
   });
+
+  it("detects the approximate location unless turned off", () => {
+    expect(normalizeCoreWebAccessSettings().detectApproximateLocation).toBe(
+      true,
+    );
+    expect(
+      normalizeCoreWebAccessSettings({ detectApproximateLocation: false })
+        .detectApproximateLocation,
+    ).toBe(false);
+    expect(() =>
+      normalizeCoreWebAccessSettings({
+        detectApproximateLocation: "yes" as unknown as boolean,
+      }),
+    ).toThrow("detectApproximateLocation must be a boolean");
+  });
 });
 
 describe("resolveCoreWebAccessPolicy", () => {
