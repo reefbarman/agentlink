@@ -13,7 +13,7 @@ Current package version: `0.12.0`. Browser/device-auth additions are unreleased;
 
 ## Install
 
-The package requires Node.js `>=22.19.0` and a Node server runtime. From an AgentLink checkout, vendor a matched, content-addressed core/protocol set directly into the consumer:
+The package requires Node.js `>=24.11.0` and a Node server runtime. From an AgentLink checkout, vendor a matched, content-addressed core/protocol set directly into the consumer:
 
 ```sh
 npm run vendor:core-sdk -- --destination /path/to/consumer/vendor/agentlink

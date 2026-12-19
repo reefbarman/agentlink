@@ -10,7 +10,7 @@ import path from "node:path";
  * the installed node_modules, and assets for other targets are fetched from
  * npm or nodejs.org and checked against these pins.
  */
-export const CLI_NODE_VERSION = "22.23.3";
+export const CLI_NODE_VERSION = "24.24.0";
 export const CLI_RIPGREP_PACKAGE_VERSION = "1.18.0";
 export const CLI_RIPGREP_BINARY_VERSION = "15.0.0";
 
@@ -22,7 +22,7 @@ export const CLI_TARGETS = Object.freeze({
     label: "macOS Apple Silicon",
     signable: true,
     nodeArchiveSha256:
-      "23b25245dcfb9af7262f8ff142e9e2e0af025368117329e7a7458a51e5922f53",
+      "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
     ripgrep: Object.freeze({
       package: "@vscode/ripgrep-darwin-arm64",
       sha256:
@@ -42,7 +42,7 @@ export const CLI_TARGETS = Object.freeze({
     label: "Linux x64 (glibc)",
     signable: false,
     nodeArchiveSha256:
-      "1084aa36196bba4c3a5e69a1ee388a6e4ff729dad09445fbcd434b28fe3c24af",
+      "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
     ripgrep: Object.freeze({
       package: "@vscode/ripgrep-linux-x64",
       sha256:
@@ -64,7 +64,7 @@ export const CLI_TARGETS = Object.freeze({
     label: "Linux arm64 (glibc)",
     signable: false,
     nodeArchiveSha256:
-      "5ced2d48d1d7198739b7f86804de0171aefb6823b684b12341d3321afc3cb0b2",
+      "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
     ripgrep: Object.freeze({
       package: "@vscode/ripgrep-linux-arm64",
       sha256:

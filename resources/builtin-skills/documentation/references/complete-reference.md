@@ -2332,7 +2332,7 @@ Common causes:
 
 ## Development
 
-Development requires Node.js 22.19 or newer. The included `.nvmrc` selects the Node major that CI uses (the latest 22.x) with nvm.
+Development requires Node.js 24.11 or newer. The included `.nvmrc` selects the Node major that CI uses (the latest 24.x) with nvm.
 
 ```sh
 nvm install

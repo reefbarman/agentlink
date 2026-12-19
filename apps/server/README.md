@@ -2,7 +2,7 @@
 
 Standalone AgentLink Assistant. Experimental: authenticated browser chats, coding tasks, scheduled jobs, notifications and personal assistance, using the shared agent runtime. Docker Compose is the reference deployment; systemd and launchd definitions are also provided. The guided release installer below is a preview until images are published and fresh-machine drills pass.
 
-Supported hosts: Linux (Ubuntu) and macOS. The package uses only portable Node.js APIs (Node 22.19+), and its test suite runs on both.
+Supported hosts: Linux (Ubuntu) and macOS. The package uses only portable Node.js APIs (Node 24.11+), and its test suite runs on both.
 
 ## Guided release installation (preview)
 
@@ -97,7 +97,7 @@ For legacy operators, `upgrade.sh --deploy DIR --release-manifest FILE` retains 
 
 ## Running the server
 
-`npm run build --workspace apps/server` bundles everything into one file, `dist/agentlink-server.js`, which runs with Node 22.19+ on Linux and macOS.
+`npm run build --workspace apps/server` bundles everything into one file, `dist/agentlink-server.js`, which runs with Node 24.11+ on Linux and macOS.
 
 ```sh
 agentlink-server --config /etc/agentlink/server.json --check   # validate and exit
@@ -236,7 +236,7 @@ The model picker shows every model the providers declare, each with its own thin
 
 ### Container (Docker)
 
-The supported deployment. [`deploy/container/Dockerfile`](deploy/container/Dockerfile) builds two images from one bundle: the assistant on a distroless Node 22 base (no shell, no package manager, no git), and the [command worker](#command-worker) (Debian slim with bash, git, ripgrep, curl, wget, jq, python3, npm, and pnpm and yarn through Corepack). [`deploy/container/compose.yaml`](deploy/container/compose.yaml) runs both as non-root users with read-only root filesystems, no capabilities, `no-new-privileges`, an init process, and bounded logs. The host keeps no firewall or service-account changes; only the directories you mount are visible. The same images run on Linux and on macOS with Docker Desktop.
+The supported deployment. [`deploy/container/Dockerfile`](deploy/container/Dockerfile) builds two images from one bundle: the assistant on a distroless Node 24 base (no shell, no package manager, no git), and the [command worker](#command-worker) (Debian slim with bash, git, ripgrep, curl, wget, jq, python3, npm, and pnpm and yarn through Corepack). [`deploy/container/compose.yaml`](deploy/container/compose.yaml) runs both as non-root users with read-only root filesystems, no capabilities, `no-new-privileges`, an init process, and bounded logs. The host keeps no firewall or service-account changes; only the directories you mount are visible. The same images run on Linux and on macOS with Docker Desktop.
 
 ```sh
 # Build (from the repository root)

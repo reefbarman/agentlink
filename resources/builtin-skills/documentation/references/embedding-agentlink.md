@@ -471,7 +471,7 @@ The engine contracts are reusable. Much of the surrounding production infrastruc
 
 ## Package and migration checklist
 
-- [ ] Use Node.js `>=22.19.0` in a server/runtime process, not a browser or Edge bundle.
+- [ ] Use Node.js `>=24.11.0` in a server/runtime process, not a browser or Edge bundle.
 - [ ] Pin matching core/protocol artifacts and verify a clean consumer install/build, including Docker or add-on contexts.
 - [ ] Give every turn an authenticated tenant/subject/data-realm principal and host-controlled session ID.
 - [ ] Keep credentials and private model/tool content server-side; choose ephemeral or durable transcript policy explicitly.

@@ -86,7 +86,7 @@ async function fixture(root, targetId = "darwin-arm64") {
     platform: target.id,
     signing: "unsigned",
     node: {
-      version: "22.23.3",
+      version: "24.24.0",
       archiveSha256: target.nodeArchiveSha256,
     },
     upstreamSha256,

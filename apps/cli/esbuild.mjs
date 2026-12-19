@@ -41,7 +41,7 @@ const build = await esbuild.build({
   bundle: true,
   format: "esm",
   platform: "node",
-  target: "node22",
+  target: "node24",
   sourcemap: false,
   metafile: true,
   banner: {

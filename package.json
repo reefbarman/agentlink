@@ -39,7 +39,7 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=22.19.0",
+    "node": ">=24.11.0",
     "vscode": "^1.140.0"
   },
   "main": "./dist/extension.js",
@@ -1459,7 +1459,7 @@
     "@testing-library/preact": "^3.2.6",
     "@types/bmp-js": "^0.1.2",
     "@types/multicast-dns": "^7.2.4",
-    "@types/node": "^22.20.8",
+    "@types/node": "^24.19.5",
     "@types/picomatch": "^4.0.3",
     "@types/pngjs": "^6.0.5",
     "@types/vscode": "1.140.0",

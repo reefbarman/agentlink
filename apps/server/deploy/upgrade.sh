@@ -39,7 +39,7 @@
 #   --simulate-failure  fail the smoke check on purpose, to rehearse a
 #                       rollback
 #
-# The source checkout needs Node 22 and npm; the commit is taken from git,
+# The source checkout needs Node 24 and npm; the commit is taken from git,
 # or from a .agentlink-commit file in the checkout when it is not a git
 # repository.
 set -euo pipefail

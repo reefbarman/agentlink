@@ -92,7 +92,7 @@ describe("deployment files", () => {
     // only Node and the bundle, whose shebang points at Node directly.
     const assistant = stage("assistant");
     expect(stages.at(-1)).toBe(assistant);
-    expect(assistant).toMatch(/^FROM gcr\.io\/distroless\/nodejs22-/mu);
+    expect(assistant).toMatch(/^FROM gcr\.io\/distroless\/nodejs24-/mu);
     expect(assistant).not.toMatch(/^RUN /mu);
     expect(assistant).toMatch(/^USER 1000:1000$/mu);
     expect(assistant).toMatch(/^ENTRYPOINT \["agentlink-server"\]$/mu);
@@ -101,7 +101,7 @@ describe("deployment files", () => {
     );
     expect(stage("bundle")).toContain("#!/nodejs/bin/node");
     const worker = stage("command-worker");
-    expect(worker).toMatch(/^FROM node:22-/mu);
+    expect(worker).toMatch(/^FROM node:24-/mu);
     expect(worker).toMatch(/^USER node$/mu);
     expect(worker).toMatch(
       /^ENTRYPOINT \["agentlink-server", "command-worker"\]$/mu,

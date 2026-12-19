@@ -171,7 +171,7 @@ Choose ChatGPT/Codex, OpenAI, or an OpenAI-compatible provider. Connect the tool
 
 ## Contributing
 
-AgentLink development requires Node.js 22.19 or newer and VS Code 1.109 or newer.
+AgentLink development requires Node.js 24.11 or newer and VS Code 1.140 or newer.
 
 ```sh
 git clone https://github.com/reefbarman/agentlink.git

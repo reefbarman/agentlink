@@ -10,7 +10,7 @@
 #   systemctl daemon-reload && systemctl enable --now agentlink-server
 #   sudo -u agentlink /usr/bin/node /opt/agentlink/server/agentlink-server.js pair --config /etc/agentlink/server.json
 #
-# Adjust ExecStart if node is not /usr/bin/node (Node 22.19 or newer).
+# Adjust ExecStart if node is not /usr/bin/node (Node 24.11 or newer).
 
 [Unit]
 Description=AgentLink assistant server

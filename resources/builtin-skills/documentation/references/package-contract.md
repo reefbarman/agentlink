@@ -13,7 +13,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | Publisher      | `agentlink`                  |
 | License        | `MIT`                        |
 | VS Code engine | `^1.140.0`                   |
-| Node.js engine | `>=22.19.0`                  |
+| Node.js engine | `>=24.11.0`                  |
 
 ## Commands
 

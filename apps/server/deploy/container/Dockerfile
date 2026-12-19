@@ -19,7 +19,7 @@
 
 # Rewrites the bundle's `#!/usr/bin/env node` for the shell-less image,
 # which has no `env`: only /nodejs/bin/node.
-FROM node:22-bookworm-slim AS bundle
+FROM node:24-bookworm-slim AS bundle
 COPY dist/agentlink-server.js /bundle/agentlink-server.js
 RUN sed '1s|^#!.*$|#!/nodejs/bin/node|' /bundle/agentlink-server.js \
     > /bundle/agentlink-server \
@@ -31,7 +31,7 @@ RUN sed '1s|^#!.*$|#!/nodejs/bin/node|' /bundle/agentlink-server.js \
 # file tools. It has a shell and common tools (curl, wget, jq, python3), npm,
 # and pnpm and yarn through Corepack, but none of the assistant's data,
 # credentials, or keys. Add the tools your commands need in a derived image.
-FROM node:22-bookworm-slim AS command-worker
+FROM node:24-bookworm-slim AS command-worker
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git jq python3 ripgrep wget \
@@ -52,7 +52,7 @@ CMD ["--token-file", "/run/secrets/command-worker-token", "--root", "/srv/agentl
 # Publisher: holds the GitHub connections' tokens and pushes task commits
 # to agentlink/* branches and opens their draft pull requests. Only git and
 # the bundle; it runs no other commands.
-FROM node:22-bookworm-slim AS publisher
+FROM node:24-bookworm-slim AS publisher
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
@@ -69,7 +69,7 @@ ENTRYPOINT ["agentlink-server", "publisher"]
 # every capability dropped but file access and keeping file owners (see
 # compose.backup.yaml), so a restore gives each file back its owner.
 # The same image restores: `docker run ... agentlink-backup:local restore`.
-FROM node:22-bookworm-slim AS backup
+FROM node:24-bookworm-slim AS backup
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates restic \
     && rm -rf /var/lib/apt/lists/*
@@ -91,7 +91,7 @@ CMD ["backup-agent", "--help"]
 # from the same commit for Linux on this machine's architecture (upgrade.sh
 # packages it). Its model calls go to the assistant with the editor's own
 # token, from settings the start script writes when the editor starts.
-FROM node:22-bookworm-slim AS editor-extension
+FROM node:24-bookworm-slim AS editor-extension
 RUN apt-get update \
     && apt-get install -y --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -130,7 +130,7 @@ ENTRYPOINT ["/usr/local/bin/agentlink-editor"]
 # filesystem and the browsers' internal network, so everything it fetches
 # goes through the egress gateway. Playwright's Chromium headless shell,
 # pinned: bump the version deliberately.
-FROM node:22-bookworm-slim AS browser
+FROM node:24-bookworm-slim AS browser
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN apt-get update \
     && apt-get install -y --no-install-recommends socat \
@@ -158,7 +158,7 @@ ENTRYPOINT ["/usr/local/bin/agentlink-browser"]
 # Only this narrow management service and runner-manager hold the Docker
 # socket. One-shot jobs survive replacing the supervisor or app containers.
 FROM docker:28-cli AS updater-docker
-FROM node:22-bookworm-slim AS updater
+FROM node:24-bookworm-slim AS updater
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bash ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
@@ -173,7 +173,7 @@ CMD ["updater", "--help"]
 # Assistant server (default target): distroless, so there is no shell, no
 # package manager, and nothing but Node to run. Commands, ripgrep, and git
 # run on the command worker.
-FROM gcr.io/distroless/nodejs22-debian12 AS assistant
+FROM gcr.io/distroless/nodejs24-debian12 AS assistant
 COPY --from=bundle /bundle/agentlink-server /usr/local/bin/agentlink-server
 # Mount points. Compose bind-mounts host directories over them.
 COPY --from=bundle --chown=1000:1000 /bundle/data /var/lib/agentlink

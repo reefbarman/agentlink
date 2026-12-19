@@ -8,7 +8,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 // Bundles the server into one platform-neutral file that runs with Node
-// 22.19+ on Linux and macOS: dist/agentlink-server.js.
+// 24.11+ on Linux and macOS: dist/agentlink-server.js.
 
 // Only loaded lazily by keychain-backed credential helpers, which the server
 // does not use, plus optional native speedups that dependencies probe for.
@@ -266,7 +266,7 @@ const build = await esbuild.build({
   bundle: true,
   format: "esm",
   platform: "node",
-  target: "node22",
+  target: "node24",
   sourcemap: false,
   metafile: true,
   define: {

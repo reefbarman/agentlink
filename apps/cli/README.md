@@ -20,7 +20,7 @@ The extracted directory includes pinned Node, ripgrep, and native Keychain depen
 
 ## Local signed installation
 
-Use the AgentLink **Build and install CLI** task or `npm run cli:install` on macOS Apple Silicon. It installs a standalone bundle under `~/.local/lib/agentlink/cli` and links `~/.local/bin/agentlink`. The bundle includes pinned Node 22.23.3, Keychain native dependencies, and ripgrep; running it does not require Node on PATH. Building still requires the repository's Node/npm toolchain.
+Use the AgentLink **Build and install CLI** task or `npm run cli:install` on macOS Apple Silicon. It installs a standalone bundle under `~/.local/lib/agentlink/cli` and links `~/.local/bin/agentlink`. The bundle includes pinned Node 24.24.0, Keychain native dependencies, and ripgrep; running it does not require Node on PATH. Building still requires the repository's Node/npm toolchain.
 
 Local packaging requires a valid **Apple Development** signing identity. If exactly one is available, it is selected automatically. Otherwise set `AGENTLINK_MAC_SIGNING_IDENTITY` to its full certificate name or fingerprint from `security find-identity -v -p codesigning`. Signing defaults to `AGENTLINK_MAC_SIGNING=development` and fails rather than silently installing an unsigned build. The signing tool may request permission to use your private key once.
 

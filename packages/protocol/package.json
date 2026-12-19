@@ -1492,6 +1492,6 @@
     "test": "vitest run --passWithNoTests"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=24.11.0"
   }
 }

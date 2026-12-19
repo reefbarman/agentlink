@@ -12,9 +12,10 @@
  * to their own logging/persistence.
  */
 
-import type { IntervalHistogram } from "node:perf_hooks";
-
 import { monitorEventLoopDelay } from "node:perf_hooks";
+
+// @types/node 24 no longer exports IntervalHistogram by name.
+type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
 
 export interface FlightOp {
   label: string;
