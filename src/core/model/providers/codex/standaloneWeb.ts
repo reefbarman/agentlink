@@ -667,25 +667,7 @@ function requiredAllowedHttpUrl(
       `web_fetch domain is blocked by web access policy: ${parsed.hostname}`,
     );
   }
-  return encodeUnsafeUrlCharacters(parsed);
-}
-
-// WHATWG URL serialization leaves characters such as [ ] { } | ^ ` raw in
-// paths, queries and fragments. The hosted page reader rejects such URLs as
-// not accessible (e.g. `?game_versions=["26.3"]`), so percent-encode them.
-// The hostname is untouched so IPv6 literals keep their brackets.
-const UNSAFE_URL_CHARACTERS = /[[\]{}|\\^`]/g;
-
-function encodeUnsafeUrlCharacters(parsed: URL): string {
-  const encode = (part: string) =>
-    part.replace(
-      UNSAFE_URL_CHARACTERS,
-      (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-    );
-  const serialized = parsed.toString();
-  const tail = `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  const head = serialized.slice(0, serialized.length - tail.length);
-  return `${head}${encode(tail)}`;
+  return parsed.toString();
 }
 
 function normalizeResultRecords(
