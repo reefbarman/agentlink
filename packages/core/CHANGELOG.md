@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.70.0 — 2026-12-19
+
+- **Breaking:** The AgentLink SDK packages now require Node.js 24.11 or newer (`engines.node` was `>=22.19.0`). Upgrade the Node runtime that hosts the SDK before updating; installs with `engine-strict` fail on Node 22.
+
 ## 0.69.0 — 2026-12-19
 
 - feat(web): use more of the Codex web search API
