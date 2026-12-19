@@ -35,24 +35,24 @@
   "dependencies": {
     "@agentlink/core": "0.67.0",
     "@agentlink/protocol": "0.67.0",
-    "@modelcontextprotocol/client": "2.4.0",
-    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/core": "2.5.0",
     "@napi-rs/keyring": "2.1.2",
     "@types/proxy-from-env": "1.0.4",
     "@types/ws": "8.18.2",
     "bmp-js": "^0.1.0",
     "https-proxy-agent": "9.1.0",
-    "parse5": "^8.0.1",
+    "parse5": "^8.1.1",
     "picomatch": "^4.0.5",
     "pngjs": "^7.0.0",
     "proxy-from-env": "2.1.0",
-    "undici": "^8.12.3",
+    "undici": "^8.14.1",
     "unpdf": "^1.9.1",
-    "ws": "8.22.0",
+    "ws": "8.23.2",
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "zod": "^4.6.7"
   },
   "engines": {

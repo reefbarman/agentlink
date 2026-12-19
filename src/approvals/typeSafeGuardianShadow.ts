@@ -1643,10 +1643,8 @@ export function redactSensitiveText(value: string): {
     CONTENT_DIGEST_PREFIX_PATTERN.test(
       whole.slice(Math.max(0, offset - 8), offset),
     );
-  text = text.replace(
-    HEX_RUN_PATTERN,
-    (match, offset: number, whole: string) =>
-      isGitObjectId(match) || isContentDigest(offset, whole) ? match : redact(),
+  text = text.replace(HEX_RUN_PATTERN, (match, offset: number, whole: string) =>
+    isGitObjectId(match) || isContentDigest(offset, whole) ? match : redact(),
   );
   text = text.replace(
     LONG_TOKEN_PATTERN,

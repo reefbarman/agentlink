@@ -9119,11 +9119,9 @@ describe("AgentEngine", () => {
     });
 
     it("auto-condenses and recovers after consecutive empty responses", async () => {
-      let attempts = 0;
       let condenseCalled = false;
       const provider = makeMockProvider();
       provider.stream = async function* () {
-        attempts += 1;
         if (!condenseCalled) {
           // Return empty before condense
           yield {

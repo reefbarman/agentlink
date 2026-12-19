@@ -612,11 +612,7 @@ export function buildTaskStatusResultPayload(args: {
 // loop so both enforce "the summary is the response, not a receipt".
 
 function normalizeSummaryLine(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[‘’]/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return value.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
 }
 
 const TEASER_OPENING =

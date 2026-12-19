@@ -1115,14 +1115,12 @@ export async function createWorkspaceHost(
             }
           : undefined,
         canWritePath: async (request, relativePath) => {
-          if (
-            !(
-              backgroundSupervisor?.assertWriteAllowed(
-                request.sessionId,
-                relativePath,
-              ) ?? true
-            )
-          ) {
+          if (!(
+            backgroundSupervisor?.assertWriteAllowed(
+              request.sessionId,
+              relativePath,
+            ) ?? true
+          )) {
             return false;
           }
           const child = backgroundSupervisor?.getRecordForSession(

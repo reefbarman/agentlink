@@ -4478,14 +4478,12 @@ export class AgentEngine {
         const batch: number[] = [];
         while (nextIndex < calls.length) {
           const candidate = calls[nextIndex];
-          if (
-            !(
-              this.toolRuntime?.isParallelSafe(
-                candidate.name,
-                candidate.input as Record<string, unknown>,
-              ) ?? false
-            )
-          ) {
+          if (!(
+            this.toolRuntime?.isParallelSafe(
+              candidate.name,
+              candidate.input as Record<string, unknown>,
+            ) ?? false
+          )) {
             break;
           }
           batch.push(nextIndex);

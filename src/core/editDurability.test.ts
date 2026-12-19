@@ -91,7 +91,7 @@ describe("edit durability classification", () => {
   });
 
   it("does not warn about escaped quotes in code files", () => {
-    const content = 'const value = "\\\\\"quoted\\\\\"";\n';
+    const content = 'const value = "\\\\"quoted\\\\"";\n';
     const result = classify({
       relativePath: "src/example.ts",
       baselineContent: 'const value = "quoted";\n',

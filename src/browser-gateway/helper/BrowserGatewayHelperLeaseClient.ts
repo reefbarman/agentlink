@@ -346,8 +346,10 @@ export class BrowserGatewayHelperLeaseClient {
     productUpdate?: { state: ReleaseUpdateState; requestId?: string };
   } {
     const now = Date.now();
-    for (const [requestId, expiresAt] of this
-      .deliveredProductUpdateRequestIds) {
+    for (const [
+      requestId,
+      expiresAt,
+    ] of this.deliveredProductUpdateRequestIds) {
       if (expiresAt <= now)
         this.deliveredProductUpdateRequestIds.delete(requestId);
     }

@@ -152,7 +152,7 @@ describe("structured secret redaction", () => {
     expect(result.content).toContain(
       '"note":"not // a comment or /* block */"',
     );
-    expect(result.content).toContain('"safe":"quote: \\\" and slash: \\\\"');
+    expect(result.content).toContain('"safe":"quote: \\" and slash: \\\\"');
     expect(result.content).not.toContain("escaped-key-secret");
     expect(result.content).not.toContain("first-secret");
     expect(result.content).not.toContain("second-secret");

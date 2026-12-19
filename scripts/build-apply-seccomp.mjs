@@ -34,10 +34,10 @@ const REPO_ROOT = path.resolve(
 
 /** Upstream source for the runtime version AgentLink depends on. */
 export const APPLY_SECCOMP_SOURCE = Object.freeze({
-  runtimeVersion: "0.0.81",
-  url: "https://codeload.github.com/anthropics/sandbox-runtime/tar.gz/refs/tags/v0.0.81",
-  sha256: "36cd4426995b660482a70ae70a61ad32a9ce5965fc81dc59c817916bee0e58f3",
-  directory: "sandbox-runtime-0.0.81",
+  runtimeVersion: "0.0.83",
+  url: "https://codeload.github.com/anthropics/sandbox-runtime/tar.gz/refs/tags/v0.0.83",
+  sha256: "9bb4cab0985daaf33d9f227539a2e58da4073100d0a71bb9a278b2ec71523190",
+  directory: "sandbox-runtime-0.0.83",
 });
 
 export const APPLY_SECCOMP_TARGETS = Object.freeze({

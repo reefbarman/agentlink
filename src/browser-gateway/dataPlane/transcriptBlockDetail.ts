@@ -330,7 +330,8 @@ export function encodeTranscriptBlockDetail(
         request.resource.kind === "document")
         ? (request.resource.kind === "image"
             ? block.resultImages
-            : block.resultDocuments)?.[request.resource.index]
+            : block.resultDocuments
+          )?.[request.resource.index]
         : undefined;
     response = resource
       ? {

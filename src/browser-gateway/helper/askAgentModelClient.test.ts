@@ -1373,7 +1373,7 @@ describe("BrowserGatewayAskAgentModelClient", () => {
             "",
             'data: {"id":"response-1","choices":[{"index":0,"delta":{"content":"Need "},"finish_reason":null}]}',
             "",
-            'data: {"id":"response-1","choices":[{"index":0,"delta":{"content":"input","tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"ask_user","arguments":"{\\\"question\\\":\\\"Continue?\\\"}"}}]},"finish_reason":"tool_calls"}]}',
+            'data: {"id":"response-1","choices":[{"index":0,"delta":{"content":"input","tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"ask_user","arguments":"{\\"question\\":\\"Continue?\\"}"}}]},"finish_reason":"tool_calls"}]}',
             "",
             'data: {"id":"response-1","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}}',
             "",
