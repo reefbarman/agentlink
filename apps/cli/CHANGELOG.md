@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.87.1
+
+- build(deps): apply the minor-and-patch group (dependabot #45)
+
 ## 0.87.0
 
 - feat(mcp): load workspace-approved server skills on demand

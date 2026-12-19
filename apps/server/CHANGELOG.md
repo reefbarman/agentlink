@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.97.1
+
+- build(deps): apply the minor-and-patch group (dependabot #45)
+- fix(ask-agent): clear the composer after a new chat's first message
+
 ## 0.97.0
 
 - Speed up browser gateway startup and page loads by starting mDNS advertisement after the helper server is ready, avoiding full transcript serialization during `/api/instance-status` polling, and returning workspace tab summaries directly in the instance list instead of fetching every window's full snapshot on each poll.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.67.1 — 2026-12-19
+
+- build(deps): apply the minor-and-patch group (dependabot #45)
+
 ## 0.67.0 — 2026-12-18
 
 - Node hosts can opt into MCP Skills with `enableSkills`, list manifests on connected servers and verify individual text files on demand. Hosts control which skills users approve.
