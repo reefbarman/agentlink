@@ -76,6 +76,7 @@ interface ProjectEntry<THub extends ManagedProjectMcpHub> {
   reloadQueue: Promise<ProjectMcpHubGeneration<THub>>;
   retired: boolean;
   activeConfigs?: McpServerConfig[];
+  pendingConnect?: Promise<void>;
 }
 
 export class ProjectMcpHubRegistry<
@@ -212,9 +213,28 @@ export class ProjectMcpHubRegistry<
         hub: entry.current.hub,
       };
     }
-    const generation = entry.nextGeneration++;
-    const hub = this.createHub(scope, generation);
-    this.options.configureHub?.(hub, scope, generation);
+    // Never mutate a generation retained by a turn, or race an earlier
+    // connect that is still running after the activation timeout.
+    const reusable =
+      (options.trigger === "config-watcher" ||
+        options.trigger === "config-mutation") &&
+      !entry.retired &&
+      !entry.pendingConnect &&
+      entry.current?.leases === 0 &&
+      syncConfigs?.some(
+        (config) =>
+          !config.disabled &&
+          entry.activeConfigs?.some(
+            (previous) =>
+              previous.name === config.name &&
+              isDeepStrictEqual(previous, config),
+          ),
+      )
+        ? entry.current
+        : undefined;
+    const generation = reusable?.generation ?? entry.nextGeneration++;
+    const hub = reusable?.hub ?? this.createHub(scope, generation);
+    if (!reusable) this.options.configureHub?.(hub, scope, generation);
 
     try {
       const configs = syncConfigs ?? (await this.loadConfigs(scope));
@@ -223,15 +243,29 @@ export class ProjectMcpHubRegistry<
       const connecting = hub.connect(configs, {
         ...options,
         interactiveForNewServers: false,
+        ...(reusable ? { reconcileChangedServers: true } : {}),
         ...(interactiveServerNames ? { interactiveServerNames } : {}),
       });
       const settled = await this.waitForActivation(connecting);
       if (!settled) {
         // Still connecting after the activation window: activate now and
         // report a late failure instead of discarding the active generation.
-        void connecting.catch((error) => {
-          this.options.onError?.(error, scope.projectId);
-        });
+        entry.pendingConnect = connecting;
+        void connecting.then(
+          () => {
+            if (entry.pendingConnect === connecting)
+              entry.pendingConnect = undefined;
+          },
+          (error) => {
+            if (entry.pendingConnect === connecting) {
+              entry.pendingConnect = undefined;
+              entry.activeConfigs = undefined;
+            }
+            this.options.onError?.(error, scope.projectId);
+          },
+        );
+      } else {
+        entry.pendingConnect = undefined;
       }
       if (entry.retired) {
         throw new Error(
@@ -239,7 +273,14 @@ export class ProjectMcpHubRegistry<
         );
       }
       entry.activeConfigs = snapshot;
+      if (reusable) return { projectId: scope.projectId, generation, hub };
     } catch (error) {
+      if (reusable) {
+        // Reconciliation may have partially applied. Force the next sync to
+        // rebuild rather than treating either snapshot as authoritative.
+        entry.activeConfigs = undefined;
+        throw error;
+      }
       try {
         await hub.disconnectAll();
       } catch (disconnectError) {

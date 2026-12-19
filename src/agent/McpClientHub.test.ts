@@ -1153,6 +1153,61 @@ describe("McpClientHub protocol correctness", () => {
     expect(mocks.stdioTransportOptions).toBeUndefined();
   });
 
+  it("reconnects only the edited server in each idle window and protects leased hubs", async () => {
+    const { ProjectMcpHubRegistry } =
+      await import("./ProjectMcpHubRegistry.js");
+    const scope = {
+      schemaVersion: 1,
+      kind: "project",
+      projectId: "fixture",
+      workspaceFolderUri: "file:///workspace/fixture",
+      displayName: "fixture",
+      rootPath: "/workspace/fixture",
+    } as const;
+    let args = ["before.js"];
+    const windows = [1, 2].map(
+      () =>
+        new ProjectMcpHubRegistry({
+          loadConfigs: async () => [
+            config,
+            { ...config, name: "edited", args },
+          ],
+          createHub: () => new McpClientHub(),
+        }),
+    );
+    try {
+      const initial = await Promise.all(
+        windows.map((w) => w.reload(scope, { trigger: "startup" })),
+      );
+      expect(mocks.connect).toHaveBeenCalledTimes(4);
+      args = ["after.js"];
+      for (const [index, registry] of windows.entries()) {
+        await registry.reload(scope, {
+          trigger: index ? "config-watcher" : "config-mutation",
+        });
+        await registry.reload(scope, { trigger: "config-watcher" });
+        expect(
+          registry.getCurrent(scope)?.hub.getServerConfig("edited")?.args,
+        ).toEqual(args);
+      }
+      expect(mocks.connect).toHaveBeenCalledTimes(6);
+      const lease = windows[0].acquire(scope);
+      try {
+        expect(lease.hub).toBe(initial[0].hub);
+        args = ["third.js"];
+        const next = await windows[0].reload(scope, {
+          trigger: "config-watcher",
+        });
+        expect(next.hub).not.toBe(lease.hub);
+        expect(lease.hub.getServerConfig("edited")?.args).toEqual(["after.js"]);
+      } finally {
+        lease.release();
+      }
+    } finally {
+      await Promise.all(windows.map((w) => w.dispose()));
+    }
+  });
+
   it("does not advertise stale stdio tools in an existing chat after a failed HTTP refresh", async () => {
     const { ProjectMcpHubRegistry } =
       await import("./ProjectMcpHubRegistry.js");

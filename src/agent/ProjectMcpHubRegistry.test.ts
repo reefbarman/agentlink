@@ -60,7 +60,7 @@ describe("ProjectMcpHubRegistry", () => {
     );
   });
 
-  it("keeps config-watcher connections noninteractive across generations", async () => {
+  it("keeps config-watcher additions noninteractive on the existing hub", async () => {
     const project = scope("project-a", "/workspace/a");
     let configs: McpServerConfig[] = [
       { name: "linear", url: "https://mcp.linear.app/mcp", type: "http" },
@@ -97,10 +97,11 @@ describe("ProjectMcpHubRegistry", () => {
       interactiveForNewServers: true,
       trigger: "config-watcher",
     });
-    expect(hubs).toHaveLength(2);
-    expect(
-      hubs[1].connect.mock.calls[0]?.[1]?.interactiveServerNames,
-    ).toBeUndefined();
+    expect(hubs).toHaveLength(1);
+    const addition = hubs[0].connect.mock.calls[1]?.[1];
+    expect(addition?.interactiveServerNames).toBeUndefined();
+    expect(addition?.interactiveForNewServers).toBe(false);
+    expect(addition?.reconcileChangedServers).toBe(true);
   });
 
   it("coalesces equivalent automatic reloads but honours changed settings and manual reconnects", async () => {
