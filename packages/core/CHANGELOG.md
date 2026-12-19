@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.69.0 — 2026-12-19
+
+- feat(web): use more of the Codex web search API
+
 ## 0.68.0 — 2026-12-19
 
 - feat(sidebar): show feedback list only in the AgentLink project

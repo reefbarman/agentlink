@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.130.0
+
+- ChatGPT/Codex web tools now make more of the provider API: `web_search` can run up to four extra `queries` in one call, each result shows a result id that `web_fetch` can open directly, searches can use your approximate location from the new `agentlink.webAccess.approximateLocation` setting, and searches on a Codex model include a short slice of the conversation to improve ranking. All web calls in a chat now share one provider request instead of starting a new one each time.
+
 ## 1.129.2
 
 - build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)

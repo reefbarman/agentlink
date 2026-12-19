@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.100.0
+
+- build(deps): bump @agentclientprotocol/sdk from 1.8.0 to 2.15.0 (#32)
+- feat(web): use more of the Codex web search API
+
 ## 0.99.2
 
 - build(deps-dev): bump node-pty from 1.2.0-beta.15 to 1.2.0-beta.19 (#31)
