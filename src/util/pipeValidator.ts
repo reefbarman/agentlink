@@ -258,7 +258,11 @@ function checkDirectFileCommands(
 
     // ── Check sed -i (in-place file editing) ──────────────────────
     if (cmd === "sed") {
-      const sedArgs = tokens.slice(1);
+      // Only sed's own pipe segment carries its flags: in
+      // `sed -n 1p f | swiftc -swift-version 5`, `-swift-version` belongs to
+      // swiftc and must not read as a combined `-…i` in-place flag.
+      const pipeSegments = splitOnUnquotedPipes(trimmed);
+      const sedArgs = tokenize(pipeSegments[0]).slice(1);
       const hasSedInPlace = sedArgs.some(
         (a: string) =>
           a === "-i" ||
@@ -282,7 +286,6 @@ function checkDirectFileCommands(
       }
 
       // sed in a pipeline (e.g. `echo foo | sed 's/a/b/'`) is a legitimate stdout transform
-      const pipeSegments = splitOnUnquotedPipes(trimmed);
       if (pipeSegments.length > 1) continue;
 
       // Standalone sed -n (print/filter mode) — should use read_file or search_files

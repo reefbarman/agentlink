@@ -5667,6 +5667,34 @@ describe("handleExecuteCommand", () => {
       },
     },
     {
+      name: "swiftc macro plugin failure behind a nested sandbox denial",
+      command:
+        "swiftc -swift-version 5 -warnings-as-errors -typecheck Notes.swift",
+      output:
+        "sandbox-exec: sandbox_apply: Operation not permitted\nerror: external macro implementation type 'SwiftUIMacros.StateMacro' could not be found for macro 'State()'; plugin for module 'SwiftUIMacros' not found",
+      action: "reviewed_native_retry",
+      code: "sandbox_host_integration",
+      option: {
+        sandbox_permissions: "require_escalated",
+        reason_required: true,
+        reviewed_native_execution: true,
+      },
+    },
+    {
+      name: "Terraform provider plugin Unix socket bind denial",
+      command:
+        "terraform -chdir=infra test -filter=tests/a.tftest.hcl -no-color",
+      output:
+        'plugin init error: error="listen unix /private/var/folders/ab/T/plugin2881475746: bind: operation not permitted"',
+      action: "reviewed_native_retry",
+      code: "sandbox_host_integration",
+      option: {
+        sandbox_permissions: "require_escalated",
+        reason_required: true,
+        reviewed_native_execution: true,
+      },
+    },
+    {
       name: "host process inspection denial",
       command: "ps aux",
       output: "/bin/ps: operation not permitted",
@@ -5916,6 +5944,18 @@ describe("handleExecuteCommand", () => {
       command: "xcodebuild -scheme Demo build",
       output:
         "external macro implementation type 'Demo.Macro' could not be found",
+    },
+    {
+      name: "swiftc missing macro without a nested sandbox denial",
+      command: "swiftc -typecheck Notes.swift",
+      output:
+        "error: external macro implementation type 'Demo.Macro' could not be found; swift-plugin-server produced malformed response",
+    },
+    {
+      name: "Terraform-shaped socket denial from an unrelated command",
+      command: "cat tf.log",
+      output:
+        'listen unix /private/var/folders/ab/T/plugin123: bind: operation not permitted"',
     },
     {
       name: "macro diagnostics from an unrelated command",

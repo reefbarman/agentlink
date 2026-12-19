@@ -121,6 +121,32 @@ describe("prepareCodexStandaloneWebRequest", () => {
     ).toThrow("blocked by web access policy");
   });
 
+  it("percent-encodes brackets, braces and quotes left raw by URL serialization", () => {
+    const prepared = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "fetch",
+      input: {
+        url: 'https://api.modrinth.com/v2/project/sodium/version?game_versions=["26.3"]&loaders=["fabric"]#{x}',
+      },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    expect(prepared.url).toBe(
+      "https://api.modrinth.com/v2/project/sodium/version?game_versions=%5B%2226.3%22%5D&loaders=%5B%22fabric%22%5D#%7Bx%7D",
+    );
+  });
+
+  it("keeps IPv6 host brackets intact", () => {
+    const prepared = prepareCodexStandaloneWebRequest({
+      sessionId: "session-1",
+      model: "gpt-test",
+      operation: "fetch",
+      input: { url: "http://[::1]:8080/a[b]" },
+      settings: normalizeCoreWebAccessSettings(),
+    });
+    expect(prepared.url).toBe("http://[::1]:8080/a%5Bb%5D");
+  });
+
   it("sizes the fetch window from the retention budget, not the inline preview", () => {
     // Observed: the provider ignores open.lineno and serves from L0 sized by
     // max_output_tokens, so a 3000-char preview requested only 4096 tokens and

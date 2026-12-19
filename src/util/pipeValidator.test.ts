@@ -633,6 +633,19 @@ describe("validateCommand", () => {
       expect(result!.message).toContain("sed -i");
     });
 
+    it("does not read later pipeline commands' flags as sed -i", () => {
+      expect(
+        validateCommand(
+          "sed -n '1,36p' main.swift | cat - Awake.swift | swiftc -swift-version 5 -warnings-as-errors -typecheck -",
+        ),
+      ).toBeNull();
+    });
+
+    it("still rejects sed -i at the start of a pipeline", () => {
+      const result = validateCommand("sed -i 's/a/b/' f.txt | cat");
+      expect(result?.message).toContain("sed -i");
+    });
+
     it("rejects sed with a file argument (stdout transform)", () => {
       const result = validateCommand("sed 's/old/new/' file.txt");
       expect(result).not.toBeNull();

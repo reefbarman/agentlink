@@ -554,6 +554,14 @@ function outputHasTurbopackListenerDenial(output: string): boolean {
 const TSX_UNIX_SOCKET_DENIAL_PATTERN =
   /listen\s+EPERM:\s+operation not permitted[^\r\n]*[\\/]tsx-\d+[\\/][^\s"']+\.pipe\b/i;
 
+/**
+ * Terraform (go-plugin) starts providers over a Unix socket in the temp dir.
+ * Seatbelt denies the bind, which only shows up under TF_LOG; local TCP
+ * binding permission does not help.
+ */
+const TERRAFORM_PLUGIN_UNIX_SOCKET_DENIAL_PATTERN =
+  /listen unix [^\s:]*[\\/]plugin\d+:\s*bind:\s*operation not permitted/i;
+
 const HOME_WRITE_DENIAL_PATTERNS = [
   /(?:not written|error writing|failed to write|cannot write|unable to write)/i,
   /(?:\bEPERM\b|operation not permitted|permission denied|read-only file system).*\b(?:create|mkdir|open|rename|symlink|link|truncate|unlink|write|writing)\b/i,
@@ -1697,7 +1705,9 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
       return;
     }
   }
-  const tsxUnixIpcEvidence = TSX_UNIX_SOCKET_DENIAL_PATTERN.test(output);
+  const tsxUnixIpcEvidence =
+    TSX_UNIX_SOCKET_DENIAL_PATTERN.test(output) ||
+    TERRAFORM_PLUGIN_UNIX_SOCKET_DENIAL_PATTERN.test(output);
   if (
     hasRetryGuidance(result) ||
     !replayable ||
@@ -1732,13 +1742,25 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
         classification.code === "project_toolchain" &&
         classification.tier !== "dangerous",
     );
-  const isSwiftMacroFailure =
-    result.security.routeReason === "verified-local-macos" &&
-    tokens?.[0] === "xcodebuild" &&
+  const swiftMacroNotFound =
     /external macro implementation type [^\r\n]*could not be found/i.test(
       output,
-    ) &&
+    );
+  const swiftPluginServerMalformed =
     /\bswift-plugin-server['"]? produced malformed response/i.test(output);
+  const isSwiftcCommand =
+    tokens?.[0] === "swiftc" ||
+    (tokens?.[0] === "xcrun" && tokens[1] === "swiftc");
+  const isSwiftMacroFailure =
+    result.security.routeReason === "verified-local-macos" &&
+    ((tokens?.[0] === "xcodebuild" &&
+      swiftMacroNotFound &&
+      swiftPluginServerMalformed) ||
+      // swiftc reports a genuinely missing macro the same way, so only treat
+      // it as a sandbox failure alongside the explicit nested-sandbox denial.
+      (isSwiftcCommand &&
+        SWIFTPM_NESTED_SANDBOX_PATTERN.test(output) &&
+        (swiftMacroNotFound || swiftPluginServerMalformed)));
   const isPsInspection =
     tokens?.[0] === "ps" &&
     PROCESS_INSPECTION_DENIAL_PATTERNS.some((pattern) => pattern.test(output));
@@ -1764,6 +1786,7 @@ function attachSandboxHostIntegrationRetryGuidance(input: {
   const isTsxUnixIpcDenial =
     tsxUnixIpcEvidence &&
     (tokens?.[0] === "tsx" ||
+      tokens?.[0] === "terraform" ||
       (["npx", "pnpm", "yarn"].includes(tokens?.[0] ?? "") &&
         tokens?.some((token) => /(?:^|[\\/])tsx(?:$|[\\/.])/i.test(token))));
   const isMiseTrustDenial = isMiseRun && isMiseTrustedConfigDenial(output);
