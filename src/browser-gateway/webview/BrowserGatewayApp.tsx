@@ -510,6 +510,7 @@ type BrowserGatewayInstanceOption = {
   workspacePath: string;
   url: string;
   status?: BrowserGatewayInstanceStatusSummary;
+  chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
   lastSeenAt: number;
   disconnectedAt?: number;
 };
@@ -4370,6 +4371,7 @@ export function BrowserGatewayApp({
           workspacePath: string;
           url: string;
           status?: BrowserGatewayInstanceStatusSummary;
+          chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
         }>;
       };
       if (data.currentInstanceId) {
@@ -4467,7 +4469,9 @@ export function BrowserGatewayApp({
         setInstanceOptions(instances);
       }
       for (const instance of liveInstances) {
-        void hydrateInstanceWorkspace(instance.instanceId);
+        if (instance.chatWorkspace === undefined) {
+          void hydrateInstanceWorkspace(instance.instanceId);
+        }
       }
       return nextSelectedTabId === BROWSER_GATEWAY_ASK_AGENT_TAB_ID
         ? null
@@ -9590,8 +9594,17 @@ export function BrowserGatewayApp({
       resyncVsCodeView();
       return;
     }
-    const workspace = snapshotCacheRef.current.get(action.instanceId)?.snapshot
-      .session.chatWorkspace;
+    const polledWorkspace =
+      instanceOptionsRef.current.find(
+        (instance) => instance.instanceId === action.instanceId,
+      )?.chatWorkspace ?? null;
+    const cachedWorkspace =
+      snapshotCacheRef.current.get(action.instanceId)?.snapshot.session
+        .chatWorkspace ?? null;
+    const workspace =
+      selectedTabIdRef.current === action.instanceId
+        ? (cachedWorkspace ?? polledWorkspace)
+        : (polledWorkspace ?? cachedWorkspace);
     if (action.action === "select") {
       const tab =
         action.tabId && workspace
@@ -9654,8 +9667,13 @@ export function BrowserGatewayApp({
       ? JSON.stringify(
           instanceOptions.map((instance): WorkspaceTabGroup => {
             const instanceStatus = getInstanceStatus(instance);
-            const workspace = snapshotCacheRef.current.get(instance.instanceId)
-              ?.snapshot.session.chatWorkspace;
+            const cachedWorkspace = snapshotCacheRef.current.get(
+              instance.instanceId,
+            )?.snapshot.session.chatWorkspace;
+            const workspace =
+              instance.instanceId === selectedInstanceId
+                ? (cachedWorkspace ?? instance.chatWorkspace)
+                : (instance.chatWorkspace ?? cachedWorkspace);
             const tabs = workspace ? selectableLogicalTabs(workspace) : [];
             const activeInstance = instance.instanceId === selectedInstanceId;
             const disconnected = instance.disconnectedAt !== undefined;
@@ -10334,10 +10352,13 @@ export function BrowserGatewayApp({
           )}
           {instanceOptions.map((instance) => {
             const instanceStatus = getInstanceStatus(instance);
-            const ownerSnapshot = snapshotCacheRef.current.get(
+            const cachedWorkspace = snapshotCacheRef.current.get(
               instance.instanceId,
-            )?.snapshot;
-            const workspace = ownerSnapshot?.session.chatWorkspace;
+            )?.snapshot.session.chatWorkspace;
+            const workspace =
+              instance.instanceId === selectedInstanceId
+                ? (cachedWorkspace ?? instance.chatWorkspace)
+                : (instance.chatWorkspace ?? cachedWorkspace);
             const tabs = workspace ? selectableLogicalTabs(workspace) : [];
             const activeInstance = instance.instanceId === selectedInstanceId;
             if (!workspace || tabs.length === 0) {

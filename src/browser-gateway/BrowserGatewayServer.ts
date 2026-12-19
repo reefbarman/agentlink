@@ -406,11 +406,19 @@ export class BrowserGatewayServer implements vscode.Disposable {
       route(
         "GET",
         pathExact("/api/instance-status"),
-        ({ res }) => {
+        ({ req, res }) => {
+          const summary = this.gatewayService.getInstanceStatusSummary();
+          const includeWorkspace =
+            req.headers["x-agentlink-include-workspace"] === "1";
           this.writeJson(
             res,
             200,
-            this.gatewayService.getInstanceStatusSummary(),
+            includeWorkspace
+              ? {
+                  ...summary,
+                  chatWorkspace: this.gatewayService.getChatWorkspaceSummary(),
+                }
+              : summary,
           );
         },
         none,

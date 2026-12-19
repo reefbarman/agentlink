@@ -1052,16 +1052,49 @@ export class BrowserGatewayService implements vscode.Disposable {
     };
   }
 
+  getChatWorkspaceSummary(): BrowserGatewayChatWorkspaceSummary | null {
+    const sessionInfos = this.sessionManager.getSessionInfos();
+    const foreground = this.sessionManager.getForegroundSession();
+    const projected = foreground ? this.getProjectedForegroundState() : null;
+    const projectedMatchesForeground = Boolean(
+      foreground && projected && projected.sessionId === foreground.id,
+    );
+    return this.createChatWorkspaceSummary(
+      sessionInfos,
+      projectedMatchesForeground ? projected : undefined,
+    );
+  }
+
   getInstanceStatusSummary(): BrowserGatewayInstanceStatusSummary {
     const ui = this.getUiState();
-    const session = this.getSessionState().foreground;
+    const foreground = this.sessionManager.getForegroundSession();
+    const projected = foreground ? this.getProjectedForegroundState() : null;
+    const projectedMatchesForeground = Boolean(
+      foreground && projected && projected.sessionId === foreground.id,
+    );
+    const status = foreground?.status;
+    const statusOverride = projectedMatchesForeground
+      ? (projected?.statusOverride ?? null)
+      : null;
+    const title = foreground?.title;
+    const questionRequest = projectedMatchesForeground
+      ? (projected?.questionRequest ?? null)
+      : null;
+    const streaming = foreground
+      ? this.sessionManager.isTurnStarting?.(foreground.id) === true ||
+        (projectedMatchesForeground
+          ? Boolean(projected?.streaming)
+          : status === "streaming" ||
+            status === "tool_executing" ||
+            status === "awaiting_approval")
+      : false;
 
-    if (session?.status === "error") {
+    if (status === "error") {
       return {
         kind: "error",
         label: "Error",
-        detail: session.statusOverride ?? session.status,
-        sessionTitle: session.title,
+        detail: statusOverride ?? status,
+        sessionTitle: title,
       };
     }
 
@@ -1070,7 +1103,7 @@ export class BrowserGatewayService implements vscode.Disposable {
       ui.question ||
       ui.formElicitation ||
       ui.urlElicitation ||
-      session?.questionRequest
+      questionRequest
     ) {
       return {
         kind: "awaiting_approval",
@@ -1078,42 +1111,42 @@ export class BrowserGatewayService implements vscode.Disposable {
           ? "MCP Form"
           : ui.urlElicitation
             ? "MCP URL"
-            : ui.question || session?.questionRequest
+            : ui.question || questionRequest
               ? "Question"
               : "Approval",
-        detail: session?.statusOverride ?? "Awaiting response",
-        sessionTitle: session?.title,
+        detail: statusOverride ?? "Awaiting response",
+        sessionTitle: title,
       };
     }
 
     if (
-      session?.streaming ||
-      session?.status === "streaming" ||
-      session?.status === "tool_executing" ||
-      session?.status === "awaiting_approval"
+      streaming ||
+      status === "streaming" ||
+      status === "tool_executing" ||
+      status === "awaiting_approval"
     ) {
       return {
         kind: "working",
         label:
-          session.status === "tool_executing"
+          status === "tool_executing"
             ? "Tool running"
-            : session.status === "awaiting_approval"
+            : status === "awaiting_approval"
               ? "Waiting"
               : "Working",
         detail:
-          session.statusOverride ??
-          (session.status === "awaiting_approval"
+          statusOverride ??
+          (status === "awaiting_approval"
             ? "Awaiting interaction details"
-            : session.status),
-        sessionTitle: session.title,
+            : status),
+        sessionTitle: title,
       };
     }
 
     return {
       kind: "idle",
       label: "Idle",
-      detail: session?.statusOverride ?? session?.status,
-      sessionTitle: session?.title,
+      detail: statusOverride ?? status,
+      sessionTitle: title,
     };
   }
 

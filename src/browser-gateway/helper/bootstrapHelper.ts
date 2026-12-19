@@ -171,7 +171,10 @@ export function discoveryMatchesDesiredConfig(
   if (desired.lanAccess) {
     const gotName = (discovery.mdnsHostName ?? "").trim();
     if (!gotName) {
-      return (discovery.lanUrls?.length ?? 0) > 0;
+      return (
+        (discovery.lanUrls?.length ?? 0) > 0 ||
+        Boolean(discovery.secureLanAccess && discovery.localCaCertificatePath)
+      );
     }
 
     const wantName = (desired.mdnsName ?? "agentlink").trim() || "agentlink";

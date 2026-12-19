@@ -13698,6 +13698,25 @@ describe("BrowserGatewayHelper proxy routing", () => {
             label: "Approval",
             detail: "Awaiting response",
             sessionTitle: "Remote session",
+            ...(req.headers["x-agentlink-include-workspace"] === "1"
+              ? {
+                  chatWorkspace: {
+                    controllerEpoch: "epoch-a",
+                    focusedTabId: "tab-1",
+                    tabs: [
+                      {
+                        tabId: "tab-1",
+                        label: "Chat 1",
+                        sessionId: "session-1",
+                        title: "Remote session",
+                        status: "needs_input",
+                        busy: true,
+                        needsAttention: true,
+                      },
+                    ],
+                  },
+                }
+              : {}),
           }),
         );
         return;
@@ -13816,21 +13835,27 @@ describe("BrowserGatewayHelper proxy routing", () => {
       currentInstanceId: string;
       instances: Array<{
         instanceId: string;
+        theme?: unknown;
         status?: { kind: string; label: string; detail?: string };
+        chatWorkspace?: { controllerEpoch: string; focusedTabId: string };
       }>;
     };
     expect(instancesJson).toHaveProperty("currentInstanceId");
     expect(typeof instancesJson.currentInstanceId).toBe("string");
     expect(Array.isArray(instancesJson.instances)).toBe(true);
-    expect(
-      instancesJson.instances.find(
-        (instance) => instance.instanceId === "instance-a",
-      )?.status,
-    ).toEqual({
+    const instanceA = instancesJson.instances.find(
+      (instance) => instance.instanceId === "instance-a",
+    );
+    expect(instanceA?.theme).toBeUndefined();
+    expect(instanceA?.status).toEqual({
       kind: "awaiting_approval",
       label: "Approval",
       detail: "Awaiting response",
       sessionTitle: "Remote session",
+    });
+    expect(instanceA?.chatWorkspace).toMatchObject({
+      controllerEpoch: "epoch-a",
+      focusedTabId: "tab-1",
     });
 
     const missingInstance = await fetch(

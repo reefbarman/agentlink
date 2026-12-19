@@ -412,6 +412,7 @@ import {
   type BrowserRelayAuthIdentity,
 } from "./relayRoutes.js";
 import { BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION } from "../dataPlane/protocol.js";
+import type { BrowserGatewayChatWorkspaceSummary } from "@agentlink/protocol/browser-gateway-chat-workspace-summary";
 import {
   HelperLifecycleCoordinator,
   type HelperLivenessReason,
@@ -807,9 +808,10 @@ const BROWSER_SESSION_COOKIE_NAME = "agentlink_bg_session";
 
 type BrowserGatewayInstanceListItem = Omit<
   BrowserGatewayInstanceRecord,
-  "authToken"
+  "authToken" | "theme"
 > & {
   status?: BrowserGatewayInstanceStatusSummary;
+  chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
 };
 
 type AskAgentProjectHandoffTarget = {
@@ -1264,6 +1266,7 @@ export class BrowserGatewayHelper {
   private readonly pairingBroker: PairingBroker;
   private mdnsAdvertiser: MdnsAdvertiser | null = null;
   private mdnsState: BrowserGatewayMdnsState = { enabled: false };
+  private mdnsStartPromise: Promise<void> | null = null;
   private httpsServer: https.Server | null = null;
   private localCaCertificatePath: string | undefined;
   private readonly secureLanPort: number | undefined;
@@ -1775,9 +1778,6 @@ export class BrowserGatewayHelper {
       if (this.options.secureLanAccess) {
         await this.startSecureLanServer();
       }
-      if (this.options.lanAccess) {
-        await this.startMdnsAdvertiser();
-      }
 
       await this.writeDiscovery();
     } catch (error) {
@@ -1814,6 +1814,22 @@ export class BrowserGatewayHelper {
         mdns: this.mdnsState,
       }) + "\n",
     );
+    if (this.options.lanAccess && !this.shuttingDown) {
+      this.mdnsStartPromise = this.startMdnsAdvertiser().then(async () => {
+        if (this.shuttingDown) {
+          if (this.mdnsAdvertiser) {
+            await this.mdnsAdvertiser.stop().catch(() => undefined);
+            this.mdnsAdvertiser = null;
+          }
+          return;
+        }
+        if (this.mdnsState.enabled) {
+          await this.writeDiscovery().catch((error) => {
+            logHelper(`mDNS discovery update failed: ${String(error)}`);
+          });
+        }
+      });
+    }
     void this.drainAskAgentMessageQueue();
   }
 
@@ -1860,6 +1876,10 @@ export class BrowserGatewayHelper {
             // ignore
           }
           this.mdnsAdvertiser = null;
+        }
+        if (this.mdnsStartPromise) {
+          await this.mdnsStartPromise.catch(() => undefined);
+          this.mdnsStartPromise = null;
         }
         if (this.httpsServer?.listening) {
           this.httpsServer.closeAllConnections?.();
@@ -11973,28 +11993,55 @@ export class BrowserGatewayHelper {
   private async buildInstanceListItems(
     instances: BrowserGatewayInstanceRecord[],
   ): Promise<BrowserGatewayInstanceListItem[]> {
-    const statuses = await Promise.all(
+    const snapshots = await Promise.all(
       instances.map((instance) => this.fetchInstanceStatus(instance)),
     );
 
-    return instances.map(({ authToken: _authToken, ...instance }, index) => ({
-      ...instance,
-      status: statuses[index],
-    }));
+    return instances.map(
+      ({ authToken: _authToken, theme: _theme, ...instance }, index) => {
+        const snapshot = snapshots[index];
+        return {
+          ...instance,
+          status: snapshot?.status,
+          ...(snapshot && snapshot.chatWorkspace !== undefined
+            ? { chatWorkspace: snapshot.chatWorkspace }
+            : {}),
+        };
+      },
+    );
   }
 
   private async fetchInstanceStatus(
     instance: BrowserGatewayInstanceRecord,
-  ): Promise<BrowserGatewayInstanceStatusSummary | undefined> {
+  ): Promise<
+    | {
+        status: BrowserGatewayInstanceStatusSummary;
+        chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
+      }
+    | undefined
+  > {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 750);
     try {
       const response = await fetch(`${instance.url}/api/instance-status`, {
-        headers: { authorization: `Bearer ${instance.authToken}` },
+        headers: {
+          authorization: `Bearer ${instance.authToken}`,
+          "x-agentlink-include-workspace": "1",
+        },
         signal: controller.signal,
       });
       if (!response.ok) return undefined;
-      return (await response.json()) as BrowserGatewayInstanceStatusSummary;
+      const body = (await response.json()) as
+        | (BrowserGatewayInstanceStatusSummary & {
+            chatWorkspace?: BrowserGatewayChatWorkspaceSummary | null;
+          })
+        | null;
+      if (!body || typeof body !== "object") return undefined;
+      const { chatWorkspace, ...status } = body;
+      return {
+        status,
+        ...(chatWorkspace !== undefined ? { chatWorkspace } : {}),
+      };
     } catch {
       return undefined;
     } finally {

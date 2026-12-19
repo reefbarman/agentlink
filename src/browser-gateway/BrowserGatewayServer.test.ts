@@ -1247,6 +1247,24 @@ describe("BrowserGatewayServer", () => {
       sessionTitle: "Test Session",
     });
 
+    const instanceStatusWithWorkspace = await fetch(
+      `${baseUrl}/api/instance-status`,
+      {
+        headers: {
+          Authorization: "Bearer test-token",
+          "x-agentlink-include-workspace": "1",
+        },
+      },
+    );
+    expect(instanceStatusWithWorkspace.ok).toBe(true);
+    expect(await instanceStatusWithWorkspace.json()).toEqual({
+      kind: "awaiting_approval",
+      label: "Question",
+      detail: "Awaiting response",
+      sessionTitle: "Test Session",
+      chatWorkspace: null,
+    });
+
     const sessionDetailQuery = new URLSearchParams({
       controllerEpoch: "controller-1",
       tabId: "tab-2",

@@ -9607,6 +9607,64 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     expect(await screen.findByText("Cached workspace transcript")).toBeTruthy();
   });
 
+  it("uses chatWorkspace from /api/instances without polling /api/ui-state for non-selected workspaces", async () => {
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const uiStateUrls: string[] = [];
+
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/instances")) {
+        return jsonResponse({
+          currentInstanceId: "instance-1",
+          instances: [
+            {
+              instanceId: "instance-1",
+              workspaceName: "Alpha",
+              workspacePath: "/alpha",
+              url: "http://127.0.0.1:3333",
+              status: { kind: "idle", label: "Idle" },
+              chatWorkspace: {
+                controllerEpoch: "epoch-alpha",
+                focusedTabId: "tab-a1",
+                tabs: [
+                  {
+                    tabId: "tab-a1",
+                    label: "Chat 1",
+                    sessionId: "sess-a1",
+                    title: "Alpha tab",
+                    status: "idle",
+                    busy: false,
+                    needsAttention: false,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/ask-agent/session")) {
+        return jsonResponse(createAskAgentSessionResponse());
+      }
+      if (url.includes("/api/ui-state")) {
+        uiStateUrls.push(url);
+        return jsonResponse(createSnapshot());
+      }
+      return jsonResponse({});
+    });
+
+    render(
+      h(BrowserGatewayApp, {
+        authToken: "token",
+        currentInstanceId: "instance-1",
+        workspaceName: "Alpha",
+        routeByInstance: true,
+      }),
+    );
+
+    await screen.findByText("Alpha tab");
+    expect(uiStateUrls).toEqual([]);
+  });
+
   it("does not restore cached content for a tab advertising newer activity", async () => {
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const workspaceSnapshot = createSnapshot();
