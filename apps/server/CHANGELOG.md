@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.101.1
+
+- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL.
+- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader.
+
 ## 0.101.0
 
 - **Breaking:** The Assistant server now requires Node.js 24.11 or newer. The container images moved to Node 24 bases automatically; if you run `agentlink-server.js` directly under systemd or launchd, upgrade the host's Node before updating.

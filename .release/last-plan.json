@@ -1,188 +1,204 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-  "createdAt": "2026-12-19T11:56:41.897Z",
+  "sourceSha": "27098a3082ac25bab82d3b9a9672fe26038be954",
+  "createdAt": "2026-12-19T12:22:38.875Z",
   "units": {
     "vscode": {
-      "published": "1.130.0",
-      "baselineRef": "v1.130.0",
-      "reserved": "1.130.0",
+      "published": "1.130.1",
+      "baselineRef": "v1.130.1",
+      "reserved": "1.130.1",
       "commits": [
-        "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-        "d57661fde48ac0eb3fc588b94fef967446e88aba"
+        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+        "27098a3082ac25bab82d3b9a9672fe26038be954"
       ],
-      "changes": [],
-      "unknownPaths": [".nvmrc"],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "1.130.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.130.1",
-      "notes": [
-        {
-          "sha": "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-          "subject": "build: move to Node 24",
-          "breaking": false
-        },
-        {
-          "sha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-          "subject": "build(deps): bump unpdf from 1.9.1 to 3.1.0 (#34)",
-          "breaking": false
-        }
+      "changes": [
+        ".release/changes/web-fetch-cached-crawl-hint.md",
+        ".release/changes/web-search-multi-query-share.md",
+        ".release/changes/web-fetch-revert-url-encoding.md"
       ],
-      "changeNotes": []
-    },
-    "desktop": {
-      "published": "0.128.0",
-      "baselineRef": "desktop-v0.128.0",
-      "reserved": "0.128.0",
-      "commits": [
-        "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-        "d57661fde48ac0eb3fc588b94fef967446e88aba"
-      ],
-      "changes": [],
-      "unknownPaths": [".nvmrc"],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.128.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.128.1",
-      "notes": [
-        {
-          "sha": "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-          "subject": "build: move to Node 24",
-          "breaking": false
-        },
-        {
-          "sha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-          "subject": "build(deps): bump unpdf from 1.9.1 to 3.1.0 (#34)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.89.0",
-      "baselineRef": "cli-v0.89.0",
-      "reserved": "0.89.0",
-      "commits": [
-        "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-        "d57661fde48ac0eb3fc588b94fef967446e88aba"
-      ],
-      "changes": [".release/changes/node-24-cli-bundle.md"],
-      "unknownPaths": [".nvmrc"],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.89.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.89.1",
-      "notes": [
-        {
-          "sha": "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-          "subject": "build: move to Node 24",
-          "breaking": false
-        },
-        {
-          "sha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-          "subject": "build(deps): bump unpdf from 1.9.1 to 3.1.0 (#34)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/node-24-cli-bundle.md",
-          "breaking": false,
-          "note": "- The standalone CLI bundle now ships Node.js 24.24.0 (was 22.23.3), picking up current Node security fixes. Nothing changes for you: the bundle still does not need Node on your PATH."
-        }
-      ]
-    },
-    "sdk": {
-      "published": "0.69.0",
-      "baselineRef": "sdk-v0.69.0",
-      "reserved": "0.69.0",
-      "commits": [
-        "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-        "d57661fde48ac0eb3fc588b94fef967446e88aba"
-      ],
-      "changes": [".release/changes/node-24-sdk-engines.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "breaking",
+      "bump": "patch",
       "status": "release",
-      "version": "0.70.0",
-      "effectiveBump": "minor",
-      "breaking": true,
+      "version": "1.130.2",
+      "effectiveBump": "patch",
+      "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.70.0",
+      "tag": "v1.130.2",
       "notes": [
         {
-          "sha": "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-          "subject": "build: move to Node 24",
+          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+          "subject": "fix(web): revert web_fetch URL percent-encoding",
           "breaking": false
         },
         {
-          "sha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-          "subject": "build(deps): bump unpdf from 1.9.1 to 3.1.0 (#34)",
+          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+          "subject": "fix(web): give each web_search query its share of results",
+          "breaking": false
+        },
+        {
+          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
+          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/node-24-sdk-engines.md",
-          "breaking": true,
-          "note": "- **Breaking:** The AgentLink SDK packages now require Node.js 24.11 or newer (`engines.node` was `>=22.19.0`). Upgrade the Node runtime that hosts the SDK before updating; installs with `engine-strict` fail on Node 22."
+          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "breaking": false,
+          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
+        },
+        {
+          "file": ".release/changes/web-search-multi-query-share.md",
+          "breaking": false,
+          "note": "- ChatGPT/Codex `web_search` with extra `queries` now shows results for every query. Previously the first query's results filled every slot, so a search for two topics could return nothing about the second."
+        },
+        {
+          "file": ".release/changes/web-fetch-revert-url-encoding.md",
+          "breaking": false,
+          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
         }
       ]
     },
-    "assistant": {
-      "published": "0.100.0",
-      "baselineRef": "assistant-v0.100.0",
-      "reserved": "0.100.0",
+    "desktop": {
+      "published": "0.128.1",
+      "baselineRef": "desktop-v0.128.1",
+      "reserved": "0.128.1",
       "commits": [
-        "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-        "d57661fde48ac0eb3fc588b94fef967446e88aba"
+        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+        "27098a3082ac25bab82d3b9a9672fe26038be954"
       ],
-      "changes": [".release/changes/node-24-assistant-runtime.md"],
-      "unknownPaths": [".nvmrc"],
+      "changes": [
+        ".release/changes/web-fetch-cached-crawl-hint.md",
+        ".release/changes/web-search-multi-query-share.md",
+        ".release/changes/web-fetch-revert-url-encoding.md"
+      ],
+      "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "breaking",
+      "bump": "patch",
       "status": "release",
-      "version": "0.101.0",
-      "effectiveBump": "minor",
-      "breaking": true,
+      "version": "0.128.2",
+      "effectiveBump": "patch",
+      "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.101.0",
+      "tag": "desktop-v0.128.2",
       "notes": [
         {
-          "sha": "67c1662d75c700c1c93ac8d1578f4b4f3c73fb07",
-          "subject": "build: move to Node 24",
+          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+          "subject": "fix(web): revert web_fetch URL percent-encoding",
           "breaking": false
         },
         {
-          "sha": "d57661fde48ac0eb3fc588b94fef967446e88aba",
-          "subject": "build(deps): bump unpdf from 1.9.1 to 3.1.0 (#34)",
+          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+          "subject": "fix(web): give each web_search query its share of results",
+          "breaking": false
+        },
+        {
+          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
+          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/node-24-assistant-runtime.md",
-          "breaking": true,
-          "note": "- **Breaking:** The Assistant server now requires Node.js 24.11 or newer. The container images moved to Node 24 bases automatically; if you run `agentlink-server.js` directly under systemd or launchd, upgrade the host's Node before updating."
+          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "breaking": false,
+          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
+        },
+        {
+          "file": ".release/changes/web-search-multi-query-share.md",
+          "breaking": false,
+          "note": "- ChatGPT/Codex `web_search` with extra `queries` now shows results for every query. Previously the first query's results filled every slot, so a search for two topics could return nothing about the second."
+        },
+        {
+          "file": ".release/changes/web-fetch-revert-url-encoding.md",
+          "breaking": false,
+          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.89.1",
+      "baselineRef": "cli-v0.89.1",
+      "reserved": "0.89.1",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.70.0",
+      "baselineRef": "sdk-v0.70.0",
+      "reserved": "0.70.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.101.0",
+      "baselineRef": "assistant-v0.101.0",
+      "reserved": "0.101.0",
+      "commits": [
+        "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+        "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+        "27098a3082ac25bab82d3b9a9672fe26038be954"
+      ],
+      "changes": [
+        ".release/changes/web-fetch-cached-crawl-hint.md",
+        ".release/changes/web-fetch-revert-url-encoding.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.101.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.101.1",
+      "notes": [
+        {
+          "sha": "4bb9a4d4902fc6eb562943cbc27bbb83cf6e9b7d",
+          "subject": "fix(web): revert web_fetch URL percent-encoding",
+          "breaking": false
+        },
+        {
+          "sha": "df16d8b7e1826dca0a7899db97d60ebdf37626a2",
+          "subject": "fix(web): give each web_search query its share of results",
+          "breaking": false
+        },
+        {
+          "sha": "27098a3082ac25bab82d3b9a9672fe26038be954",
+          "subject": "fix(web): explain Codex crawl cache on not_accessible query/API URLs",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/web-fetch-cached-crawl-hint.md",
+          "breaking": false,
+          "note": "- When the Codex `web_fetch` reader reports a query-string or API URL as not accessible, the error now explains that this reader serves previously crawled pages rather than fetching live, and points straight to an MCP page reader. Previously the generic message left agents retrying or re-encoding the URL."
+        },
+        {
+          "file": ".release/changes/web-fetch-revert-url-encoding.md",
+          "breaking": false,
+          "note": "- `web_fetch` again passes URLs to the Codex page reader as written. The percent-encoding added in 1.129.0 did not fix the `not_accessible` failures on query-string API URLs. The reader only serves pages it has already crawled, so for those URLs use an MCP page reader."
         }
       ]
     }
