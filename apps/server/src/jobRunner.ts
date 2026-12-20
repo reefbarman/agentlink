@@ -1,4 +1,7 @@
-import type { AgentModelReference } from "@agentlink/core";
+import {
+  sessionCapacityErrorCode,
+  type AgentModelReference,
+} from "@agentlink/core";
 import type {
   CoreReasoningEffort,
   EmbeddedAgentTurnEvent,
@@ -867,7 +870,7 @@ function errorCode(error: unknown): string {
   if (error instanceof HttpError || error instanceof JobInputError) {
     return error.code;
   }
-  return "run_failed";
+  return sessionCapacityErrorCode(error) ?? "run_failed";
 }
 
 function describe(error: unknown): string {

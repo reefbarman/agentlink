@@ -33,6 +33,8 @@ The Assistant's browser app provides chats alongside Tasks, Jobs, Inbox, GitHub,
 
 Settings separates identity/persona, time zone/quiet hours, and storage/retention. Save changes is enabled after an edit. Tasks supports search by objective, repository or branch and filters for Active, Needs you and Finished, with the most recently updated tasks first. Jobs supports search by name, instructions or project. These controls organise existing work; they do not change approval rules or stop running sessions.
 
+If a job reports `state_too_large`, `session_limit` or `interaction_limit`, the project's session store has reached its byte, session or interaction limit. Free disk space alone won't resolve it. Check whether the job already took action before rerunning it: the failure may have happened while saving the final result.
+
 ### Assistant installation and updates (release preview)
 
 The release installer foundation supports a local, rootful Docker Engine 28+ with Compose v2 on Linux (amd64 or arm64), or Docker Desktop on Apple Silicon. It is not a verified published installer yet: no Assistant GHCR release or clean-host drill has been confirmed. When an `assistant-vX.Y.Z` release is available, download its `install.sh` asset, review it, run the read-only `bash install.sh diagnose --origin https://HOST:8443`, then `bash install.sh install --version X.Y.Z --origin https://HOST:8443`. It uses prebuilt digest-pinned AgentLink images; no source checkout, Node or npm is needed on the destination. It explains network exposure, Docker socket access and backup limitations, asks for confirmation, and refuses existing deployments rather than overwriting them.

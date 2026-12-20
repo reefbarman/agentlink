@@ -919,6 +919,10 @@ function mapEmbeddedAgentError(error: unknown): {
 
 function safeEngineMessage(code: AgentEngineError["code"]): string {
   switch (code) {
+    case "state_too_large":
+    case "session_limit":
+    case "interaction_limit":
+      return "Session storage has reached its capacity";
     case "session_already_exists":
       return "The session already exists";
     case "session_not_found":

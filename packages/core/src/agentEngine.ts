@@ -325,11 +325,23 @@ export interface AgentEngine<
   readonly sessions: AgentSessionOperations<TPrincipal>;
 }
 
+/** Only public repository capacity codes may cross the engine and host boundary. */
+export function sessionCapacityErrorCode(error: unknown) {
+  if (!(error instanceof Error) || !("code" in error)) return undefined;
+  const { code } = error;
+  return code === "state_too_large" ||
+    code === "session_limit" ||
+    code === "interaction_limit"
+    ? code
+    : undefined;
+}
+
 export class AgentEngineError extends Error {
   readonly retryable: boolean;
 
   constructor(
     readonly code:
+      | NonNullable<ReturnType<typeof sessionCapacityErrorCode>>
       | "session_already_exists"
       | "session_not_found"
       | "session_revision_conflict"
@@ -1620,11 +1632,12 @@ function withTerminalResult(error: unknown, terminal: AgentTurnResult): Error {
       structuredClone(terminal),
     );
   }
+  const capacity = sessionCapacityErrorCode(error);
   const message = error instanceof Error ? error.message : String(error);
   return new AgentEngineError(
-    "session_revision_conflict",
+    capacity ?? "session_revision_conflict",
     `Terminal session commit failed: ${message}`,
-    true,
+    capacity === undefined,
     structuredClone(terminal),
   );
 }

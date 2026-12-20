@@ -587,51 +587,70 @@ describe("public E6 agent engine", () => {
     expect(backend.requests).toHaveLength(1);
   });
 
-  it("retains the terminal result when its durable commit conflicts", async () => {
-    const state = new InMemoryAgentStateRepository();
-    const backend = new ScriptedBackend([
-      finalTurn("completed but uncommitted"),
-    ]);
-    const repository = {
-      ...state,
-      createSession: state.createSession.bind(state),
-      readSession: state.readSession.bind(state),
-      listSessions: state.listSessions.bind(state),
-      deleteSession: state.deleteSession.bind(state),
-      saveSession: async (request: Parameters<typeof state.saveSession>[0]) => {
-        if (request.record.runState.phase === "idle") {
-          return {
-            ok: false as const,
-            reason: "revision_conflict" as const,
-            currentRevision: "conflicting-revision",
-          };
-        }
-        return await state.saveSession(request);
-      },
-    };
-    const agent = engine(backend, state, new InMemoryAgentTurnLeaseProvider(), {
-      sessions: repository,
-    });
-    await agent.sessions.create({ principal: PRINCIPAL });
+  it.each([
+    "session_revision_conflict",
+    "state_too_large",
+    "session_limit",
+    "interaction_limit",
+  ])(
+    "retains the terminal result when its durable commit fails with %s",
+    async (code) => {
+      const state = new InMemoryAgentStateRepository();
+      const backend = new ScriptedBackend([
+        finalTurn("completed but uncommitted"),
+      ]);
+      const repository = {
+        ...state,
+        createSession: state.createSession.bind(state),
+        readSession: state.readSession.bind(state),
+        listSessions: state.listSessions.bind(state),
+        deleteSession: state.deleteSession.bind(state),
+        saveSession: async (
+          request: Parameters<typeof state.saveSession>[0],
+        ) => {
+          if (request.record.runState.phase === "idle") {
+            if (code !== "session_revision_conflict") {
+              throw Object.assign(new Error("storage full"), { code });
+            }
+            return {
+              ok: false as const,
+              reason: "revision_conflict" as const,
+              currentRevision: "conflicting-revision",
+            };
+          }
+          return await state.saveSession(request);
+        },
+      };
+      const agent = engine(
+        backend,
+        state,
+        new InMemoryAgentTurnLeaseProvider(),
+        {
+          sessions: repository,
+        },
+      );
+      await agent.sessions.create({ principal: PRINCIPAL });
 
-    await expect(
-      collect(
-        agent.sessions.runTurn({
-          principal: PRINCIPAL,
-          sessionId: "session-1",
-          input: { text: "finish", attachments: undefined },
-          model: undefined,
-        }),
-      ),
-    ).rejects.toMatchObject({
-      code: "session_revision_conflict",
-      terminalResult: {
-        status: "completed",
-        text: "completed but uncommitted",
-        usage: { inputTokens: 7, outputTokens: 2 },
-      },
-    });
-  });
+      await expect(
+        collect(
+          agent.sessions.runTurn({
+            principal: PRINCIPAL,
+            sessionId: "session-1",
+            input: { text: "finish", attachments: undefined },
+            model: undefined,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        code,
+        retryable: code === "session_revision_conflict",
+        terminalResult: {
+          status: "completed",
+          text: "completed but uncommitted",
+          usage: { inputTokens: 7, outputTokens: 2 },
+        },
+      });
+    },
+  );
 
   it("cancels an active local turn through the session lifecycle API", async () => {
     const state = new InMemoryAgentStateRepository();
