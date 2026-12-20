@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.132.0
+
+- Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB.
+
 ## 1.131.1
 
 - Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job.

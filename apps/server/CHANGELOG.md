@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.103.0
+
+- Set `sessionStateMaxMiB` in `server.json` to give each project's session history more room. The Inbox warns at 75% and scheduled runs skip at 90% to leave room for active chats. Set `sessionCapacityGuard` to `false` to disable warnings and skips.
+
 ## 0.102.1
 
 - Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job.
