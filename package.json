@@ -2,7 +2,7 @@
   "name": "agentlink",
   "displayName": "AgentLink: AI Coding Agent",
   "description": "A coding-agent harness for VS Code with reviewable diffs, visible execution, and browser supervision",
-  "version": "1.131.0",
+  "version": "1.131.1",
   "publisher": "agentlink",
   "repository": {
     "type": "git",
@@ -1405,11 +1405,11 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.15.0",
-    "@agentlink/core": "0.71.0",
-    "@agentlink/node-host": "0.71.0",
-    "@agentlink/protocol": "0.71.0",
-    "@agentlink/sandbox": "0.71.0",
-    "@agentlink/workspace-host": "0.71.0",
+    "@agentlink/core": "0.71.1",
+    "@agentlink/node-host": "0.71.1",
+    "@agentlink/protocol": "0.71.1",
+    "@agentlink/sandbox": "0.71.1",
+    "@agentlink/workspace-host": "0.71.1",
     "@iarna/toml": "^3.0.0",
     "@jitl/quickjs-wasmfile-release-asyncify": "0.32.0",
     "@lancedb/lancedb": "0.42.1",
@@ -1457,9 +1457,9 @@
     "uuid": "^14.0.0"
   },
   "devDependencies": {
-    "@agentlink/cli": "0.90.0",
-    "@agentlink/desktop": "0.129.0",
-    "@agentlink/server": "0.102.0",
+    "@agentlink/cli": "0.90.1",
+    "@agentlink/desktop": "0.129.1",
+    "@agentlink/server": "0.102.1",
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@electron/osx-sign": "2.7.2",
     "@testing-library/preact": "^3.2.6",

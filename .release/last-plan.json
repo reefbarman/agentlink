@@ -1,218 +1,160 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "62b551946c7a036756613cb3f795ee5ad7d05635",
-  "createdAt": "2026-12-19T12:50:55.822Z",
+  "sourceSha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+  "createdAt": "2026-12-20T02:37:34.498Z",
   "units": {
     "vscode": {
-      "published": "1.130.2",
-      "baselineRef": "v1.130.2",
-      "reserved": "1.130.2",
-      "commits": [
-        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-        "62b551946c7a036756613cb3f795ee5ad7d05635"
-      ],
-      "changes": [
-        ".release/changes/browser-gateway-chat-efficiency.md",
-        ".release/changes/mcp-partial-reload.md",
-        ".release/changes/web-search-detect-location.md"
-      ],
+      "published": "1.131.0",
+      "baselineRef": "v1.131.0",
+      "reserved": "1.131.0",
+      "commits": ["b46448abd881f4968ba2efb2852cb05fac7481cb"],
+      "changes": [".release/changes/session-capacity-errors.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.131.0",
-      "effectiveBump": "minor",
+      "version": "1.131.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.131.0",
+      "tag": "v1.131.1",
       "notes": [
         {
-          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
-          "breaking": false
-        },
-        {
-          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-          "subject": "feat(web): detect approximate location from the system timezone",
-          "breaking": false
-        },
-        {
-          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
-          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
+          "sha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+          "subject": "fix: preserve session capacity errors through scheduled jobs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/browser-gateway-chat-efficiency.md",
+          "file": ".release/changes/session-capacity-errors.md",
           "breaking": false,
-          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
-        },
-        {
-          "file": ".release/changes/mcp-partial-reload.md",
-          "breaking": false,
-          "note": "- Editing one MCP server no longer restarts unrelated healthy connections in idle project hubs across VS Code windows."
-        },
-        {
-          "file": ".release/changes/web-search-detect-location.md",
-          "breaking": false,
-          "note": "- ChatGPT/Codex web searches now use your country and timezone, worked out locally from your computer's timezone, so searches like \"weather this weekend\" return local results instead of US ones. Nothing is looked up online, and nothing is sent when the country can't be worked out. Fields you set in `agentlink.webAccess.approximateLocation` take priority. Turn it off with `agentlink.webAccess.detectApproximateLocation`."
+          "note": "- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job."
         }
       ]
     },
     "desktop": {
-      "published": "0.128.2",
-      "baselineRef": "desktop-v0.128.2",
-      "reserved": "0.128.2",
-      "commits": [
-        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-        "62b551946c7a036756613cb3f795ee5ad7d05635"
-      ],
-      "changes": [
-        ".release/changes/browser-gateway-chat-efficiency.md",
-        ".release/changes/mcp-partial-reload.md",
-        ".release/changes/web-search-detect-location.md"
-      ],
+      "published": "0.129.0",
+      "baselineRef": "desktop-v0.129.0",
+      "reserved": "0.129.0",
+      "commits": ["b46448abd881f4968ba2efb2852cb05fac7481cb"],
+      "changes": [".release/changes/session-capacity-errors.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.129.0",
-      "effectiveBump": "minor",
+      "version": "0.129.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.129.0",
+      "tag": "desktop-v0.129.1",
       "notes": [
         {
-          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
-          "breaking": false
-        },
-        {
-          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-          "subject": "feat(web): detect approximate location from the system timezone",
-          "breaking": false
-        },
-        {
-          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
-          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
+          "sha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+          "subject": "fix: preserve session capacity errors through scheduled jobs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/browser-gateway-chat-efficiency.md",
+          "file": ".release/changes/session-capacity-errors.md",
           "breaking": false,
-          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
-        },
-        {
-          "file": ".release/changes/mcp-partial-reload.md",
-          "breaking": false,
-          "note": "- Editing one MCP server no longer restarts unrelated healthy connections in idle project hubs across VS Code windows."
-        },
-        {
-          "file": ".release/changes/web-search-detect-location.md",
-          "breaking": false,
-          "note": "- ChatGPT/Codex web searches now use your country and timezone, worked out locally from your computer's timezone, so searches like \"weather this weekend\" return local results instead of US ones. Nothing is looked up online, and nothing is sent when the country can't be worked out. Fields you set in `agentlink.webAccess.approximateLocation` take priority. Turn it off with `agentlink.webAccess.detectApproximateLocation`."
+          "note": "- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job."
         }
       ]
     },
     "cli": {
-      "published": "0.89.1",
-      "baselineRef": "cli-v0.89.1",
-      "reserved": "0.89.1",
-      "commits": ["aa06c5cc1e822eca185b989db2ddbba90f4d2542"],
-      "changes": [],
+      "published": "0.90.0",
+      "baselineRef": "cli-v0.90.0",
+      "reserved": "0.90.0",
+      "commits": ["b46448abd881f4968ba2efb2852cb05fac7481cb"],
+      "changes": [".release/changes/session-capacity-errors.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.90.0",
-      "effectiveBump": "minor",
+      "version": "0.90.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.90.0",
+      "tag": "cli-v0.90.1",
       "notes": [
         {
-          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-          "subject": "feat(web): detect approximate location from the system timezone",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.70.0",
-      "baselineRef": "sdk-v0.70.0",
-      "reserved": "0.70.0",
-      "commits": ["aa06c5cc1e822eca185b989db2ddbba90f4d2542"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.71.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.71.0",
-      "notes": [
-        {
-          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-          "subject": "feat(web): detect approximate location from the system timezone",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.101.1",
-      "baselineRef": "assistant-v0.101.1",
-      "reserved": "0.101.1",
-      "commits": [
-        "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-        "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-        "62b551946c7a036756613cb3f795ee5ad7d05635"
-      ],
-      "changes": [".release/changes/browser-gateway-chat-efficiency.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.102.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.102.0",
-      "notes": [
-        {
-          "sha": "a62aa96c7ae2e628eb45dc47751d96385f60eac1",
-          "subject": "fix(mcp): preserve healthy connections on partial settings reloads",
-          "breaking": false
-        },
-        {
-          "sha": "aa06c5cc1e822eca185b989db2ddbba90f4d2542",
-          "subject": "feat(web): detect approximate location from the system timezone",
-          "breaking": false
-        },
-        {
-          "sha": "62b551946c7a036756613cb3f795ee5ad7d05635",
-          "subject": "feat(browser-gateway): add collapsible chat controls and reduce gateway traffic",
+          "sha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+          "subject": "fix: preserve session capacity errors through scheduled jobs",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/browser-gateway-chat-efficiency.md",
+          "file": ".release/changes/session-capacity-errors.md",
           "breaking": false,
-          "note": "- Collapse the browser chat composer without losing your draft. On narrow screens, tapping the main area closes the sidebar. The gateway also transfers less data and saves only changed Ask Agent sessions."
+          "note": "- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.71.0",
+      "baselineRef": "sdk-v0.71.0",
+      "reserved": "0.71.0",
+      "commits": ["b46448abd881f4968ba2efb2852cb05fac7481cb"],
+      "changes": [".release/changes/session-capacity-errors.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.71.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.71.1",
+      "notes": [
+        {
+          "sha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+          "subject": "fix: preserve session capacity errors through scheduled jobs",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/session-capacity-errors.md",
+          "breaking": false,
+          "note": "- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.102.0",
+      "baselineRef": "assistant-v0.102.0",
+      "reserved": "0.102.0",
+      "commits": ["b46448abd881f4968ba2efb2852cb05fac7481cb"],
+      "changes": [".release/changes/session-capacity-errors.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.102.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.102.1",
+      "notes": [
+        {
+          "sha": "b46448abd881f4968ba2efb2852cb05fac7481cb",
+          "subject": "fix: preserve session capacity errors through scheduled jobs",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/session-capacity-errors.md",
+          "breaking": false,
+          "note": "- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job."
         }
       ]
     }

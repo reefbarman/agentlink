@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.90.1
+
+- Session storage limits now retain their specific error codes instead of appearing as a revision conflict when saving a turn or a generic failure when starting a scheduled job.
+
 ## 0.90.0
 
 - feat(web): detect approximate location from the system timezone
