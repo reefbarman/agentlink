@@ -189,6 +189,7 @@ function createFakeOperations(
 async function setup(
   options: {
     readonly maxConcurrentRuns?: number;
+    readonly sessionCapacityBlocked?: (projectId: string) => Promise<boolean>;
     readonly prepare?: (store: JobStore) => Promise<void>;
     readonly start?: boolean;
     readonly failureDetail?: (
@@ -231,6 +232,9 @@ async function setup(
       : {}),
     ...(options.failureDetail ? { failureDetail: options.failureDetail } : {}),
     ...(options.paused ? { paused: options.paused } : {}),
+    ...(options.sessionCapacityBlocked
+      ? { sessionCapacityBlocked: options.sessionCapacityBlocked }
+      : {}),
   });
   cleanup.push(() => runner.close());
   if (options.start !== false) await runner.start();
@@ -334,10 +338,11 @@ describe("job runner across restarts", () => {
     expect(harness.fake.calls.cancel).not.toHaveBeenCalled();
   });
 
-  it("follows it again on start, and the owner's answer finishes it", async () => {
+  it("follows it again on start, and the owner's answer finishes it even under capacity pressure", async () => {
     let jobId = "";
     const harness = await setup({
       start: false,
+      sessionCapacityBlocked: async () => true,
       pending: ["parked"],
       prepare: async (store) => {
         const job = await store.create(FIELDS, START - 3 * HOUR);
@@ -581,6 +586,47 @@ describe("job runner", () => {
       error: "job_paused",
     });
     expect(harnessOne.fake.turns).toHaveLength(1);
+  });
+
+  it("skips catch-up and scheduled work without creating a chat, then resumes at the next occurrence", async () => {
+    const blocked = vi.fn(async (_projectId: string) => true);
+    let jobId = "";
+    const harness = await setup({
+      sessionCapacityBlocked: blocked,
+      async prepare(store) {
+        const job = await store.create(FIELDS, START - HOUR);
+        jobId = job.id;
+        await store.setNextRunAt(jobId, START - 15 * MINUTE);
+      },
+    });
+    await harness.waitForRun(jobId, "skipped");
+    expect(harness.latestRun(jobId)).toMatchObject({
+      trigger: "catch_up",
+      error: "session_capacity",
+    });
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    await vi.waitFor(() =>
+      expect(harness.latestRun(jobId)).toMatchObject({
+        trigger: "schedule",
+        status: "skipped",
+        error: "session_capacity",
+      }),
+    );
+    expect(blocked).toHaveBeenCalledWith("home");
+    expect(harness.fake.calls.createSession).not.toHaveBeenCalled();
+    expect(harness.store.get(jobId)).toMatchObject({
+      enabled: true,
+      nextRunAt: START + 30 * MINUTE,
+    });
+    await harness.runner.runNow(jobId);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
+    harness.fake.endTurn(harness.fake.turns[0]!.sessionId, "completed");
+    await harness.waitForRun(jobId, "completed");
+    expect(blocked).toHaveBeenCalledTimes(2);
+    blocked.mockResolvedValue(false);
+    await vi.advanceTimersByTimeAsync(15 * MINUTE);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(2));
+    expect(harness.store.runs(jobId)).toHaveLength(4);
   });
 
   it("coalesces runs missed while the server was down into one", async () => {

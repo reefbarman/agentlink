@@ -97,6 +97,8 @@ export interface JobRunnerOptions {
     readonly run: JobRun;
     readonly job: JobDefinition;
   }) => void;
+  /** Evaluated at dequeue, never for manual starts or resumed approvals. */
+  readonly sessionCapacityBlocked?: (projectId: string) => Promise<boolean>;
   readonly maxConcurrentRuns?: number;
   readonly catchUpMs?: number;
   readonly approvalTimeoutMs?: number;
@@ -356,7 +358,19 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       let prompt = job.prompt;
       if (resumed) {
         sessionId = resumed.sessionId;
+      } else if (
+        entry.run.trigger !== "manual" &&
+        options.sessionCapacityBlocked &&
+        (await options.sessionCapacityBlocked(job.projectId))
+      ) {
+        final = {
+          status: "skipped",
+          error: "session_capacity",
+          errorDetail:
+            "Session storage is at least 90% full. Scheduled runs resume below 90%.",
+        };
       } else {
+        assertNotStopping(entry);
         await save(entry, {
           status: "running",
           startedAt: now(),

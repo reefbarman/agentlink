@@ -162,6 +162,8 @@ const ENTRY_DESCRIPTIONS: Readonly<Record<InboxEntry["kind"], string>> = {
   session_stuck:
     "It may be stuck. Open the Inbox to stop it or let it keep going.",
   backup_failed: "Backups need attention. Open the Inbox to see why.",
+  session_capacity:
+    "Session storage needs attention. Open the Inbox for details.",
   restored: "Restored from a backup. Scheduled jobs are paused.",
   chat_interrupted: "Stopped for an upgrade. Open the chat to carry on.",
   chat_replied: "Replied and waiting for you. Open the chat to read it.",

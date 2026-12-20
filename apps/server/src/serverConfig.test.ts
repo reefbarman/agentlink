@@ -64,6 +64,52 @@ const withChange = (change: (config: Record<string, unknown>) => void) => {
 };
 
 describe("parseAssistantServerConfig", () => {
+  it("leaves the session state limit to the SDK and enables the guard by default", () => {
+    const config = parseAssistantServerConfig(validConfig(), "/etc/agentlink");
+    expect(config).not.toHaveProperty("sessionStateMaxMiB");
+    expect(config.sessionCapacityGuard).toBe(true);
+  });
+
+  it.each([16, 32, 64])("accepts a session state limit of %i MiB", (limit) => {
+    const config = parseAssistantServerConfig(
+      { ...validConfig(), sessionStateMaxMiB: limit },
+      "/etc/agentlink",
+    );
+    expect(config.sessionStateMaxMiB).toBe(limit);
+  });
+
+  it.each([15, 65, 32.5, "32", null, true])(
+    "rejects an invalid session state limit (%j)",
+    (limit) => {
+      expect(() =>
+        parseAssistantServerConfig(
+          { ...validConfig(), sessionStateMaxMiB: limit },
+          "/etc/agentlink",
+        ),
+      ).toThrow("sessionStateMaxMiB must be an integer from 16 to 64");
+    },
+  );
+
+  it.each([true, false])("accepts a session capacity guard of %s", (guard) => {
+    const config = parseAssistantServerConfig(
+      { ...validConfig(), sessionCapacityGuard: guard },
+      "/etc/agentlink",
+    );
+    expect(config.sessionCapacityGuard).toBe(guard);
+  });
+
+  it.each(["false", 0, null])(
+    "rejects a non-boolean session capacity guard (%j)",
+    (guard) => {
+      expect(() =>
+        parseAssistantServerConfig(
+          { ...validConfig(), sessionCapacityGuard: guard },
+          "/etc/agentlink",
+        ),
+      ).toThrow("sessionCapacityGuard must be a boolean");
+    },
+  );
+
   it("migrates first-party Astra model lists, defaults and roles", () => {
     const old = { providerId: "work-codex", modelId: "gpt-6.2-astra" };
     const config = parseAssistantServerConfig(

@@ -35,6 +35,10 @@ Settings separates identity/persona, time zone/quiet hours, and storage/retentio
 
 If a job reports `state_too_large`, `session_limit` or `interaction_limit`, the project's session store has reached its byte, session or interaction limit. Free disk space alone won't resolve it. Check whether the job already took action before rerunning it: the failure may have happened while saving the final result.
 
+Each project hosted by the Assistant process has a separate session store. Isolated coding-task runners keep their own default limits and are not monitored by this guard. To give existing chats more room without deleting history, set `"sessionStateMaxMiB": 32` at the top level of `server.json` and restart the Assistant. The default is 16 MiB; use a whole number from 16 to 64. This does not raise the session or interaction count limits.
+
+The Assistant checks usage at startup, every minute and before scheduled work. At 75% the Inbox warns you. At 90% new scheduled runs, including catch-up runs, are skipped for that project. Future runs resume below 90%; skipped runs are not replayed. Manual starts and existing work, including approval resumes, still face the hard limit. Set `"sessionCapacityGuard": false` and restart to disable both warnings and skips without changing the limit.
+
 ### Assistant installation and updates (release preview)
 
 The release installer foundation supports a local, rootful Docker Engine 28+ with Compose v2 on Linux (amd64 or arm64), or Docker Desktop on Apple Silicon. It is not a verified published installer yet: no Assistant GHCR release or clean-host drill has been confirmed. When an `assistant-vX.Y.Z` release is available, download its `install.sh` asset, review it, run the read-only `bash install.sh diagnose --origin https://HOST:8443`, then `bash install.sh install --version X.Y.Z --origin https://HOST:8443`. It uses prebuilt digest-pinned AgentLink images; no source checkout, Node or npm is needed on the destination. It explains network exposure, Docker socket access and backup limitations, asks for confirmation, and refuses existing deployments rather than overwriting them.

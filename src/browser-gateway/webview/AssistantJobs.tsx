@@ -159,6 +159,7 @@ export interface InboxEntry {
     | "session_long_running"
     | "session_stuck"
     | "backup_failed"
+    | "session_capacity"
     | "restored"
     | "chat_interrupted"
     | "chat_replied"
@@ -223,6 +224,7 @@ const INBOX_ICONS: Record<InboxEntry["kind"], string> = {
   session_long_running: "watch",
   session_stuck: "warning",
   backup_failed: "warning",
+  session_capacity: "warning",
   restored: "history",
   chat_interrupted: "debug-pause",
   chat_replied: "comment",

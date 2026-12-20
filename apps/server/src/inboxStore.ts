@@ -38,6 +38,7 @@ export type InboxEntryKind =
   | "session_stuck"
   /** A backup failed, or none has succeeded for over a day. */
   | "backup_failed"
+  | "session_capacity"
   /** The server started from a restored backup. */
   | "restored"
   /** A chat's turn was stopped (for an upgrade); asking again continues. */
@@ -58,6 +59,7 @@ export type InboxEntryKind =
 export interface InboxEntry {
   readonly id: string;
   readonly kind: InboxEntryKind;
+  readonly capacityLevel?: "warning" | "blocked";
   readonly createdAt: number;
   readonly title: string;
   /** A short summary or reason. */
@@ -468,6 +470,19 @@ export async function openInboxStore(options: {
     list: () => [...entries].reverse(),
     unreadCount: () => entries.filter((entry) => !entry.read).length,
     async add(input, now) {
+      if (input.kind === "session_capacity") {
+        const previous = entries.findIndex(
+          (entry) =>
+            !entry.read &&
+            entry.kind === input.kind &&
+            entry.projectId === input.projectId,
+        );
+        if (previous >= 0) {
+          const entry = entries[previous]!;
+          if (entry.capacityLevel === input.capacityLevel) return undefined;
+          entries[previous] = { ...entry, read: true };
+        }
+      }
       if (
         (input.runId || input.taskId) &&
         entries.some(

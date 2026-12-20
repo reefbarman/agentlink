@@ -191,6 +191,8 @@ export interface CreateWorkspaceHostOptions {
    * is not carried over when a key is first given.
    */
   readonly storageKey?: string;
+  /** Optional normal write limit for this project's file-backed session store. */
+  readonly sessionStateMaxBytes?: number;
   readonly ownerId: string;
   readonly providers: readonly WorkspaceProviderConfig[];
   readonly defaultModel: AgentModelReference;
@@ -507,6 +509,8 @@ export interface WorkspaceModeSummary {
 
 export interface WorkspaceHost {
   readonly project: WorkspaceProjectIdentity;
+  /** Size of the committed session snapshot and its normal write limit. */
+  sessionStateUsage(): Promise<{ bytes: number; maxBytes: number }>;
   readonly principal: AgentPrincipal;
   readonly engine: AgentEngine;
   languageStatus(): ReturnType<ManagedTypeScriptService["status"]>;
@@ -671,7 +675,12 @@ export async function createWorkspaceHost(
   );
   const commandOwnerId = `workspace:${project.id}`;
   const persistence = createFileNodeHostPersistence({
-    state: { directory: path.join(projectDataRoot, "sessions") },
+    state: {
+      directory: path.join(projectDataRoot, "sessions"),
+      ...(options.sessionStateMaxBytes === undefined
+        ? {}
+        : { maxStateBytes: options.sessionStateMaxBytes }),
+    },
   });
   if (options.background && !options.files) {
     throw new Error("Background writers require file tools");
@@ -1875,6 +1884,7 @@ export async function createWorkspaceHost(
   return {
     project,
     principal,
+    sessionStateUsage: () => persistence.sessions.stateUsage(),
     engine,
     async languageStatus() {
       if (!languageService) {

@@ -11,23 +11,6 @@ import {
   ownerProjectAccess,
 } from "./workspaceRoutes.js";
 
-// Exercise the actual file repository with a small ceiling, not simulated errors.
-vi.mock("@agentlink/node-host", async (importOriginal) => {
-  const original =
-    await importOriginal<typeof import("@agentlink/node-host")>();
-  return {
-    ...original,
-    createFileNodeHostPersistence(
-      options: Parameters<typeof original.createFileNodeHostPersistence>[0],
-    ) {
-      return original.createFileNodeHostPersistence({
-        ...options,
-        state: { ...options.state, maxStateBytes: 4096 },
-      });
-    },
-  };
-});
-
 it("records capacity failures both saving a scheduled turn and creating the next job's session", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "job-capacity-"));
   const model = { providerId: "fixture", modelId: "fixture-model" };
@@ -43,8 +26,9 @@ it("records capacity failures both saving a scheduled turn and creating the next
     });
   });
   const projectRoot = path.join(root, "project");
-  const open = () =>
+  const open = (sessionStateMaxBytes: number) =>
     createWorkspaceHost({
+      sessionStateMaxBytes,
       projectRoot,
       dataRoot: path.join(root, "data"),
       ownerId: "owner",
@@ -69,7 +53,11 @@ it("records capacity failures both saving a scheduled turn and creating the next
     });
   try {
     await fs.mkdir(projectRoot);
-    const host = await open();
+    const host = await open(4096);
+    expect(await host.sessionStateUsage()).toEqual({
+      bytes: 0,
+      maxBytes: 4096,
+    });
     const routes = createAssistantWorkspaceRoutes({
       projects: [{ projectId: "home", label: "Home", host }],
       authorizeProject: ownerProjectAccess({ ownerId: "owner" }),
@@ -144,8 +132,10 @@ it("records capacity failures both saving a scheduled turn and creating the next
       await routes.close();
       await host.close();
     }
-    const reopened = await open();
+    const reopened = await open(8192);
     try {
+      expect((await reopened.sessionStateUsage()).maxBytes).toBe(8192);
+      await reopened.createSession();
       expect(
         JSON.stringify(await reopened.readSession(saved.sessionId!)),
       ).toContain("saved history");

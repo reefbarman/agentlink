@@ -198,6 +198,17 @@ export class FileAgentStateRepository<
     this.now = options.now ?? Date.now;
   }
 
+  /** Measure the committed snapshot without parsing transcripts or taking the write lock. */
+  async stateUsage(): Promise<{ bytes: number; maxBytes: number }> {
+    try {
+      const { size } = await fs.stat(this.statePath);
+      return { bytes: size, maxBytes: this.maxStateBytes };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return { bytes: 0, maxBytes: this.maxStateBytes };
+    }
+  }
+
   async acquireTurnLease(request: {
     readonly principal: TPrincipal;
     readonly sessionId: string;

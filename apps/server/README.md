@@ -207,6 +207,15 @@ One JSON file. Relative paths resolve against its directory, and unknown keys ar
 
 API keys are never inline. `{ "file": "/path" }` reads a file that must not be readable by group or others. `{ "credential": "name" }` reads `$CREDENTIALS_DIRECTORY/name`, which systemd provides through `LoadCredential=` or `LoadCredentialEncrypted=` (use `systemd-creds encrypt` to bind the key to the TPM). Keys are reread on each use, so rotation needs no restart.
 
+#### Session state capacity
+
+Two optional top-level `server.json` settings control session state capacity for projects hosted by the Assistant process. Restart the Assistant after changing them. Isolated task runners use separate stores with SDK defaults and are not monitored by this guard.
+
+- `sessionStateMaxMiB`: an integer from 16 through 64 (inclusive). If omitted, the server uses the SDK's 16 MiB limit. Try `32` if your projects need more headroom.
+- `sessionCapacityGuard`: a boolean, enabled by default. Set it to `false` to disable both capacity alerts and scheduled skips. This does not change or disable the SDK's hard state size limit.
+
+With the guard on, the server checks the size in bytes of each project's session state at startup and once per minute, and checks the relevant project again before starting a new scheduled run. At 75% of the limit or above, the guard alerts you in the **Inbox**. At 90% or above, new scheduled occurrences are skipped and are not replayed when usage falls. Manual work (including **Run now**) and resumed work are exempt from the guard, but still subject to the hard limit. The guard does not delete chats or run history.
+
 ### ChatGPT sign-in (Codex)
 
 A `{ "type": "codex", "id": "codex" }` provider uses a ChatGPT subscription instead of an API key. The server has no browser, so `codex-login` prints a sign-in link to open on any device. After signing in, that browser is sent to an `http://localhost:1455/auth/callback?...` address that does not load; paste that address back into the command. The pasted address must carry the state of the flow the command started, so an address from another sign-in is refused.
@@ -647,7 +656,7 @@ A job sends a prompt to a new chat on a schedule, with no browser open. In the w
 - **Runs.** Each run is a new chat in the job's project, on the job's `model` (`"providerId/modelId"`) and `reasoningEffort`, or the project's defaults. It acts for the owner, shown as the device `Job: <name>`. One run per job at a time (an occurrence that comes while a run is still going is recorded as `skipped`, `overlap`) and at most two jobs at once; the rest wait their turn.
 - **Approvals.** `approvalMode` is `autonomous` (default) or `ask`, with the same rules as a chat. Nothing is approved for the owner: a run that needs an approval is `awaiting_approval` and waits up to 12 hours, then is cancelled (`approval_expired`). Answer it from the run's chat in the web app, or through `POST /api/projects/:id/sessions/:sid/interaction`. Its turn is suspended durably, so a restart or an upgrade leaves it waiting: the next start shows its chat and approval card again (from the event log, so not after a crash that lost the log), for what is left of its 12 hours, and the upgrade drain does not wait for it.
 - **Outcomes.** `completed` (with a `summary`: the final reply, up to 2,000 characters), `failed`, `cancelled`, `blocked_auth` (the provider's sign-in has expired), `blocked_quota` (rate or subscription limits; there is no fallback model), and `interrupted` (the server stopped while the run was working; it is never re-run, and its chat is kept). A failed or blocked run also keeps `errorDetail`, what the provider or server actually said (up to 500 characters, with keys, tokens and query strings redacted), which the Jobs history and the Inbox entry show and the server log records. It is not sent in push notifications unless `notifications.includeSummary` is set.
-- **Downtime.** Occurrences missed while the server was down become one `catch_up` run on startup if the latest was within the last 6 hours, and are otherwise recorded as `skipped` (`missed`).
+- **Downtime.** Occurrences missed while the server was down become one `catch_up` run on startup if the latest was within the last 6 hours, and are otherwise recorded as `skipped` (`missed`). See [Session state capacity](#session-state-capacity) for when the guard skips a scheduled occurrence without replaying it.
 - **Pausing and deleting.** `PATCH` with `{ "enabled": false }` stops a live run (`cancelled`, `job_paused`). Deleting stops it too and removes the job's run history; the run chats stay. Revoking a device does not stop jobs.
 
 | Route                    | Body                                                                                                          | Result                                                    |

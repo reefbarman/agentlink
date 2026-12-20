@@ -325,6 +325,29 @@ describe("openInboxStore", () => {
     expect(reopened.list()).toHaveLength(2);
   });
 
+  it("deduplicates unread capacity notices across restarts but delivers escalation", async () => {
+    const directory = await tempDir();
+    const store = await openInboxStore({ directory });
+    const warning = {
+      kind: "session_capacity",
+      capacityLevel: "warning",
+      title: "75% full",
+      projectId: "home",
+    } as const;
+    await store.add(warning, 1);
+    const reopened = await openInboxStore({ directory });
+    expect(await reopened.add(warning, 2)).toBeUndefined();
+    await reopened.add(
+      { ...warning, capacityLevel: "blocked", title: "90% full" },
+      3,
+    );
+    expect(reopened.unreadCount()).toBe(1);
+    expect(reopened.list()[0]).toMatchObject({
+      capacityLevel: "blocked",
+      read: false,
+    });
+  });
+
   it("adds, de-duplicates, marks read and persists", async () => {
     const directory = await tempDir();
     const store = await openInboxStore({ directory });

@@ -27,6 +27,10 @@ export interface AssistantServerConfig {
   readonly schemaVersion: 1;
   /** Absolute. Holds access state (`server/`) and workspace data (`workspace/`). */
   readonly dataRoot: string;
+  /** Per-project session state limit in MiB. Omit to use the SDK default (16 MiB). */
+  readonly sessionStateMaxMiB?: number;
+  /** Capacity alerts and scheduled skips are enabled unless explicitly false. */
+  readonly sessionCapacityGuard?: boolean;
   readonly listen: { readonly host: string; readonly port: number };
   readonly publicOrigins: readonly string[];
   readonly tls: AssistantServerTlsConfig;
@@ -430,6 +434,8 @@ export function parseAssistantServerConfig(
   allowKeys(config, "configuration", [
     "schemaVersion",
     "dataRoot",
+    "sessionStateMaxMiB",
+    "sessionCapacityGuard",
     "listen",
     "publicOrigins",
     "tls",
@@ -451,6 +457,23 @@ export function parseAssistantServerConfig(
   ]);
   const resolvePath = (input: unknown, label: string) =>
     path.resolve(baseDirectory, text(input, label));
+
+  const { sessionStateMaxMiB, sessionCapacityGuard } = config;
+  if (
+    sessionStateMaxMiB !== undefined &&
+    (typeof sessionStateMaxMiB !== "number" ||
+      !Number.isSafeInteger(sessionStateMaxMiB) ||
+      sessionStateMaxMiB < 16 ||
+      sessionStateMaxMiB > 64)
+  ) {
+    throw new Error("sessionStateMaxMiB must be an integer from 16 to 64");
+  }
+  if (
+    sessionCapacityGuard !== undefined &&
+    typeof sessionCapacityGuard !== "boolean"
+  ) {
+    throw new Error("sessionCapacityGuard must be a boolean");
+  }
 
   const listen = record(config.listen, "listen");
   allowKeys(listen, "listen", ["host", "port"]);
@@ -586,6 +609,8 @@ export function parseAssistantServerConfig(
   return {
     schemaVersion: 1,
     dataRoot: resolvePath(config.dataRoot, "dataRoot"),
+    ...(sessionStateMaxMiB === undefined ? {} : { sessionStateMaxMiB }),
+    sessionCapacityGuard: sessionCapacityGuard ?? true,
     listen: { host: text(listen.host, "listen.host"), port: Number(port) },
     publicOrigins,
     tls: parsedTls,

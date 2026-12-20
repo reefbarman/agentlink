@@ -1,3 +1,4 @@
+import { FileAgentStateRepository } from "@agentlink/node-host";
 import { X509Certificate } from "node:crypto";
 import { promises as fs } from "node:fs";
 import http from "node:http";
@@ -772,6 +773,68 @@ describe("assistant service managed OpenAI key", () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(openAiCalls).toHaveLength(callsBefore);
   }, 60_000);
+});
+
+it("uses the configured project write limit for startup Inbox warnings and honours the off switch", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "assistant-capacity-"));
+  cleanup.push(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, "home"));
+  const port = await freePort();
+  const config = parseAssistantServerConfig(
+    {
+      schemaVersion: 1,
+      dataRoot: "data",
+      sessionStateMaxMiB: 32,
+      listen: { host: "127.0.0.1", port },
+      publicOrigins: [`https://localhost:${port}`],
+      tls: { localCa: true },
+      defaultModel: { providerId: "local", modelId: "fixture" },
+      providers: [
+        {
+          type: "openai-compatible",
+          id: "local",
+          baseURL: "http://127.0.0.1:9/v1",
+          noAuth: true,
+          models: [
+            {
+              id: "fixture",
+              contextWindow: 32768,
+              maxOutputTokens: 4096,
+              supportsToolUse: true,
+            },
+          ],
+        },
+      ],
+      projects: [{ id: "home", root: "home" }],
+    },
+    root,
+  );
+  // Only substitute the measured size. Read the real limit through the production host.
+  const measure = FileAgentStateRepository.prototype.stateUsage;
+  const usage = vi
+    .spyOn(FileAgentStateRepository.prototype, "stateUsage")
+    .mockImplementation(async function (this: FileAgentStateRepository) {
+      const { maxBytes } = await measure.call(this);
+      return { bytes: 24 * 1024 * 1024, maxBytes };
+    });
+  cleanup.push(async () => {
+    usage.mockRestore();
+  });
+  const service = await startAssistantService({ config, log: () => {} });
+  await service.close();
+  const inbox = await fs.readFile(
+    path.join(root, "data", "inbox", "inbox.json"),
+    "utf8",
+  );
+  expect(inbox).toContain("session_capacity");
+  expect(inbox).toContain("75% full");
+  usage.mockClear();
+  const disabled = await startAssistantService({
+    config: { ...config, sessionCapacityGuard: false },
+    log: () => {},
+  });
+  await disabled.close();
+  expect(usage).not.toHaveBeenCalled();
 });
 
 describe("assistant service chat-created jobs", () => {

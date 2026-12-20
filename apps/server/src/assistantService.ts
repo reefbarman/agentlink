@@ -136,6 +136,7 @@ import { createWatcher, type Watcher } from "./watches.js";
 import { openWatchStore } from "./watchStore.js";
 import { createPushRoutes } from "./pushRoutes.js";
 import { AUTO_CONTINUE_INSTRUCTIONS } from "./sessionProgress.js";
+import { createSessionCapacityGuard } from "./sessionCapacity.js";
 import { createSessionWatch } from "./sessionWatch.js";
 import {
   connectorPushTransport,
@@ -1465,6 +1466,11 @@ export async function startAssistantService(
         dataRoot: path.join(config.dataRoot, "workspace"),
         // By project ID, not by folder: chats survive a restore or a move.
         storageKey: project.id,
+        ...(config.sessionStateMaxMiB === undefined
+          ? {}
+          : {
+              sessionStateMaxBytes: config.sessionStateMaxMiB * 1024 * 1024,
+            }),
         ownerId,
         providers,
         // Live: copied into the engine once, but read on every turn, so a
@@ -1875,7 +1881,26 @@ export async function startAssistantService(
         sessionWatch.observe(session.projectId, session.sessionId, event);
       }
     });
-    const watchTimer = setInterval(() => sessionWatch.tick(), 60_000);
+    const capacity =
+      config.sessionCapacityGuard === false
+        ? undefined
+        : createSessionCapacityGuard({
+            hosts,
+            log,
+            notify: async (entry) => {
+              await addToInbox(entry);
+              assistantChanged();
+            },
+          });
+    let capacityScan: Promise<void> | undefined;
+    const watchTimer = setInterval(() => {
+      sessionWatch.tick();
+      if (capacity && !capacityScan) {
+        capacityScan = capacity.scan().finally(() => {
+          capacityScan = undefined;
+        });
+      }
+    }, 60_000);
     watchTimer.unref();
     /**
      * Backups: a failed or overdue backup goes to the Inbox once (the last
@@ -2182,6 +2207,7 @@ export async function startAssistantService(
     // Each run is a new chat in its project, acting for the owner.
     const jobs = createJobRunner({
       store: jobStore,
+      ...(capacity ? { sessionCapacityBlocked: capacity.check } : {}),
       operations: routes.operations,
       events: routes.events,
       ownerId: () => server?.store.ownerId,
@@ -2881,6 +2907,7 @@ export async function startAssistantService(
         await checkpointer?.close();
         await taskInboxWrites;
         clearInterval(watchTimer);
+        await capacityScan;
         if (backupTimer) clearInterval(backupTimer);
         stopWatching();
         await inbox.flush();
@@ -3064,6 +3091,7 @@ export async function startAssistantService(
         `Started from restored backup ${restored.snapshotId.slice(0, 8)}; paused ${paused.length} scheduled job(s)`,
       );
     }
+    await capacity?.scan();
     await jobs.start();
     if (backupClient) {
       setTimeout(() => void checkBackups(), 60_000).unref();
