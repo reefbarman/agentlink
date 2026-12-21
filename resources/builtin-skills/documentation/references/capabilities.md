@@ -33,11 +33,11 @@ The Assistant's browser app provides chats alongside Tasks, Jobs, Inbox, GitHub,
 
 Settings separates identity/persona, time zone/quiet hours, and storage/retention. Save changes is enabled after an edit. Tasks supports search by objective, repository or branch and filters for Active, Needs you and Finished, with the most recently updated tasks first. Jobs supports search by name, instructions or project. These controls organise existing work; they do not change approval rules or stop running sessions.
 
-If a job reports `state_too_large`, `session_limit` or `interaction_limit`, the project's session store has reached its byte, session or interaction limit. Free disk space alone won't resolve it. Check whether the job already took action before rerunning it: the failure may have happened while saving the final result.
+Assistant saves each chat with its approvals in a separate file. Older projects migrate on first access. Back up before upgrading: older versions require the pre-upgrade backup to roll back. Isolated coding-task runners keep their own default stores outside this guard.
 
-Each project hosted by the Assistant process has a separate session store. Isolated coding-task runners keep their own default limits and are not monitored by this guard. To give existing chats more room without deleting history, set `"sessionStateMaxMiB": 32` at the top level of `server.json` and restart the Assistant. The default is 16 MiB; use a whole number from 16 to 64. This does not raise the session or interaction count limits.
+`state_too_large` means a snapshot reached its byte limit. A large chat no longer fills the project or blocks unrelated schedules. To give each chat more room, set `"sessionStateMaxMiB": 32` at the top level of `server.json` and restart (default 16, whole numbers from 16 to 64). This does not change count limits such as `interaction_limit`. Before retrying a failed job, check whether it already took action before failing to save the result.
 
-The Assistant checks usage at startup, every minute and before scheduled work. At 75% the Inbox warns you. At 90% new scheduled runs, including catch-up runs, are skipped for that project. Future runs resume below 90%; skipped runs are not replayed. Manual starts and existing work, including approval resumes, still face the hard limit. Set `"sessionCapacityGuard": false` and restart to disable both warnings and skips without changing the limit.
+At startup, every minute and before scheduled work, the Assistant checks chat size and free disk space. The Inbox warns when a chat reaches 75% of its limit or free space falls below four times that limit. Below twice the limit in free space, scheduled and catch-up runs are skipped without replay. Manual starts and approval resumes still face the hard limit. Set `"sessionCapacityGuard": false` and restart to disable warnings and skips without changing the limit.
 
 ### Assistant installation and updates (release preview)
 

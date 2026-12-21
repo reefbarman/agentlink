@@ -27,9 +27,9 @@ export interface AssistantServerConfig {
   readonly schemaVersion: 1;
   /** Absolute. Holds access state (`server/`) and workspace data (`workspace/`). */
   readonly dataRoot: string;
-  /** Per-project session state limit in MiB. Omit to use the SDK default (16 MiB). */
+  /** Per-session state limit in MiB for in-process hosts. Defaults to 16 MiB. */
   readonly sessionStateMaxMiB?: number;
-  /** Capacity alerts and scheduled skips are enabled unless explicitly false. */
+  /** Session and disk alerts and low-disk scheduled skips are on unless false. */
   readonly sessionCapacityGuard?: boolean;
   readonly listen: { readonly host: string; readonly port: number };
   readonly publicOrigins: readonly string[];

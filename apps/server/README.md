@@ -211,10 +211,12 @@ API keys are never inline. `{ "file": "/path" }` reads a file that must not be r
 
 Two optional top-level `server.json` settings control session state capacity for projects hosted by the Assistant process. Restart the Assistant after changing them. Isolated task runners use separate stores with SDK defaults and are not monitored by this guard.
 
-- `sessionStateMaxMiB`: an integer from 16 through 64 (inclusive). If omitted, the server uses the SDK's 16 MiB limit. Try `32` if your projects need more headroom.
+- `sessionStateMaxMiB`: the limit for **one chat**, including its approvals and turn ownership. Use an integer from 16 through 64 (default 16). Existing values, including `32`, now apply separately to each chat. There is no shared project byte or chat-count limit.
 - `sessionCapacityGuard`: a boolean, enabled by default. Set it to `false` to disable both capacity alerts and scheduled skips. This does not change or disable the SDK's hard state size limit.
 
-With the guard on, the server checks the size in bytes of each project's session state at startup and once per minute, and checks the relevant project again before starting a new scheduled run. At 75% of the limit or above, the guard alerts you in the **Inbox**. At 90% or above, new scheduled occurrences are skipped and are not replayed when usage falls. Manual work (including **Run now**) and resumed work are exempt from the guard, but still subject to the hard limit. The guard does not delete chats or run history.
+At startup, once a minute and before scheduled work, the guard checks the largest chat and available disk space. A chat at 75% of its limit triggers an **Inbox** warning, not a block on new jobs. Below four times the per-chat limit in free space the guard warns; below twice the limit it skips scheduled and catch-up runs without replaying them. With a 32 MiB limit those disk thresholds are 128 and 64 MiB free. Manual starts and approval resumes bypass the guard, not the hard limit. No history is automatically deleted.
+
+**Upgrade and rollback:** Back up the entire data directory first and allow space for a second copy of the existing session data during migration. On first access the Assistant splits the project snapshot into private per-session files. It replaces `agent-state.json` with a format marker only after writing all the files. Keep the marker and its `sessions-*` directory together when backing up or restoring. Older versions cannot read this format. To downgrade, preserve the newer data separately and restore the pre-upgrade backup with the old images. Chats created after that backup will not appear in the restored installation.
 
 ### ChatGPT sign-in (Codex)
 

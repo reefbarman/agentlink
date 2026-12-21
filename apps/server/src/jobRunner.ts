@@ -367,7 +367,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
           status: "skipped",
           error: "session_capacity",
           errorDetail:
-            "Session storage is at least 90% full. Scheduled runs resume below 90%.",
+            "Not enough free disk space for scheduled runs. Check the session storage warning in the Inbox.",
         };
       } else {
         assertNotStopping(entry);

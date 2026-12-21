@@ -346,6 +346,13 @@ describe("openInboxStore", () => {
       capacityLevel: "blocked",
       read: false,
     });
+    await reopened.add({ ...warning, capacitySource: "disk" }, 4);
+    await reopened.add({ ...warning, capacitySource: "chat" }, 5);
+    const again = await openInboxStore({ directory });
+    expect(
+      await again.add({ ...warning, capacitySource: "disk" }, 6),
+    ).toBeUndefined();
+    expect(again.unreadCount()).toBe(3);
   });
 
   it("adds, de-duplicates, marks read and persists", async () => {

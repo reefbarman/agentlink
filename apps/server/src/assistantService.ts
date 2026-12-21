@@ -1466,6 +1466,7 @@ export async function startAssistantService(
         dataRoot: path.join(config.dataRoot, "workspace"),
         // By project ID, not by folder: chats survive a restore or a move.
         storageKey: project.id,
+        sessionStatePerSession: true,
         ...(config.sessionStateMaxMiB === undefined
           ? {}
           : {

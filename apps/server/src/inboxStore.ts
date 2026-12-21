@@ -60,6 +60,7 @@ export interface InboxEntry {
   readonly id: string;
   readonly kind: InboxEntryKind;
   readonly capacityLevel?: "warning" | "blocked";
+  readonly capacitySource?: "chat" | "disk";
   readonly createdAt: number;
   readonly title: string;
   /** A short summary or reason. */
@@ -475,6 +476,7 @@ export async function openInboxStore(options: {
           (entry) =>
             !entry.read &&
             entry.kind === input.kind &&
+            entry.capacitySource === input.capacitySource &&
             entry.projectId === input.projectId,
         );
         if (previous >= 0) {

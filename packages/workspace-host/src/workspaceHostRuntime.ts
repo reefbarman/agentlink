@@ -31,6 +31,7 @@ import {
   createNodeHostLocalFileSystem,
   createNodeHostSessionRecallTools,
   loadModeRules,
+  type FileAgentStateRepository,
 } from "@agentlink/node-host";
 import {
   isBuiltInWorkspaceMode,
@@ -193,6 +194,8 @@ export interface CreateWorkspaceHostOptions {
   readonly storageKey?: string;
   /** Optional normal write limit for this project's file-backed session store. */
   readonly sessionStateMaxBytes?: number;
+  /** Use per-session snapshots and byte limits instead of one snapshot per project. */
+  readonly sessionStatePerSession?: boolean;
   readonly ownerId: string;
   readonly providers: readonly WorkspaceProviderConfig[];
   readonly defaultModel: AgentModelReference;
@@ -509,8 +512,8 @@ export interface WorkspaceModeSummary {
 
 export interface WorkspaceHost {
   readonly project: WorkspaceProjectIdentity;
-  /** Size of the committed session snapshot and its normal write limit. */
-  sessionStateUsage(): Promise<{ bytes: number; maxBytes: number }>;
+  /** Committed snapshot usage, or largest session and available disk bytes in per-session mode. */
+  sessionStateUsage(): ReturnType<FileAgentStateRepository["stateUsage"]>;
   readonly principal: AgentPrincipal;
   readonly engine: AgentEngine;
   languageStatus(): ReturnType<ManagedTypeScriptService["status"]>;
@@ -677,6 +680,7 @@ export async function createWorkspaceHost(
   const persistence = createFileNodeHostPersistence({
     state: {
       directory: path.join(projectDataRoot, "sessions"),
+      ...(options.sessionStatePerSession ? { perSession: true } : {}),
       ...(options.sessionStateMaxBytes === undefined
         ? {}
         : { maxStateBytes: options.sessionStateMaxBytes }),

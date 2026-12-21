@@ -25,12 +25,14 @@ import {
   type ValidateAgentTurnLeaseResult,
   isAgentSessionMode,
 } from "@agentlink/core";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const STATE_FILENAME = "agent-state.json";
+const SUMMARY_PREFIX = '{"summary":';
+const SUMMARY_BYTES = 4096;
 const LOCK_FILENAME = ".agent-state.lock";
 const DEFAULT_MAX_STATE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_MAX_RECOVERY_STATE_BYTES = 64 * 1024 * 1024;
@@ -100,6 +102,8 @@ export interface CreateFileAgentStateRepositoryOptions {
   /** Bounded retry policy for another local process committing the same store. */
   readonly lockRetryMs?: number;
   readonly maxLockAttempts?: number;
+  /** Opt into one snapshot per session. First access upgrades the directory irreversibly. */
+  readonly perSession?: boolean;
   /** Maximum encoded snapshot size accepted for ordinary commits. Defaults to 16 MiB. */
   readonly maxStateBytes?: number;
   /** Hard bounded read/commit ceiling used only to shrink over-capacity state. Defaults to 64 MiB. */
@@ -137,6 +141,12 @@ export class FileAgentStateRepository<
 {
   private readonly directory: string;
   private readonly statePath: string;
+  private readonly perSession: boolean;
+  private opening?: Promise<string>;
+  private readonly summaries = new Map<
+    string,
+    { stamp: string; summary?: AgentSessionSummary<TPrincipal> }
+  >();
   private readonly lockPath: string;
   private readonly lockRetryMs: number;
   private readonly maxLockAttempts: number;
@@ -155,6 +165,7 @@ export class FileAgentStateRepository<
     }
     this.directory = path.resolve(options.directory);
     this.statePath = path.join(this.directory, STATE_FILENAME);
+    this.perSession = options.perSession === true;
     this.lockPath = path.join(this.directory, LOCK_FILENAME);
     this.lockRetryMs = positiveInteger(
       options.lockRetryMs ?? 10,
@@ -198,8 +209,27 @@ export class FileAgentStateRepository<
     this.now = options.now ?? Date.now;
   }
 
-  /** Measure the committed snapshot without parsing transcripts or taking the write lock. */
-  async stateUsage(): Promise<{ bytes: number; maxBytes: number }> {
+  /** Measure the largest committed snapshot without parsing transcripts. */
+  async stateUsage(): Promise<{
+    bytes: number;
+    maxBytes: number;
+    perSession?: true;
+    availableBytes?: number;
+  }> {
+    if (this.perSession) {
+      const directory = await this.sessionDirectory();
+      let bytes = 0;
+      for (const file of await snapshotFiles(directory)) {
+        bytes = Math.max(bytes, (await fs.stat(file)).size);
+      }
+      const disk = await fs.statfs(directory);
+      return {
+        bytes,
+        maxBytes: this.maxStateBytes,
+        perSession: true,
+        availableBytes: disk.bavail * disk.bsize,
+      };
+    }
     try {
       const { size } = await fs.stat(this.statePath);
       return { bytes: size, maxBytes: this.maxStateBytes };
@@ -218,43 +248,46 @@ export class FileAgentStateRepository<
   }): Promise<AcquireAgentTurnLeaseResult<TPrincipal>> {
     validateLeaseScope(request);
     const ttlMs = positiveInteger(request.ttlMs, "Turn lease ttlMs");
-    return this.mutate<AcquireAgentTurnLeaseResult<TPrincipal>>((state) => {
-      const key = sessionKey(request.principal, request.sessionId);
-      const now = readClock(this.now);
-      const current = state.turnLeases[key]?.lease;
-      if (current && now < current.expiresAt) {
-        return {
-          result: {
-            ok: false,
-            reason: "held",
-            holder: {
-              ownerId: current.ownerId,
-              turnId: current.turnId,
-              expiresAt: current.expiresAt,
+    return this.mutate<AcquireAgentTurnLeaseResult<TPrincipal>>(
+      request,
+      (state) => {
+        const key = sessionKey(request.principal, request.sessionId);
+        const now = readClock(this.now);
+        const current = state.turnLeases[key]?.lease;
+        if (current && now < current.expiresAt) {
+          return {
+            result: {
+              ok: false,
+              reason: "held",
+              holder: {
+                ownerId: current.ownerId,
+                turnId: current.turnId,
+                expiresAt: current.expiresAt,
+              },
             },
-          },
+          };
+        }
+        const sessionFence = state.sessions[key]?.fencingToken;
+        const next = nextFencingToken(
+          state.nextFencingTokens[key],
+          sessionFence,
+          current?.fencingToken,
+        );
+        const lease: AgentTurnLease<TPrincipal> = {
+          leaseId: requiredTextValue(this.createLeaseId(), "leaseId"),
+          principal: clone(request.principal),
+          sessionId: request.sessionId,
+          turnId: request.turnId,
+          ownerId: request.ownerId,
+          fencingToken: next,
+          acquiredAt: now,
+          expiresAt: safeLeaseExpiry(now, ttlMs),
         };
-      }
-      const sessionFence = state.sessions[key]?.fencingToken;
-      const next = nextFencingToken(
-        state.nextFencingTokens[key],
-        sessionFence,
-        current?.fencingToken,
-      );
-      const lease: AgentTurnLease<TPrincipal> = {
-        leaseId: requiredTextValue(this.createLeaseId(), "leaseId"),
-        principal: clone(request.principal),
-        sessionId: request.sessionId,
-        turnId: request.turnId,
-        ownerId: request.ownerId,
-        fencingToken: next,
-        acquiredAt: now,
-        expiresAt: safeLeaseExpiry(now, ttlMs),
-      };
-      state.turnLeases[key] = { lease };
-      state.nextFencingTokens[key] = next;
-      return { changed: true, result: { ok: true, lease: clone(lease) } };
-    });
+        state.turnLeases[key] = { lease };
+        state.nextFencingTokens[key] = next;
+        return { changed: true, result: { ok: true, lease: clone(lease) } };
+      },
+    );
   }
 
   async renewTurnLease(request: {
@@ -267,24 +300,27 @@ export class FileAgentStateRepository<
   }): Promise<RenewAgentTurnLeaseResult<TPrincipal>> {
     validateLeaseIdentity(request);
     const ttlMs = positiveInteger(request.ttlMs, "Turn lease ttlMs");
-    return this.mutate<RenewAgentTurnLeaseResult<TPrincipal>>((state) => {
-      const key = sessionKey(request.principal, request.sessionId);
-      const current = state.turnLeases[key]?.lease;
-      if (!current) return { result: { ok: false, reason: "not_found" } };
-      if (!sameLease(current, request)) {
-        return { result: { ok: false, reason: "lost" } };
-      }
-      const now = readClock(this.now);
-      if (now >= current.expiresAt) {
-        return { result: { ok: false, reason: "expired" } };
-      }
-      const lease: AgentTurnLease<TPrincipal> = {
-        ...current,
-        expiresAt: safeLeaseExpiry(now, ttlMs),
-      };
-      state.turnLeases[key] = { lease };
-      return { changed: true, result: { ok: true, lease: clone(lease) } };
-    });
+    return this.mutate<RenewAgentTurnLeaseResult<TPrincipal>>(
+      request,
+      (state) => {
+        const key = sessionKey(request.principal, request.sessionId);
+        const current = state.turnLeases[key]?.lease;
+        if (!current) return { result: { ok: false, reason: "not_found" } };
+        if (!sameLease(current, request)) {
+          return { result: { ok: false, reason: "lost" } };
+        }
+        const now = readClock(this.now);
+        if (now >= current.expiresAt) {
+          return { result: { ok: false, reason: "expired" } };
+        }
+        const lease: AgentTurnLease<TPrincipal> = {
+          ...current,
+          expiresAt: safeLeaseExpiry(now, ttlMs),
+        };
+        state.turnLeases[key] = { lease };
+        return { changed: true, result: { ok: true, lease: clone(lease) } };
+      },
+    );
   }
 
   async releaseTurnLease(request: {
@@ -295,7 +331,7 @@ export class FileAgentStateRepository<
     readonly fencingToken: TurnFencingToken;
   }): Promise<ReleaseAgentTurnLeaseResult> {
     validateLeaseIdentity(request);
-    return this.mutate<ReleaseAgentTurnLeaseResult>((state) => {
+    return this.mutate<ReleaseAgentTurnLeaseResult>(request, (state) => {
       const key = sessionKey(request.principal, request.sessionId);
       const current = state.turnLeases[key]?.lease;
       if (!current) return { result: { ok: false, reason: "not_found" } };
@@ -315,7 +351,7 @@ export class FileAgentStateRepository<
     readonly fencingToken: TurnFencingToken;
   }): Promise<ValidateAgentTurnLeaseResult> {
     validateLeaseIdentity(request);
-    const state = await this.readState();
+    const state = await this.readState(await this.snapshotPath(request));
     const current =
       state.turnLeases[sessionKey(request.principal, request.sessionId)]?.lease;
     if (!current) return { ok: false, reason: "not_found" };
@@ -330,7 +366,7 @@ export class FileAgentStateRepository<
     readonly record: AgentSessionRecord<TPrincipal>;
   }): Promise<CreateAgentSessionResult> {
     validateSessionRecord(request.record);
-    return this.mutate<CreateAgentSessionResult>((state) => {
+    return this.mutate<CreateAgentSessionResult>(request.record, (state) => {
       const key = sessionKey(
         request.record.principal,
         request.record.sessionId,
@@ -350,7 +386,7 @@ export class FileAgentStateRepository<
     readonly sessionId: string;
   }): Promise<ReadAgentSessionResult<TPrincipal>> {
     validateScope(request.principal, request.sessionId);
-    const state = await this.readState();
+    const state = await this.readState(await this.snapshotPath(request));
     const stored =
       state.sessions[sessionKey(request.principal, request.sessionId)];
     if (!stored) return { ok: false, reason: "not_found" };
@@ -366,36 +402,94 @@ export class FileAgentStateRepository<
     readonly principal: TPrincipal;
   }): Promise<readonly AgentSessionSummary<TPrincipal>[]> {
     validatePrincipal(request.principal);
-    const state = await this.readState();
-    return Object.values(state.sessions)
-      .filter((stored) =>
-        samePrincipal(stored.record.principal, request.principal),
-      )
-      .map((stored) => ({
-        principal: clone(stored.record.principal),
-        sessionId: stored.record.sessionId,
-        createdAt: stored.record.createdAt,
-        updatedAt: stored.record.updatedAt,
-        ...(stored.record.selectedModel
-          ? { selectedModel: clone(stored.record.selectedModel) }
-          : {}),
-        ...(stored.record.reasoningEffort !== undefined
-          ? { reasoningEffort: stored.record.reasoningEffort }
-          : {}),
-        ...(stored.record.mode !== undefined
-          ? { mode: stored.record.mode }
-          : {}),
-        runState: clone(stored.record.runState),
-        ...(stored.record.pendingInteractionId
-          ? { pendingInteractionId: stored.record.pendingInteractionId }
-          : {}),
-        revision: revision(stored.revisionNumber),
-      }))
+    const summaries = this.perSession
+      ? await this.listSnapshots(await this.sessionDirectory())
+      : Object.values((await this.readState(this.statePath)).sessions).map(
+          (stored) => this.summary(stored),
+        );
+    return summaries
+      .filter((summary) => samePrincipal(summary.principal, request.principal))
       .sort(
         (left, right) =>
           right.updatedAt - left.updatedAt ||
           left.sessionId.localeCompare(right.sessionId),
       );
+  }
+
+  private summary(
+    stored: StoredSession<TPrincipal>,
+  ): AgentSessionSummary<TPrincipal> {
+    return {
+      principal: clone(stored.record.principal),
+      sessionId: stored.record.sessionId,
+      createdAt: stored.record.createdAt,
+      updatedAt: stored.record.updatedAt,
+      ...(stored.record.selectedModel
+        ? { selectedModel: clone(stored.record.selectedModel) }
+        : {}),
+      ...(stored.record.reasoningEffort !== undefined
+        ? { reasoningEffort: stored.record.reasoningEffort }
+        : {}),
+      ...(stored.record.mode !== undefined ? { mode: stored.record.mode } : {}),
+      runState: clone(stored.record.runState),
+      ...(stored.record.pendingInteractionId
+        ? { pendingInteractionId: stored.record.pendingInteractionId }
+        : {}),
+      revision: revision(stored.revisionNumber),
+    };
+  }
+
+  // Derived in-memory index. Atomic replacements change the inode; check the
+  // file stamp as well so other processes' writes invalidate cached summaries.
+  private async listSnapshots(
+    directory: string,
+  ): Promise<AgentSessionSummary<TPrincipal>[]> {
+    const result: AgentSessionSummary<TPrincipal>[] = [];
+    for (const file of await snapshotFiles(directory)) {
+      const stat = await fs.stat(file, { bigint: true });
+      const stamp = `${stat.ino}:${stat.ctimeNs}:${stat.size}`;
+      let entry = this.summaries.get(file);
+      if (entry?.stamp !== stamp) {
+        const summary = await this.readSummary(file);
+        entry = summary ? { stamp, summary } : { stamp };
+        this.summaries.set(file, entry);
+      }
+      if (entry.summary) result.push(clone(entry.summary));
+    }
+    return result;
+  }
+
+  // The first line is a derived JSON property, published atomically with the
+  // snapshot. Large or missing summaries fall back to the authoritative state.
+  private async readSummary(
+    file: string,
+  ): Promise<AgentSessionSummary<TPrincipal> | undefined> {
+    const handle = await fs.open(file, "r");
+    try {
+      const buffer = Buffer.alloc(SUMMARY_BYTES);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      const line = buffer.toString("utf8", 0, bytesRead).split("\n", 1)[0]!;
+      if (
+        buffer.indexOf(10) >= 0 &&
+        line.startsWith(SUMMARY_PREFIX) &&
+        line.endsWith(",")
+      ) {
+        const summary = JSON.parse(
+          line.slice(SUMMARY_PREFIX.length, -1),
+        ) as AgentSessionSummary<TPrincipal> | null;
+        if (!summary) return undefined;
+        if (
+          snapshotName(sessionKey(summary.principal, summary.sessionId)) !==
+          path.basename(file)
+        )
+          throw new Error("Session snapshot scope mismatch");
+        return summary;
+      }
+    } finally {
+      await handle.close();
+    }
+    const [stored] = Object.values((await this.readState(file)).sessions);
+    return stored ? this.summary(stored) : undefined;
   }
 
   async saveSession(request: {
@@ -405,7 +499,7 @@ export class FileAgentStateRepository<
   }): Promise<SaveAgentSessionResult> {
     validateSessionRecord(request.record);
     validateFence(request.fencingToken);
-    return this.mutate<SaveAgentSessionResult>((state) => {
+    return this.mutate<SaveAgentSessionResult>(request.record, (state) => {
       const stored =
         state.sessions[
           sessionKey(request.record.principal, request.record.sessionId)
@@ -431,7 +525,7 @@ export class FileAgentStateRepository<
   }): Promise<DeleteAgentSessionResult> {
     validateScope(request.principal, request.sessionId);
     validateFence(request.fencingToken);
-    return this.mutate<DeleteAgentSessionResult>((state) => {
+    return this.mutate<DeleteAgentSessionResult>(request, (state) => {
       const key = sessionKey(request.principal, request.sessionId);
       const stored = state.sessions[key];
       if (!stored) return { result: { ok: false, reason: "not_found" } };
@@ -474,76 +568,82 @@ export class FileAgentStateRepository<
         "Interaction continuation fence does not match its create precondition",
       );
     }
-    return this.mutate<CreateDurableToolInteractionResult>((state) => {
-      const session =
-        state.sessions[
-          sessionKey(request.record.principal, request.record.sessionId)
-        ];
-      if (
-        !session ||
-        revision(session.revisionNumber) !== request.expectedSessionRevision
-      ) {
-        return {
-          result: {
-            ok: false,
-            reason: "session_revision_conflict",
-            ...(session
-              ? { currentSessionRevision: revision(session.revisionNumber) }
-              : {}),
+    return this.mutate<CreateDurableToolInteractionResult>(
+      request.record,
+      (state) => {
+        const session =
+          state.sessions[
+            sessionKey(request.record.principal, request.record.sessionId)
+          ];
+        if (
+          !session ||
+          revision(session.revisionNumber) !== request.expectedSessionRevision
+        ) {
+          return {
+            result: {
+              ok: false,
+              reason: "session_revision_conflict",
+              ...(session
+                ? { currentSessionRevision: revision(session.revisionNumber) }
+                : {}),
+            },
+          };
+        }
+        if (
+          session.record.pendingInteractionId &&
+          session.record.pendingInteractionId !== request.record.interactionId
+        ) {
+          return { result: { ok: false, reason: "already_exists" } };
+        }
+        const key = interactionKey(
+          request.record.principal,
+          request.record.sessionId,
+          request.record.interactionId,
+        );
+        if (state.interactions[key]) {
+          return { result: { ok: false, reason: "already_exists" } };
+        }
+        const fenceConflict = interactionFenceConflict(
+          session,
+          request.fencingToken,
+        );
+        if (fenceConflict) return { result: fenceConflict };
+        if (request.fencingToken) session.fencingToken = request.fencingToken;
+        state.interactions[key] = {
+          record: clone(request.record),
+          principal: clone(request.record.principal),
+          sessionId: request.record.sessionId,
+          interactionId: request.record.interactionId,
+          revisionNumber: 1,
+          consumed: false,
+          responseIds: [],
+        };
+        session.revisionNumber += 1;
+        session.record = {
+          ...session.record,
+          updatedAt: Math.max(
+            session.record.updatedAt,
+            request.record.createdAt,
+          ),
+          lastTurnId: request.record.turnId,
+          pendingInteractionId: request.record.interactionId,
+          runState: {
+            phase: "suspended",
+            turnId: request.record.turnId,
+            interactionId: request.record.interactionId,
+            suspendedAt: request.record.createdAt,
           },
         };
-      }
-      if (
-        session.record.pendingInteractionId &&
-        session.record.pendingInteractionId !== request.record.interactionId
-      ) {
-        return { result: { ok: false, reason: "already_exists" } };
-      }
-      const key = interactionKey(
-        request.record.principal,
-        request.record.sessionId,
-        request.record.interactionId,
-      );
-      if (state.interactions[key]) {
-        return { result: { ok: false, reason: "already_exists" } };
-      }
-      const fenceConflict = interactionFenceConflict(
-        session,
-        request.fencingToken,
-      );
-      if (fenceConflict) return { result: fenceConflict };
-      if (request.fencingToken) session.fencingToken = request.fencingToken;
-      state.interactions[key] = {
-        record: clone(request.record),
-        principal: clone(request.record.principal),
-        sessionId: request.record.sessionId,
-        interactionId: request.record.interactionId,
-        revisionNumber: 1,
-        consumed: false,
-        responseIds: [],
-      };
-      session.revisionNumber += 1;
-      session.record = {
-        ...session.record,
-        updatedAt: Math.max(session.record.updatedAt, request.record.createdAt),
-        lastTurnId: request.record.turnId,
-        pendingInteractionId: request.record.interactionId,
-        runState: {
-          phase: "suspended",
-          turnId: request.record.turnId,
-          interactionId: request.record.interactionId,
-          suspendedAt: request.record.createdAt,
-        },
-      };
-      return {
-        changed: true,
-        result: {
-          ok: true,
-          interactionRevision: revision(1),
-          sessionRevision: revision(session.revisionNumber),
-        },
-      };
-    });
+        return {
+          changed: true,
+          result: {
+            ok: true,
+            interactionRevision: revision(1),
+            sessionRevision: revision(session.revisionNumber),
+          },
+        };
+      },
+    );
   }
 
   async readInteraction(request: {
@@ -552,7 +652,7 @@ export class FileAgentStateRepository<
     readonly interactionId: string;
   }): Promise<ReadDurableToolInteractionResult<TPrincipal>> {
     validateInteractionScope(request);
-    const state = await this.readState();
+    const state = await this.readState(await this.snapshotPath(request));
     const stored =
       state.interactions[
         interactionKey(
@@ -591,113 +691,214 @@ export class FileAgentStateRepository<
     requiredText(request.responseId, "responseId");
     validateDecision(request.decision);
     nonNegativeInteger(request.consumedAt, "Interaction consumedAt");
-    return this.mutate<ConsumeDurableToolInteractionResult>((state) => {
-      const stored =
-        state.interactions[
-          interactionKey(
-            request.principal,
-            request.sessionId,
-            request.interactionId,
-          )
-        ];
-      if (!stored) return { result: { ok: false, reason: "not_found" } };
-      if (stored.consumed || stored.responseIds.includes(request.responseId)) {
-        return { result: { ok: false, reason: "consumed" } };
-      }
-      if (
-        revision(stored.revisionNumber) !== request.expectedInteractionRevision
-      ) {
-        return {
-          result: {
-            ok: false,
-            reason: "interaction_revision_conflict",
-            currentInteractionRevision: revision(stored.revisionNumber),
+    return this.mutate<ConsumeDurableToolInteractionResult>(
+      request,
+      (state) => {
+        const stored =
+          state.interactions[
+            interactionKey(
+              request.principal,
+              request.sessionId,
+              request.interactionId,
+            )
+          ];
+        if (!stored) return { result: { ok: false, reason: "not_found" } };
+        if (
+          stored.consumed ||
+          stored.responseIds.includes(request.responseId)
+        ) {
+          return { result: { ok: false, reason: "consumed" } };
+        }
+        if (
+          revision(stored.revisionNumber) !==
+          request.expectedInteractionRevision
+        ) {
+          return {
+            result: {
+              ok: false,
+              reason: "interaction_revision_conflict",
+              currentInteractionRevision: revision(stored.revisionNumber),
+            },
+          };
+        }
+        const session =
+          state.sessions[sessionKey(request.principal, request.sessionId)];
+        if (!session) return { result: { ok: false, reason: "not_found" } };
+        if (
+          revision(session.revisionNumber) !== request.expectedSessionRevision
+        ) {
+          return {
+            result: {
+              ok: false,
+              reason: "session_revision_conflict",
+              currentSessionRevision: revision(session.revisionNumber),
+            },
+          };
+        }
+        const fenceConflict = interactionFenceConflict(
+          session,
+          request.fencingToken,
+        );
+        if (fenceConflict) return { result: fenceConflict };
+        const interaction = stored.record;
+        if (!interaction) return { result: { ok: false, reason: "not_found" } };
+        if (request.fencingToken) session.fencingToken = request.fencingToken;
+        stored.consumed = true;
+        stored.consumedAt = request.consumedAt;
+        stored.responseIds.push(request.responseId);
+        stored.revisionNumber += 1;
+        stored.record = undefined;
+        session.revisionNumber += 1;
+        session.record = {
+          ...session.record,
+          updatedAt: Math.max(session.record.updatedAt, request.consumedAt),
+          pendingInteractionId: undefined,
+          lastTurnId: interaction.turnId,
+          runState: {
+            phase: "resuming",
+            turnId: interaction.turnId,
+            interactionId: interaction.interactionId,
+            responseId: request.responseId,
+            decision: request.decision,
+            resumedAt: request.consumedAt,
           },
         };
-      }
-      const session =
-        state.sessions[sessionKey(request.principal, request.sessionId)];
-      if (!session) return { result: { ok: false, reason: "not_found" } };
-      if (
-        revision(session.revisionNumber) !== request.expectedSessionRevision
-      ) {
         return {
+          changed: true,
           result: {
-            ok: false,
-            reason: "session_revision_conflict",
-            currentSessionRevision: revision(session.revisionNumber),
+            ok: true,
+            sessionRevision: revision(session.revisionNumber),
           },
         };
-      }
-      const fenceConflict = interactionFenceConflict(
-        session,
-        request.fencingToken,
-      );
-      if (fenceConflict) return { result: fenceConflict };
-      const interaction = stored.record;
-      if (!interaction) return { result: { ok: false, reason: "not_found" } };
-      if (request.fencingToken) session.fencingToken = request.fencingToken;
-      stored.consumed = true;
-      stored.consumedAt = request.consumedAt;
-      stored.responseIds.push(request.responseId);
-      stored.revisionNumber += 1;
-      stored.record = undefined;
-      session.revisionNumber += 1;
-      session.record = {
-        ...session.record,
-        updatedAt: Math.max(session.record.updatedAt, request.consumedAt),
-        pendingInteractionId: undefined,
-        lastTurnId: interaction.turnId,
-        runState: {
-          phase: "resuming",
-          turnId: interaction.turnId,
-          interactionId: interaction.interactionId,
-          responseId: request.responseId,
-          decision: request.decision,
-          resumedAt: request.consumedAt,
-        },
-      };
-      return {
-        changed: true,
-        result: { ok: true, sessionRevision: revision(session.revisionNumber) },
-      };
-    });
+      },
+    );
   }
 
   private async mutate<TResult>(
+    scope: { principal: TPrincipal; sessionId: string },
     operation: (state: FileAgentState<TPrincipal>) => {
       readonly changed?: boolean;
       readonly result: TResult;
     },
   ): Promise<TResult> {
+    const file = await this.snapshotPath(scope);
     return this.withLock(async () => {
-      const state = await this.readState();
-      const before = capacitySnapshot(state);
+      const state = await this.readState(file);
+      const before = capacitySnapshot(state, this.serialize(state));
       const prunedBefore = this.pruneConsumedInteractions(state);
       const outcome = operation(state);
       const prunedAfter = this.pruneConsumedInteractions(state);
-      const after = capacitySnapshot(state);
+      const serialized = this.serialize(state);
+      const after = capacitySnapshot(state, serialized);
       const capacityError = this.capacityError(after);
       if (capacityError && !strictlyReducesCapacity(before, after)) {
         throw capacityError;
       }
       if (outcome.changed || prunedBefore || prunedAfter) {
-        await this.writeState(state, capacityError !== undefined);
+        await this.writeState(file, serialized, capacityError !== undefined);
+        this.summaries.delete(file);
       }
       return outcome.result;
     });
   }
 
-  private async readState(): Promise<FileAgentState<TPrincipal>> {
+  private async snapshotPath(scope: {
+    principal: TPrincipal;
+    sessionId: string;
+  }): Promise<string> {
+    if (!this.perSession) return this.statePath;
+    const key = sessionKey(scope.principal, scope.sessionId);
+    return path.join(await this.sessionDirectory(), snapshotName(key));
+  }
+
+  private sessionDirectory(): Promise<string> {
+    this.opening ??= this.withLock(async () => {
+      const source = await this.readSnapshot(this.statePath);
+      if (source?.schemaVersion === 3) {
+        const directory = path.join(this.directory, source.directory);
+        if (!(await fs.lstat(directory)).isDirectory())
+          throw new Error("Invalid session directory");
+        return directory;
+      }
+      if (
+        !source &&
+        (await fs.readdir(this.directory)).some((name) =>
+          name.startsWith("sessions-"),
+        )
+      ) {
+        throw new Error(
+          "Missing session store marker; restore the complete session directory",
+        );
+      }
+      // A crash during first-time initialization also needs a retryable source.
+      if (!source)
+        await this.writeState(
+          this.statePath,
+          serializeState(emptyState<TPrincipal>()),
+          true,
+        );
+      // Publish the marker last, while holding the legacy writer lock. Until
+      // then a retry always reads the intact original, never a partial split.
+      const name = `sessions-${randomUUID()}`;
+      const directory = path.join(this.directory, name);
+      const snapshots = partitionState(source ?? emptyState<TPrincipal>());
+      await fs.mkdir(directory, { mode: 0o700 });
+      try {
+        for (const [key, state] of snapshots) {
+          await this.writeState(
+            path.join(directory, snapshotName(key)),
+            this.serialize(state),
+            true,
+          );
+        }
+        await syncDirectory(this.directory);
+        await this.publish(
+          this.statePath,
+          JSON.stringify({ schemaVersion: 3, directory: name }) + "\n",
+        );
+      } catch (error) {
+        await fs
+          .rm(directory, { recursive: true, force: true })
+          .catch(() => undefined);
+        throw error;
+      }
+      return directory;
+    }).catch((error) => {
+      this.opening = undefined;
+      throw error;
+    });
+    return this.opening;
+  }
+
+  private async readState(file: string): Promise<FileAgentState<TPrincipal>> {
+    const state = await this.readSnapshot(file);
+    if (state?.schemaVersion === 3)
+      throw new Error("Session store requires perSession storage");
+    if (state && this.perSession) {
+      for (const key of partitionState(state).keys()) {
+        if (snapshotName(key) !== path.basename(file))
+          throw new Error("Session snapshot scope mismatch");
+      }
+    }
+    return state ?? emptyState<TPrincipal>();
+  }
+
+  private async readSnapshot(
+    file: string,
+  ): Promise<
+    | FileAgentState<TPrincipal>
+    | { schemaVersion: 3; directory: string }
+    | undefined
+  > {
     try {
-      const stat = await fs.stat(this.statePath);
+      const stat = await fs.stat(file);
       if (stat.size > this.maxRecoveryStateBytes) {
         throw new FileAgentStateCapacityError(
           "state_too_large",
           `File agent state exceeds maxRecoveryStateBytes (${this.maxRecoveryStateBytes})`,
         );
       }
-      const raw = await fs.readFile(this.statePath, "utf8");
+      const raw = await fs.readFile(file, "utf8");
       if (Buffer.byteLength(raw, "utf8") > this.maxRecoveryStateBytes) {
         throw new FileAgentStateCapacityError(
           "state_too_large",
@@ -705,8 +906,20 @@ export class FileAgentStateRepository<
         );
       }
       const parsed = JSON.parse(raw) as Partial<
-        FileAgentState<TPrincipal> | FileAgentStateV1<TPrincipal>
+        | FileAgentState<TPrincipal>
+        | FileAgentStateV1<TPrincipal>
+        | { schemaVersion: 3; directory: string }
       >;
+      if (parsed.schemaVersion === 3) {
+        if (
+          typeof parsed.directory !== "string" ||
+          !/^sessions-[a-f0-9-]{36}$/.test(parsed.directory)
+        )
+          throw new Error(
+            "File agent state is malformed or unsupported: invalid session store marker",
+          );
+        return { schemaVersion: 3, directory: parsed.directory };
+      }
       if (
         (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2) ||
         !parsed.sessions ||
@@ -723,25 +936,31 @@ export class FileAgentStateRepository<
       );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return {
-          schemaVersion: 2,
-          sessions: {},
-          interactions: {},
-          turnLeases: {},
-          nextFencingTokens: {},
-        };
+        return undefined;
       }
       throw error;
     }
   }
 
+  private serialize(state: FileAgentState<TPrincipal>): string {
+    const raw = serializeState(state);
+    if (!this.perSession) return raw;
+    const [stored] = Object.values(state.sessions);
+    const header = `${SUMMARY_PREFIX}${JSON.stringify(stored ? this.summary(stored) : null)},\n`;
+    const size = Buffer.byteLength(header);
+    if (
+      size > SUMMARY_BYTES ||
+      size + Buffer.byteLength(raw) - 1 > this.maxRecoveryStateBytes
+    )
+      return raw;
+    return header + raw.slice(1);
+  }
+
   private async writeState(
-    state: FileAgentState<TPrincipal>,
+    file: string,
+    serialized: string,
     allowOverCapacity = false,
   ): Promise<void> {
-    await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
-    await fs.chmod(this.directory, 0o700);
-    const serialized = serializeState(state);
     const stateBytes = Buffer.byteLength(serialized, "utf8");
     const maximumBytes = allowOverCapacity
       ? this.maxRecoveryStateBytes
@@ -752,6 +971,11 @@ export class FileAgentStateRepository<
         `File agent state would exceed ${allowOverCapacity ? "maxRecoveryStateBytes" : "maxStateBytes"} (${maximumBytes})`,
       );
     }
+    await this.publish(file, serialized);
+  }
+
+  private async publish(file: string, serialized: string): Promise<void> {
+    const directory = path.dirname(file);
     const temporaryPath = path.join(
       this.directory,
       `.${STATE_FILENAME}.${process.pid}.${randomUUID()}.tmp`,
@@ -764,8 +988,8 @@ export class FileAgentStateRepository<
       await handle.sync();
       await handle.close();
       handle = undefined;
-      await fs.rename(temporaryPath, this.statePath);
-      await syncDirectory(this.directory);
+      await fs.rename(temporaryPath, file);
+      await syncDirectory(directory);
     } finally {
       await handle?.close().catch(() => undefined);
       await fs.rm(temporaryPath, { force: true }).catch(() => undefined);
@@ -954,6 +1178,65 @@ export function createFileNodeHostPersistence<
     interactions: state,
     turnLeases: options.turnLeases ?? state,
   };
+}
+
+function emptyState<T extends AgentPrincipal>(): FileAgentState<T> {
+  return {
+    schemaVersion: 2,
+    sessions: {},
+    interactions: {},
+    turnLeases: {},
+    nextFencingTokens: {},
+  };
+}
+
+function snapshotName(key: string): string {
+  return `${createHash("sha256").update(key).digest("hex")}.json`;
+}
+
+async function snapshotFiles(directory: string): Promise<string[]> {
+  return (await fs.readdir(directory))
+    .filter((name) => /^[a-f0-9]{64}\.json$/.test(name))
+    .map((name) => path.join(directory, name));
+}
+
+function partitionState<T extends AgentPrincipal>(
+  source: FileAgentState<T>,
+): Map<string, FileAgentState<T>> {
+  const snapshots = new Map<string, FileAgentState<T>>();
+  const get = (key: string) => {
+    let state = snapshots.get(key);
+    if (!state) {
+      const scope: unknown = JSON.parse(key);
+      if (
+        !Array.isArray(scope) ||
+        scope.length !== 3 ||
+        !scope.every((value) => typeof value === "string") ||
+        JSON.stringify(scope) !== key
+      )
+        throw new Error("Invalid session scope");
+      state = emptyState<T>();
+      snapshots.set(key, state);
+    }
+    return state;
+  };
+  for (const [key, session] of Object.entries(source.sessions)) {
+    if (key !== sessionKey(session.record.principal, session.record.sessionId))
+      throw new Error("Invalid session key");
+    get(key).sessions[key] = session;
+  }
+  for (const [key, interaction] of Object.entries(source.interactions)) {
+    const { principal, sessionId, interactionId } = interaction;
+    if (key !== interactionKey(principal, sessionId, interactionId))
+      throw new Error("Invalid interaction key");
+    get(sessionKey(principal, sessionId)).interactions[key] = interaction;
+  }
+  // Even a deleted session may still have an outstanding lease or a fence.
+  for (const [key, lease] of Object.entries(source.turnLeases))
+    get(key).turnLeases[key] = lease;
+  for (const [key, token] of Object.entries(source.nextFencingTokens))
+    get(key).nextFencingTokens[key] = token;
+  return snapshots;
 }
 
 function migrateFileAgentState<TPrincipal extends AgentPrincipal>(
@@ -1208,9 +1491,10 @@ function serializeState(state: FileAgentState<AgentPrincipal>): string {
 
 function capacitySnapshot(
   state: FileAgentState<AgentPrincipal>,
+  serialized: string,
 ): FileAgentStateCapacitySnapshot {
   return {
-    stateBytes: Buffer.byteLength(serializeState(state), "utf8"),
+    stateBytes: Buffer.byteLength(serialized, "utf8"),
     sessionCount: Object.keys(state.sessions).length,
     interactionCount: Object.keys(state.interactions).length,
   };

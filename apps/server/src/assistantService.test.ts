@@ -775,7 +775,7 @@ describe("assistant service managed OpenAI key", () => {
   }, 60_000);
 });
 
-it("uses the configured project write limit for startup Inbox warnings and honours the off switch", async () => {
+it("opts in to the configured per-chat limit and checks chat size and disk on startup", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "assistant-capacity-"));
   cleanup.push(() => fs.rm(root, { recursive: true, force: true }));
   await fs.mkdir(path.join(root, "home"));
@@ -809,13 +809,17 @@ it("uses the configured project write limit for startup Inbox warnings and honou
     },
     root,
   );
-  // Only substitute the measured size. Read the real limit through the production host.
+  // Substitute the measurements, but take the mode and limit from the real
+  // persistence adapter created by the service and workspace host.
   const measure = FileAgentStateRepository.prototype.stateUsage;
   const usage = vi
     .spyOn(FileAgentStateRepository.prototype, "stateUsage")
     .mockImplementation(async function (this: FileAgentStateRepository) {
-      const { maxBytes } = await measure.call(this);
-      return { bytes: 24 * 1024 * 1024, maxBytes };
+      return {
+        ...(await measure.call(this)),
+        bytes: 24 * 1024 * 1024,
+        availableBytes: 96 * 1024 * 1024,
+      };
     });
   cleanup.push(async () => {
     usage.mockRestore();
@@ -826,8 +830,20 @@ it("uses the configured project write limit for startup Inbox warnings and honou
     path.join(root, "data", "inbox", "inbox.json"),
     "utf8",
   );
-  expect(inbox).toContain("session_capacity");
-  expect(inbox).toContain("75% full");
+  expect(JSON.parse(inbox)).toMatchObject({
+    entries: expect.arrayContaining([
+      expect.objectContaining({
+        kind: "session_capacity",
+        capacityLevel: "warning",
+        title: "Largest chat in home is at 75% of its size limit",
+      }),
+      expect.objectContaining({
+        kind: "session_capacity",
+        capacityLevel: "warning",
+        title: "Low disk space for home session storage",
+      }),
+    ]),
+  });
   usage.mockClear();
   const disabled = await startAssistantService({
     config: { ...config, sessionCapacityGuard: false },

@@ -9,7 +9,7 @@ import {
   runHostApprovalContract,
   type DurableToolInteractionRecord,
 } from "@agentlink/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -96,6 +96,55 @@ function interaction(
 }
 
 describe("file agent state repository", () => {
+  it("keeps the original authoritative until migration publishes its marker and retries safely", async () => {
+    const directory = await fs.mkdtemp(
+      path.join(os.tmpdir(), "session-migration-"),
+    );
+    try {
+      const legacy = new FileAgentStateRepository({ directory });
+      await legacy.createSession({ record: session("one") });
+      await legacy.createSession({ record: session("two") });
+      const file = path.join(directory, "agent-state.json");
+      const before = await fs.readFile(file);
+      const split = new FileAgentStateRepository({
+        directory,
+        perSession: true,
+      });
+      const rename = fs.rename;
+      const failure = vi
+        .spyOn(fs, "rename")
+        .mockImplementation(async (from, to) => {
+          if (to === file) throw new Error("marker write failed");
+          return rename(from, to);
+        });
+      try {
+        await expect(split.listSessions({ principal })).rejects.toThrow(
+          "marker write failed",
+        );
+      } finally {
+        failure.mockRestore();
+      }
+      expect(await fs.readFile(file)).toEqual(before);
+      await legacy.createSession({ record: session("later") });
+      expect(await split.listSessions({ principal })).toHaveLength(3);
+      await expect(
+        legacy.createSession({ record: session("old writer") }),
+      ).rejects.toThrow();
+      const marker = JSON.parse(await fs.readFile(file, "utf8"));
+      await fs.rename(
+        path.join(directory, marker.directory),
+        path.join(directory, "missing"),
+      );
+      const reopened = new FileAgentStateRepository({
+        directory,
+        perSession: true,
+      });
+      await expect(reopened.listSessions({ principal })).rejects.toThrow();
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it("satisfies the core session adapter contract with durable cross-instance CAS", async () => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), "node-host-state-"),
