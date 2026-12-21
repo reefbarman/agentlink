@@ -649,9 +649,28 @@ Chats and coding tasks work the way a foreground VS Code chat does with **Auto C
 
 To receive feedback from a VS Code development build, generate a dedicated random submit token (for example, 32 random bytes encoded as hex). Keep it in a private file readable by the server account. Mount that file read-only in the Assistant container if using Compose. Add `"feedbackToken": { "file": "/run/secrets/feedback-token" }` to `server.json`, using the path **inside the container**, and restart. Omit this key to disable intake. Never reuse a pairing code, browser cookie or provider credential.
 
-In the trusted local project folder, run **AgentLink: Configure Assistant Feedback Forwarding**. Enter an HTTPS origin from `publicOrigins`, choose the verified public CA certificate for a local CA installation, and enter the token in the masked prompt. Confirm the folder and destination. Reports appear in **Inbox**, not as chats, tasks or push notifications. The original stays on the Mac. To revoke access, remove or rotate the token and restart Assistant. Update the connection in VS Code to retry pending reports with a replacement token.
+In the trusted local project folder, run **AgentLink: Configure Assistant Feedback Forwarding**. Enter an HTTPS origin from `publicOrigins`, choose the verified public CA certificate for a local CA installation, and enter the token in the masked prompt. Confirm the folder and destination. Reports appear in **Inbox** and the [improvement backlog](#agentlink-improvement-backlog), not as chats, tasks or push notifications. The original stays on the Mac. To revoke access, remove or rotate the token and restart Assistant. Update the connection in VS Code to retry pending reports with a replacement token.
 
 Only native `POST /api/feedback` accepts this credential (`Authorization: Bearer …`, no browser headers or cookies). The JSON body is limited to 4 KiB and consists of a UUID v4 `id`, `tool` (1–64 letters, digits, dots, hyphens or underscores), `category` (`bug`, `improvement`, `feature_request` or `uncategorized`) and plain-text `summary` (1–500 UTF-16 units). A new or duplicate submission returns HTTP 200 with the same `id`. The Inbox holds at most 100 feedback entries and remembers the most recent 10,000 accepted IDs even after entries age out. If all slots contain unread non-feedback items, delivery retries later. No read, triage or execution access is granted.
+
+### AgentLink improvement backlog
+
+Open **Tasks → Improvement backlog** as the paired owner. New filtered feedback goes here as well as to the Inbox. To collect suggestions, select one existing job by ID in the panel and save. In **Jobs**, ask it to end each report with one line like this per suggestion, starting in column one:
+
+```text
+AGENTLINK_IDEA: {"title":"Show why a task stopped","detail":"Include the failed check in the task card.","url":"https://example.org/release-notes"}
+```
+
+Only future successful runs of that job (including **Run now**) contribute. The parser takes up to 50 valid lines per report, each at most 8,192 characters, with a required title (up to 500), detail (2,000) and optional HTTPS URL without credentials (1,000). Other fields, malformed records, prose and previous chats are ignored. Refresh to see results. Deselecting a job stops intake, not the schedule.
+
+The backlog groups matching titles and feedback summaries after Unicode, case and whitespace normalisation. It preserves separate source IDs, dates and evidence, not entire reports. It does not guess at paraphrases. Decisions and reasons remain when fresh evidence arrives. The owner API is:
+
+- `GET /api/improvements`: candidates, job choices, selected job and task availability.
+- `PUT /api/improvements/source`: `{"jobId":"..."}` or `{"jobId":null}` to disable.
+- `POST /api/improvements/:id/decision`: `{"decision":"build","reason":"Reproduced locally"}`. Alternatives: `investigate`, `defer`, `decline`, `covered`. Reasons are required (up to 1,000 characters).
+- `POST /api/improvements/:id/approve`: `{"approved":true,"objective":"Add a regression test and fix the missing check name"}`. Requires the latest decision to be `build` and tasks enabled (`projectsRoot`). Only this separate approval starts work. Write the objective yourself (up to 2,000 characters). Evidence is not passed to the runner. The target is `https://github.com/reefbarman/agentlink` on its default branch. Publishing requires a separate manual action even with standing repository permission.
+
+The private `tasks/improvements.json` under the data root is separate from Inbox retention. Identical details and URL from the same job retain the first run as evidence. Intake that would exceed 8 MiB is skipped rather than evicting decisions or task links. Check the Inbox and job reports for missing evidence if the backlog shows a capacity warning. A task ID is saved before creation. Retrying the same approval returns the same ID; deletion or an uncertain interruption leaves the ID reserved, never automatically reissued. If the task is missing, inspect Tasks and the audit log before taking further action.
 
 ### Scheduled jobs
 

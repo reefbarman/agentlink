@@ -900,7 +900,9 @@ describe("assistant service chat-created jobs", () => {
         });
         const reply = () => {
           if (scheduled)
-            return { content: `Scheduled report ${reports.length}` };
+            return {
+              content: `Scheduled report ${reports.length}\nAGENTLINK_IDEA: {"title":"Report idea","detail":"Run ${reports.length}"}`,
+            };
           if (last?.role === "tool") {
             const text = String(last.content);
             toolResults.push(text);
@@ -1104,7 +1106,7 @@ describe("assistant service chat-created jobs", () => {
           expect(runs).toHaveLength(count);
           expect(runs[0]).toMatchObject({
             status: "completed",
-            summary: `Scheduled report ${count}`,
+            summary: expect.stringContaining(`Scheduled report ${count}`),
           });
           return runs[0]!.sessionId;
         },
@@ -1112,7 +1114,25 @@ describe("assistant service chat-created jobs", () => {
       );
     };
     const first = await runOnce(1);
+    const backlog = () => request({ path: "/api/improvements", cookie });
+    expect((await backlog()).body).toMatchObject({ candidates: [] });
+    await expect(
+      request({
+        method: "PUT",
+        path: "/api/improvements/source",
+        cookie,
+        body: { jobId: jobs[0]!.id },
+      }),
+    ).resolves.toMatchObject({ status: 200 });
     expect(await runOnce(2)).toBe(first);
+    expect((await backlog()).body).toMatchObject({
+      candidates: [
+        {
+          title: "Report idea",
+          evidence: [{ kind: "feature", jobId: jobs[0]!.id, detail: "Run 2" }],
+        },
+      ],
+    });
     expect(JSON.stringify(reports[1])).toContain("Scheduled report 1");
     await expect(
       request({

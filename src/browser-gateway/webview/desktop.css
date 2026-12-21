@@ -3597,6 +3597,35 @@ html.quick-ask-document body {
   overflow-wrap: anywhere;
 }
 
+.browser-shell.browser-shell-desktop .assistant-improvement {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.browser-shell.browser-shell-desktop .assistant-improvement > summary {
+  cursor: pointer;
+}
+
+.browser-shell.browser-shell-desktop .assistant-improvement-detail {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.browser-shell.browser-shell-desktop .assistant-improvement-detail h3 {
+  margin: 0 0 6px;
+}
+
+.browser-shell.browser-shell-desktop .assistant-improvement-detail ul,
+.browser-shell.browser-shell-desktop .assistant-improvement-detail ol {
+  margin-bottom: 0;
+}
+
+.browser-shell.browser-shell-desktop .assistant-improvement-detail li > strong {
+  display: block;
+}
+
 .browser-shell.browser-shell-desktop
   :is(
     .assistant-task-checks,

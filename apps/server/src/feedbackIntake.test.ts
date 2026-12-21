@@ -10,6 +10,7 @@ import { startAssistantService } from "./assistantService.js";
 import { FEEDBACK_PATH, validateFeedbackToken } from "./feedbackIntake.js";
 import { openInboxStore } from "./inboxStore.js";
 import { parseAssistantServerConfig } from "./serverConfig.js";
+import * as taskWorkspace from "./taskWorkspace.js";
 import {
   createTestCertificate,
   createTestPushSubscriber,
@@ -282,7 +283,7 @@ describe("feedback intake data", () => {
   });
 });
 
-it("loads the configured token and makes feedback visible only through the owner's Inbox", async () => {
+it("makes feedback visible to the owner in the Inbox and backlog without granting the sender access", async () => {
   const root = await tempDir();
   const port = await freePort();
   const origin = `https://localhost:${port}`;
@@ -388,7 +389,106 @@ it("loads the configured token and makes feedback visible only through the owner
     },
   });
   expect((inbox.body as { entries: unknown[] }).entries).toHaveLength(1);
+  await expect(
+    request("/api/improvements", { headers: { authorization } }),
+  ).resolves.toMatchObject({ status: 401 });
+  await request(FEEDBACK_PATH, {
+    method: "POST",
+    headers: { authorization },
+    body: { ...report, summary: "changed retry" },
+  });
+  const backlog = await request("/api/improvements", { headers: { cookie } });
+  expect(backlog.body).toMatchObject({
+    candidates: [
+      {
+        title: summary,
+        evidence: [{ kind: "feedback", id: report.id, summary }],
+        decisions: [],
+      },
+    ],
+  });
+  const [{ id }] = (backlog.body as { candidates: [{ id: string }] })
+    .candidates;
+  const approve = `/api/improvements/${id}/approve`;
+  const body = { approved: true, objective: "Owner instructions" };
+  await expect(
+    request(approve, {
+      method: "POST",
+      headers: { origin, authorization },
+      body,
+    }),
+  ).resolves.toMatchObject({ status: 401 });
+  await expect(
+    request(`/api/improvements/${id}/decision`, {
+      method: "POST",
+      headers: { origin, cookie },
+      body: { decision: "build", reason: "Reproduced" },
+    }),
+  ).resolves.toMatchObject({ status: 200 });
+  await expect(
+    request(approve, { method: "POST", headers: { origin, cookie }, body }),
+  ).resolves.toMatchObject({ status: 409 });
   expect(pushTransport).not.toHaveBeenCalled();
+
+  // Reopen the same data with tasks enabled. Stop at clone preparation: this
+  // exercises the real task runner and store without ever contacting GitHub.
+  await service.close();
+  const workspace = taskWorkspace.createTaskWorkspaces;
+  const prepare = vi.fn().mockRejectedValue(new Error("offline fixture"));
+  const stub = vi
+    .spyOn(taskWorkspace, "createTaskWorkspaces")
+    .mockImplementation((options) => ({ ...workspace(options), prepare }));
+  cleanup.push(async () => {
+    stub.mockRestore();
+  });
+  const restarted = await startAssistantService({
+    config: { ...config, projectsRoot: path.join(root, "clones") },
+    log: () => undefined,
+  });
+  cleanup.push(() => restarted.close());
+  const submit = (payload: unknown) =>
+    request(approve, {
+      method: "POST",
+      headers: { origin, cookie },
+      body: payload,
+    });
+  await expect(submit({ ...body, approved: false })).resolves.toMatchObject({
+    status: 400,
+  });
+  await expect(
+    submit({ ...body, repository: "https://example.org/other" }),
+  ).resolves.toMatchObject({ status: 400 });
+  const [first, second] = await Promise.all([submit(body), submit(body)]);
+  expect(first.status).toBe(200);
+  expect(second.body).toEqual(first.body);
+  const { taskId } = first.body as { taskId: string };
+  const tasks = await request("/api/tasks", { headers: { cookie } });
+  expect(tasks.body).toMatchObject({
+    tasks: [
+      {
+        id: taskId,
+        objective: body.objective,
+        manualPublishOnly: true,
+        repository: expect.stringContaining("reefbarman/agentlink"),
+      },
+    ],
+  });
+  await expect(
+    submit({ ...body, objective: "Different work" }),
+  ).resolves.toMatchObject({ status: 409 });
+  await expect(
+    request(`/api/tasks/${taskId}`, {
+      method: "DELETE",
+      headers: { origin, cookie },
+    }),
+  ).resolves.toMatchObject({ status: 200 });
+  await expect(submit(body)).resolves.toMatchObject({
+    status: 200,
+    body: { taskId },
+  });
+  expect(
+    (await request("/api/tasks", { headers: { cookie } })).body,
+  ).toMatchObject({ tasks: [] });
 });
 
 it("matches the client credential length and character rules", () => {

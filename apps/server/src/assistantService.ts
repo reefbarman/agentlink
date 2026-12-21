@@ -181,6 +181,8 @@ import {
 } from "./repositoryTools.js";
 import { HttpError } from "./httpJson.js";
 import { validateFeedbackToken } from "./feedbackIntake.js";
+import { openImprovementBacklog } from "./improvementBacklog.js";
+import { createImprovementRoutes } from "./improvementRoutes.js";
 import { createPublisherClient } from "./publisherClient.js";
 import { takeRestoredMarker } from "./backup.js";
 import { createBackupMonitor } from "./backupMonitor.js";
@@ -1301,6 +1303,9 @@ export async function startAssistantService(
       >
     | undefined;
   try {
+    const backlog = await openImprovementBacklog(
+      path.join(serverTasksDirectory(config), "improvements.json"),
+    );
     const catalog = await openProjectCatalog({
       file: serverProjectCatalogFile(config),
       configProjects: config.projects,
@@ -2168,6 +2173,15 @@ export async function startAssistantService(
         }
       },
       finishRun: async (job, run, text) => {
+        if (text && backlog.snapshot().jobId === job.id) {
+          await backlog
+            .report(job.id, run.runId, text, Date.now())
+            .catch((error: unknown) => {
+              log(
+                `Could not save suggestions from run ${run.runId}: ${message(error)}`,
+              );
+            });
+        }
         if (job.briefing) {
           const briefing = briefings.finish(run, text);
           return briefing ? { briefing } : {};
@@ -2551,6 +2565,16 @@ export async function startAssistantService(
         log,
       });
     }
+    const improvementRoutes = createImprovementRoutes({
+      backlog,
+      jobs: jobStore,
+      tasks: taskStore,
+      runner: tasks?.runner,
+      audit: taskAudit,
+      isOwner: (auth) =>
+        server !== undefined &&
+        auth.principal.subjectId === server.store.ownerId,
+    });
     const taskRoutes = createTaskRoutes({
       store: taskStore,
       repositories: repositorySettings,
@@ -2773,8 +2797,10 @@ export async function startAssistantService(
             feedback: {
               token: feedbackToken,
               async submit(report, now) {
-                // Inbox-only: do not use the normal chat/job push path.
-                if (await inbox.addFeedback(report, now)) assistantChanged();
+                // Persist evidence first. A retry can repair an interrupted Inbox write.
+                const original = await backlog.feedback(report, now);
+                if (await inbox.addFeedback(original, original.at))
+                  assistantChanged();
               },
             },
           }
@@ -2782,6 +2808,7 @@ export async function startAssistantService(
       handleRequest: async (request, response, auth) =>
         (await chat.handleRequest(request, response, auth)) ||
         (await jobRoutes.handleRequest(request, response, auth)) ||
+        (await improvementRoutes(request, response, auth)) ||
         (await taskRoutes.handleRequest(request, response, auth)) ||
         (await inboxRoutes.handleRequest(request, response, auth)) ||
         (await personaRoutes.handleRequest(request, response, auth)) ||
@@ -2820,6 +2847,7 @@ export async function startAssistantService(
         await browserPool?.endAll().catch((error: unknown) => {
           log(`Could not stop the research browsers: ${message(error)}`);
         });
+        await backlog.flush();
         await taskDeliveries.flush();
         await taskStore.flush();
         await taskAudit.flush();

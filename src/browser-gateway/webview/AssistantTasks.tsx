@@ -1,3 +1,4 @@
+import { ImprovementsPanel } from "./AssistantImprovements";
 import { Dialog, errorText, requestJson } from "./AssistantProjects";
 import { useEffect, useState } from "preact/hooks";
 import {
@@ -268,6 +269,7 @@ function formatDuration(ms: number): string {
 
 type View =
   | { kind: "list" }
+  | { kind: "improvements" }
   | { kind: "task"; taskId: string }
   | {
       kind: "chat";
@@ -329,11 +331,22 @@ export function TasksPanel({
       />
     );
   }
+  const openTask = (taskId: string) => setView({ kind: "task", taskId });
+  if (view.kind === "improvements") {
+    return (
+      <ImprovementsPanel
+        onClose={onClose}
+        onBack={() => setView({ kind: "list" })}
+        openTask={openTask}
+      />
+    );
+  }
   return (
     <TaskList
       revision={revision}
       onClose={onClose}
-      openTask={(taskId) => setView({ kind: "task", taskId })}
+      openTask={openTask}
+      openImprovements={() => setView({ kind: "improvements" })}
     />
   );
 }
@@ -342,10 +355,12 @@ function TaskList({
   revision,
   onClose,
   openTask,
+  openImprovements,
 }: {
   revision: number;
   onClose: () => void;
   openTask: (taskId: string) => void;
+  openImprovements: () => void;
 }) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [query, setQuery] = useState("");
@@ -389,7 +404,20 @@ function TaskList({
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
-    <Dialog title="Tasks" onClose={onClose} wide>
+    <Dialog
+      title="Tasks"
+      onClose={onClose}
+      wide
+      actions={
+        <button
+          type="button"
+          class="assistant-panel-action"
+          onClick={openImprovements}
+        >
+          Improvement backlog
+        </button>
+      }
+    >
       <p class="assistant-panel-description">
         Follow coding work from the first change to the pull request. Open a
         task to review its checks or jump into its chat.

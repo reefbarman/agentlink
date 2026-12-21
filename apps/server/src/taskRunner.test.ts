@@ -14,6 +14,7 @@ import { createTaskRunner, taskPrompt } from "./taskRunner.js";
 import { taskProblemHint } from "./taskTools.js";
 import {
   evidenceFor,
+  newTaskId,
   openTaskStore,
   type TaskRun,
   type TaskStore,
@@ -1044,9 +1045,11 @@ describe("task runner", () => {
     expect(test.calls.cancel).toHaveBeenCalled();
   });
 
-  it("stops, resumes in the same chat, and keeps the clone", async () => {
-    const test = await setup();
-    const created = await test.runner.create(REQUEST);
+  it("resumes a manual-only task in the same chat without publishing", async () => {
+    const test = await setup({ permission: true });
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+    });
     await test.waitForTurns(1);
     const stopped = await test.runner.stop(created.id);
     expect(stopped).toMatchObject({ state: "cancelled", error: "stopped" });
@@ -1063,6 +1066,7 @@ describe("task runner", () => {
     });
     test.endTurn("completed");
     await test.waitFor(created.id, "ready");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
     await expect(test.runner.resume(created.id)).rejects.toMatchObject({
       code: "task_not_resumable",
     });
@@ -1494,6 +1498,57 @@ describe("publishing tasks", () => {
     ]);
   });
 
+  it("rejects a malformed reserved ID before creating a task", async () => {
+    const test = await setup();
+    const create = vi.spyOn(test.store, "create");
+    await expect(
+      test.runner.create(REQUEST, { improvementTaskId: "../invalid" }),
+    ).rejects.toMatchObject({ status: 400, code: "task_id_invalid" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("uses the reserved ID and requires an explicit publish for every change", async () => {
+    const test = await setup({ permission: true });
+    const improvementTaskId = newTaskId();
+    const created = await test.runner.create(REQUEST, { improvementTaskId });
+    expect(created).toMatchObject({
+      id: improvementTaskId,
+      projectId: `task-${improvementTaskId}`,
+      branch: `agentlink/fix-the-clock-test-${improvementTaskId}`,
+      workspace: `/srv/projects/.tasks/${improvementTaskId}/demo`,
+      manualPublishOnly: true,
+    });
+    await expect(
+      test.runner.create(REQUEST, { improvementTaskId }),
+    ).rejects.toMatchObject({ status: 409, code: "task_exists" });
+    await test.waitForTurns(1);
+    test.endTurn("completed", { text: "Fixed it." });
+    await test.waitFor(created.id, "ready");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "published");
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+
+    await test.runner.continueTask(created.id, "Also fix the docs.");
+    await test.waitForTurns(2);
+    test.inspections.push({
+      branch: created.branch,
+      head: "c2",
+      clean: true,
+      status: "",
+      commits: ["c1", "c2"],
+    });
+    test.endTurn("completed", { text: "Updated the docs." });
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)).toMatchObject({
+      manualPublishOnly: true,
+      headCommit: "c2",
+      publishedCommit: "c1",
+    });
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+  });
+
   it("stays ready without a permission, or with open findings", async () => {
     const plain = await setup();
     const unpermitted = await plain.runner.create(REQUEST);
@@ -1564,45 +1619,59 @@ describe("publishing tasks", () => {
     expect(test.publisher.publish).toHaveBeenCalledTimes(2);
   });
 
-  it("publishes again after a restart during publishing", async () => {
-    const ready: TaskRun = {
-      ...REQUEST,
-      id: "abcdefabcdef",
-      projectId: "task-abcdefabcdef",
-      branch: "agentlink/fix-the-clock-test-abcdefabcdef",
-      workspace: "/srv/projects/.tasks/abcdefabcdef/demo",
-      state: "publishing",
-      attempts: 1,
-      baseCommit: "base0",
-      resolvedBaseBranch: "main",
-      headCommit: "c1",
-      connectionId: CONNECTION.id,
-      evidence: [
-        { kind: "implementation", commit: "c1", at: 1 },
-        {
-          kind: "review",
-          commit: "c1",
-          at: 2,
-          model: "claude/sonnet",
-          sessionId: "r1",
-          verdict: "approve",
-          findings: [],
-        },
-      ],
-      effects: [{ kind: "push", commit: "c1", status: "intended", at: 3 }],
-      createdAt: 1,
-      updatedAt: 3,
-    };
-    const test = await setup({
-      permission: true,
-      prepareStore: (store) => store.create(ready).then(() => undefined),
-    });
-    await test.waitFor(ready.id, "published");
-    expect(test.publisher.publish).toHaveBeenCalledOnce();
-    expect(test.recovered).toEqual([]);
-    // Never implemented again: it only finished publishing.
-    expect(test.turns).toHaveLength(0);
-  });
+  it.each([false, true])(
+    "recovers a publishing task after restart (manual-only: %s)",
+    async (manualPublishOnly) => {
+      const ready: TaskRun = {
+        ...REQUEST,
+        id: "abcdefabcdef",
+        ...(manualPublishOnly ? { manualPublishOnly } : {}),
+        projectId: "task-abcdefabcdef",
+        branch: "agentlink/fix-the-clock-test-abcdefabcdef",
+        workspace: "/srv/projects/.tasks/abcdefabcdef/demo",
+        state: "publishing",
+        attempts: 1,
+        baseCommit: "base0",
+        resolvedBaseBranch: "main",
+        headCommit: "c1",
+        connectionId: CONNECTION.id,
+        evidence: [
+          { kind: "implementation", commit: "c1", at: 1 },
+          {
+            kind: "review",
+            commit: "c1",
+            at: 2,
+            model: "claude/sonnet",
+            sessionId: "r1",
+            verdict: "approve",
+            findings: [],
+          },
+        ],
+        effects: [{ kind: "push", commit: "c1", status: "intended", at: 3 }],
+        createdAt: 1,
+        updatedAt: 3,
+      };
+      const test = await setup({
+        permission: true,
+        prepareStore: (store) => store.create(ready).then(() => undefined),
+      });
+      if (manualPublishOnly) {
+        expect(test.store.get(ready.id)).toMatchObject({
+          state: "ready",
+          error: "server_restarted",
+          effects: ready.effects,
+        });
+        expect(test.publisher.publish).not.toHaveBeenCalled();
+        await test.runner.publish(ready.id);
+      } else {
+        expect(test.recovered).toEqual([]);
+      }
+      await test.waitFor(ready.id, "published");
+      expect(test.publisher.publish).toHaveBeenCalledOnce();
+      // Never implemented again: it only finished publishing.
+      expect(test.turns).toHaveLength(0);
+    },
+  );
 
   it("publishes an unreviewed task only when the owner says so", async () => {
     const test = await setup({ permission: true, reviewer: false });

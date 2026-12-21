@@ -105,6 +105,8 @@ export interface TaskEffectIntent {
 
 export interface TaskRun extends TaskRequest {
   readonly id: string;
+  /** Server-only policy: do not publish without an explicit owner request. */
+  readonly manualPublishOnly?: boolean;
   /** The task's hidden project: its own host, mounted only for the owner. */
   readonly projectId: string;
   /** `agentlink/<slug>-<id>`. */
@@ -489,6 +491,8 @@ function isStoredTask(value: unknown): value is TaskRun {
   return (
     typeof task.id === "string" &&
     TASK_ID_PATTERN.test(task.id) &&
+    (task.manualPublishOnly === undefined ||
+      typeof task.manualPublishOnly === "boolean") &&
     typeof task.projectId === "string" &&
     typeof task.repository === "string" &&
     typeof task.objective === "string" &&

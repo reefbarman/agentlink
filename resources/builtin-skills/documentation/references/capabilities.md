@@ -45,6 +45,18 @@ Assistant can receive new, filtered feedback from an opted-in VS Code developmen
 
 The token can submit reports only. The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks, push notifications or triage. Remove the setting or replace the token and restart to revoke the old credential.
 
+### AgentLink improvement backlog
+
+Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one existing job and save. In **Jobs**, ask it to include a separate line for each idea in its final answer, for example:
+
+```text
+AGENTLINK_IDEA: {"title":"Explain failed checks","detail":"Show the failing command on the task card.","url":"https://example.org/notes"}
+```
+
+Start the line with `AGENTLINK_IDEA:` and use only `title` (up to 500 characters), `detail` (2,000) and optionally an HTTPS `url` without credentials (1,000). Use **Run now** and refresh the backlog to check. Only future completed runs of the selected job contribute, up to 50 valid ideas per report. No chat history is imported. Matching titles and feedback summaries share a candidate regardless of case or spacing. Repeated deliveries do not reset decisions or duplicate evidence. Removing the selection stops collection without deleting evidence or stopping the job.
+
+Review the sources, choose a decision and record a reason. **Build** alone does not start work. With coding tasks enabled (`projectsRoot`), write your own objective and choose **Approve coding task**. This starts at most one task for the candidate in `reefbarman/agentlink` on its default branch. Source text is not used as instructions. Publication is manual even if the repository normally publishes automatically. A deleted task or interrupted creation may leave a reserved ID; approval cannot create another task for that candidate.
+
 ### Assistant installation and updates (release preview)
 
 The release installer foundation supports a local, rootful Docker Engine 28+ with Compose v2 on Linux (amd64 or arm64), or Docker Desktop on Apple Silicon. It is not a verified published installer yet: no Assistant GHCR release or clean-host drill has been confirmed. When an `assistant-vX.Y.Z` release is available, download its `install.sh` asset, review it, run the read-only `bash install.sh diagnose --origin https://HOST:8443`, then `bash install.sh install --version X.Y.Z --origin https://HOST:8443`. It uses prebuilt digest-pinned AgentLink images; no source checkout, Node or npm is needed on the destination. It explains network exposure, Docker socket access and backup limitations, asks for confirmation, and refuses existing deployments rather than overwriting them.

@@ -72,6 +72,11 @@ describe("task requests", () => {
     );
     expect(code({ ...ok, baseBranch: "a..b" })).toBe("base_branch_invalid");
     expect(code({ ...ok, extra: 1 })).toBe("task_field_unknown");
+    expect(code({ ...ok, id: "abcdefabcdef" })).toBe("task_field_unknown");
+    expect(code({ ...ok, improvementTaskId: "abcdefabcdef" })).toBe(
+      "task_field_unknown",
+    );
+    expect(code({ ...ok, manualPublishOnly: true })).toBe("task_field_unknown");
     expect(code(ok)).toBe("accepted");
   });
 
@@ -150,7 +155,9 @@ describe("task store", () => {
     );
     const store = await openTaskStore({ directory: dir });
     await store.create(task("aaaaaaaaaaaa"));
-    await store.create(task("bbbbbbbbbbbb", { createdAt: 2 }));
+    await store.create(
+      task("bbbbbbbbbbbb", { createdAt: 2, manualPublishOnly: true }),
+    );
     await expect(store.create(task("aaaaaaaaaaaa"))).rejects.toMatchObject({
       code: "task_exists",
     });
@@ -180,6 +187,8 @@ describe("task store", () => {
       state: "failed",
       attempts: 1,
     });
+    expect(reopened.get("aaaaaaaaaaaa")?.manualPublishOnly).toBeUndefined();
+    expect(reopened.get("bbbbbbbbbbbb")?.manualPublishOnly).toBe(true);
     expect(reopened.events("aaaaaaaaaaaa")).toEqual([
       { taskId: "aaaaaaaaaaaa", at: 1, state: "queued" },
       { taskId: "aaaaaaaaaaaa", at: 2, state: "preparing" },

@@ -1,0 +1,163 @@
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { HttpError } from "./httpJson.js";
+import { openImprovementBacklog } from "./improvementBacklog.js";
+
+let file: string;
+beforeEach(async () => {
+  file = path.join(
+    await fs.mkdtemp(path.join(os.tmpdir(), "improvements-")),
+    "backlog.json",
+  );
+});
+afterEach(async () => {
+  await fs.rm(path.dirname(file), { recursive: true, force: true });
+});
+
+const report = {
+  id: "d0b55b43-c725-47aa-901d-b10ca20c481d",
+  category: "improvement" as const,
+  tool: "read_file",
+  summary: "Follow active work",
+};
+const text = [
+  "Do not save the rest of this chat.",
+  'AGENTLINK_IDEA: {"title":"Follow   active WORK","detail":"Codex example","url":"https://example.org/feature"}',
+  'AGENTLINK_IDEA: {"title":"Unsafe","detail":"skip","url":"https://key@example.org"}',
+  "AGENTLINK_IDEA: invalid",
+  'AGENTLINK_IDEA: {"title":"Review offline","detail":"Claude example"}',
+].join("\n");
+
+it("merges exact cross-source matches and retains original evidence and decisions across replay and restart", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.report("watch", "old", text, 1);
+  await store.select("watch");
+  await store.report("unselected", "no", text, 1);
+  expect(store.snapshot().candidates).toEqual([]);
+  await Promise.all([
+    store.feedback(report, 2),
+    store.report("watch", "run", text, 3),
+  ]);
+  const id = store.snapshot().candidates[0]!.id;
+  const decision = {
+    decision: "decline" as const,
+    reason: "Already available",
+    at: 4,
+  };
+  await store.decide(id, decision);
+  const restarted = await openImprovementBacklog(file);
+  await Promise.all([
+    restarted.feedback(
+      { ...report, id: report.id.toUpperCase(), summary: "Changed" },
+      5,
+    ),
+    restarted.report("watch", "run", text, 6),
+    restarted.report("watch", "run", text, 7),
+  ]);
+  expect(restarted.snapshot()).toEqual(store.snapshot());
+  expect(restarted.snapshot().candidates).toMatchObject([
+    {
+      id,
+      decisions: [decision],
+      evidence: [
+        { ...report, kind: "feedback", at: 2 },
+        {
+          kind: "feature",
+          jobId: "watch",
+          runId: "run",
+          title: "Follow   active WORK",
+          detail: "Codex example",
+          url: "https://example.org/feature",
+          at: 3,
+        },
+      ],
+    },
+    { title: "Review offline", evidence: [{ detail: "Claude example" }] },
+  ]);
+  await restarted.report("watch", "later", text, 8);
+  expect(restarted.snapshot()).toEqual(store.snapshot());
+  await restarted.report(
+    "watch",
+    "updated",
+    text.replace("Codex example", "New evidence"),
+    9,
+  );
+  await restarted.select(null);
+  await restarted.report(
+    "watch",
+    "disabled",
+    text.replace("Codex example", "Ignored"),
+    10,
+  );
+  expect(restarted.snapshot().candidates[0]!.evidence).toHaveLength(3);
+  expect(await fs.readFile(file, "utf8")).not.toContain("rest of this chat");
+});
+
+it("retains earlier receipts and still hands new reports to the Inbox when full", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  await store.select("watch");
+  const limited = await openImprovementBacklog(
+    file,
+    (await fs.stat(file)).size + 1,
+  );
+  const another = { ...report, id: "d0b55b43-c725-47aa-901d-b10ca20c481e" };
+  expect(await limited.feedback(another, 2)).toMatchObject(another);
+  expect(limited.isFull()).toBe(true);
+  await expect(limited.report("watch", "new", text, 3)).rejects.toMatchObject({
+    status: 507,
+  });
+  expect(limited.snapshot()).toEqual(store.snapshot());
+  expect(await limited.feedback(report, 4)).toMatchObject({ at: 1 });
+});
+
+it("only admits a build once, even for concurrent approvals and a lost response", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  const id = store.snapshot().candidates[0]!.id;
+  const create = vi.fn(async (taskId: string) => {
+    expect(
+      (await openImprovementBacklog(file)).snapshot().candidates[0]?.taskId,
+    ).toBe(taskId);
+  });
+  const approve = () => store.approve(id, "Implement it", create);
+  await expect(approve()).rejects.toMatchObject({ status: 409 });
+  await store.decide(id, {
+    decision: "defer",
+    reason: "Needs more evidence",
+    at: 2,
+  });
+  await expect(approve()).rejects.toMatchObject({ status: 409 });
+  await store.decide(id, { decision: "build", reason: "Reproduced", at: 3 });
+  const [taskId, duplicate] = await Promise.all([approve(), approve()]);
+  expect(duplicate).toBe(taskId);
+  const reopened = await openImprovementBacklog(file);
+  expect(await reopened.approve(id, "Implement it", create)).toBe(taskId);
+  await expect(
+    reopened.approve(id, "Other objective", create),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(create).toHaveBeenCalledExactlyOnceWith(taskId);
+  expect(reopened.snapshot().candidates[0]!.decisions).toHaveLength(2);
+});
+
+it("permits a retry on pre-admission refusal but keeps the reservation after uncertain creation", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  const id = store.snapshot().candidates[0]!.id;
+  await store.decide(id, { decision: "build", reason: "Useful", at: 2 });
+  const create = vi
+    .fn()
+    .mockRejectedValueOnce(new HttpError(503, "maintenance"))
+    .mockRejectedValueOnce(new Error("lost ack"));
+  await expect(store.approve(id, "Fix", create)).rejects.toMatchObject({
+    status: 503,
+  });
+  await expect(store.approve(id, "Fix", create)).rejects.toThrow("lost ack");
+  const restarted = await openImprovementBacklog(file);
+  expect(await restarted.approve(id, "Fix", create)).toBe(
+    create.mock.calls[1]![0],
+  );
+  expect(create).toHaveBeenCalledTimes(2);
+});

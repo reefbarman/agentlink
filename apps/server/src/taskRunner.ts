@@ -31,6 +31,7 @@ import {
 import {
   MAX_FOLLOW_UP_LENGTH,
   MAX_FOLLOW_UPS,
+  TASK_ID_PATTERN,
   TaskInputError,
   evidenceFor,
   isActiveTask,
@@ -70,15 +71,16 @@ import type { AssistantSessionOperations } from "./workspaceRoutes.js";
  * it was made for; a new commit needs new evidence.
  *
  * A ready task whose repository has a standing permission is then
- * published on its own when its review approved the exact commit: the
- * publisher pushes it to the task branch and opens a draft pull request.
- * Otherwise the owner publishes it (and only the owner may publish one
- * without a review). The push is recorded as an intent first.
+ * published on its own when its review approved the exact commit, unless
+ * it requires an explicit owner publish. The publisher pushes it to the
+ * task branch and opens a draft pull request. Only the owner may publish
+ * without a review. The push is recorded as an intent first.
  *
  * A restart never continues a task's work by itself: it is recorded
  * interrupted with its clone and chats kept, and the owner resumes it. A
- * task that was publishing is published again: the publisher finds the
- * branch and pull request that already exist rather than making more.
+ * task that was publishing is published again unless it requires an owner
+ * publish. The publisher finds the branch and pull request that already
+ * exist rather than making more.
  */
 
 const DEFAULT_MAX_CONCURRENT_TASKS = 1;
@@ -134,7 +136,7 @@ export interface TaskRunnerOptions {
     repository: string,
   ) => Promise<string | undefined>;
   readonly onTaskChanged?: (task: TaskRun) => void;
-  /** A task a previous process left working, now recorded interrupted. */
+  /** A task a previous process left working, now interrupted or ready to republish. */
   readonly onTaskRecovered?: (task: TaskRun) => void;
   readonly failureDetail?: (
     projectId: string,
@@ -159,7 +161,12 @@ export interface TaskRunner {
   start(): Promise<void>;
   create(
     request: TaskRequest,
-    extras?: { readonly origin?: TaskRun["origin"]; readonly here?: boolean },
+    extras?: {
+      readonly origin?: TaskRun["origin"];
+      readonly here?: boolean;
+      /** Server-only ID reserved by the improvement workflow using newTaskId. */
+      readonly improvementTaskId?: string;
+    },
   ): Promise<TaskRun>;
   /**
    * Send a follow-up instruction to a finished task's implementation chat,
@@ -1045,6 +1052,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (
         final.state === "ready" &&
         !entry.stopping &&
+        !entry.task.manualPublishOnly &&
         options.publisher &&
         publishTarget(entry.task).permission &&
         !publishBlocker(entry.task, {
@@ -1140,22 +1148,23 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       const at = now();
       for (const task of store.list()) {
         if (!isActiveTask(task)) continue;
-        // Its push may or may not have happened: publish again, which finds
-        // the branch and pull request already there instead of repeating.
-        if (task.state === "publishing") {
+        // Its push may or may not have happened. The next publish finds the
+        // branch and pull request already there instead of repeating. For
+        // manual-only tasks, wait for the owner to request that retry.
+        if (task.state === "publishing" && !task.manualPublishOnly) {
           await enqueue(task, "publish");
           continue;
         }
-        const interrupted: TaskRun = {
+        const recovered: TaskRun = {
           ...task,
-          state: "interrupted",
+          state: task.state === "publishing" ? "ready" : "interrupted",
           error: "server_restarted",
           finishedAt: at,
           updatedAt: at,
         };
-        await store.save(interrupted);
+        await store.save(recovered);
         try {
-          options.onTaskRecovered?.(interrupted);
+          options.onTaskRecovered?.(recovered);
         } catch {
           // A broken listener must not stop the start.
         }
@@ -1229,13 +1238,22 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     },
     async create(request, extras = {}) {
       assertAdmitting();
-      const id = newTaskId();
+      const { improvementTaskId } = extras;
+      if (
+        improvementTaskId !== undefined &&
+        (typeof improvementTaskId !== "string" ||
+          !TASK_ID_PATTERN.test(improvementTaskId))
+      ) {
+        throw new TaskInputError("task_id_invalid");
+      }
+      const id = improvementTaskId ?? newTaskId();
       const at = now();
       const task: TaskRun = {
         ...request,
         ...(extras.origin ? { origin: extras.origin } : {}),
         ...(extras.origin && extras.here ? { here: true } : {}),
         id,
+        manualPublishOnly: improvementTaskId === undefined ? undefined : true,
         projectId: taskProjectId(id),
         branch: taskBranchName(request.objective, id),
         workspace: workspaces.workspaceFor(id, request.repository),
