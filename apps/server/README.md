@@ -895,6 +895,14 @@ Only the owner can use these routes.
 
 `null` resets the persona to the default, clears `ownerName`, or turns quiet hours off. Only the owner can use these routes.
 
+### Find an earlier chat
+
+In a project chat, ask “Find my past Claude and Codex reports and compare the ideas that came up more than once.” The Assistant can search saved chats in that project, including older scheduled reports, then read passages from the originals. This works without turning on Memory. It does not merge chats, mark them read or copy their contents into every new conversation.
+
+Search uses a local, in-memory keyword index built on demand. Results include dates and can be paged. The index is bounded, so try other terms or the job title if something is missing. Matching excerpts go to the chat's model. The Assistant checks the source again before returning a passage and omits raw tool calls and results, hidden reasoning, media, generated context and messages flagged by the sensitive-text scanner. This is not a guarantee that all personal information is filtered.
+
+The tools are for interactive project chats, not scheduled runs, background agents or coding tasks. They cannot search another project, hidden or deleted chats, or background-agent transcripts. A job can still use its own conversation when it reuses a chat.
+
 ### Memory
 
 The Assistant remembers lasting things you tell it about yourself (preferences, facts about you, decisions and corrections) and uses them in later chats. **Memory** in the web app shows what it remembers.

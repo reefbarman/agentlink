@@ -284,6 +284,8 @@ export interface AskAgentBridge {
   readonly theme: BrowserGatewayThemeSnapshot;
   /** How many chats are running, waiting for an approval, or unread. */
   activity(): AskAgentBridgeActivity;
+  /** No metadata for hidden chats or links into another project's history. */
+  historyMetadata(sessionId: string): { title: string | undefined } | undefined;
   /**
    * Show a chat started outside this UI (a scheduled job's run) in the
    * chat list, titled and unread, once its work has finished. Ends any
@@ -2907,6 +2909,11 @@ export async function createAskAgentBridge(
   return {
     handleRequest,
     theme,
+    historyMetadata(sessionId) {
+      if (closed || state.hidden.includes(sessionId) || state.linked[sessionId])
+        return undefined;
+      return { title: state.titles[sessionId] };
+    },
     activity() {
       let running = 0;
       let needsYou = 0;

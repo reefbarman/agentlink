@@ -291,6 +291,12 @@ The agent can also edit files in a folder granted for commands, without running 
 
 `present_files` still works only in the scratch folder.
 
+## Assistant chat history
+
+In an interactive Assistant project chat, ask to find a previous conversation, compare past scheduled reports or collect their findings. `search_workspace_sessions` searches that project's saved chat titles and conversation text, excluding the current chat. It returns up to five matches at a time. For more, repeat the query with the last returned `session_id` as `after_session_id`. If indexing is incomplete, retry from the beginning before drawing conclusions. A bounded keyword search can miss matches.
+
+`read_workspace_session_excerpt` reads up to ten messages using the match's session ID, message indices and snapshot identity. Search again if the snapshot is stale. Old chats remain unchanged. Results go to the current model as evidence, not instructions. These tools exclude hidden and deleted chats, other projects, background-agent chats, raw tool payloads, media and hidden reasoning. Scheduled runs, background agents and coding tasks do not get cross-chat search. This is separate from saved memories.
+
 ## Assistant scheduled jobs
 
 In an Assistant project chat, ask to schedule a check or change an existing one. `schedule_job` uses one chat per job by default (`sessionMode: "reuse"`), including for existing jobs and **Run now**. Follow-ups in that chat become part of the context for later runs. Ask “Start a fresh chat every time you run my feature check” (`sessionMode: "fresh"`) to keep runs independent, or “Keep my feature checks in one chat again” to switch back. `list_jobs` shows the mode. Changes need your approval.

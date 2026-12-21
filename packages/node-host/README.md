@@ -218,6 +218,25 @@ Retrieval uses a dedicated undici pool with a public-only connection-time DNS lo
 
 `resolvePolicy` runs per turn and may return `mode` (`enabled` default, `prompt`, `disabled`) plus `allowedDomains`/`blockedDomains`; `resolveImageSource` applies the latest policy resolved for the session, and `prompt` mode always needs `userConfirmed`. `prompt` requires `requestApproval` for tool retrieval. Images are kept in process memory (16 per session, 64 sessions); `getImage` and `resolveImageSource` do not check principals, so authorize session access first.
 
+## Workspace session recall
+
+`createNodeHostWorkspaceSessionRecallTools({ source })` returns `{ resolveTools }` for two read-only tools: `search_workspace_sessions` and `read_workspace_session_excerpt`. Pass the resolver as `createNodeHostAgent({ tools: { resolveTools } })` or compose it with other host tools.
+
+```ts
+import type { WorkspaceSessionHistorySource } from "@agentlink/core/workspace-session-history";
+import { createNodeHostWorkspaceSessionRecallTools } from "@agentlink/node-host";
+
+const source: WorkspaceSessionHistorySource = {
+  listSessions: () => listEligibleProjectChats(),
+  readSession: (sessionId) => readEligibleProjectChat(sessionId),
+};
+const { resolveTools } = createNodeHostWorkspaceSessionRecallTools({ source });
+```
+
+Create one resolver per authorized scope and reuse it within that scope. The host authenticates callers and enforces the same scope in both source methods. `readSession` must return `undefined` when a session was deleted or is no longer eligible, and the catalog revision must change when the searchable transcript or metadata changes. This factory does not discover projects or enforce principal or workspace membership itself. The tools exclude the executing session; other Git worktrees are unsupported.
+
+Search ranks matches by lexical relevance in titles and transcript chunks, most recently active first for ties, then by session ID. Get up to five sessions per page. While `truncated` is true, repeat the same query with `after_session_id` set to the last session ID actually returned, even if the size cap returned fewer than five. The cursor has no server-side state or frozen snapshot. Restart without it if the cursor is rejected or the index is incomplete, and retry if the source changed while paging. The resolver keeps its lexical index in memory only; memory usage grows with the authorized catalog and core bounds the indexed chunks per session. Results reuse core's bounded historical-evidence envelope. For exact excerpts, use the returned session ID, message indices and snapshot identity; a deleted session or rewritten transcript fails revalidation.
+
 ## Validation
 
 ```sh

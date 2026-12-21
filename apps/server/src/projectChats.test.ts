@@ -19,6 +19,7 @@ afterEach(async () => {
 function fakeBridge(projectId: string): AskAgentBridge {
   return {
     theme: {} as AskAgentBridge["theme"],
+    historyMetadata: () => undefined,
     activity: () =>
       projectId === "work"
         ? { running: 1, needsYou: 0, unread: 2 }

@@ -888,31 +888,54 @@ describe("assistant service chat-created jobs", () => {
           last?.role === "user" &&
           JSON.stringify(last.content).includes("Brief me on today.");
         if (scheduled) reports.push(body.messages);
-        const delta = scheduled
-          ? { content: `Scheduled report ${reports.length}` }
-          : last?.role === "tool"
-            ? (toolResults.push(String(last.content)), { content: "Done." })
-            : {
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: "call-job",
-                    type: "function",
-                    function: {
-                      name: "schedule_job",
-                      arguments: JSON.stringify({
-                        name: "Morning brief",
-                        prompt: "Brief me on today.",
-                        schedule: {
-                          kind: "daily",
-                          time: "07:30",
-                          timeZone: "Australia/Sydney",
-                        },
-                      }),
-                    },
-                  },
-                ],
-              };
+        const call = (name: string, args: unknown) => ({
+          tool_calls: [
+            {
+              index: 0,
+              id: `call-${name}`,
+              type: "function",
+              function: { name, arguments: JSON.stringify(args) },
+            },
+          ],
+        });
+        const reply = () => {
+          if (scheduled)
+            return { content: `Scheduled report ${reports.length}` };
+          if (last?.role === "tool") {
+            const text = String(last.content);
+            toolResults.push(text);
+            if (text.includes("snapshot_revision") && text.includes('"hits"')) {
+              const result = JSON.parse(
+                text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
+              );
+              const hit = result.sessions[0];
+              if (hit)
+                return call("read_workspace_session_excerpt", {
+                  session_id: hit.session_id,
+                  snapshot_revision: hit.snapshot_revision,
+                  snapshot_message_count: hit.snapshot_message_count,
+                  start_message_index: 0,
+                  end_message_index: hit.snapshot_message_count - 1,
+                });
+            }
+            return { content: "Done." };
+          }
+          if (JSON.stringify(last?.content)?.includes("Find earlier reports")) {
+            return call("search_workspace_sessions", {
+              query: "Scheduled report",
+            });
+          }
+          return call("schedule_job", {
+            name: "Morning brief",
+            prompt: "Brief me on today.",
+            schedule: {
+              kind: "daily",
+              time: "07:30",
+              timeZone: "Australia/Sydney",
+            },
+          });
+        };
+        const delta = reply();
         response.writeHead(200, { "content-type": "text/event-stream" });
         response.end(
           `data: ${JSON.stringify({
@@ -1101,6 +1124,29 @@ describe("assistant service chat-created jobs", () => {
     ).resolves.toMatchObject({ status: 200 });
     expect(await runOnce(3)).not.toBe(first);
     expect(JSON.stringify(reports[2])).not.toContain("Scheduled report 1");
+    const recall = [
+      "search_workspace_sessions",
+      "read_workspace_session_excerpt",
+    ];
+    expect(offered[0]).toEqual(expect.arrayContaining(recall));
+    for (const tools of offered.slice(-3)) {
+      for (const name of recall) expect(tools).not.toContain(name);
+    }
+    await request({
+      method: "POST",
+      path: "/api/ask-agent/send",
+      cookie,
+      body: { text: "Find earlier reports" },
+    });
+    await vi.waitFor(
+      () => {
+        expect(toolResults.at(-2)).toContain("Scheduled report 1");
+        expect(toolResults.at(-2)).toContain("Scheduled report 3");
+        expect(toolResults.at(-1)).toContain('"messages"');
+        expect(toolResults.at(-1)).toContain("Brief me on today.");
+      },
+      { timeout: 5000 },
+    );
   }, 40_000);
 });
 
