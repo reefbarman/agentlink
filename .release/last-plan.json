@@ -1,69 +1,57 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
-  "createdAt": "2026-12-21T06:30:00.344Z",
+  "sourceSha": "8eb9482cd2594f5e39f7a999c726d4772b0c154b",
+  "createdAt": "2026-12-21T07:22:51.222Z",
   "units": {
     "vscode": {
-      "published": "1.134.0",
-      "baselineRef": "v1.134.0",
-      "reserved": "1.134.0",
-      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
-      "changes": [".release/changes/assistant-improvement-backlog.md"],
+      "published": "1.135.0",
+      "baselineRef": "v1.135.0",
+      "reserved": "1.135.0",
+      "commits": ["8eb9482cd2594f5e39f7a999c726d4772b0c154b"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.135.0",
+      "version": "1.136.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.135.0",
+      "tag": "v1.136.0",
       "notes": [
         {
-          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
-          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
+          "sha": "8eb9482cd2594f5e39f7a999c726d4772b0c154b",
+          "subject": "feat(assistant): mark all project chats read from the sidebar",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/assistant-improvement-backlog.md",
-          "breaking": false,
-          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
-        }
-      ]
+      "changeNotes": []
     },
     "desktop": {
-      "published": "0.132.0",
-      "baselineRef": "desktop-v0.132.0",
-      "reserved": "0.132.0",
-      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
-      "changes": [".release/changes/assistant-improvement-backlog.md"],
+      "published": "0.133.0",
+      "baselineRef": "desktop-v0.133.0",
+      "reserved": "0.133.0",
+      "commits": ["8eb9482cd2594f5e39f7a999c726d4772b0c154b"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.133.0",
+      "version": "0.134.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.133.0",
+      "tag": "desktop-v0.134.0",
       "notes": [
         {
-          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
-          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
+          "sha": "8eb9482cd2594f5e39f7a999c726d4772b0c154b",
+          "subject": "feat(assistant): mark all project chats read from the sidebar",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/assistant-improvement-backlog.md",
-          "breaking": false,
-          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
       "published": "0.93.0",
@@ -94,33 +82,33 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.105.0",
-      "baselineRef": "assistant-v0.105.0",
-      "reserved": "0.105.0",
-      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
-      "changes": [".release/changes/assistant-improvement-backlog.md"],
+      "published": "0.106.0",
+      "baselineRef": "assistant-v0.106.0",
+      "reserved": "0.106.0",
+      "commits": ["8eb9482cd2594f5e39f7a999c726d4772b0c154b"],
+      "changes": [".release/changes/assistant-mark-chats-read.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.106.0",
+      "version": "0.107.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.106.0",
+      "tag": "assistant-v0.107.0",
       "notes": [
         {
-          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
-          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
+          "sha": "8eb9482cd2594f5e39f7a999c726d4772b0c154b",
+          "subject": "feat(assistant): mark all project chats read from the sidebar",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-improvement-backlog.md",
+          "file": ".release/changes/assistant-mark-chats-read.md",
           "breaking": false,
-          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
+          "note": "- Use **Mark all read** beside **Your chats** to clear unread dots across the current project without opening each chat or clearing Inbox notifications."
         }
       ]
     }

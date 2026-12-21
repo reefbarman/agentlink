@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.107.0
+
+- Use **Mark all read** beside **Your chats** to clear unread dots across the current project without opening each chat or clearing Inbox notifications.
+
 ## 0.106.0
 
 - Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual.
