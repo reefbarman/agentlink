@@ -419,6 +419,17 @@ describe("job runner", () => {
   it("continues the last scheduled chat, preserving individual run results and respecting fresh runs", async () => {
     const harness = await setup();
     const job = await createJob(harness);
+    await harness.store.saveRun({
+      runId: "pre-upgrade",
+      jobId: job.id,
+      projectId: job.projectId,
+      trigger: "schedule",
+      status: "completed",
+      sessionId: "private-follow-ups",
+      createdAt: START,
+      updatedAt: START,
+      summary: "Legacy report",
+    });
     const run = async (index: number) => {
       await vi.advanceTimersByTimeAsync(15 * MINUTE);
       await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(index));
@@ -430,10 +441,12 @@ describe("job runner", () => {
       return turn.sessionId;
     };
     const first = await run(1);
+    expect(first).not.toBe("private-follow-ups");
     expect(await run(2)).toBe(first);
     expect(harness.store.runs(job.id).map((r) => r.summary)).toEqual([
       "Report 2",
       "Report 1",
+      "Legacy report",
     ]);
     await harness.store.update(job.id, { sessionMode: "fresh" }, Date.now());
     const fresh = await run(3);

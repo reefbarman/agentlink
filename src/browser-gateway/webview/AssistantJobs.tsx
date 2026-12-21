@@ -127,6 +127,7 @@ export interface Job {
   enabled: boolean;
   model?: string;
   reasoningEffort?: string;
+  sessionMode?: "reuse" | "fresh";
   approvalMode: "autonomous" | "ask";
   nextRunAt?: number;
   lastRun?: JobRun;
@@ -1369,7 +1370,9 @@ export function JobForm({
             ? "What matters (a model reads only changes, against this)"
             : job?.briefing
               ? "Notes for each briefing (sections and topics: ask in a chat)"
-              : "Prompt (sent to a new chat on each run)"}
+              : job?.sessionMode === "fresh"
+                ? "Prompt (start a new chat each run)"
+                : "Prompt (continue in this job’s chat)"}
         </span>
         <textarea
           rows={5}

@@ -2278,9 +2278,7 @@ export async function startAssistantService(
             bridge.followSession(auth, run.sessionId, {
               title: run.title ?? job.name,
               prompt: prompt ?? job.prompt,
-              ...(run.sessionEventCursor !== undefined
-                ? { after: run.sessionEventCursor }
-                : {}),
+              ...run.continuation,
             });
           } else {
             void bridge.adoptSession(

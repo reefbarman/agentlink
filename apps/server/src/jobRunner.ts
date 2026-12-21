@@ -358,7 +358,8 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
     if (
       !last?.sessionId ||
       last.projectId !== job.projectId ||
-      last.sessionMode === "fresh" ||
+      // Pre-upgrade chats were private to one run, including any follow-ups.
+      last.sessionMode !== "reuse" ||
       last.watch ||
       last.briefing
     )
@@ -382,7 +383,13 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
           chat.model.modelId !== model.modelId))
     )
       return;
-    return last.sessionId;
+    return {
+      sessionId: last.sessionId,
+      historyLength: chat.messages.length,
+      after: options.events.latestSequence(
+        operations.sessionKey(job.projectId, last.sessionId),
+      ),
+    };
   };
 
   /**
@@ -446,12 +453,8 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             ? undefined
             : options.projectDefaults?.(job.projectId).reasoningEffort);
         assertNotStopping(entry);
-        sessionId = await previousChat(entry, model, reasoningEffort);
-        const sessionEventCursor = sessionId
-          ? options.events.latestSequence(
-              operations.sessionKey(job.projectId, sessionId),
-            )
-          : undefined;
+        const previous = await previousChat(entry, model, reasoningEffort);
+        sessionId = previous?.sessionId;
         assertNotStopping(entry);
         if (!sessionId) {
           ({ sessionId } = await operations.createSession(
@@ -472,7 +475,14 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
         await save(entry, {
           sessionId,
           sessionMode: effectiveJobSessionMode(job),
-          ...(sessionEventCursor !== undefined ? { sessionEventCursor } : {}),
+          ...(previous
+            ? {
+                continuation: {
+                  after: previous.after,
+                  historyLength: previous.historyLength,
+                },
+              }
+            : {}),
         });
       }
       if (!final && sessionId) {

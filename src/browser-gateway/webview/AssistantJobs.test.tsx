@@ -269,9 +269,12 @@ describe("JobForm", () => {
     ).toBeTruthy();
     expect(calls).toHaveLength(0);
 
-    fireEvent.input(screen.getByLabelText(/Prompt/u), {
-      target: { value: "Summarise my inbox" },
-    });
+    fireEvent.input(
+      screen.getByLabelText(/Prompt \(continue in this job’s chat\)/u),
+      {
+        target: { value: "Summarise my inbox" },
+      },
+    );
     fireEvent.change(screen.getByLabelText("Repeat"), {
       target: { value: "weekly" },
     });

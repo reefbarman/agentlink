@@ -2601,8 +2601,14 @@ describe("Ask Agent bridge", () => {
     expect(JSON.stringify(last)).toContain("All done");
     expect(JSON.stringify(done.session.foreground)).not.toContain("Checking");
 
+    // The snapshot can already include the new prompt when the bridge reads it.
+    fake.sessions.get("ws-run")!.messages = [
+      ...fake.sessions.get("ws-run")!.messages,
+      { role: "user", content: "Check again" },
+    ];
     bridge.followSession(jobAuth, "ws-run", {
       title: "Brief · later",
+      historyLength: 2,
       prompt: "Check again",
       after: fake.events.latestSequence(
         fake.operations.sessionKey("home", "ws-run"),

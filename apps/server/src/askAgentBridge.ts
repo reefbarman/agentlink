@@ -306,6 +306,7 @@ export interface AskAgentBridge {
       readonly title: string;
       readonly prompt: string;
       readonly after?: number;
+      readonly historyLength?: number;
     },
   ): void;
   /** Make a chat the open one, for links from the inbox or jobs. */
@@ -702,6 +703,7 @@ export async function createAskAgentBridge(
     auth: AssistantServerAuth,
     sessionId: string,
     alias: string | undefined,
+    historyLength?: number,
   ): Promise<BrowserGatewayAskAgentPersistedSession | undefined> => {
     let read;
     try {
@@ -716,10 +718,16 @@ export async function createAskAgentBridge(
     sessionModels.set(sessionId, read.model);
     sessionEfforts.set(sessionId, read.reasoningEffort);
     sessionApprovalModes.set(sessionId, read.approvalMode);
+    // The scheduled turn may already have saved messages while this read was
+    // in flight. Only its predecessors belong above the live event stream.
+    const prior =
+      historyLength === undefined
+        ? read.messages
+        : read.messages.slice(0, historyLength);
     const messages = withoutAutoContinuePrompts(
       withTaskResultNotices(
         withAgentResultCards(
-          agentMessagesToChatMessages(withFinalStatusHints(read.messages), {
+          agentMessagesToChatMessages(withFinalStatusHints(prior), {
             baseIndex: 0,
           }),
         ),
@@ -2983,6 +2991,7 @@ export async function createAskAgentBridge(
           auth,
           workspaceSessionId,
           undefined,
+          run.historyLength,
         ).catch(() => undefined);
         // Ended (adopted) while its history was read: nothing to follow.
         if (!pendingFollows.delete(workspaceSessionId) || closed) return;

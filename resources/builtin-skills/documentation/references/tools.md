@@ -295,7 +295,7 @@ The agent can also edit files in a folder granted for commands, without running 
 
 In an Assistant project chat, ask to schedule a check or change an existing one. `schedule_job` uses one chat per job by default (`sessionMode: "reuse"`), including for existing jobs and **Run now**. Follow-ups in that chat become part of the context for later runs. Ask “Start a fresh chat every time you run my feature check” (`sessionMode: "fresh"`) to keep runs independent, or “Keep my feature checks in one chat again” to switch back. `list_jobs` shows the mode. Changes need your approval.
 
-Earlier separate chats are not merged. A deleted chat or incompatible project, model, reasoning or approval settings start a new thread. A busy chat or one waiting on an approval skips that occurrence. Page watches and briefings keep separate chats.
+Existing schedules start a shared chat on their first run after upgrading. Earlier separate chats are not reused or merged. A deleted chat or incompatible project, model, reasoning or approval settings start a new thread. A busy chat or one waiting on an approval skips that occurrence. Page watches and briefings keep separate chats.
 
 ## Work with people and the session
 

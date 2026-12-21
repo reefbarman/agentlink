@@ -135,7 +135,10 @@ export interface JobRun {
   /** The run's chat. */
   readonly sessionId?: string;
   /** On a continuing chat, replay only this run's events, even after restart. */
-  readonly sessionEventCursor?: number;
+  readonly continuation?: {
+    readonly after: number;
+    readonly historyLength: number;
+  };
   /** The chat mode used for this run, when recorded. */
   readonly sessionMode?: JobSessionMode;
   readonly title?: string;
