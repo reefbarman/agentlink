@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.134.0
+
+- VS Code development builds can opt a trusted local folder into forwarding redacted feedback summaries to the Assistant Inbox. Feedback saves locally first, retries offline submissions and uses a separate submit-only token. Repeated deliveries produce one Inbox entry.
+
 ## 1.133.0
 
 - The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default.

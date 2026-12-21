@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.105.0
+
+- Use **Download file** in Assistant's read-only file viewer to save a local copy of a text file. The button appears only when the entire file is shown.
+- Fixed a delayed backup check that could still run after Assistant shut down during its first minute.
+- Pair another device or manage signed-in devices from Assistant settings without leaving your chat.
+- VS Code development builds can opt a trusted local folder into forwarding redacted feedback summaries to the Assistant Inbox. Feedback saves locally first, retries offline submissions and uses a separate submit-only token. Repeated deliveries produce one Inbox entry.
+- Ask the Assistant to find earlier conversations and scheduled reports in the same project, read relevant passages and compare findings without merging or changing the original chats.
+
 ## 0.104.0
 
 - The Jobs editor now shows whether a scheduled prompt continues in the job’s chat or starts a new chat each run.

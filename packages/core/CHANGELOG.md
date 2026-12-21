@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.74.0 — 2026-12-21
+
+- Node hosts can opt into workspace chat search and bounded transcript excerpts over a host-authorized history source. Search results can be paged beyond the first five sessions without storing a history index on disk.
+
 ## 0.73.0 — 2026-12-21
 
 - The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default.

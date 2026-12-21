@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.93.0
+
+- feat(assistant): search and read earlier chats in the current project
+- feat(assistant): forward opt-in development feedback to the Inbox
+
 ## 0.92.0
 
 - The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default.
