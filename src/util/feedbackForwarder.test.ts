@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import * as fs from "node:fs";
 import { createServer } from "node:https";
+import { pinFeedbackNode, submitWithNode } from "./feedbackNode.js";
 import type { AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -157,6 +158,80 @@ it("continues after a permanent rejection, including saves during delivery", asy
   expect(warn).toHaveBeenCalledOnce();
   expect(fs.readdirSync(path.join(root, destination.queueId))).toEqual([]);
 });
+
+it("only retries the unsupported constraint error via the approved Node, with TLS and matching receipt", async () => {
+  const cert = await ensureBrowserGatewayLocalCertificateAuthority({
+    rootDir: root,
+  });
+  const node = await pinFeedbackNode(process.execPath);
+  const seen: string[] = [];
+  const server = createServer(
+    { cert: cert.certificatePem, key: cert.privateKeyPem },
+    async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const id = JSON.parse(body).id;
+      seen.push(id);
+      res.end(JSON.stringify({ id: seen.length === 1 ? "other" : id }));
+    },
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const target = {
+      ...destination,
+      node,
+      origin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      ca: cert.caCertificatePem,
+    };
+    const payload = {
+      id: randomUUID(),
+      tool: "agentlink",
+      category: "bug" as const,
+      summary: "test",
+    };
+    const signal = AbortSignal.timeout(15000);
+    await expect(
+      submitWithNode(
+        { ...target, node: { ...node, sha256: "wrong" } },
+        payload,
+        signal,
+      ),
+    ).resolves.toBe("changed");
+    await expect(
+      submitWithNode({ ...target, ca: "invalid" }, payload, signal),
+    ).rejects.toThrow();
+    const send = vi
+      .fn<typeof postFeedback>()
+      .mockRejectedValueOnce(
+        Object.assign(new Error("other"), { code: "UNSPECIFIED" }),
+      )
+      .mockRejectedValue(
+        Object.assign(new Error("unsupported name constraint type"), {
+          code: "UNSPECIFIED",
+        }),
+      );
+    worker = startFeedbackForwarder({
+      root,
+      projectId,
+      destination: target,
+      active: () => true,
+      warn: vi.fn(),
+      send,
+    });
+    await worker.flush();
+    const report = appendFeedback(entry);
+    await worker.flush();
+    expect(seen).toEqual([]);
+    await worker.flush();
+    expect(seen).toEqual([report.id]);
+    await worker.flush();
+    expect(seen).toEqual([report.id, report.id]);
+    expect(fs.readdirSync(path.join(root, destination.queueId))).toEqual([]);
+  } finally {
+    server.close();
+  }
+}, 30000);
 
 it("requires a bare HTTPS origin", () => {
   for (const input of [

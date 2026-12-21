@@ -2,6 +2,7 @@ import { randomUUID, X509Certificate } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { pinFeedbackNode } from "../util/feedbackNode.js";
 import type { ProjectScopeResolver } from "../core/workspaceProjects.js";
 import {
   feedbackOrigin,
@@ -77,7 +78,12 @@ export async function registerFeedbackForwarding(
     if (!active()) return;
     const action = await vscode.window.showQuickPick(
       current
-        ? ["Update connection", "Disable forwarding"]
+        ? [
+            "Update connection",
+            ...(current.ca ? ["Choose Node fallback"] : []),
+            ...(current.node ? ["Remove Node fallback"] : []),
+            "Disable forwarding",
+          ]
         : ["Enable forwarding"],
       {
         title: `Feedback for ${selected.name}: ${current?.origin ?? "local only"}`,
@@ -85,6 +91,43 @@ export async function registerFeedbackForwarding(
     );
     if (!action) return;
     const previous = current;
+    if (
+      previous?.ca &&
+      (action === "Choose Node fallback" || action === "Remove Node fallback")
+    ) {
+      let node: FeedbackDestination["node"];
+      if (action === "Choose Node fallback") {
+        const [file] =
+          (await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            openLabel: "Select trusted standalone Node executable",
+          })) ?? [];
+        if (!file || file.scheme !== "file") return;
+        const executable = await fs.realpath(file.fsPath);
+        const relative = path.relative(
+          await fs.realpath(selected.rootPath!),
+          executable,
+        );
+        if (!path.isAbsolute(relative) && !relative.startsWith(`..${path.sep}`))
+          return warn(
+            "Choose a trusted standalone Node executable outside the project.",
+          );
+        node = await pinFeedbackNode(executable);
+        const consent = await vscode.window.showWarningMessage(
+          `Use ${node.executable} for feedback to ${previous.origin}?`,
+          {
+            modal: true,
+            detail: `Only if VS Code cannot process the CA name constraints. This program receives the submit token and filtered report via stdin. Choose a trusted Node installation outside your workspace. SHA-256: ${node.sha256}`,
+          },
+          "Use Node fallback",
+        );
+        if (consent !== "Use Node fallback") return;
+      }
+      if (!active() || previous !== current) return;
+      await context.secrets.store(key, JSON.stringify({ ...previous, node }));
+      await reload();
+      return;
+    }
     if (action === "Disable forwarding") {
       stop();
       await context.secrets.delete(key);
@@ -151,6 +194,7 @@ export async function registerFeedbackForwarding(
       token,
       ca,
       queueId: reuse ? previous.queueId : randomUUID(),
+      ...(reuse && previous.node ? { node: previous.node } : {}),
     };
     await context.secrets.store(key, JSON.stringify(destination));
     await reload();

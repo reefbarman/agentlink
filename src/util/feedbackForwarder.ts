@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as https from "node:https";
 import * as path from "node:path";
+import { submitWithNode, type FeedbackNode } from "./feedbackNode.js";
 import { feedbackPayload, type FeedbackPayload } from "./feedbackPayload.js";
 import {
   FeedbackLookupError,
@@ -13,6 +14,7 @@ export interface FeedbackDestination {
   token: string;
   ca?: string;
   queueId: string;
+  node?: FeedbackNode;
 }
 
 export function feedbackOrigin(value: string): string | undefined {
@@ -178,8 +180,35 @@ export function startFeedbackForwarder(options: {
           destination,
           payload,
           signal,
-        ).catch((error: unknown) => {
+        ).catch(async (error: unknown) => {
           if (error instanceof DeliveryFailure) throw error;
+          if (
+            destination.ca &&
+            error instanceof Error &&
+            (error as NodeJS.ErrnoException).code === "UNSPECIFIED" &&
+            error.message === "unsupported name constraint type"
+          ) {
+            if (!destination.node)
+              throw new DeliveryFailure(
+                "unsupported CA name constraint; configure Node fallback",
+              );
+            const receipt = await submitWithNode(
+              destination,
+              payload,
+              signal,
+            ).catch(() => {
+              throw new DeliveryFailure(
+                "Node fallback failed; check Node and TLS",
+              );
+            });
+            if (receipt === "changed")
+              throw new DeliveryFailure("Node changed; select it again");
+            if (["400", "413", "422"].includes(receipt))
+              return "rejected" as const;
+            if (/^[1-5]\d\d$/.test(receipt))
+              throw new DeliveryFailure(`HTTP ${receipt}`);
+            return receipt === "ok";
+          }
           throw new DeliveryFailure(connectionFailure(error));
         });
         if (result === false)

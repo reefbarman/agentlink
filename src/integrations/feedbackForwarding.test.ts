@@ -5,6 +5,7 @@ import { registerFeedbackForwarding } from "./feedbackForwarding.js";
 
 const ui = vi.hoisted(() => ({
   showQuickPick: vi.fn(),
+  showOpenDialog: vi.fn(),
   showWarningMessage: vi.fn(),
   showInputBox: vi.fn(),
   showInformationMessage: vi.fn(),
@@ -77,4 +78,31 @@ it("only starts after interactive consent, retains the queue for token rotation 
   await configure();
   expect(dispose).toHaveBeenCalledTimes(3);
   expect(secrets.size).toBe(0);
+
+  const key = `feedbackForwarding.v1.${project.id}`;
+  const saved = {
+    origin: "https://example.invalid",
+    queueId: original,
+    ca: "test-ca",
+    token: "a".repeat(32),
+  };
+  secrets.set(key, JSON.stringify(saved));
+  project.rootPath = process.cwd();
+  await registerFeedbackForwarding(context, catalog);
+  const update = ui.registerCommand.mock.calls.at(-1)![1];
+  for (const choice of [undefined, "Use Node fallback"]) {
+    ui.showQuickPick.mockResolvedValueOnce("Choose Node fallback");
+    ui.showOpenDialog.mockResolvedValueOnce([
+      { scheme: "file", fsPath: process.execPath },
+    ]);
+    ui.showWarningMessage.mockResolvedValueOnce(choice);
+    await update();
+    const stored = JSON.parse(secrets.get(key)!);
+    expect(stored).toMatchObject(saved);
+    if (choice) expect(stored.node.sha256).toMatch(/^[a-f0-9]{64}$/);
+    else expect(stored.node).toBeUndefined();
+  }
+  ui.showQuickPick.mockResolvedValueOnce("Remove Node fallback");
+  await update();
+  expect(JSON.parse(secrets.get(key)!)).toEqual(saved);
 });
