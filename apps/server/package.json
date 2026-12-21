@@ -20,7 +20,7 @@
     "@agentlink/workspace-host": "0.74.0",
     "@modelcontextprotocol/client": "2.5.0",
     "@modelcontextprotocol/core": "2.5.0",
-    "node-forge": "^1.4.4",
+    "node-forge": "^1.4.5",
     "uqr": "0.1.3"
   },
   "devDependencies": {
