@@ -1,59 +1,59 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "4e4e19cc4c062657013154eb181a51baaf462166",
-  "createdAt": "2026-12-21T11:04:36.253Z",
+  "sourceSha": "2e5bdef8ed014884052cddac96841b8efd4183be",
+  "createdAt": "2026-12-21T11:29:47.060Z",
   "units": {
     "vscode": {
-      "published": "1.136.0",
-      "baselineRef": "v1.136.0",
-      "reserved": "1.136.0",
-      "commits": ["4e4e19cc4c062657013154eb181a51baaf462166"],
-      "changes": [".release/changes/feedback-delivery-diagnostics.md"],
+      "published": "1.136.1",
+      "baselineRef": "v1.136.1",
+      "reserved": "1.136.1",
+      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
+      "changes": [".release/changes/feedback-node-fallback.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.136.1",
+      "version": "1.136.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.136.1",
+      "tag": "v1.136.2",
       "notes": [
         {
-          "sha": "4e4e19cc4c062657013154eb181a51baaf462166",
-          "subject": "fix(vscode): explain feedback retries without exposing sensitive errors",
+          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
+          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-delivery-diagnostics.md",
+          "file": ".release/changes/feedback-node-fallback.md",
           "breaking": false,
-          "note": "- Feedback forwarding now tells you why delivery is pending, such as a certificate failure or HTTP status, without displaying credentials or report contents."
+          "note": "- Development builds can retry feedback with a trusted standalone Node executable when VS Code cannot verify an Assistant CA’s name constraints. Certificate verification stays enabled."
         }
       ]
     },
     "desktop": {
-      "published": "0.134.0",
-      "baselineRef": "desktop-v0.134.0",
-      "reserved": "0.134.0",
-      "commits": ["4e4e19cc4c062657013154eb181a51baaf462166"],
+      "published": "0.134.1",
+      "baselineRef": "desktop-v0.134.1",
+      "reserved": "0.134.1",
+      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.134.1",
+      "version": "0.134.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.134.1",
+      "tag": "desktop-v0.134.2",
       "notes": [
         {
-          "sha": "4e4e19cc4c062657013154eb181a51baaf462166",
-          "subject": "fix(vscode): explain feedback retries without exposing sensitive errors",
+          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
+          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
           "breaking": false
         }
       ],
@@ -88,25 +88,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.107.0",
-      "baselineRef": "assistant-v0.107.0",
-      "reserved": "0.107.0",
-      "commits": ["4e4e19cc4c062657013154eb181a51baaf462166"],
+      "published": "0.107.1",
+      "baselineRef": "assistant-v0.107.1",
+      "reserved": "0.107.1",
+      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.107.1",
+      "version": "0.107.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.107.1",
+      "tag": "assistant-v0.107.2",
       "notes": [
         {
-          "sha": "4e4e19cc4c062657013154eb181a51baaf462166",
-          "subject": "fix(vscode): explain feedback retries without exposing sensitive errors",
+          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
+          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
           "breaking": false
         }
       ],

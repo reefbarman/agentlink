@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.107.2
+
+- fix(vscode): support constrained feedback CAs with opt-in standalone Node
+
 ## 0.107.1
 
 - fix(vscode): explain feedback retries without exposing sensitive errors

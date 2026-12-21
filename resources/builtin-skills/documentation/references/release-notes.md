@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.136.2
+
+- Development builds can retry feedback with a trusted standalone Node executable when VS Code cannot verify an Assistant CA’s name constraints. Certificate verification stays enabled.
+
 ## 1.136.1
 
 - Feedback forwarding now tells you why delivery is pending, such as a certificate failure or HTTP status, without displaying credentials or report contents.
