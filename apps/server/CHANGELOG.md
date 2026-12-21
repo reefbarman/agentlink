@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.103.1
+
+- fix(terminal): open full URLs across wrapped rows
+
 ## 0.103.0
 
 - Set `sessionStateMaxMiB` in `server.json` to give each project's session history more room. The Inbox warns at 75% and scheduled runs skip at 90% to leave room for active chats. Set `sessionCapacityGuard` to `false` to disable warnings and skips.

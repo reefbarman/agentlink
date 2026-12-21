@@ -1,14 +1,17 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-  "createdAt": "2026-12-20T10:14:01.208Z",
+  "sourceSha": "34711837e3be328892b4ff161f456de816f26603",
+  "createdAt": "2026-12-21T04:51:39.262Z",
   "units": {
     "vscode": {
       "published": "1.131.1",
       "baselineRef": "v1.131.1",
-      "reserved": "1.131.1",
-      "commits": ["59c4f42508e13fdedf8048af5328e5d36b51b094"],
-      "changes": [".release/changes/session-state-usage.md"],
+      "reserved": "1.132.0",
+      "commits": [
+        "59c4f42508e13fdedf8048af5328e5d36b51b094",
+        "34711837e3be328892b4ff161f456de816f26603"
+      ],
+      "changes": [".release/changes/terminal-wrapped-links.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
@@ -16,147 +19,113 @@
       "version": "1.132.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "v1.132.0",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
           "subject": "feat(assistant): guard scheduled runs against session storage pressure",
           "breaking": false
+        },
+        {
+          "sha": "34711837e3be328892b4ff161f456de816f26603",
+          "subject": "fix(terminal): open full URLs across wrapped rows",
+          "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/session-state-usage.md",
+          "file": ".release/changes/terminal-wrapped-links.md",
           "breaking": false,
-          "note": "- Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB."
+          "note": "- Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row."
         }
       ]
     },
     "desktop": {
-      "published": "0.129.1",
-      "baselineRef": "desktop-v0.129.1",
-      "reserved": "0.129.1",
-      "commits": ["59c4f42508e13fdedf8048af5328e5d36b51b094"],
-      "changes": [".release/changes/session-state-usage.md"],
+      "published": "0.130.0",
+      "baselineRef": "desktop-v0.130.0",
+      "reserved": "0.130.0",
+      "commits": ["34711837e3be328892b4ff161f456de816f26603"],
+      "changes": [".release/changes/terminal-wrapped-links.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.130.0",
-      "effectiveBump": "minor",
+      "version": "0.130.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.130.0",
+      "tag": "desktop-v0.130.1",
       "notes": [
         {
-          "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-          "subject": "feat(assistant): guard scheduled runs against session storage pressure",
+          "sha": "34711837e3be328892b4ff161f456de816f26603",
+          "subject": "fix(terminal): open full URLs across wrapped rows",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/session-state-usage.md",
+          "file": ".release/changes/terminal-wrapped-links.md",
           "breaking": false,
-          "note": "- Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB."
+          "note": "- Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row."
         }
       ]
     },
     "cli": {
-      "published": "0.90.1",
-      "baselineRef": "cli-v0.90.1",
-      "reserved": "0.90.1",
-      "commits": ["59c4f42508e13fdedf8048af5328e5d36b51b094"],
-      "changes": [".release/changes/session-state-usage.md"],
+      "published": "0.91.0",
+      "baselineRef": "cli-v0.91.0",
+      "reserved": "0.91.0",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.91.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.91.0",
-      "notes": [
-        {
-          "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-          "subject": "feat(assistant): guard scheduled runs against session storage pressure",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/session-state-usage.md",
-          "breaking": false,
-          "note": "- Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.71.1",
-      "baselineRef": "sdk-v0.71.1",
-      "reserved": "0.71.1",
-      "commits": ["59c4f42508e13fdedf8048af5328e5d36b51b094"],
-      "changes": [".release/changes/session-state-usage.md"],
+      "published": "0.72.0",
+      "baselineRef": "sdk-v0.72.0",
+      "reserved": "0.72.0",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.72.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.72.0",
-      "notes": [
-        {
-          "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-          "subject": "feat(assistant): guard scheduled runs against session storage pressure",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/session-state-usage.md",
-          "breaking": false,
-          "note": "- Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.102.1",
-      "baselineRef": "assistant-v0.102.1",
-      "reserved": "0.102.1",
-      "commits": ["59c4f42508e13fdedf8048af5328e5d36b51b094"],
-      "changes": [".release/changes/assistant-session-capacity.md"],
+      "published": "0.103.0",
+      "baselineRef": "assistant-v0.103.0",
+      "reserved": "0.103.0",
+      "commits": ["34711837e3be328892b4ff161f456de816f26603"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.103.0",
-      "effectiveBump": "minor",
+      "version": "0.103.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.103.0",
+      "tag": "assistant-v0.103.1",
       "notes": [
         {
-          "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-          "subject": "feat(assistant): guard scheduled runs against session storage pressure",
+          "sha": "34711837e3be328892b4ff161f456de816f26603",
+          "subject": "fix(terminal): open full URLs across wrapped rows",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/assistant-session-capacity.md",
-          "breaking": false,
-          "note": "- Set `sessionStateMaxMiB` in `server.json` to give each project's session history more room. The Inbox warns at 75% and scheduled runs skip at 90% to leave room for active chats. Set `sessionCapacityGuard` to `false` to disable warnings and skips."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

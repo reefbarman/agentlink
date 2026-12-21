@@ -4,6 +4,7 @@
 
 ## 1.132.0
 
+- Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row.
 - Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB.
 
 ## 1.131.1
