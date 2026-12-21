@@ -38,6 +38,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | `agentlink.codexSubscriptionUsage`         | AgentLink: Show Codex Subscription Usage                   |
 | `agentlink.codexSwitchAccount`             | AgentLink: Switch Active ChatGPT/Codex Account             |
 | `agentlink.completeToolCall`               | AgentLink: Complete Tool Call                              |
+| `agentlink.configureFeedbackForwarding`    | AgentLink: Configure Assistant Feedback Forwarding         |
 | `agentlink.configureOpenAiCompatibleModel` | AgentLink: Configure OpenAI-compatible Model               |
 | `agentlink.continueToolCallInBackground`   | AgentLink: Continue Tool Call in Background                |
 | `agentlink.disableSemanticEmbeddings`      | AgentLink: Turn Off Semantic Search Embeddings             |

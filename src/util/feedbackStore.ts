@@ -815,7 +815,23 @@ export function appendFeedback(entry: FeedbackEntry): FeedbackRecord {
       `read-back verification failed (${error instanceof Error ? error.message : String(error)})`,
     );
   }
+  // Delivery is optional and never changes the result of a verified local save.
+  for (const listener of feedbackSaved) {
+    try {
+      listener(id, entry.workspace);
+    } catch {
+      // The subscriber owns reporting queue failures, never the local writer.
+    }
+  }
   return published;
+}
+
+const feedbackSaved = new Set<(id: string, projectId?: string) => void>();
+export function onFeedbackSaved(
+  listener: (id: string, projectId?: string) => void,
+) {
+  feedbackSaved.add(listener);
+  return { dispose: () => feedbackSaved.delete(listener) };
 }
 
 /**

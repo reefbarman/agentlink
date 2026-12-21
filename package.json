@@ -297,6 +297,10 @@
         "title": "AgentLink: Dock Chat Tab"
       },
       {
+        "command": "agentlink.configureFeedbackForwarding",
+        "title": "AgentLink: Configure Assistant Feedback Forwarding"
+      },
+      {
         "command": "agentlink.showWorkspaceHistory",
         "title": "AgentLink: Show Workspace History"
       },
@@ -314,6 +318,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "agentlink.configureFeedbackForwarding",
+          "when": "agentlink.feedbackAvailable"
+        }
+      ],
       "editor/title": [
         {
           "command": "agentlink.acceptDiff",

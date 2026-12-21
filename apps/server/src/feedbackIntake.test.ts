@@ -1,0 +1,405 @@
+import { randomUUID } from "node:crypto";
+import { promises as fs } from "node:fs";
+import https from "node:https";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { createAssistantServer } from "./assistantServer.js";
+import { startAssistantService } from "./assistantService.js";
+import { FEEDBACK_PATH, validateFeedbackToken } from "./feedbackIntake.js";
+import { openInboxStore } from "./inboxStore.js";
+import { parseAssistantServerConfig } from "./serverConfig.js";
+import {
+  createTestCertificate,
+  createTestPushSubscriber,
+  freePort,
+  httpsRequest,
+  plainHttpRequest,
+  sessionCookieFrom,
+} from "./testSupport.js";
+
+// Include punctuation which is allowed by the native client's credential contract.
+const TOKEN = `feedback!${"x".repeat(24)}`;
+const authorization = `Bearer ${TOKEN}`;
+const report = {
+  id: "04d89dab-952c-4188-bef5-14ca7addea78",
+  tool: "send.feedback_test-2",
+  category: "bug",
+  summary: "A simple report",
+} as const;
+
+let certificate: ReturnType<typeof createTestCertificate>;
+beforeAll(() => {
+  certificate = createTestCertificate();
+});
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const step of cleanup.splice(0).reverse()) await step();
+});
+
+async function tempDir() {
+  const directory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "feedback-intake-"),
+  );
+  cleanup.push(() => fs.rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+async function startHarness(enabled = true) {
+  const dataRoot = await tempDir();
+  const directory = path.join(dataRoot, "inbox");
+  const inbox = await openInboxStore({ directory });
+  const port = await freePort();
+  const origin = `https://localhost:${port}`;
+  const server = await createAssistantServer({
+    dataRoot,
+    publicOrigins: [origin],
+    listen: { host: "127.0.0.1", port },
+    tls: certificate,
+    ...(enabled
+      ? {
+          feedback: {
+            token: TOKEN,
+            async submit(input, now) {
+              await inbox.addFeedback(input, now);
+            },
+          },
+        }
+      : {}),
+  });
+  cleanup.push(() => server.close());
+  await server.start();
+  return {
+    directory,
+    inbox,
+    port,
+    origin,
+    submit: (
+      body: unknown = report,
+      headers: Record<string, string> = { authorization },
+    ) =>
+      httpsRequest({
+        port,
+        ca: certificate.cert,
+        method: "POST",
+        path: FEEDBACK_PATH,
+        body,
+        headers,
+      }),
+  };
+}
+
+function rawSubmit(
+  port: number,
+  body: string,
+  credential: string | string[] = authorization,
+) {
+  return new Promise<number>((resolve, reject) => {
+    const request = https.request(
+      {
+        host: "127.0.0.1",
+        port,
+        servername: "localhost",
+        ca: certificate.cert,
+        method: "POST",
+        path: FEEDBACK_PATH,
+        agent: false,
+        headers: [
+          "host",
+          `localhost:${port}`,
+          "content-type",
+          "application/json",
+          "transfer-encoding",
+          "chunked",
+          ...[credential].flat().flatMap((value) => ["authorization", value]),
+        ],
+      },
+      (response) => {
+        response.resume();
+        response.on("end", () => resolve(response.statusCode!));
+        response.on("error", reject);
+      },
+    );
+    request.on("error", reject);
+    request.end(body);
+  });
+}
+
+describe("feedback intake access", () => {
+  it("is disabled by default and accepts no cleartext connection", async () => {
+    const harness = await startHarness(false);
+    await expect(harness.submit()).resolves.toMatchObject({ status: 404 });
+    await expect(plainHttpRequest(harness.port)).rejects.toThrow();
+  });
+
+  it("rejects missing, wrong and duplicate credentials and all cookie/browser headers", async () => {
+    const { submit, port, origin, inbox } = await startHarness();
+    const invalidAuth: Record<string, string>[] = [
+      {},
+      { authorization: "Basic wrong" },
+      { authorization: "Bearer wrong" },
+    ];
+    for (const headers of invalidAuth) {
+      await expect(submit(report, headers)).resolves.toMatchObject({
+        status: 401,
+      });
+    }
+    await expect(
+      rawSubmit(port, JSON.stringify(report), [authorization, authorization]),
+    ).resolves.toBe(401);
+    for (const [name, value] of [
+      ["cookie", "anything=1"],
+      ["origin", origin],
+      ["origin", "null"],
+      ["referer", `${origin}/`],
+      ["sec-fetch-site", "same-origin"],
+      ["sec-fetch-mode", "cors"],
+    ] as const) {
+      await expect(
+        submit(report, { authorization, [name]: value }),
+      ).resolves.toMatchObject({ status: 403 });
+    }
+    expect(inbox.list()).toEqual([]);
+  });
+
+  it("keeps the Host, forged-header, preflight and normal auth checks", async () => {
+    const { submit, port, origin } = await startHarness();
+    await expect(
+      submit(report, { authorization, host: "other.invalid" }),
+    ).resolves.toMatchObject({
+      status: 421,
+      body: { error: "host_not_allowed" },
+    });
+    await expect(
+      submit(report, { authorization, "x-forwarded-proto": "https" }),
+    ).resolves.toMatchObject({
+      status: 400,
+      body: { error: "forwarded_identity_rejected" },
+    });
+    const request = (
+      method: string,
+      route: string,
+      headers: Record<string, string> = {},
+    ) =>
+      httpsRequest({
+        port,
+        ca: certificate.cert,
+        method,
+        path: route,
+        headers: { authorization, ...headers },
+      });
+    await expect(
+      request("OPTIONS", FEEDBACK_PATH, { origin }),
+    ).resolves.toMatchObject({ status: 405 });
+    await expect(request("GET", FEEDBACK_PATH)).resolves.toMatchObject({
+      status: 401,
+    });
+    await expect(request("GET", "/api/inbox")).resolves.toMatchObject({
+      status: 401,
+    });
+    await expect(request("POST", "/api/inbox/read")).resolves.toMatchObject({
+      status: 403,
+      body: { error: "origin_required" },
+    });
+    await expect(
+      request("POST", "/api/inbox/read", { origin }),
+    ).resolves.toMatchObject({ status: 401 });
+  });
+});
+
+describe("feedback intake data", () => {
+  it("requires the exact JSON fields and enforces UUID, tool, category and JS string limits", async () => {
+    const { submit, port, inbox } = await startHarness();
+    const invalid = [
+      [report],
+      null,
+      { ...report, extra: true },
+      { ...report, category: undefined },
+      { ...report, id: "04d89dab-952c-1188-bef5-14ca7addea78" },
+      { ...report, id: "04d89dab-952c-4188-7ef5-14ca7addea78" },
+      { ...report, id: report.id + "\n" },
+      { ...report, tool: "" },
+      { ...report, tool: "test/path" },
+      { ...report, tool: "test\n" },
+      { ...report, tool: "a".repeat(65) },
+      { ...report, category: "other" },
+      { ...report, summary: null },
+      { ...report, summary: " \t\n" },
+      { ...report, summary: "😺".repeat(251) },
+    ];
+    const responses = await Promise.all(invalid.map((body) => submit(body)));
+    expect(responses.map(({ status }) => status)).toEqual(
+      invalid.map(() => 400),
+    );
+    await expect(rawSubmit(port, "{malformed")).resolves.toBe(400);
+    await expect(
+      submit(report, { authorization, "content-type": "text/plain" }),
+    ).resolves.toMatchObject({ status: 415 });
+    await expect(
+      submit({ ...report, summary: "a".repeat(4096) }),
+    ).resolves.toMatchObject({ status: 413 });
+    await expect(rawSubmit(port, "a".repeat(4097))).resolves.toBe(413);
+    expect(inbox.list()).toEqual([]);
+
+    for (const category of [
+      "bug",
+      "improvement",
+      "feature_request",
+      "uncategorized",
+    ]) {
+      const id = randomUUID();
+      const result = await submit({
+        id,
+        tool: "a".repeat(64),
+        category,
+        summary: "😺".repeat(250),
+      });
+      expect(result).toMatchObject({ status: 200, body: { id } });
+      expect(result.headers["set-cookie"]).toBeUndefined();
+    }
+    expect(inbox.list()).toHaveLength(4);
+  });
+
+  it("does not acknowledge a concurrent retry until the Inbox write succeeds", async () => {
+    const { submit, directory, inbox } = await startHarness();
+    const target = path.join(directory, "inbox.json");
+    // Atomic rename cannot replace a directory. Break the real write, not the handler.
+    await fs.mkdir(target, { recursive: true });
+    const failed = await Promise.all([submit(), submit()]);
+    expect(failed.map(({ status }) => status)).toEqual([500, 500]);
+    expect(inbox.list()).toEqual([]);
+
+    await fs.rmdir(target);
+    const retry = await Promise.all([submit(), submit()]);
+    for (const response of retry) {
+      expect(response).toMatchObject({ status: 200, body: { id: report.id } });
+    }
+    expect(inbox.list()).toHaveLength(1);
+    const reopened = await openInboxStore({ directory });
+    expect(await reopened.addFeedback(report, 2)).toBe(false);
+    expect(reopened.list()).toHaveLength(1);
+  });
+});
+
+it("loads the configured token and makes feedback visible only through the owner's Inbox", async () => {
+  const root = await tempDir();
+  const port = await freePort();
+  const origin = `https://localhost:${port}`;
+  const tokenFile = path.join(root, "feedback.key");
+  await Promise.all([
+    fs.mkdir(path.join(root, "project")),
+    fs.writeFile(path.join(root, "server.crt"), certificate.cert),
+    fs.writeFile(path.join(root, "server.key"), certificate.key, {
+      mode: 0o600,
+    }),
+    fs.writeFile(tokenFile, "a".repeat(31), { mode: 0o600 }),
+  ]);
+  const config = parseAssistantServerConfig(
+    {
+      schemaVersion: 1,
+      dataRoot: "data",
+      feedbackToken: { file: "feedback.key" },
+      listen: { host: "127.0.0.1", port },
+      publicOrigins: [origin],
+      tls: { certFile: "server.crt", keyFile: "server.key" },
+      sessionCapacityGuard: false,
+      defaultModel: { providerId: "local", modelId: "fixture" },
+      providers: [
+        {
+          type: "openai-compatible",
+          id: "local",
+          baseURL: "http://127.0.0.1:9/v1",
+          noAuth: true,
+          models: [
+            {
+              id: "fixture",
+              contextWindow: 32_768,
+              maxOutputTokens: 4_096,
+              supportsToolUse: true,
+            },
+          ],
+        },
+      ],
+      projects: [{ id: "home", root: "project" }],
+    },
+    root,
+  );
+  const pushTransport = vi.fn(async () => ({ status: 201 }));
+  const start = () =>
+    startAssistantService({ config, log: () => undefined, pushTransport });
+  await expect(start()).rejects.toThrow("feedbackToken");
+  await fs.writeFile(tokenFile, `${TOKEN}\n`);
+  const service = await start();
+  cleanup.push(() => service.close());
+  const { code } = service.server.store.createPairing();
+  const request = (
+    path: string,
+    input: Pick<
+      Parameters<typeof httpsRequest>[0],
+      "method" | "body" | "headers"
+    > = {},
+  ) => httpsRequest({ port, ca: certificate.cert, path, ...input });
+  const paired = await request("/api/auth/pairings/redeem", {
+    method: "POST",
+    body: { code },
+    headers: { origin },
+  });
+  expect(paired.status).toBe(201);
+  const cookie = sessionCookieFrom(paired);
+  const subscriber = createTestPushSubscriber();
+  await expect(
+    request("/api/push/subscription", {
+      method: "PUT",
+      body: subscriber.subscription,
+      headers: { origin, cookie },
+    }),
+  ).resolves.toMatchObject({ status: 200 });
+  await expect(
+    request(FEEDBACK_PATH, {
+      method: "POST",
+      body: report,
+      headers: { cookie },
+    }),
+  ).resolves.toMatchObject({ status: 403 });
+  const summary = "Literal <b>feedback</b>, not rendered markup";
+  await expect(
+    request(FEEDBACK_PATH, {
+      method: "POST",
+      body: { ...report, summary },
+      headers: { authorization },
+    }),
+  ).resolves.toMatchObject({ status: 200, body: { id: report.id } });
+  await expect(
+    request("/api/inbox", { headers: { authorization } }),
+  ).resolves.toMatchObject({ status: 401 });
+  const inbox = await request("/api/inbox", { headers: { cookie } });
+  expect(inbox).toMatchObject({
+    status: 200,
+    body: {
+      unread: 1,
+      entries: [
+        {
+          kind: "feedback_received",
+          title: `Bug report: ${report.tool}`,
+          body: summary,
+        },
+      ],
+    },
+  });
+  expect((inbox.body as { entries: unknown[] }).entries).toHaveLength(1);
+  expect(pushTransport).not.toHaveBeenCalled();
+});
+
+it("matches the client credential length and character rules", () => {
+  expect(validateFeedbackToken("@".repeat(32))).toHaveLength(32);
+  expect(validateFeedbackToken("x".repeat(512))).toHaveLength(512);
+  for (const token of [
+    "x".repeat(31),
+    "x".repeat(513),
+    ` ${TOKEN}`,
+    `é${TOKEN}`,
+  ]) {
+    expect(() => validateFeedbackToken(token)).toThrow("feedbackToken");
+  }
+});

@@ -1,0 +1,131 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+import { tokensMatch } from "./commandWorkerProtocol.js";
+import { HttpError, sendJson } from "./httpJson.js";
+import { singleHeader } from "./requestGuard.js";
+
+export const FEEDBACK_PATH = "/api/feedback";
+// Fits even if every code unit in the allowed strings is escaped as \uXXXX.
+const MAX_BODY_BYTES = 4 * 1024;
+
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
+export interface FeedbackReport {
+  readonly id: string;
+  readonly tool: string;
+  readonly category:
+    | "bug"
+    | "improvement"
+    | "feature_request"
+    | "uncategorized";
+  readonly summary: string;
+}
+
+export interface FeedbackIntake {
+  readonly token: string;
+  /** Resolves only after the report has been durably recorded, or was a duplicate. */
+  submit(report: FeedbackReport, now: number): Promise<void>;
+}
+
+export function validateFeedbackToken(value: string): string {
+  if (value.length < 32 || value.length > 512 || /[^!-~]/u.test(value)) {
+    throw new Error(
+      "feedbackToken must be 32–512 printable ASCII characters without whitespace",
+    );
+  }
+  return value;
+}
+
+export async function handleFeedbackRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  intake: FeedbackIntake | undefined,
+  now: () => number,
+): Promise<void> {
+  if (!intake) throw new HttpError(404, "not_found");
+  if (
+    Object.keys(request.headers).some(
+      (name) =>
+        name === "cookie" ||
+        name === "origin" ||
+        name === "referer" ||
+        name.startsWith("sec-"),
+    )
+  ) {
+    throw new HttpError(403, "feedback_browser_request_rejected");
+  }
+  const authorization = request.headersDistinct.authorization;
+  const match =
+    authorization?.length === 1
+      ? /^Bearer +([^ ]+)$/iu.exec(authorization[0]!)
+      : undefined;
+  if (!tokensMatch(intake.token, match?.[1])) {
+    throw new HttpError(401, "authentication_required");
+  }
+
+  const report = await readFeedbackReport(request, response);
+  await intake.submit(report, now());
+  sendJson(response, 200, { id: report.id });
+}
+
+async function readFeedbackReport(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<FeedbackReport> {
+  const contentType = singleHeader(request.headers["content-type"]) ?? "";
+  if (!/^application\/json(\s*;|$)/iu.test(contentType)) {
+    throw new HttpError(415, "json_required");
+  }
+  const tooLarge = () => {
+    response.setHeader("connection", "close");
+    throw new HttpError(413, "body_too_large");
+  };
+  if (Number(request.headers["content-length"]) > MAX_BODY_BYTES) tooLarge();
+  let size = 0;
+  const chunks: Buffer[] = [];
+  // Keep the socket open long enough to return 413 if a chunk crosses the cap.
+  for await (const chunk of request.iterator({
+    destroyOnReturn: false,
+  }) as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) tooLarge();
+    chunks.push(chunk);
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+    );
+  } catch {
+    throw new HttpError(400, "invalid_json");
+  }
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 4
+  ) {
+    throw new HttpError(400, "invalid_feedback");
+  }
+  const { id, tool, category, summary } = value as Record<string, unknown>;
+  if (
+    typeof id !== "string" ||
+    id.length !== 36 ||
+    !UUID_V4.test(id) ||
+    typeof tool !== "string" ||
+    tool.length < 1 ||
+    tool.length > 64 ||
+    /[^a-zA-Z0-9_.-]/u.test(tool) ||
+    (category !== "bug" &&
+      category !== "improvement" &&
+      category !== "feature_request" &&
+      category !== "uncategorized") ||
+    typeof summary !== "string" ||
+    summary.length > 500 ||
+    !summary.trim()
+  ) {
+    throw new HttpError(400, "invalid_feedback");
+  }
+  return { id, tool, category, summary };
+}

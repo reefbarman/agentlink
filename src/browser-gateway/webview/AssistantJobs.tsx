@@ -168,7 +168,8 @@ export interface InboxEntry {
     | "mcp_changed"
     | "watch_changed"
     | "briefing"
-    | "job_noisy";
+    | "job_noisy"
+    | "feedback_received";
   createdAt: number;
   title: string;
   body?: string;
@@ -234,6 +235,7 @@ const INBOX_ICONS: Record<InboxEntry["kind"], string> = {
   watch_changed: "eye",
   briefing: "megaphone",
   job_noisy: "pulse",
+  feedback_received: "comment",
 };
 
 /** A watch run's outcome in words, for its history. */

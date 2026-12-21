@@ -256,6 +256,68 @@ describe("inboxEntryForTask", () => {
 });
 
 describe("openInboxStore", () => {
+  it("serializes feedback retries with other entries and keeps receipts after eviction and restart", async () => {
+    const directory = await tempDir();
+    const store = await openInboxStore({ directory, maxEntries: 2 });
+    const report = {
+      id: "990fa1d4-b6ce-4c88-a68d-70ec8a7ad0c0",
+      tool: "test.tool",
+      category: "bug",
+      summary: "Keep <mark>this</mark> as text.\nSecond line.",
+    } as const;
+    const normal = {
+      kind: "run_completed",
+      title: "Job done",
+      projectId: "home",
+    } as const;
+    const [first, , duplicate] = await Promise.all([
+      store.addFeedback(report, 1),
+      store.add(normal, 2),
+      store.addFeedback(
+        { ...report, id: report.id.toUpperCase(), summary: "Changed" },
+        3,
+      ),
+    ]);
+    expect(first).toBe(true);
+    expect(duplicate).toBe(false);
+    expect(store.list()).toMatchObject([
+      { title: "Job done" },
+      {
+        kind: "feedback_received",
+        title: "Bug report: test.tool",
+        body: report.summary,
+      },
+    ]);
+    await store.markRead("all");
+    await store.add(normal, 4);
+    expect(
+      store.list().every((entry) => entry.kind !== "feedback_received"),
+    ).toBe(true);
+    const restarted = await openInboxStore({ directory, maxEntries: 2 });
+    expect(await restarted.addFeedback(report, 5)).toBe(false);
+    expect(restarted.list()).toEqual(store.list());
+    await restarted.add(normal, 6);
+    await restarted.add(normal, 7);
+    const another = { ...report, id: "990fa1d4-b6ce-4c88-a68d-70ec8a7ad0c1" };
+    await expect(restarted.addFeedback(another, 8)).rejects.toThrow(
+      "Inbox full",
+    );
+    expect(restarted.list().map((entry) => entry.kind)).toEqual([
+      normal.kind,
+      normal.kind,
+    ]);
+    await restarted.markRead([restarted.list()[1]!.id]);
+    expect(await restarted.addFeedback(another, 9)).toBe(true);
+    await restarted.addFeedback(
+      { ...report, id: "990fa1d4-b6ce-4c88-a68d-70ec8a7ad0c2" },
+      10,
+    );
+    expect(restarted.list().map((entry) => entry.kind)).toEqual([
+      "feedback_received",
+      normal.kind,
+    ]);
+  });
+
   it("keeps one unread entry per task outcome and settles them on resume", async () => {
     const store = await openInboxStore({ directory: await tempDir() });
     const ready = inboxEntryForTask(task({ state: "ready" }))!;

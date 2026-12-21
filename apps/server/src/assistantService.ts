@@ -181,6 +181,7 @@ import {
   createRepositoryTools,
 } from "./repositoryTools.js";
 import { HttpError } from "./httpJson.js";
+import { validateFeedbackToken } from "./feedbackIntake.js";
 import { createPublisherClient } from "./publisherClient.js";
 import { writeFileAtomic } from "./atomicFile.js";
 import { takeRestoredMarker } from "./backup.js";
@@ -903,6 +904,13 @@ export async function startAssistantService(
   const { config, log } = options;
   const env = options.env ?? process.env;
   const turnLease = testTurnLease(env);
+  const feedbackToken = config.feedbackToken
+    ? validateFeedbackToken(
+        await (
+          await prepareSecret(config.feedbackToken, "feedbackToken", env)
+        )(),
+      )
+    : undefined;
   const preflight = await preflightAssistantService(config, env);
   await fs.mkdir(config.dataRoot, { recursive: true, mode: 0o700 });
   // Before anything opens a store: migrate older data, refuse newer.
@@ -2906,6 +2914,17 @@ export async function startAssistantService(
       tls,
       publicOrigins: config.publicOrigins,
       listen: config.listen,
+      ...(feedbackToken
+        ? {
+            feedback: {
+              token: feedbackToken,
+              async submit(report, now) {
+                // Inbox-only: do not use the normal chat/job push path.
+                if (await inbox.addFeedback(report, now)) assistantChanged();
+              },
+            },
+          }
+        : {}),
       handleRequest: async (request, response, auth) =>
         (await chat.handleRequest(request, response, auth)) ||
         (await jobRoutes.handleRequest(request, response, auth)) ||

@@ -39,6 +39,12 @@ Assistant saves each chat with its approvals in a separate file. Older projects 
 
 At startup, every minute and before scheduled work, the Assistant checks chat size and free disk space. The Inbox warns when a chat reaches 75% of its limit or free space falls below four times that limit. Below twice the limit in free space, scheduled and catch-up runs are skipped without replay. Manual starts and approval resumes still face the hard limit. Set `"sessionCapacityGuard": false` and restart to disable warnings and skips without changing the limit.
 
+### Optional feedback Inbox
+
+Assistant can receive new, filtered feedback from an opted-in VS Code development build. This is off by default. Put a dedicated random token (for example, 32 random bytes encoded as hex) in a private file readable by Assistant. Mount it read-only if using containers. Set `"feedbackToken": { "file": "/run/secrets/feedback-token" }` at the top level of `server.json` using the server-side path, then restart. Use an HTTPS address in `publicOrigins` and [configure forwarding in VS Code](tools.md#report-bugs-and-self-improvement-opportunities-in-development-builds). Never use a pairing code or provider key.
+
+The token can submit reports only. The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks, push notifications or triage. Remove the setting or replace the token and restart to revoke the old credential.
+
 ### Assistant installation and updates (release preview)
 
 The release installer foundation supports a local, rootful Docker Engine 28+ with Compose v2 on Linux (amd64 or arm64), or Docker Desktop on Apple Silicon. It is not a verified published installer yet: no Assistant GHCR release or clean-host drill has been confirmed. When an `assistant-vX.Y.Z` release is available, download its `install.sh` asset, review it, run the read-only `bash install.sh diagnose --origin https://HOST:8443`, then `bash install.sh install --version X.Y.Z --origin https://HOST:8443`. It uses prebuilt digest-pinned AgentLink images; no source checkout, Node or npm is needed on the destination. It explains network exposure, Docker socket access and backup limitations, asks for confirmation, and refuses existing deployments rather than overwriting them.

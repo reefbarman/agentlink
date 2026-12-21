@@ -13,6 +13,7 @@ import {
   initializeTerminalManager,
 } from "./integrations/TerminalManager.js";
 import { registerDiffViewCommands } from "./integrations/diffViewCommands.js";
+import { registerFeedbackForwarding } from "./integrations/feedbackForwarding.js";
 import { setEditCommitLogger } from "./integrations/editDurability.js";
 import { registerDiffViewContentProvider } from "./integrations/diffViewContentProvider.js";
 import { registerStandaloneInstallCommands } from "./integrations/standaloneInstallCommands.js";
@@ -1632,6 +1633,16 @@ export async function activate(
   // so they must also get the dev-mode system prompt — not just F5 sessions.
   const isDevMode =
     __DEV_BUILD__ || context.extensionMode === vscode.ExtensionMode.Development;
+  if (isDevMode) {
+    void registerFeedbackForwarding(context, projectCatalog).catch(() =>
+      log("[feedback] Forwarding unavailable; reports remain local."),
+    );
+    void vscode.commands.executeCommand(
+      "setContext",
+      "agentlink.feedbackAvailable",
+      true,
+    );
+  }
   const agentPluginStore = new AgentPluginStore({
     rootPath: path.join(os.homedir(), ".agentlink", "plugins"),
   });

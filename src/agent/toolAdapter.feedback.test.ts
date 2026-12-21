@@ -6,6 +6,10 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatchToolCall, type ToolDispatchContext } from "./toolAdapter.js";
 import { readFeedback } from "../util/feedbackStore.js";
+import {
+  startFeedbackForwarder,
+  type postFeedback,
+} from "../util/feedbackForwarder.js";
 
 const context: ToolDispatchContext = {
   approvalManager: {} as any,
@@ -38,6 +42,57 @@ afterEach(() => {
 });
 
 describe("feedback production dispatch", () => {
+  it("forwards only a verified scoped local save and never waits for the network", async () => {
+    const projectId = "project-0123456789abcdef";
+    const send = vi.fn<typeof postFeedback>().mockResolvedValue(false);
+    const worker = startFeedbackForwarder({
+      root: tmpHome,
+      projectId,
+      active: () => true,
+      warn: vi.fn(),
+      send,
+      destination: {
+        origin: "https://assistant.invalid",
+        token: "a".repeat(32),
+        queueId: "12345678-1234-4321-8123-123456789abc",
+      },
+    });
+    try {
+      await worker.flush();
+      const params = {
+        tool_name: "read_file",
+        feedback: "Missing lines in the result",
+        observed_impact: "Needed another read",
+        tool_params: "private raw input",
+      };
+      await dispatchToolCall("send_feedback", params, context);
+      const result = await dispatchToolCall("send_feedback", params, {
+        ...context,
+        projectScope: {
+          schemaVersion: 1,
+          kind: "project",
+          projectId,
+          workspaceFolderUri: "file:///tmp/project",
+          displayName: "Project",
+        },
+      });
+      const saved = JSON.parse(
+        result.content.find((item) => item.type === "text")?.text ?? "",
+      );
+      expect(saved.status).toBe("recorded");
+      await worker.flush();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0]?.[1]).toEqual({
+        id: saved.id,
+        tool: "read_file",
+        category: "uncategorized",
+        summary: "Missing lines in the result\nNeeded another read",
+      });
+      expect(readFeedback()).toHaveLength(2);
+    } finally {
+      worker.dispose();
+    }
+  });
   it("passes all impact fields through real handlers, storage and get_feedback", async () => {
     const fields = {
       observed_impact: "Task needed an extra call to locate the implementation",

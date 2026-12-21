@@ -5,7 +5,8 @@ import { evidenceFor, type TaskRun } from "./taskStore.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { writeFileAtomic } from "./atomicFile.js";
+import { syncDirectory, writeFileAtomic } from "./atomicFile.js";
+import type { FeedbackReport } from "./feedbackIntake.js";
 
 /**
  * The owner's inbox: things the Assistant did or needs while nobody was
@@ -18,6 +19,8 @@ import { writeFileAtomic } from "./atomicFile.js";
 
 /** Entries kept; the oldest read ones go first. */
 export const MAX_INBOX_ENTRIES = 500;
+const MAX_FEEDBACK_RECEIPTS = 10_000;
+const MAX_FEEDBACK_ENTRIES = 100;
 const MAX_TITLE_LENGTH = 200;
 const MAX_BODY_LENGTH = 500;
 
@@ -54,7 +57,9 @@ export type InboxEntryKind =
   /** A briefing arrived. */
   | "briefing"
   /** A job's run used far more than usual, or watches told you a lot today. */
-  | "job_noisy";
+  | "job_noisy"
+  /** A native client submitted feedback. Inbox only, never sent as push. */
+  | "feedback_received";
 
 export interface InboxEntry {
   readonly id: string;
@@ -86,6 +91,8 @@ export interface InboxStore {
    * or task is already there. Resolves to the entry added, if any.
    */
   add(entry: NewInboxEntry, now: number): Promise<InboxEntry | undefined>;
+  /** Record once by submission ID, even if the visible entry was evicted. */
+  addFeedback(report: FeedbackReport, now: number): Promise<boolean>;
   /** Mark entries read: these IDs, or every entry. Resolves to how many. */
   markRead(ids: readonly string[] | "all"): Promise<number>;
   /** Mark a run's unread entries of one kind read (it moved on). */
@@ -111,8 +118,17 @@ export interface InboxStore {
 
 interface StoredInbox {
   readonly schemaVersion: 1;
-  readonly entries: readonly InboxEntry[];
+  readonly entries: InboxEntry[];
+  /** Receipts outlive the bounded display list. No report contents are kept here. */
+  readonly feedbackIds?: readonly string[];
 }
+
+const FEEDBACK_TITLES = {
+  bug: "Bug report",
+  improvement: "Improvement",
+  feature_request: "Feature request",
+  uncategorized: "Feedback",
+} as const;
 
 /**
  * The inbox entry a run's new record calls for, if any. Runs that are
@@ -435,94 +451,156 @@ export async function openInboxStore(options: {
 }): Promise<InboxStore> {
   const maxEntries = options.maxEntries ?? MAX_INBOX_ENTRIES;
   const file = path.join(options.directory, "inbox.json");
+  const stored = await readInbox(file);
   /** Oldest first. */
-  let entries: InboxEntry[] = await readEntries(file);
+  let entries = stored.entries;
+  const feedbackIds = new Set(stored.feedbackIds);
 
-  let writes: Promise<void> = Promise.resolve();
-  const persist = () => {
-    const content: StoredInbox = { schemaVersion: 1, entries };
-    const next = writes.then(async () => {
-      await fs.mkdir(options.directory, { recursive: true, mode: 0o700 });
-      await writeFileAtomic(file, `${JSON.stringify(content)}\n`);
-    });
+  let writes: Promise<unknown> = Promise.resolve();
+  const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
+    const next = writes.then(operation);
     writes = next.catch(() => undefined);
     return next;
   };
-
-  const prune = () => {
-    while (entries.length > maxEntries) {
-      const drop = entries.findIndex((entry) => entry.read);
-      entries.splice(drop < 0 ? 0 : drop, 1);
+  let directoryReady = false;
+  const persist = async (nextEntries: InboxEntry[], feedbackId?: string) => {
+    if (!directoryReady) {
+      await fs.mkdir(options.directory, { recursive: true, mode: 0o700 });
+      // Persist the directory itself as well as the file inside it.
+      await syncDirectory(path.dirname(options.directory));
+      directoryReady = true;
     }
+    const ids = [...feedbackIds];
+    if (feedbackId !== undefined) ids.push(feedbackId);
+    const expired = ids.splice(
+      0,
+      Math.max(0, ids.length - MAX_FEEDBACK_RECEIPTS),
+    );
+    const content: StoredInbox = {
+      schemaVersion: 1,
+      entries: nextEntries,
+      ...(ids.length > 0 ? { feedbackIds: ids } : {}),
+    };
+    await writeFileAtomic(file, `${JSON.stringify(content)}\n`);
+    // Only visible/acknowledged after the entry and its receipt reach disk.
+    entries = nextEntries;
+    if (feedbackId !== undefined) feedbackIds.add(feedbackId);
+    for (const id of expired) feedbackIds.delete(id);
   };
 
-  const markWhere = async (matches: (entry: InboxEntry) => boolean) => {
-    let changed = 0;
-    entries = entries.map((entry) => {
-      if (entry.read || !matches(entry)) return entry;
-      changed += 1;
-      return { ...entry, read: true };
-    });
-    if (changed > 0) await persist();
-    return changed;
+  const prune = (next: InboxEntry[]) => {
+    while (next.length > maxEntries) {
+      const drop = next.findIndex((entry) => entry.read);
+      next.splice(drop < 0 ? 0 : drop, 1);
+    }
+    return next;
   };
+
+  const markWhere = (matches: (entry: InboxEntry) => boolean) =>
+    serialize(async () => {
+      let changed = 0;
+      const next = entries.map((entry) => {
+        if (entry.read || !matches(entry)) return entry;
+        changed += 1;
+        return { ...entry, read: true };
+      });
+      if (changed > 0) await persist(next);
+      return changed;
+    });
 
   return {
     list: () => [...entries].reverse(),
     unreadCount: () => entries.filter((entry) => !entry.read).length,
-    async add(input, now) {
-      if (input.kind === "session_capacity") {
-        const previous = entries.findIndex(
-          (entry) =>
-            !entry.read &&
-            entry.kind === input.kind &&
-            entry.capacitySource === input.capacitySource &&
-            entry.projectId === input.projectId,
-        );
-        if (previous >= 0) {
-          const entry = entries[previous]!;
-          if (entry.capacityLevel === input.capacityLevel) return undefined;
-          entries[previous] = { ...entry, read: true };
+    add(input, now) {
+      return serialize(async () => {
+        const next = [...entries];
+        if (input.kind === "session_capacity") {
+          const previous = next.findIndex(
+            (entry) =>
+              !entry.read &&
+              entry.kind === input.kind &&
+              entry.capacitySource === input.capacitySource &&
+              entry.projectId === input.projectId,
+          );
+          if (previous >= 0) {
+            const entry = next[previous]!;
+            if (entry.capacityLevel === input.capacityLevel) return undefined;
+            next[previous] = { ...entry, read: true };
+          }
         }
-      }
-      if (
-        (input.runId || input.taskId) &&
-        entries.some(
-          (entry) =>
-            !entry.read &&
-            entry.kind === input.kind &&
-            (input.runId
-              ? entry.runId === input.runId
-              : entry.taskId === input.taskId),
-        )
-      ) {
-        return undefined;
-      }
-      // One unread runaway or "needs you" notice per chat and kind.
-      if (
-        isPerChatKind(input) &&
-        entries.some(
-          (entry) =>
-            !entry.read &&
-            entry.kind === input.kind &&
-            entry.projectId === input.projectId &&
-            entry.sessionId === input.sessionId,
-        )
-      ) {
-        return undefined;
-      }
-      const entry: InboxEntry = {
-        ...input,
-        title: truncate(input.title, MAX_TITLE_LENGTH),
-        ...(input.body ? { body: truncate(input.body, MAX_BODY_LENGTH) } : {}),
-        id: randomUUID(),
-        createdAt: now,
-        read: false,
-      };
-      entries.push(entry);
-      prune();
-      await persist();
-      return entry;
+        if (
+          (input.runId || input.taskId) &&
+          next.some(
+            (entry) =>
+              !entry.read &&
+              entry.kind === input.kind &&
+              (input.runId
+                ? entry.runId === input.runId
+                : entry.taskId === input.taskId),
+          )
+        ) {
+          return undefined;
+        }
+        // One unread runaway or "needs you" notice per chat and kind.
+        if (
+          isPerChatKind(input) &&
+          next.some(
+            (entry) =>
+              !entry.read &&
+              entry.kind === input.kind &&
+              entry.projectId === input.projectId &&
+              entry.sessionId === input.sessionId,
+          )
+        ) {
+          return undefined;
+        }
+        const entry: InboxEntry = {
+          ...input,
+          title: truncate(input.title, MAX_TITLE_LENGTH),
+          ...(input.body
+            ? { body: truncate(input.body, MAX_BODY_LENGTH) }
+            : {}),
+          id: randomUUID(),
+          createdAt: now,
+          read: false,
+        };
+        next.push(entry);
+        await persist(prune(next));
+        return entry;
+      });
+    },
+    addFeedback(report, now) {
+      return serialize(async () => {
+        const id = report.id.toLowerCase();
+        if (feedbackIds.has(id)) return false;
+        const entry: InboxEntry = {
+          id: randomUUID(),
+          kind: "feedback_received",
+          projectId: "",
+          title: `${FEEDBACK_TITLES[report.category]}: ${report.tool}`,
+          body: report.summary,
+          createdAt: now,
+          read: false,
+        };
+        // A submit-only credential must never displace unread work or approvals.
+        const next = [...entries];
+        const feedback = next.filter(
+          (item) => item.kind === "feedback_received",
+        );
+        if (
+          feedback.length >= MAX_FEEDBACK_ENTRIES ||
+          next.length >= maxEntries
+        ) {
+          const drop =
+            feedback.find((item) => item.read) ??
+            feedback[0] ??
+            next.find((item) => item.read);
+          if (!drop) throw new Error("Inbox full of unread work");
+          next.splice(next.indexOf(drop), 1);
+        }
+        await persist([...next, entry], id);
+        return true;
+      });
     },
     markRead(ids) {
       if (ids === "all") return markWhere(() => true);
@@ -542,18 +620,19 @@ export async function openInboxStore(options: {
           entry.projectId === about.projectId,
       );
     },
-    async remove(about) {
-      const matches = (entry: InboxEntry) =>
-        (about.taskId !== undefined && entry.taskId === about.taskId) ||
-        (about.sessionId !== undefined &&
-          entry.sessionId === about.sessionId &&
-          (about.projectId === undefined ||
-            entry.projectId === about.projectId));
-      const before = entries.length;
-      entries = entries.filter((entry) => !matches(entry));
-      const removed = before - entries.length;
-      if (removed > 0) await persist();
-      return removed;
+    remove(about) {
+      return serialize(async () => {
+        const matches = (entry: InboxEntry) =>
+          (about.taskId !== undefined && entry.taskId === about.taskId) ||
+          (about.sessionId !== undefined &&
+            entry.sessionId === about.sessionId &&
+            (about.projectId === undefined ||
+              entry.projectId === about.projectId));
+        const next = entries.filter((entry) => !matches(entry));
+        const removed = entries.length - next.length;
+        if (removed > 0) await persist(next);
+        return removed;
+      });
     },
     async flush() {
       await writes;
@@ -561,24 +640,35 @@ export async function openInboxStore(options: {
   };
 }
 
-/** An unreadable inbox starts empty: it holds reminders, not work. */
-async function readEntries(file: string): Promise<InboxEntry[]> {
+async function readInbox(file: string): Promise<StoredInbox> {
+  const empty = (): StoredInbox => ({ schemaVersion: 1, entries: [] });
   let raw: string;
   try {
     raw = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty();
     throw error;
   }
+  let parsed: Partial<StoredInbox> | null;
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredInbox>;
-    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.entries)) {
-      return [];
-    }
-    return parsed.entries.filter(isEntry);
+    parsed = JSON.parse(raw) as Partial<StoredInbox> | null;
   } catch {
-    return [];
+    // Preserve the existing recovery behavior for an unreadable Inbox.
+    return empty();
   }
+  const ids = Array.isArray(parsed?.feedbackIds)
+    ? parsed.feedbackIds
+        .filter((id) => typeof id === "string" && id.length === 36)
+        .slice(-MAX_FEEDBACK_RECEIPTS)
+    : undefined;
+  return {
+    schemaVersion: 1,
+    entries:
+      parsed?.schemaVersion === 1 && Array.isArray(parsed.entries)
+        ? parsed.entries.filter(isEntry)
+        : [],
+    ...(ids === undefined ? {} : { feedbackIds: ids }),
+  };
 }
 
 /** The inbox entry for a failed or overdue backup. */

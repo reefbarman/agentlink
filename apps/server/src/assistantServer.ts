@@ -17,6 +17,11 @@ import {
 } from "./accessPages.js";
 import { AttemptLimiter } from "./AttemptLimiter.js";
 import {
+  FEEDBACK_PATH,
+  handleFeedbackRequest,
+  type FeedbackIntake,
+} from "./feedbackIntake.js";
+import {
   HttpError,
   optionalStringField,
   readJsonBody,
@@ -103,6 +108,8 @@ export interface CreateAssistantServerOptions {
   /** Exact `https://` origins browsers use to reach this server. */
   readonly publicOrigins: readonly string[];
   readonly listen: { readonly host: string; readonly port: number };
+  /** Submit-only authentication for native clients, separate from sessions. */
+  readonly feedback?: FeedbackIntake;
   /**
    * Authenticated application routes. Unsafe methods have already passed the
    * Host, Origin, and fetch-site checks, and the session cookie is
@@ -303,14 +310,25 @@ export async function createAssistantServer(
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
       response.setHeader(name, value);
     }
+    const feedbackPost =
+      request.method === "POST" && request.url === FEEDBACK_PATH;
     const envelope = checkRequestEnvelope(
       request.headers,
       request.method,
       policy,
     );
-    if (!envelope.ok) {
+    // Only this exact native-client route may omit Origin. Every other
+    // envelope failure (including Host and forged headers) still applies.
+    if (
+      !envelope.ok &&
+      !(feedbackPost && envelope.error === "origin_required")
+    ) {
       sendJson(response, envelope.status, { error: envelope.error });
       request.resume();
+      return;
+    }
+    if (feedbackPost) {
+      await handleFeedbackRequest(request, response, options.feedback, now);
       return;
     }
     const method = (request.method ?? "GET").toUpperCase();

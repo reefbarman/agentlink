@@ -34,6 +34,8 @@ export interface AssistantServerConfig {
   readonly listen: { readonly host: string; readonly port: number };
   readonly publicOrigins: readonly string[];
   readonly tls: AssistantServerTlsConfig;
+  /** Optional submit-only bearer credential for native feedback clients. */
+  readonly feedbackToken?: AssistantServerSecretSource;
   readonly defaultModel: AssistantServerModelReference;
   /**
    * Named model roles a client can ask for instead of an exact model, for
@@ -439,6 +441,7 @@ export function parseAssistantServerConfig(
     "listen",
     "publicOrigins",
     "tls",
+    "feedbackToken",
     "defaultModel",
     "modelRoles",
     "providers",
@@ -614,6 +617,15 @@ export function parseAssistantServerConfig(
     listen: { host: text(listen.host, "listen.host"), port: Number(port) },
     publicOrigins,
     tls: parsedTls,
+    ...(config.feedbackToken === undefined
+      ? {}
+      : {
+          feedbackToken: secretSource(
+            config.feedbackToken,
+            "feedbackToken",
+            baseDirectory,
+          ),
+        }),
     defaultModel: parsedDefaultModel,
     ...(modelRoles ? { modelRoles } : {}),
     providers,

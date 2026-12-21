@@ -64,6 +64,25 @@ const withChange = (change: (config: Record<string, unknown>) => void) => {
 };
 
 describe("parseAssistantServerConfig", () => {
+  it("opts in to feedback using only a file or systemd credential", () => {
+    const parse = (feedbackToken?: unknown) =>
+      parseAssistantServerConfig(
+        { ...validConfig(), feedbackToken },
+        "/etc/agentlink",
+      );
+    expect(parse()).not.toHaveProperty("feedbackToken");
+    expect(parse({ file: "feedback.key" }).feedbackToken).toEqual({
+      file: "/etc/agentlink/feedback.key",
+    });
+    expect(parse({ credential: "feedback-token" }).feedbackToken).toEqual({
+      credential: "feedback-token",
+    });
+    expect(() => parse("not-an-inline-secret")).toThrow("feedbackToken");
+    expect(() =>
+      parse({ file: "feedback.key", credential: "feedback-token" }),
+    ).toThrow("feedbackToken");
+  });
+
   it("leaves the session state limit to the SDK and enables the guard by default", () => {
     const config = parseAssistantServerConfig(validConfig(), "/etc/agentlink");
     expect(config).not.toHaveProperty("sessionStateMaxMiB");

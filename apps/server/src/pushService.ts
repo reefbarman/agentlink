@@ -147,7 +147,9 @@ interface StoredKeys extends VapidKeys {
   readonly createdAt: number;
 }
 
-const ENTRY_DESCRIPTIONS: Readonly<Record<InboxEntry["kind"], string>> = {
+const ENTRY_DESCRIPTIONS: Readonly<
+  Record<Exclude<InboxEntry["kind"], "feedback_received">, string>
+> = {
   run_completed: "Finished. Open the chat to see the result.",
   run_failed: "Failed. Open the chat to see what happened.",
   run_blocked: "Blocked. It needs you to sign in again or wait for limits.",
@@ -198,6 +200,9 @@ export function pushMessageForEntry(
   entry: InboxEntry,
   options: { readonly includeSummary?: boolean } = {},
 ): PushMessage {
+  if (entry.kind === "feedback_received") {
+    throw new Error("Feedback entries are Inbox-only");
+  }
   const summary = options.includeSummary
     ? entry.body?.split("\n").find((line) => line.trim())
     : undefined;
