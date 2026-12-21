@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.107.1
+
+- fix(vscode): explain feedback retries without exposing sensitive errors
+
 ## 0.107.0
 
 - Use **Mark all read** beside **Your chats** to clear unread dots across the current project without opening each chat or clearing Inbox notifications.

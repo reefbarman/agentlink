@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.134.1
+
+- fix(vscode): explain feedback retries without exposing sensitive errors
+
 ## 0.134.0
 
 - feat(assistant): mark all project chats read from the sidebar

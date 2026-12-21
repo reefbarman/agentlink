@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.136.1
+
+- Feedback forwarding now tells you why delivery is pending, such as a certificate failure or HTTP status, without displaying credentials or report contents.
+
 ## 1.136.0
 
 - feat(assistant): mark all project chats read from the sidebar
