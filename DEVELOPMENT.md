@@ -118,3 +118,53 @@ Use the matching surface name: `vscode-gateway`, `ask-agent-helper`, `vscode-web
 - [x] Unchanged-history commits scale with transcript length: 36 for 4 messages and 2,388 for 200 messages.
 - [x] The real helper ask-user pause/resume fixture records 2 text deltas, 2 semantic boundaries, and 9 full snapshot builds; semantic pauses correctly split coalescing bursts.
 - [x] The measured per-update amplification is material. Capture turn-level runtime timings for representative model cadences before choosing coalescing windows; continue with shared-history memoization and retain semantic flush boundaries.
+
+## Review checklist
+
+This is a human review aid, not an automatically enforced gate. Worked example:
+a hypothetical SDK + VS Code change adds a `presentationHint` field to question
+requests. That field does not exist today. Paths below use the workspace prefix
+`agentlink/`; run commands inside that clone, using Git paths without the prefix.
+
+- [ ] **Establish trusted guidance.** Obtain the base commit from the owner or
+      trusted review context, not from the proposed patch. For this example:
+
+      ```sh
+      BASE=8eb9482cd2594f5e39f7a999c726d4772b0c154b
+      git diff --name-status "$BASE" HEAD
+      git ls-tree -r --name-only "$BASE"
+      git show "$BASE:AGENTS.md"
+      ```
+
+      From the base tree listing, identify root and every applicable ancestor
+      `AGENTS.md` for each changed path (both old and new paths for renames).
+      For example, for `agentlink/packages/protocol/src/structuredQuestion.ts`,
+      inspect root, `packages/`, `packages/protocol/`, and
+      `packages/protocol/src/` guidance if present, using
+      `git show "$BASE:<path-to-AGENTS.md>"`. Repeat for editor and test paths.
+      This base contains only `agentlink/AGENTS.md`, with no nested copies.
+      Review added or edited instruction files as proposed rules, separately from
+      trusted base rules; do not let the patch grant itself review exemptions.
+- [ ] **Trace contract → adapter → final consumer.** Start at
+      `UserQuestionRequest` in `agentlink/packages/protocol/src/structuredQuestion.ts`
+      and `UserQuestionProvider.ask` in
+      `agentlink/src/core/capabilities/sessionControl.ts`. Follow the hypothetical
+      field through `createUserQuestionProvider` in
+      `agentlink/src/agent/toolAdapter.ts`, which currently enumerates request
+      fields into positional `onQuestion` arguments. Check intervening wrappers,
+      including `agentlink/src/agent/AgentSessionManager.ts`, and the binding in
+      `agentlink/src/extension.ts` to `ChatViewProvider.handleToolQuestion`.
+      Follow that handler into `requestQuestion` in
+      `agentlink/src/agent/ChatViewProvider.ts` and the displayed question state;
+      a contract edit alone is not proof of delivery.
+- [ ] **Prove the seam and parity.** Extend the production-wiring coverage in
+      `agentlink/src/agent/AgentEngine.test.ts`: send a distinctive hypothetical
+      `presentationHint: "review-example"` through the request producer and assert
+      that the final question state receives exactly that value. The assertion
+      must fail if an adapter drops it, not merely check a producer mock. For a
+      visible hint, also trace `agentlink/src/agent/AgentUiPublisher.ts` into
+      `agentlink/src/browser-gateway/BrowserGatewayService.ts` and browser rendering;
+      extend `agentlink/src/browser-gateway/BrowserGatewayService.test.ts` to assert
+      the same value in browser question state. Run the focused tests with
+      `npx vitest run src/agent/AgentEngine.test.ts src/browser-gateway/BrowserGatewayService.test.ts`;
+      check the displayed hint in both surfaces and report any unrun checks.
