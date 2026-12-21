@@ -101,12 +101,41 @@ function stubMatchMedia(): void {
 }
 
 describe("detectTerminalHttpLinks", () => {
+  it("opens the full URL from every soft-wrapped row but stops at a newline", async () => {
+    const terminal = new Terminal({ cols: 20 });
+    const url = "https://example.com/path/to/docs?query=abc#result";
+    const onLink = vi.fn();
+    await writeTerminal(terminal, `See ${url}\r\nnot-part-of-url`);
+    for (const row of [1, 2, 3]) {
+      const links = detectTerminalHttpLinks(
+        terminal.buffer.active,
+        row,
+        terminal.cols,
+        onLink,
+      );
+      expect(links).toHaveLength(1);
+      expect(links[0].range).toEqual({
+        start: { x: 5, y: 1 },
+        end: { x: 4 + url.length - 40, y: 3 },
+      });
+      links[0].activate(new MouseEvent("click"), links[0].text);
+      expect(onLink).toHaveBeenLastCalledWith(url);
+    }
+    expect(
+      detectTerminalHttpLinks(terminal.buffer.active, 4, terminal.cols, onLink),
+    ).toEqual([]);
+    terminal.dispose();
+  });
+
   it("finds bounded http links and trims sentence punctuation", () => {
     const onLink = vi.fn();
     const links = detectTerminalHttpLinks(
-      lineFromText(
-        "See https://example.com/path?q=1, then HTTP://example.org/docs).",
-      ),
+      {
+        getLine: () =>
+          lineFromText(
+            "See https://example.com/path?q=1, then HTTP://example.org/docs).",
+          ),
+      },
       4,
       80,
       onLink,
@@ -128,12 +157,15 @@ describe("detectTerminalHttpLinks", () => {
 
   it("maps string matches to xterm cells after wide and combined characters", () => {
     const links = detectTerminalHttpLinks(
-      bufferLine([
-        { characters: "界", width: 2 },
-        { characters: "e\u0301" },
-        { characters: " " },
-        ...[..."https://example.com"].map((characters) => ({ characters })),
-      ]),
+      {
+        getLine: () =>
+          bufferLine([
+            { characters: "界", width: 2 },
+            { characters: "e\u0301" },
+            { characters: " " },
+            ...[..."https://example.com"].map((characters) => ({ characters })),
+          ]),
+      },
       2,
       80,
       vi.fn(),
@@ -148,15 +180,18 @@ describe("detectTerminalHttpLinks", () => {
   it("rejects unsupported, embedded, malformed, and over-limit candidates", () => {
     const overLimit = `https://example.com/${"x".repeat(MAX_TERMINAL_LINK_BYTES)}`;
     const links = detectTerminalHttpLinks(
-      lineFromText(
-        [
-          "file:///etc/passwd",
-          "javascript:https://example.com/embedded",
-          "https://[invalid",
-          overLimit,
-          "https://safe.example/path_(one)",
-        ].join(" "),
-      ),
+      {
+        getLine: () =>
+          lineFromText(
+            [
+              "file:///etc/passwd",
+              "javascript:https://example.com/embedded",
+              "https://[invalid",
+              overLimit,
+              "https://safe.example/path_(one)",
+            ].join(" "),
+          ),
+      },
       1,
       20_000,
       vi.fn(),

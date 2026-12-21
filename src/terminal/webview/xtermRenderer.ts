@@ -3,7 +3,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebglAddon } from "@xterm/addon-webgl";
 import {
   Terminal,
-  type IBufferLine,
+  type IBuffer,
   type IDisposable,
   type ILink,
   type ILinkProvider,
@@ -127,6 +127,7 @@ export function terminalCursorKeySequence(
 }
 
 interface TerminalLineCell {
+  readonly row: number;
   readonly textStart: number;
   readonly textEnd: number;
   readonly column: number;
@@ -165,7 +166,8 @@ function trimTerminalLinkCandidate(candidate: string): string {
 }
 
 function terminalLineText(
-  line: IBufferLine,
+  buffer: Pick<IBuffer, "getLine">,
+  row: number,
   columns: number,
 ): {
   text: string;
@@ -173,30 +175,39 @@ function terminalLineText(
 } {
   const cells: TerminalLineCell[] = [];
   let text = "";
-  for (let column = 0; column < Math.min(line.length, columns); column += 1) {
-    const cell = line.getCell(column);
-    const width = cell?.getWidth() ?? 1;
-    if (width === 0) continue;
-    const characters = cell?.getChars() || " ";
-    const textStart = text.length;
-    text += characters;
-    cells.push({
-      textStart,
-      textEnd: text.length,
-      column,
-      width,
-    });
+  // xterm marks the continuation row, not the row that filled the terminal.
+  // Bound hover work even for a single line spanning the entire scrollback.
+  const radius = Math.ceil(MAX_TERMINAL_LINK_BYTES / Math.max(columns, 1)) + 1;
+  let first = row;
+  while (
+    first > 1 &&
+    first > row - radius &&
+    buffer.getLine(first - 1)?.isWrapped
+  ) {
+    first--;
+  }
+  for (let y = first; y <= row + radius; y++) {
+    const line = buffer.getLine(y - 1);
+    if (!line || (y > row && !line.isWrapped)) break;
+    for (let column = 0; column < Math.min(line.length, columns); column++) {
+      const cell = line.getCell(column);
+      const width = cell?.getWidth() ?? 1;
+      if (width === 0) continue;
+      const textStart = text.length;
+      text += cell?.getChars() || " ";
+      cells.push({ textStart, textEnd: text.length, row: y, column, width });
+    }
   }
   return { text, cells };
 }
 
 export function detectTerminalHttpLinks(
-  line: IBufferLine,
+  buffer: Pick<IBuffer, "getLine">,
   bufferLineNumber: number,
   columns: number,
   onLink: (url: string) => void,
 ): readonly ILink[] {
-  const { text, cells } = terminalLineText(line, columns);
+  const { text, cells } = terminalLineText(buffer, bufferLineNumber, columns);
   const links: ILink[] = [];
   HTTP_LINK_PATTERN.lastIndex = 0;
   for (const match of text.matchAll(HTTP_LINK_PATTERN)) {
@@ -226,14 +237,20 @@ export function detectTerminalHttpLinks(
     const lastCell = cells.find(
       (cell) => matchEnd > cell.textStart && matchEnd <= cell.textEnd,
     );
-    if (!firstCell || !lastCell) continue;
+    if (
+      !firstCell ||
+      !lastCell ||
+      firstCell.row > bufferLineNumber ||
+      lastCell.row < bufferLineNumber
+    )
+      continue;
     links.push({
       text: candidate,
       range: {
-        start: { x: firstCell.column + 1, y: bufferLineNumber },
+        start: { x: firstCell.column + 1, y: firstCell.row },
         end: {
           x: lastCell.column + lastCell.width,
-          y: bufferLineNumber,
+          y: lastCell.row,
         },
       },
       activate: () => onLink(candidate),
@@ -347,13 +364,8 @@ function createTerminalHttpLinkProvider(
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
-      const line = terminal.buffer.active.getLine(bufferLineNumber - 1);
-      if (!line) {
-        callback(undefined);
-        return;
-      }
       const links = detectTerminalHttpLinks(
-        line,
+        terminal.buffer.active,
         bufferLineNumber,
         terminal.cols,
         onLink,
