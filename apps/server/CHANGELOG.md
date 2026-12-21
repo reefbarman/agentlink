@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.106.0
+
+- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual.
+
 ## 0.105.0
 
 - Use **Download file** in Assistant's read-only file viewer to save a local copy of a text file. The button appears only when the entire file is shown.

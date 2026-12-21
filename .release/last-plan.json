@@ -1,254 +1,126 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "23c02f2a105b95d516fe9a69ef46d3e4741ff7a7",
-  "createdAt": "2026-12-21T06:07:07.536Z",
+  "sourceSha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
+  "createdAt": "2026-12-21T06:30:00.344Z",
   "units": {
     "vscode": {
-      "published": "1.133.0",
-      "baselineRef": "v1.133.0",
-      "reserved": "1.133.0",
-      "commits": [
-        "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-        "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-        "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-        "750fd3929bb7aa294ed33a4763c1732a14418958"
-      ],
-      "changes": [".release/changes/feedback-forwarding.md"],
+      "published": "1.134.0",
+      "baselineRef": "v1.134.0",
+      "reserved": "1.134.0",
+      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
+      "changes": [".release/changes/assistant-improvement-backlog.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.134.0",
+      "version": "1.135.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.134.0",
+      "tag": "v1.135.0",
       "notes": [
         {
-          "sha": "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-          "subject": "feat(assistant): search and read earlier chats in the current project",
-          "breaking": false
-        },
-        {
-          "sha": "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-          "subject": "feat(assistant): forward opt-in development feedback to the Inbox",
-          "breaking": false
-        },
-        {
-          "sha": "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-          "subject": "feat(assistant): pair and manage devices from settings",
-          "breaking": false
-        },
-        {
-          "sha": "750fd3929bb7aa294ed33a4763c1732a14418958",
-          "subject": "feat(assistant): download text files from the read-only viewer",
+          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
+          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-forwarding.md",
+          "file": ".release/changes/assistant-improvement-backlog.md",
           "breaking": false,
-          "note": "- VS Code development builds can opt a trusted local folder into forwarding redacted feedback summaries to the Assistant Inbox. Feedback saves locally first, retries offline submissions and uses a separate submit-only token. Repeated deliveries produce one Inbox entry."
+          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
         }
       ]
     },
     "desktop": {
-      "published": "0.131.0",
-      "baselineRef": "desktop-v0.131.0",
-      "reserved": "0.131.0",
-      "commits": [
-        "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-        "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-        "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-        "750fd3929bb7aa294ed33a4763c1732a14418958"
-      ],
-      "changes": [],
+      "published": "0.132.0",
+      "baselineRef": "desktop-v0.132.0",
+      "reserved": "0.132.0",
+      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
+      "changes": [".release/changes/assistant-improvement-backlog.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.132.0",
+      "version": "0.133.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.132.0",
+      "tag": "desktop-v0.133.0",
       "notes": [
         {
-          "sha": "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-          "subject": "feat(assistant): search and read earlier chats in the current project",
-          "breaking": false
-        },
-        {
-          "sha": "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-          "subject": "feat(assistant): forward opt-in development feedback to the Inbox",
-          "breaking": false
-        },
-        {
-          "sha": "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-          "subject": "feat(assistant): pair and manage devices from settings",
-          "breaking": false
-        },
-        {
-          "sha": "750fd3929bb7aa294ed33a4763c1732a14418958",
-          "subject": "feat(assistant): download text files from the read-only viewer",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.92.0",
-      "baselineRef": "cli-v0.92.0",
-      "reserved": "0.92.0",
-      "commits": [
-        "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-        "6ee15b8794493effe7636a6c9ceafc9a7d7464fa"
-      ],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.93.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.93.0",
-      "notes": [
-        {
-          "sha": "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-          "subject": "feat(assistant): search and read earlier chats in the current project",
-          "breaking": false
-        },
-        {
-          "sha": "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-          "subject": "feat(assistant): forward opt-in development feedback to the Inbox",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.73.0",
-      "baselineRef": "sdk-v0.73.0",
-      "reserved": "0.73.0",
-      "commits": ["f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02"],
-      "changes": [".release/changes/node-host-workspace-recall.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.74.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.74.0",
-      "notes": [
-        {
-          "sha": "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-          "subject": "feat(assistant): search and read earlier chats in the current project",
+          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
+          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/node-host-workspace-recall.md",
+          "file": ".release/changes/assistant-improvement-backlog.md",
           "breaking": false,
-          "note": "- Node hosts can opt into workspace chat search and bounded transcript excerpts over a host-authorized history source. Search results can be paged beyond the first five sessions without storing a history index on disk."
+          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
         }
       ]
     },
+    "cli": {
+      "published": "0.93.0",
+      "baselineRef": "cli-v0.93.0",
+      "reserved": "0.93.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.74.0",
+      "baselineRef": "sdk-v0.74.0",
+      "reserved": "0.74.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
     "assistant": {
-      "published": "0.104.0",
-      "baselineRef": "assistant-v0.104.0",
-      "reserved": "0.104.0",
-      "commits": [
-        "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-        "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-        "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-        "1882fc7fad8760baf28ab16440a962ca2072ebe6",
-        "750fd3929bb7aa294ed33a4763c1732a14418958",
-        "23c02f2a105b95d516fe9a69ef46d3e4741ff7a7"
-      ],
-      "changes": [
-        ".release/changes/assistant-file-download.md",
-        ".release/changes/assistant-backup-monitor.md",
-        ".release/changes/assistant-pair-device-settings.md",
-        ".release/changes/feedback-forwarding.md",
-        ".release/changes/assistant-project-chat-history.md"
-      ],
+      "published": "0.105.0",
+      "baselineRef": "assistant-v0.105.0",
+      "reserved": "0.105.0",
+      "commits": ["395eb62f14bb517036182e142e9fd47e1a9e449e"],
+      "changes": [".release/changes/assistant-improvement-backlog.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.105.0",
+      "version": "0.106.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.105.0",
+      "tag": "assistant-v0.106.0",
       "notes": [
         {
-          "sha": "f1bc4a3ea85d5305b8f7d8b24f7b41510bf20b02",
-          "subject": "feat(assistant): search and read earlier chats in the current project",
-          "breaking": false
-        },
-        {
-          "sha": "6ee15b8794493effe7636a6c9ceafc9a7d7464fa",
-          "subject": "feat(assistant): forward opt-in development feedback to the Inbox",
-          "breaking": false
-        },
-        {
-          "sha": "3423baa42ad60a4b11b5e252cccfaf77e6989c19",
-          "subject": "feat(assistant): pair and manage devices from settings",
-          "breaking": false
-        },
-        {
-          "sha": "1882fc7fad8760baf28ab16440a962ca2072ebe6",
-          "subject": "fix(assistant): stop the backup monitor on shutdown",
-          "breaking": false
-        },
-        {
-          "sha": "750fd3929bb7aa294ed33a4763c1732a14418958",
-          "subject": "feat(assistant): download text files from the read-only viewer",
-          "breaking": false
-        },
-        {
-          "sha": "23c02f2a105b95d516fe9a69ef46d3e4741ff7a7",
-          "subject": "refactor(assistant): isolate task chat tracking and delivery ordering",
+          "sha": "395eb62f14bb517036182e142e9fd47e1a9e449e",
+          "subject": "feat(assistant): collect improvement evidence and gate coding tasks on owner approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-file-download.md",
+          "file": ".release/changes/assistant-improvement-backlog.md",
           "breaking": false,
-          "note": "- Use **Download file** in Assistant's read-only file viewer to save a local copy of a text file. The button appears only when the entire file is shown."
-        },
-        {
-          "file": ".release/changes/assistant-backup-monitor.md",
-          "breaking": false,
-          "note": "- Fixed a delayed backup check that could still run after Assistant shut down during its first minute."
-        },
-        {
-          "file": ".release/changes/assistant-pair-device-settings.md",
-          "breaking": false,
-          "note": "- Pair another device or manage signed-in devices from Assistant settings without leaving your chat."
-        },
-        {
-          "file": ".release/changes/feedback-forwarding.md",
-          "breaking": false,
-          "note": "- VS Code development builds can opt a trusted local folder into forwarding redacted feedback summaries to the Assistant Inbox. Feedback saves locally first, retries offline submissions and uses a separate submit-only token. Repeated deliveries produce one Inbox entry."
-        },
-        {
-          "file": ".release/changes/assistant-project-chat-history.md",
-          "breaking": false,
-          "note": "- Ask the Assistant to find earlier conversations and scheduled reports in the same project, read relevant passages and compare findings without merging or changing the original chats."
+          "note": "- Assistant's Tasks panel now has an improvement backlog for filtered feedback and suggestions from a selected scheduled job. Review the evidence, record a decision and explicitly approve one AgentLink coding task per candidate. Publishing stays manual."
         }
       ]
     }
