@@ -98,6 +98,7 @@ import { BackgroundSessionStrip } from "../../agent/webview/components/Backgroun
 import { ModelSetupCard } from "../../agent/webview/components/ModelSetupCard";
 import { BrowserDiffViewer } from "./components/BrowserDiffViewer";
 import { BrowserFileViewer } from "./components/BrowserFileViewer";
+import { downloadTextFile } from "./downloadTextFile";
 import { LazyAgentPluginManagerPanel } from "./components/LazyAgentPluginManagerPanel";
 import { LazyMcpManagerPanel } from "./components/LazyMcpManagerPanel";
 import {
@@ -1396,23 +1397,6 @@ function buildAskAgentTranscriptMarkdown(params: {
   }
 
   return `${lines.join("\n").trimEnd()}\n`;
-}
-
-function downloadTextFile(
-  filename: string,
-  text: string,
-  mimeType = "text/markdown;charset=utf-8",
-): void {
-  const blob = new Blob([text], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
 }
 
 function safeTranscriptFilename(title: string): string {

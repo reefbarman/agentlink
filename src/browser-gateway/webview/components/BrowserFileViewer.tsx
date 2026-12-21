@@ -7,6 +7,7 @@ import {
   loadMonaco,
 } from "./browserMonacoLoader";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { downloadTextFile } from "../downloadTextFile";
 
 import type { BrowserGatewayThemeSnapshot } from "@agentlink/protocol/browser-gateway-theme";
 
@@ -206,6 +207,23 @@ export function BrowserFileViewer({
             <span class="browser-file-viewer-directory">{directory}</span>
           ) : null}
           <span class="browser-file-viewer-badge">Read-only</span>
+          {state.kind === "ready" && state.file.truncated === false && (
+            <button
+              class="icon-button"
+              type="button"
+              aria-label="Download file"
+              title="Download file"
+              onClick={() =>
+                downloadTextFile(
+                  basename(state.file.path),
+                  state.file.content,
+                  "application/octet-stream",
+                )
+              }
+            >
+              <i class="codicon codicon-cloud-download" aria-hidden="true" />
+            </button>
+          )}
           <button
             class="icon-button"
             type="button"

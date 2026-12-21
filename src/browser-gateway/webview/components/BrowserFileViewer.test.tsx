@@ -37,6 +37,7 @@ const { BrowserFileViewer } = await import("./BrowserFileViewer");
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -91,6 +92,42 @@ describe("BrowserFileViewer", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("downloads the displayed text under its basename without refetching", async () => {
+    const content = "# Café\r\n";
+    const fetchMock = stubFetch(200, {
+      path: "docs/my notes.md",
+      content,
+      truncated: false,
+    });
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:notes");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = revokeObjectURL;
+      },
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    render(
+      <BrowserFileViewer path="docs/my notes.md" onClose={() => undefined} />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Download file" }),
+    );
+    expect(click.mock.contexts[0]).toMatchObject({
+      download: "my notes.md",
+      href: "blob:notes",
+    });
+    const reader = new FileReader();
+    reader.readAsText(createObjectURL.mock.calls[0][0]);
+    await waitFor(() => expect(reader.result).toBe(content));
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:notes");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("says when only the start of a large file is shown", async () => {
     stubFetch(200, {
       path: "big.log",
@@ -102,6 +139,7 @@ describe("BrowserFileViewer", () => {
     expect(
       await screen.findByText("Showing the first 1.0 MB of 3.0 MB."),
     ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download file" })).toBeNull();
   });
 
   it("explains files it cannot show without loading the editor", async () => {
