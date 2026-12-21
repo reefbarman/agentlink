@@ -53,7 +53,9 @@ it("saves first, queues only new scoped IDs offline, and retries the same redact
   const warn = vi.fn();
   const send = vi
     .fn<typeof postFeedback>()
-    .mockRejectedValueOnce(new Error(destination.token))
+    .mockRejectedValueOnce(
+      Object.assign(new Error(destination.token), { code: "CERT_HAS_EXPIRED" }),
+    )
     .mockResolvedValueOnce(false)
     .mockResolvedValue(true);
   const options = {
@@ -79,6 +81,9 @@ it("saves first, queues only new scoped IDs offline, and retries the same redact
     category: "bug",
   };
   expect(send.mock.calls[0]?.[1]).toEqual(payload);
+  expect(warn).toHaveBeenCalledWith(
+    "Feedback delivery pending (TLS certificate or handshake). AgentLink will retry automatically.",
+  );
   expect(JSON.stringify(warn.mock.calls)).not.toContain(destination.token);
   const dir = path.join(root, destination.queueId);
   expect(fs.readdirSync(dir)).toEqual([report.id]);
@@ -205,10 +210,13 @@ it("uses verified TLS and bearer-only POST, never follows redirects, and require
       ca: cert.caCertificatePem,
     };
     const signal = AbortSignal.timeout(5000);
-    expect(
-      await postFeedback({ ...target, ca: undefined }, payload, signal),
-    ).toBe(false);
-    for (const expected of [false, false, true])
+    await expect(
+      postFeedback({ ...target, ca: undefined }, payload, signal),
+    ).rejects.toThrow();
+    await expect(postFeedback(target, payload, signal)).rejects.toThrow(
+      /^HTTP 307$/,
+    );
+    for (const expected of [false, true])
       expect(await postFeedback(target, payload, signal)).toBe(expected);
     expect(requests).toEqual(
       Array(3).fill([

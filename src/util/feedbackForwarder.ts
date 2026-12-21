@@ -33,13 +33,40 @@ export function feedbackOrigin(value: string): string | undefined {
   return undefined;
 }
 
+// Never pass through a raw error, including arbitrary provider error codes.
+function connectionFailure(error: unknown): string {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  if (typeof code === "string") {
+    if (/CERT|TLS|SSL|SELF_SIGNED|UNABLE_TO_VERIFY|ISSUER/.test(code))
+      return "TLS certificate or handshake";
+    switch (code) {
+      case "ENOTFOUND":
+      case "EAI_AGAIN":
+        return "DNS lookup";
+      case "ABORT_ERR":
+      case "ETIMEDOUT":
+        return "timeout or cancellation";
+      case "ECONNREFUSED":
+        return "connection refused";
+      case "ECONNRESET":
+        return "connection reset";
+      case "EHOSTUNREACH":
+      case "ENETUNREACH":
+        return "network unreachable";
+    }
+  }
+  return "network request";
+}
+
+class DeliveryFailure extends Error {}
+
 // No redirects, browser cookies, shared auth, or response body in errors/logs.
 export function postFeedback(
   destination: FeedbackDestination,
   payload: FeedbackPayload,
   signal: AbortSignal,
 ): Promise<boolean | "rejected"> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
     const request = https.request(
       new URL("/api/feedback", destination.origin),
@@ -59,7 +86,8 @@ export function postFeedback(
         response.on("error", () => resolve(false));
         if (response.statusCode !== 200) {
           const invalid = [400, 413, 422].includes(response.statusCode ?? 0);
-          resolve(invalid ? "rejected" : false);
+          if (invalid) resolve("rejected");
+          else reject(new DeliveryFailure(`HTTP ${response.statusCode ?? 0}`));
           response.destroy();
           return;
         }
@@ -82,7 +110,7 @@ export function postFeedback(
         response.on("close", () => resolve(false));
       },
     );
-    request.on("error", () => resolve(false));
+    request.on("error", reject);
     request.end(body);
   });
 }
@@ -150,8 +178,12 @@ export function startFeedbackForwarder(options: {
           destination,
           payload,
           signal,
-        );
-        if (result === false) throw new Error("Not acknowledged");
+        ).catch((error: unknown) => {
+          if (error instanceof DeliveryFailure) throw error;
+          throw new DeliveryFailure(connectionFailure(error));
+        });
+        if (result === false)
+          throw new DeliveryFailure("missing or invalid receipt");
         if (result === "rejected")
           options.warn(
             "Assistant rejected a feedback report. The original remains local.",
@@ -164,11 +196,14 @@ export function startFeedbackForwarder(options: {
   let addedDuringFlush = false;
   const flush = (): Promise<void> => {
     pending ??= deliver()
-      .catch(() => {
-        if (active() && !warned)
+      .catch((error: unknown) => {
+        if (active() && !warned) {
+          const reason =
+            error instanceof DeliveryFailure ? error.message : "local queue";
           options.warn(
-            "Feedback delivery pending. Check the Assistant address, certificate and submit token. AgentLink will retry automatically.",
+            `Feedback delivery pending (${reason}). AgentLink will retry automatically.`,
           );
+        }
         warned = true;
       })
       .finally(() => {
