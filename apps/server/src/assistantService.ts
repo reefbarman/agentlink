@@ -119,7 +119,6 @@ import { createPersonaTools } from "./personaTools.js";
 import { createQuietPush } from "./quietPush.js";
 import { openPushLog } from "./pushLog.js";
 import {
-  inboxEntryForBackupProblem,
   inboxEntryForChat,
   inboxEntryForCheckpointProblem,
   inboxEntryForInterruptedChat,
@@ -183,9 +182,8 @@ import {
 import { HttpError } from "./httpJson.js";
 import { validateFeedbackToken } from "./feedbackIntake.js";
 import { createPublisherClient } from "./publisherClient.js";
-import { writeFileAtomic } from "./atomicFile.js";
 import { takeRestoredMarker } from "./backup.js";
-import type { BackupStatus } from "./backupAgent.js";
+import { createBackupMonitor } from "./backupMonitor.js";
 import { backupProblem, createBackupClient } from "./backupClient.js";
 import { createBackupRoutes } from "./backupRoutes.js";
 import { createUpdaterClient } from "./updaterClient.js";
@@ -1954,60 +1952,16 @@ export async function startAssistantService(
       }
     }, 60_000);
     watchTimer.unref();
-    /**
-     * Backups: a failed or overdue backup goes to the Inbox once (the last
-     * one reported is remembered across restarts).
-     */
-    const backupAlertFile = path.join(
-      config.dataRoot,
-      "settings",
-      "backup-alert.json",
-    );
-    const backupWatchSince = Date.now();
-    let backupAlertKey = await fs
-      .readFile(backupAlertFile, "utf8")
-      .then((raw) => String((JSON.parse(raw) as { key?: unknown }).key ?? ""))
-      .catch(() => "");
-    let backupChecking = false;
-    // The last status seen: a sidecar that stopped answering still
-    // becomes "no backup for a day" once its last backup is that old.
-    let backupLastStatus: BackupStatus = {};
-    const checkBackups = async () => {
-      if (!backupClient || backupChecking) return;
-      backupChecking = true;
-      try {
-        const reached = await backupClient.status().catch(() => undefined);
-        let status: BackupStatus;
-        if (reached) {
-          backupLastStatus = reached;
-          status = reached;
-        } else {
-          const { runningSince: _running, ...known } = backupLastStatus;
-          status = known;
-        }
-        const problem = backupProblem(status, Date.now(), backupWatchSince);
-        if (!problem) return;
-        const key =
-          problem.kind === "failed"
-            ? `failed:${problem.at}`
-            : `overdue:${problem.lastSuccessAt ?? 0}`;
-        if (key === backupAlertKey) return;
-        backupAlertKey = key;
-        await fs.mkdir(path.dirname(backupAlertFile), { recursive: true });
-        await writeFileAtomic(backupAlertFile, `${JSON.stringify({ key })}\n`);
-        const projectId = config.projects[0]?.id ?? "home";
-        await addToInbox(inboxEntryForBackupProblem(problem, projectId));
-        assistantChanged();
-      } catch (error) {
-        log(`Could not check backups: ${message(error)}`);
-      } finally {
-        backupChecking = false;
-      }
-    };
-    const backupTimer = backupClient
-      ? setInterval(() => void checkBackups(), 10 * 60_000)
+    const backupMonitor = backupClient
+      ? await createBackupMonitor({
+          client: backupClient,
+          dataRoot: config.dataRoot,
+          projectId: config.projects[0]?.id ?? "home",
+          addToInbox,
+          assistantChanged: () => assistantChanged(),
+          log,
+        })
       : undefined;
-    backupTimer?.unref();
     // Signed heads of the audit log, kept in the backup store.
     if (backupClient) {
       const projectId = config.projects[0]?.id ?? "home";
@@ -2888,7 +2842,7 @@ export async function startAssistantService(
       isOwner: (auth) =>
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
-      onFinished: () => void checkBackups(),
+      onFinished: () => void backupMonitor?.check(),
       log,
     });
     const mcpRoutes = createMcpRoutes({
@@ -2951,6 +2905,7 @@ export async function startAssistantService(
       onClose: async () => {
         // Before the routes stop turns: open runs are recorded interrupted.
         if (snapshotSweep) clearInterval(snapshotSweep);
+        await backupMonitor?.close();
         await maintenance?.close();
         await jobs.close();
         await tasks?.runner.close();
@@ -2972,7 +2927,7 @@ export async function startAssistantService(
         await taskInboxWrites;
         clearInterval(watchTimer);
         await capacityScan;
-        if (backupTimer) clearInterval(backupTimer);
+
         stopWatching();
         await inbox.flush();
         quietPush.close();
@@ -3157,9 +3112,7 @@ export async function startAssistantService(
     }
     await capacity?.scan();
     await jobs.start();
-    if (backupClient) {
-      setTimeout(() => void checkBackups(), 60_000).unref();
-    }
+    backupMonitor?.start();
     if (tasks) {
       await tasks.runner.start();
       // Earlier tasks' chats stay readable: mount each clone still on disk.
