@@ -5807,6 +5807,60 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     }
   });
 
+  it("marks all Assistant chats read from the sidebar even with a search active", async () => {
+    const originalFetch = globalThis.fetch;
+    let unread = true;
+    globalThis.fetch = async (input, init) => {
+      if (
+        input === "/api/ask-agent/sessions/mark-all-read" &&
+        init?.method === "POST"
+      ) {
+        unread = false;
+        return jsonResponse({ ok: true });
+      }
+      if (input === "/api/ask-agent/sessions") {
+        return jsonResponse({
+          sessions: [
+            {
+              id: "brief",
+              title: "Morning briefing",
+              activity: unread ? "unread" : undefined,
+            },
+          ],
+        });
+      }
+      return originalFetch(input, init);
+    };
+    try {
+      render(
+        h(BrowserGatewayApp, {
+          authToken: "test-token",
+          currentInstanceId: "instance-1",
+          workspaceName: "Workspace",
+          routeByInstance: true,
+          askAgentOnly: true,
+          product: "assistant",
+        }),
+      );
+      const name = "Mark all chats in this project as read";
+      const button = await screen.findByRole("button", { name });
+      fireEvent.input(screen.getByLabelText("Search chats"), {
+        target: { value: "other" },
+      });
+      fireEvent.click(button);
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name })).toBeNull(),
+      );
+      expect(unread).toBe(false);
+      fireEvent.input(screen.getByLabelText("Search chats"), {
+        target: { value: "" },
+      });
+      screen.getByRole("button", { name: "Morning briefing" });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("draws the desktop's sidebar and view navigation inside the desktop's Assistant view", async () => {
     let applyChrome: (chrome: DesktopAssistantChrome) => void = () => {};
     const ready = vi.fn();

@@ -2424,6 +2424,17 @@ describe("Ask Agent bridge", () => {
     };
     expect(saved.titles["ws-run"]).toBe("Brief · 12 Oct, 07:30");
     expect(saved.unread).toContain("ws-run");
+
+    fake.sessions.set("ws-next", fake.sessions.get("ws-run")!);
+    await bridge.adoptSession(jobAuth, "ws-next", "Next briefing");
+    expect(bridge.activity().unread).toBe(2);
+    const result = await call("/api/ask-agent/sessions/mark-all-read", {});
+    expect(result.status).toBe(200);
+    expect(bridge.activity().unread).toBe(0);
+    expect(JSON.parse(await fs.readFile(file, "utf8")).unread).toEqual([]);
+    expect((await call("/api/ask-agent/sessions")).body.sessions).toHaveLength(
+      2,
+    );
   });
 
   it("reports a chat the owner opens, so its Inbox entries clear", async () => {

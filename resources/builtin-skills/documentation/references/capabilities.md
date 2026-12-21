@@ -29,6 +29,8 @@ Completed fenced code blocks (including Markdown and plain text) have a copy but
 
 ## Self-hosted AgentLink Assistant
 
+When chats have unread replies, select **Mark all read** beside **Your chats** to clear the unread dots for the current project, including chats hidden by search or filters. This leaves the open chat, Inbox notifications and pending approvals unchanged.
+
 The Assistant's browser app provides chats alongside Tasks, Jobs, Inbox, GitHub, MCP, Memory and Settings panels. Management panels keep their header visible while their contents scroll, support keyboard focus containment, and return focus to the opener when closed. Escape closes the topmost panel unless an operation has disabled closing.
 
 Settings separates identity/persona, time zone/quiet hours, and storage/retention. Save changes is enabled after an edit. Tasks supports search by objective, repository or branch and filters for Active, Needs you and Finished, with the most recently updated tasks first. Jobs supports search by name, instructions or project. These controls organise existing work; they do not change approval rules or stop running sessions.

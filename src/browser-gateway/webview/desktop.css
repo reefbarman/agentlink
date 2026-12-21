@@ -1136,9 +1136,23 @@
   font-size: 13px;
 }
 
+.browser-shell.browser-shell-desktop .desktop-chat-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 12px 6px;
+}
+
+.browser-shell.browser-shell-desktop .desktop-chat-heading-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .browser-shell.browser-shell-desktop .desktop-sidebar-heading {
   margin: 0;
-  padding: 0 12px 6px;
   color: #9db5b2;
   font-size: 12px;
   font-weight: 500;

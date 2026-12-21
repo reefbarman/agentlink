@@ -148,6 +148,7 @@ interface DesktopSidebarProps {
   onSelect: (sessionId: string) => void;
   onNew: () => void;
   onManage: () => void;
+  onMarkAllRead?: () => Promise<void>;
   mode?: DesktopMode;
   onModeChange?: (mode: DesktopMode) => void;
   /**
@@ -224,6 +225,7 @@ export function DesktopSidebar({
   onSelect,
   onNew,
   onManage,
+  onMarkAllRead,
   mode = "ask",
   onModeChange,
   activeView = mode,
@@ -237,6 +239,10 @@ export function DesktopSidebar({
 }: DesktopSidebarProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ChatFilter>("all");
+  const [markReadState, setMarkReadState] = useState<
+    "idle" | "pending" | "failed"
+  >("idle");
+  const hasUnread = sessions.some((session) => session.activity === "unread");
   const query = search.trim().toLocaleLowerCase();
   // Filters appear once there is more than one kind of chat to tell apart.
   const kinds = new Set(sessions.map(kindOf));
@@ -323,7 +329,33 @@ export function DesktopSidebar({
               type="search"
             />
           </label>
-          <h2 class="desktop-sidebar-heading">Your chats</h2>
+          <div class="desktop-chat-heading-row">
+            <h2 class="desktop-sidebar-heading">Your chats</h2>
+            {onMarkAllRead && hasUnread && (
+              <button
+                type="button"
+                class="desktop-chat-filter"
+                title="Mark all chats in this project as read, including filtered chats"
+                aria-label="Mark all chats in this project as read"
+                disabled={markReadState === "pending"}
+                onClick={async () => {
+                  setMarkReadState("pending");
+                  try {
+                    await onMarkAllRead();
+                    setMarkReadState("idle");
+                  } catch {
+                    setMarkReadState("failed");
+                  }
+                }}
+              >
+                <i class="codicon codicon-check-all" aria-hidden="true" /> Mark
+                all read
+              </button>
+            )}
+          </div>
+          {hasUnread && markReadState === "failed" && (
+            <div role="alert">Could not mark chats as read. Try again.</div>
+          )}
           {filtering && (
             <div
               class="desktop-chat-filters"

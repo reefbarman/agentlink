@@ -7481,6 +7481,22 @@ export function BrowserGatewayApp({
     })();
   };
 
+  async function markAllChatsRead(): Promise<void> {
+    const response = await fetch("/api/ask-agent/sessions/mark-all-read", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: "{}",
+    });
+    if (!response.ok || !(await response.json()).ok) {
+      throw new Error("Could not mark chats as read.");
+    }
+    await fetchSessions();
+  }
+
   const handleRenameSession = (sessionId: string, title: string): void => {
     void (async () => {
       const response = await fetch(
@@ -10800,6 +10816,9 @@ export function BrowserGatewayApp({
         {consumerShell && desktopSidebarOpen && !assistantDrawsSidebar && (
           <DesktopSidebar
             sessions={sessionHistory}
+            onMarkAllRead={
+              product === "assistant" ? markAllChatsRead : undefined
+            }
             currentSessionId={foreground?.sessionId ?? null}
             onSelect={handleLoadSession}
             onNew={handleNewSession}

@@ -2811,6 +2811,22 @@ export async function createAskAgentBridge(
         sendJson(response, 200, { ok: true, snapshot: publication.snapshot });
         return true;
       }
+      case "/api/ask-agent/sessions/mark-all-read": {
+        await readJsonBody(request, undefined, auth.signal);
+        // This bridge owns one project's chat flags. Don't signal chatViewed:
+        // the owner hasn't opened the chats or acknowledged Inbox entries.
+        const unread = state.unread;
+        state.unread = [];
+        try {
+          await saveState();
+        } catch (error) {
+          state.unread = [...new Set([...unread, ...state.unread])];
+          throw error;
+        }
+        await publishNow();
+        sendJson(response, 200, { ok: true });
+        return true;
+      }
       case "/api/ask-agent/session/load": {
         const { sessionId } = await readSessionId(request, auth);
         if (!sessionId || !loadChat(sessionId)) {
