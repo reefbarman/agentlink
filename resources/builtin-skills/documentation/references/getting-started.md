@@ -116,6 +116,12 @@ On Linux, Desktop differs from macOS:
 - In-app updates are macOS only. Replace the AppImage, or install the newer deb, to update.
 - On Ubuntu 23.10 and later, where AppArmor restricts unprivileged user namespaces, the AppImage starts with Chromium's renderer sandbox turned off (`--no-sandbox`), because Chromium cannot create its sandbox there and an AppImage cannot install an AppArmor profile. Desktop's windows only load its own local service and the Assistant address you configure. Use the deb, or allow unprivileged user namespaces (the same host-wide change the command sandbox needs), to keep the renderer sandbox on. The deb's profile covers Desktop itself only; the Ask Agent scratch-folder sandbox still needs the [Linux command sandbox](capabilities.md#linux-command-sandbox) check to pass.
 
+## Pair another device with AgentLink Assistant
+
+In a browser already signed in to Assistant, open **Settings → Devices → Pair another device**. A new tab shows a single-use pairing code valid for 5 minutes. On the new device, scan the QR code or open the link and confirm, or enter the six digits at `/pair` on the same Assistant server.
+
+Choose **Manage devices** to review or revoke access. You can also open `/devices` directly in a signed-in browser. These are Assistant server pages, not VS Code chat commands.
+
 ## Update notifications
 
 AgentLink checks public GitHub release metadata at most once a day in packaged builds. A quiet **Update available** indicator appears only for a newer release with published compatibility metadata for the running host. Checks never download or install anything. Choose **Install update** to download and SHA-256-verify the compatible release, then install it. AgentLink never silently restarts or reloads; that requires a separate confirmation.

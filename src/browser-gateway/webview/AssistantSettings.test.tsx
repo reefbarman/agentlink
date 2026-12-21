@@ -88,6 +88,21 @@ describe("settings form", () => {
 });
 
 describe("SettingsPanel", () => {
+  it("opens pairing separately without submitting the settings form", async () => {
+    stubFetch({ status: 200, body: {} });
+    render(<SettingsPanel onClose={() => undefined} />);
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Pair another device",
+    });
+    expect(button.form?.method).toBe("post");
+    expect(button.form?.getAttribute("action")).toBe("/devices/pair");
+    expect(button.form?.target).toBe("_blank");
+    expect(
+      screen.getByRole("link", { name: "Manage devices" }).getAttribute("href"),
+    ).toBe("/devices");
+    await screen.findByText("No changes");
+  });
+
   it("shows storage per area and how long things are kept", async () => {
     stubFetch({ status: 200, body: {} });
     render(<SettingsPanel onClose={() => undefined} />);

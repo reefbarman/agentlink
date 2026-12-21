@@ -181,7 +181,7 @@ The **MCP** panel connects remote MCP servers (streamable HTTP, such as a servic
 There are no passwords. Every device signs in with a single-use 6-digit pairing code:
 
 - **First device (or after losing all of them):** on the server machine, as the service account, run `agentlink-server pair` (in the container: `docker compose exec assistant agentlink-server pair`). It prints the code, a sign-in link with the code filled in, and a QR code of that link for a phone camera. Open the link, or the server address, and enter the code within 10 minutes. The code goes to that terminal only, never to the service log. Running `pair` again replaces the code, and it works whether or not the server is running.
-- **More devices:** on a signed-in device open `/devices` → **Pair another device**. It shows a code, link, and QR code valid for 5 minutes.
+- **More devices:** on a signed-in device open **Settings → Devices → Pair another device**. A new tab shows a single-use code, link, and QR code valid for 5 minutes. On the new device, scan the QR code or open the link and confirm, or enter the code at `/pair`. **Manage devices** opens `/devices` to review or revoke access.
 - **Staying signed in:** a session lasts 30 days, or 7 days without use. Revoking a device on `/devices` signs it out everywhere at once.
 
 ### Configuration

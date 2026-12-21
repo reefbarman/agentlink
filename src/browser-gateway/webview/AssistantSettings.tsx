@@ -408,6 +408,21 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <p>{error}</p>
         </div>
       )}
+      <section class="assistant-settings-section" aria-label="Devices">
+        <h3>Devices</h3>
+        <form
+          class="assistant-job-actions"
+          method="post"
+          action="/devices/pair"
+          target="_blank"
+          rel="noopener"
+        >
+          <button type="submit">Pair another device</button>
+          <a href="/devices" target="_blank" rel="noopener">
+            Manage devices
+          </a>
+        </form>
+      </section>
       <AssistantUpdates />
       <StorageSection />
     </Dialog>
