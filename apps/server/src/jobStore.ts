@@ -44,14 +44,18 @@ export const MAX_JOB_PROMPT_LENGTH = 20_000;
 /** Run records kept per job. */
 export const MAX_RUNS_PER_JOB = 50;
 const MODEL_KEY_PATTERN = /^[^/\s]{1,128}\/[^\s]{1,256}$/u;
+export const JOB_SESSION_MODES = ["reuse", "fresh"] as const;
+export type JobSessionMode = (typeof JOB_SESSION_MODES)[number];
 
 export interface JobFields {
   readonly name: string;
   readonly projectId: string;
-  /** The message each run sends to its new chat. */
+  /** The message sent for each run. */
   readonly prompt: string;
   readonly schedule: JobSchedule;
   readonly enabled: boolean;
+  /** Ordinary jobs default to reuse. Watches and briefings always start fresh. */
+  readonly sessionMode?: JobSessionMode;
   /** `providerId/modelId`; the project's default model when absent. */
   readonly model?: string;
   readonly reasoningEffort?: CoreReasoningEffort;
@@ -130,6 +134,10 @@ export interface JobRun {
   readonly finishedAt?: number;
   /** The run's chat. */
   readonly sessionId?: string;
+  /** On a continuing chat, replay only this run's events, even after restart. */
+  readonly sessionEventCursor?: number;
+  /** The chat mode used for this run, when recorded. */
+  readonly sessionMode?: JobSessionMode;
   readonly title?: string;
   /** The final assistant message, shortened. */
   readonly summary?: string;
@@ -196,6 +204,7 @@ export function parseJobFields(
     "prompt",
     "schedule",
     "enabled",
+    "sessionMode",
     "model",
     "reasoningEffort",
     "approvalMode",
@@ -318,7 +327,43 @@ export function parseJobFields(
   if (has("watch") && has("briefing")) {
     throw new JobInputError("job_kind_conflict");
   }
+  if (has("sessionMode")) {
+    assertJobSessionMode({
+      sessionMode: body.sessionMode,
+      watch: fields.watch,
+      briefing: fields.briefing,
+    });
+    fields.sessionMode = body.sessionMode;
+  }
   return fields as JobPatch | JobFields;
+}
+
+function isJobSessionMode(value: unknown): value is JobSessionMode {
+  return JOB_SESSION_MODES.some((mode) => mode === value);
+}
+
+/** Validate the option against the resulting kind, including after a patch. */
+export function assertJobSessionMode(fields: {
+  readonly sessionMode?: unknown;
+  readonly watch?: unknown;
+  readonly briefing?: unknown;
+}): void {
+  const { sessionMode, watch, briefing } = fields;
+  if (sessionMode === undefined) return;
+  if (!isJobSessionMode(sessionMode)) {
+    throw new JobInputError("session_mode_invalid");
+  }
+  if (watch || briefing) {
+    throw new JobInputError("session_mode_not_supported");
+  }
+}
+
+export function effectiveJobSessionMode(
+  fields: Pick<JobFields, "sessionMode" | "watch" | "briefing">,
+): JobSessionMode {
+  return fields.watch || fields.briefing
+    ? "fresh"
+    : (fields.sessionMode ?? "reuse");
 }
 
 export function isActiveRun(run: JobRun): boolean {
@@ -399,6 +444,7 @@ export async function openJobStore(options: {
     get: (jobId) => jobs.get(jobId),
     async create(fields, now) {
       if (jobs.size >= MAX_JOBS) throw new JobInputError("job_limit_reached");
+      assertJobSessionMode(fields);
       const job: JobDefinition = {
         ...fields,
         id: randomUUID(),
@@ -426,6 +472,7 @@ export async function openJobStore(options: {
         delete next.nextRunAt;
       }
       const job = next as unknown as JobDefinition;
+      assertJobSessionMode(job);
       jobs.set(jobId, job);
       await persistJobs();
       return job;
@@ -538,7 +585,8 @@ async function readRuns(file: string): Promise<JobRun[]> {
       if (
         typeof run.runId === "string" &&
         typeof run.jobId === "string" &&
-        typeof run.status === "string"
+        typeof run.status === "string" &&
+        (run.sessionMode === undefined || isJobSessionMode(run.sessionMode))
       ) {
         runs.push(run);
       }

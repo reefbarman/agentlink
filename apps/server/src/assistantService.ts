@@ -2205,7 +2205,7 @@ export async function startAssistantService(
           mcpRegistry.runRefusal(serverId, tool),
         ),
     });
-    // Each run is a new chat in its project, acting for the owner.
+    // Each run acts for the owner in the job's project.
     const jobs = createJobRunner({
       store: jobStore,
       ...(capacity ? { sessionCapacityBlocked: capacity.check } : {}),
@@ -2278,6 +2278,9 @@ export async function startAssistantService(
             bridge.followSession(auth, run.sessionId, {
               title: run.title ?? job.name,
               prompt: prompt ?? job.prompt,
+              ...(run.sessionEventCursor !== undefined
+                ? { after: run.sessionEventCursor }
+                : {}),
             });
           } else {
             void bridge.adoptSession(

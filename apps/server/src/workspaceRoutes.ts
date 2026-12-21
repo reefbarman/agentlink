@@ -175,6 +175,8 @@ export interface AssistantSessionOperations {
     sessionId: string,
   ): Promise<{
     readonly messages: readonly unknown[];
+    /** A scheduled job must not take over an owner's live conversation. */
+    readonly busy?: boolean;
     readonly model: AgentModelReference;
     readonly reasoningEffort: CoreReasoningEffort | undefined;
     readonly approvalMode: SessionApprovalMode;
@@ -690,6 +692,7 @@ export function createAssistantWorkspaceRoutes(
       );
       return {
         messages: record.messages,
+        busy: tasks.has(sessionKey(projectId, sessionId)),
         model: effectiveModel(record.selectedModel),
         reasoningEffort: record.reasoningEffort,
         approvalMode: approvalMode(projectId, sessionId),

@@ -230,6 +230,7 @@ function createFakeOperations(events: SessionEventHub) {
   }
   return {
     operations,
+    events,
     sessions,
     agents,
     interjections,
@@ -2599,6 +2600,27 @@ describe("Ask Agent bridge", () => {
     // The streamed "Checking" is replaced by the recorded reply.
     expect(JSON.stringify(last)).toContain("All done");
     expect(JSON.stringify(done.session.foreground)).not.toContain("Checking");
+
+    bridge.followSession(jobAuth, "ws-run", {
+      title: "Brief · later",
+      prompt: "Check again",
+      after: fake.events.latestSequence(
+        fake.operations.sessionKey("home", "ws-run"),
+      ),
+    });
+    fake.turn("ws-run", { type: "text.delta", text: "Today's update" });
+    await vi.waitFor(async () => {
+      const next = snapshotOf((await call("/api/ask-agent/session")).body);
+      expect(next.ui.approval).toBeNull();
+      const messages = next.session.foreground.projectedMessages;
+      expect(messages).toHaveLength(4);
+      expect(messages[1]?.blocks).toEqual(last?.blocks);
+      expect(messages.slice(2).map((message) => message.content)).toEqual([
+        "Check again",
+        "Today's update",
+      ]);
+    });
+    expect(await listed()).toHaveLength(1);
   });
 
   it("carries the Assistant's inbox status in every snapshot", async () => {

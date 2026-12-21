@@ -872,7 +872,8 @@ describe("assistant service chat-created jobs", () => {
     });
     const offered: string[][] = [];
     const toolResults: string[] = [];
-    // Proposes a job, then reports what the tool said.
+    const reports: unknown[][] = [];
+    // Propose a job, report the tool result, then answer its scheduled checks.
     const model = http.createServer((request, response) => {
       let raw = "";
       request.on("data", (chunk: Buffer) => (raw += chunk.toString()));
@@ -883,8 +884,13 @@ describe("assistant service chat-created jobs", () => {
         };
         offered.push((body.tools ?? []).map((tool) => tool.function.name));
         const last = body.messages.at(-1);
-        const delta =
-          last?.role === "tool"
+        const scheduled =
+          last?.role === "user" &&
+          JSON.stringify(last.content).includes("Brief me on today.");
+        if (scheduled) reports.push(body.messages);
+        const delta = scheduled
+          ? { content: `Scheduled report ${reports.length}` }
+          : last?.role === "tool"
             ? (toolResults.push(String(last.content)), { content: "Done." })
             : {
                 tool_calls: [
@@ -1021,6 +1027,7 @@ describe("assistant service chat-created jobs", () => {
     );
     expect(approval.detail).toContain("Project: Home (home)");
     expect(approval.detail).toContain("Brief me on today.");
+    expect(approval.detail).toContain("Session mode: reuse");
     // The chat is autonomous by default; the job still waited for the owner.
     const before = await request({ path: "/api/jobs", cookie });
     expect((before.body as { jobs: unknown[] }).jobs).toEqual([]);
@@ -1060,6 +1067,40 @@ describe("assistant service chat-created jobs", () => {
         'Created the scheduled job "Morning brief"',
       ),
     );
+    const jobPath = `/api/jobs/${jobs[0]!.id}`;
+    const runOnce = async (count: number) => {
+      await expect(
+        request({ method: "POST", path: `${jobPath}/run`, cookie }),
+      ).resolves.toMatchObject({ status: 202 });
+      return vi.waitFor(
+        async () => {
+          const { body } = await request({ path: `${jobPath}/runs`, cookie });
+          const { runs } = body as {
+            runs: Array<{ sessionId: string; status: string; summary: string }>;
+          };
+          expect(runs).toHaveLength(count);
+          expect(runs[0]).toMatchObject({
+            status: "completed",
+            summary: `Scheduled report ${count}`,
+          });
+          return runs[0]!.sessionId;
+        },
+        { timeout: 5000 },
+      );
+    };
+    const first = await runOnce(1);
+    expect(await runOnce(2)).toBe(first);
+    expect(JSON.stringify(reports[1])).toContain("Scheduled report 1");
+    await expect(
+      request({
+        method: "PATCH",
+        path: jobPath,
+        cookie,
+        body: { sessionMode: "fresh" },
+      }),
+    ).resolves.toMatchObject({ status: 200 });
+    expect(await runOnce(3)).not.toBe(first);
+    expect(JSON.stringify(reports[2])).not.toContain("Scheduled report 1");
   }, 40_000);
 });
 

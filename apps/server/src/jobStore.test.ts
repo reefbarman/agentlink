@@ -57,7 +57,14 @@ describe("job store", () => {
     expect(job).toMatchObject({ ...FIELDS, createdAt: 1_000 });
     await store.setNextRunAt(job.id, 5_000);
     await store.saveRun(run({ runId: "r1", jobId: job.id, status: "running" }));
-    await store.saveRun(run({ runId: "r1", jobId: job.id, summary: "Done" }));
+    await store.saveRun(
+      run({
+        runId: "r1",
+        jobId: job.id,
+        sessionMode: "fresh",
+        summary: "Done",
+      }),
+    );
 
     const reopened = await openJobStore({ directory });
     expect(reopened.get(job.id)).toMatchObject({ nextRunAt: 5_000 });
@@ -65,9 +72,65 @@ describe("job store", () => {
       expect.objectContaining({
         runId: "r1",
         status: "completed",
+        sessionMode: "fresh",
         summary: "Done",
       }),
     ]);
+  });
+
+  it("persists explicit session modes without filling in the default", async () => {
+    const directory = await tempDirectory();
+    const store = await openJobStore({ directory });
+    const implicit = await store.create(FIELDS, 1);
+    const fresh = await store.create({ ...FIELDS, sessionMode: "fresh" }, 1);
+    const reopened = await openJobStore({ directory });
+    expect(reopened.get(implicit.id)).not.toHaveProperty("sessionMode");
+    expect(reopened.get(fresh.id)?.sessionMode).toBe("fresh");
+    const renamed = await reopened.update(fresh.id, { name: "Renamed" }, 2);
+    expect(renamed.sessionMode).toBe("fresh");
+    await reopened.update(fresh.id, { sessionMode: "reuse" }, 3);
+    expect((await openJobStore({ directory })).get(fresh.id)?.sessionMode).toBe(
+      "reuse",
+    );
+  });
+
+  it("refuses invalid stored session modes", async () => {
+    const directory = await tempDirectory();
+    const store = await openJobStore({ directory });
+    const job = await store.create(FIELDS, 1);
+    await fs.writeFile(
+      path.join(directory, "jobs.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        jobs: [{ ...job, sessionMode: null }],
+      }),
+    );
+    await expect(openJobStore({ directory })).rejects.toThrow(/unreadable/u);
+  });
+
+  it("does not let a session mode be combined with a watch or briefing", async () => {
+    const store = await openJobStore({ directory: await tempDirectory() });
+    const watch = { url: "https://example.com/news", notifyPerDay: 3 };
+    const watched = await store.create({ ...FIELDS, watch }, 1);
+    const ordinary = await store.create({ ...FIELDS, sessionMode: "fresh" }, 1);
+    await expect(
+      store.update(watched.id, { sessionMode: "reuse" }, 2),
+    ).rejects.toThrow(new JobInputError("session_mode_not_supported"));
+    await expect(store.update(ordinary.id, { watch }, 2)).rejects.toThrow(
+      new JobInputError("session_mode_not_supported"),
+    );
+    await expect(
+      store.create(
+        {
+          ...FIELDS,
+          briefing: { sections: ["news"], topics: [], maxWords: 300 },
+          sessionMode: "fresh",
+        },
+        1,
+      ),
+    ).rejects.toThrow(new JobInputError("session_mode_not_supported"));
+    expect(store.get(watched.id)).not.toHaveProperty("sessionMode");
+    expect(store.get(ordinary.id)).not.toHaveProperty("watch");
   });
 
   it("restarts interval counting when the schedule changes", async () => {
@@ -134,6 +197,24 @@ describe("job store", () => {
     await expect(openJobStore({ directory })).rejects.toThrow(/unreadable/u);
   });
 
+  it.each([null, true, "", "Fresh", " reuse ", "anything"])(
+    "rejects sessionMode %j for both create and patch",
+    (sessionMode) => {
+      expect(() =>
+        parseJobFields(
+          { ...FIELDS, sessionMode },
+          { partial: false, defaultTimeZone: "UTC" },
+        ),
+      ).toThrow(new JobInputError("session_mode_invalid"));
+      expect(() =>
+        parseJobFields(
+          { sessionMode },
+          { partial: true, defaultTimeZone: "UTC" },
+        ),
+      ).toThrow(new JobInputError("session_mode_invalid"));
+    },
+  );
+
   it("validates job input", () => {
     const parse = (body: Record<string, unknown>) =>
       parseJobFields(body, { partial: false, defaultTimeZone: "UTC" });
@@ -167,6 +248,13 @@ describe("job store", () => {
     fails({ approvalMode: "yolo" }, "approval_mode_invalid");
     fails({ enabled: "yes" }, "enabled_invalid");
     fails({ owner: "someone" }, "job_field_unknown");
+    expect(parse({ ...body, sessionMode: "fresh" }).sessionMode).toBe("fresh");
+    expect(
+      parseJobFields(
+        { sessionMode: "reuse" },
+        { partial: true, defaultTimeZone: "UTC" },
+      ),
+    ).toEqual({ sessionMode: "reuse" });
     expect(() => parse({ name: "x" })).toThrow(
       new JobInputError("projectId_required"),
     );

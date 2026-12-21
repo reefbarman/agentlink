@@ -126,8 +126,8 @@ function createFakeOperations(
         return {
           messages: [],
           model: DEFAULT_MODEL,
-          reasoningEffort: undefined,
-          approvalMode: "ask",
+          reasoningEffort: "low",
+          approvalMode: "autonomous",
           createdAt: START,
           updatedAt: START,
           ...(pending.has(sessionId)
@@ -416,6 +416,57 @@ describe("job runner across restarts", () => {
 });
 
 describe("job runner", () => {
+  it("continues the last scheduled chat, preserving individual run results and respecting fresh runs", async () => {
+    const harness = await setup();
+    const job = await createJob(harness);
+    const run = async (index: number) => {
+      await vi.advanceTimersByTimeAsync(15 * MINUTE);
+      await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(index));
+      const turn = harness.fake.turns[index - 1]!;
+      harness.fake.endTurn(turn.sessionId, "completed", {
+        text: `Report ${index}`,
+      });
+      await harness.waitForRun(job.id, "completed");
+      return turn.sessionId;
+    };
+    const first = await run(1);
+    expect(await run(2)).toBe(first);
+    expect(harness.store.runs(job.id).map((r) => r.summary)).toEqual([
+      "Report 2",
+      "Report 1",
+    ]);
+    await harness.store.update(job.id, { sessionMode: "fresh" }, Date.now());
+    const fresh = await run(3);
+    expect(fresh).not.toBe(first);
+    expect(await run(4)).not.toBe(fresh);
+    await harness.store.update(job.id, { sessionMode: "reuse" }, Date.now());
+    const resumed = await run(5);
+    expect(resumed).not.toBe(harness.fake.turns[3]!.sessionId);
+    expect(await run(6)).toBe(resumed);
+    harness.fake.calls.readSession.mockRejectedValueOnce(
+      new HttpError(404, "session_not_found"),
+    );
+    expect(await run(7)).not.toBe(resumed);
+    await harness.store.update(job.id, { approvalMode: "ask" }, Date.now());
+    expect(await run(8)).not.toBe(harness.fake.turns[6]!.sessionId);
+    expect(harness.fake.calls.setApprovalMode).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a chat waiting on the owner without cancelling or forking it", async () => {
+    const harness = await setup({ pending: ["s1"] });
+    const job = await createJob(harness);
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
+    harness.fake.endTurn("s1", "completed");
+    await harness.waitForRun(job.id, "completed");
+    await harness.runner.runNow(job.id);
+    await harness.waitForRun(job.id, "skipped");
+    expect(harness.latestRun(job.id)?.error).toBe("session_busy");
+    expect(harness.fake.calls.createSession).toHaveBeenCalledTimes(1);
+    expect(harness.fake.calls.cancel).not.toHaveBeenCalled();
+    expect(harness.fake.turns).toHaveLength(1);
+  });
+
   it("runs a due job in a new chat as the job and records its summary", async () => {
     const harness = await setup();
     const job = await createJob(harness);

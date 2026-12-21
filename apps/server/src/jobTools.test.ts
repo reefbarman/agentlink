@@ -129,6 +129,7 @@ describe("job tools", () => {
       /First run: Tue,? 13 Oct.*07:30 \(Australia\/Sydney\)/u,
     );
     expect(text).toContain("Approvals: autonomous");
+    expect(text).toContain("Session mode: reuse");
     expect(text).toContain("Model: the project's default");
     expect(text).toContain(morning.prompt);
     // Nothing is stored until it is approved.
@@ -151,9 +152,55 @@ describe("job tools", () => {
         timeZone: "Australia/Sydney",
       },
     });
+    expect(job).not.toHaveProperty("sessionMode");
+    expect(result).toMatchObject({ displayContent: { sessionMode: "reuse" } });
     expect(String(result.modelContent)).toContain(`jobId ${job!.id}`);
+    expect(String(result.modelContent)).toContain("Session mode: reuse");
     expect(runner.jobChanged).toHaveBeenCalledWith(job!.id);
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows and applies explicit session mode changes", async () => {
+    const { store, prepare, approve, byName } = await setup();
+    const input = { ...morning, sessionMode: "fresh" };
+    expect(byName("schedule_job").validate(input).valid).toBe(true);
+    const create = await prepare("schedule_job", input);
+    expect(create).toMatchObject({
+      decision: "require_user",
+      displayContent: { text: expect.stringContaining("Session mode: fresh") },
+    });
+    const { result: created } = await approve("schedule_job", create);
+    const [job] = store.list();
+    expect(job?.sessionMode).toBe("fresh");
+    expect(created).toMatchObject({
+      modelContent: expect.stringContaining("Session mode: fresh"),
+      displayContent: { sessionMode: "fresh" },
+    });
+    await expect(
+      byName("list_jobs").executeValidated({}, {} as never),
+    ).resolves.toMatchObject({
+      modelContent: expect.stringContaining("Session mode: fresh"),
+    });
+
+    const update = await prepare("schedule_job", {
+      jobId: job!.id,
+      sessionMode: "reuse",
+    });
+    expect(update).toMatchObject({
+      decision: "require_user",
+      displayContent: {
+        text: expect.stringContaining(
+          "Session mode: fresh (start a new chat each run) → reuse",
+        ),
+      },
+    });
+    expect(store.get(job!.id)?.sessionMode).toBe("fresh");
+    const { result: changed } = await approve("schedule_job", update);
+    expect(store.get(job!.id)?.sessionMode).toBe("reuse");
+    expect(changed).toMatchObject({
+      modelContent: expect.stringContaining("Session mode: reuse"),
+      displayContent: { sessionMode: "reuse" },
+    });
   });
 
   it("never applies a change that was not prepared and approved", async () => {
@@ -172,7 +219,13 @@ describe("job tools", () => {
   });
 
   it("refuses invalid jobs with reasons the model can act on", async () => {
-    const { prepare } = await setup();
+    const { prepare, byName } = await setup();
+    const invalidMode = { ...morning, sessionMode: "Fresh" };
+    expect(byName("schedule_job").validate(invalidMode).valid).toBe(false);
+    await expect(prepare("schedule_job", invalidMode)).resolves.toEqual({
+      decision: "deny",
+      reason: 'sessionMode must be "reuse" or "fresh"',
+    });
     await expect(
       prepare("schedule_job", {
         ...morning,
@@ -339,6 +392,7 @@ describe("job tools", () => {
     expect(listed).toContain(`- Tides (jobId ${job.id})`);
     expect(listed).toContain("Project: notes");
     expect(listed).toContain("Schedule: every 90 minutes (paused)");
+    expect(listed).toContain("Session mode: reuse");
     expect(listed).toContain("Approvals: ask");
   });
 
@@ -375,6 +429,12 @@ describe("watch_page", () => {
   it("creates a watch only after the owner approves the exact card", async () => {
     const { store, runner, prepare, approve, byName } = await setup();
     expect(byName("watch_page").validate(release).valid).toBe(true);
+    const invalidWatch = { ...release, sessionMode: "reuse" };
+    expect(byName("watch_page").validate(invalidWatch).valid).toBe(false);
+    await expect(prepare("watch_page", invalidWatch)).resolves.toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("only available for ordinary jobs"),
+    });
     const approval = await prepare("watch_page", release);
     expect(approval).toMatchObject({
       decision: "require_user",
@@ -391,6 +451,9 @@ describe("watch_page", () => {
       "Tells you: at most 3 times a day; further changes go to the next briefing",
     );
     expect(text).toContain("A new stable release, not pre-releases");
+    expect(text).toContain(
+      "Session mode: fresh (start a new chat only when there is a change to judge)",
+    );
     expect(store.list()).toHaveLength(0);
 
     const { result } = await approve("watch_page", approval);
@@ -406,8 +469,15 @@ describe("watch_page", () => {
         notifyPerDay: 3,
       },
     });
+    expect(job).not.toHaveProperty("sessionMode");
     expect(runner.jobChanged).toHaveBeenCalledWith(job!.id);
     expect(String(result.modelContent)).toContain("The first check only");
+    await expect(
+      prepare("schedule_job", { jobId: job!.id, sessionMode: "reuse" }),
+    ).resolves.toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("only available for ordinary jobs"),
+    });
   });
 
   it("changes only the named watch fields, keeping the rest", async () => {
@@ -435,6 +505,16 @@ describe("watch_page", () => {
     const { store, prepare, approve, byName } = await setup();
     const input = { topics: ["games", "tech"] };
     expect(byName("schedule_briefing").validate(input).valid).toBe(true);
+    const invalidBriefing = { ...input, sessionMode: "fresh" };
+    expect(byName("schedule_briefing").validate(invalidBriefing).valid).toBe(
+      false,
+    );
+    await expect(
+      prepare("schedule_briefing", invalidBriefing),
+    ).resolves.toMatchObject({
+      decision: "deny",
+      reason: expect.stringContaining("only available for ordinary jobs"),
+    });
     const approval = await prepare("schedule_briefing", input);
     expect(approval).toMatchObject({
       decision: "require_user",
@@ -448,6 +528,7 @@ describe("watch_page", () => {
       "Sections: watch changes, news, calendar, email, your open items",
     );
     expect(text).toContain("News topics: games, tech");
+    expect(text).toContain("Session mode: fresh");
     expect(text).toContain(
       "Length: about 300 words, every item with a source link",
     );
@@ -460,6 +541,7 @@ describe("watch_page", () => {
       schedule: { kind: "daily", time: "07:00", timeZone: "Australia/Sydney" },
       briefing: { topics: ["games", "tech"], maxWords: 300 },
     });
+    expect(job).not.toHaveProperty("sessionMode");
 
     const change = await prepare("schedule_briefing", {
       jobId: job!.id,

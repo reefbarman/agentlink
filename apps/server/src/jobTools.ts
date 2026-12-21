@@ -24,13 +24,17 @@ import {
   type JobSchedule,
 } from "./jobSchedule.js";
 import {
+  JOB_SESSION_MODES,
   JobInputError,
   MAX_JOBS,
   MAX_JOB_NAME_LENGTH,
+  assertJobSessionMode,
+  effectiveJobSessionMode,
   parseJobFields,
   type JobDefinition,
   type JobFields,
   type JobPatch,
+  type JobSessionMode,
   type JobStore,
 } from "./jobStore.js";
 import { SESSION_APPROVAL_MODES } from "./SessionApprovalModes.js";
@@ -164,6 +168,10 @@ export function createJobTools(options: JobToolsOptions): JobTools {
         return "that reasoning effort is not offered for this model; omit it to use the default";
       case "approval_mode_invalid":
         return `approvalMode must be ${SESSION_APPROVAL_MODES.map((mode) => `"${mode}"`).join(" or ")}`;
+      case "session_mode_invalid":
+        return 'sessionMode must be "reuse" or "fresh"';
+      case "session_mode_not_supported":
+        return "sessionMode is only available for ordinary jobs; watches and briefings always start fresh";
       case "enabled_invalid":
         return "enabled must be true or false";
       case "job_field_unknown":
@@ -248,6 +256,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
             ? `First briefing: ${formatInstant(firstRun(fields.schedule, at), timeZoneOf(fields.schedule, options.defaultTimeZone))}`
             : "Paused: it will not arrive until it is turned on",
           `Project: ${projectName(fields.projectId)}`,
+          `Session mode: ${describeJobSessionMode(fields)}`,
           "Your notes:",
           fields.prompt,
         ]
@@ -262,6 +271,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
               ? `First check: ${formatInstant(firstRun(fields.schedule, at), timeZoneOf(fields.schedule, options.defaultTimeZone))}`
               : "Paused: it will not check until it is turned on",
             `Project: ${projectName(fields.projectId)}`,
+            `Session mode: ${describeJobSessionMode(fields)}`,
             "What matters:",
             fields.prompt,
           ]
@@ -273,6 +283,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
               ? `First run: ${formatInstant(firstRun(fields.schedule, at), timeZoneOf(fields.schedule, options.defaultTimeZone))}`
               : "Paused: it will not run until it is turned on",
             `Approvals: ${describeApprovalMode(fields.approvalMode)}`,
+            `Session mode: ${describeJobSessionMode(fields)}`,
             `Model: ${fields.model ?? "the project's default"}${fields.reasoningEffort ? `, reasoning ${fields.reasoningEffort}` : ""}`,
             "Prompt for each run:",
             fields.prompt,
@@ -314,6 +325,13 @@ export function createJobTools(options: JobToolsOptions): JobTools {
         "Approvals",
         describeApprovalMode(current.approvalMode),
         describeApprovalMode(patch.approvalMode),
+      );
+    }
+    if (patch.sessionMode !== undefined) {
+      change(
+        "Session mode",
+        describeJobSessionMode(current),
+        describeSessionMode(patch.sessionMode),
       );
     }
     if (patch.model !== undefined) {
@@ -421,6 +439,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
           partial: true,
           defaultTimeZone: options.defaultTimeZone,
         });
+        assertJobSessionMode({ ...current, ...patch });
         assertRunnable(merged(current, patch));
         const changes = describeChanges(current, patch, at);
         if (changes.length === 0) throw new JobInputError("nothing_to_change");
@@ -562,13 +581,20 @@ export function createJobTools(options: JobToolsOptions): JobTools {
           ? `Next ${job.watch ? "check" : "run"}: ${formatInstant(job.nextRunAt, timeZoneOf(job.schedule, options.defaultTimeZone))}.`
           : "Next run: not scheduled."
         : "It is paused.",
+      `Session mode: ${describeJobSessionMode(job)}.`,
       job.watch
         ? "The first check only remembers the page. After that, a change that matters goes to the owner's Inbox (up to the daily limit); others wait for the next briefing."
         : job.briefing
           ? "Each briefing is a new chat in its project and arrives in the owner's Inbox."
-          : "Each run is a new chat in its project; the owner sees results in the Inbox.",
+          : "The owner sees each run's result in the Inbox.",
     ].join("\n"),
-    displayContent: { jobId: job.id, action: verb.toLowerCase() },
+    displayContent: {
+      jobId: job.id,
+      action: verb.toLowerCase(),
+      ...(job.watch || job.briefing
+        ? {}
+        : { sessionMode: effectiveJobSessionMode(job) }),
+    },
   });
 
   /** `schedule_briefing` input as job fields (a change merges the spec). */
@@ -691,7 +717,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
   const listJobs = defineTool({
     name: "list_jobs",
     description:
-      "List the owner's scheduled jobs: id, name, project, schedule, whether it is on, next run, and the last run's outcome.",
+      "List the owner's scheduled jobs: id, name, project, schedule, whether it is on, session mode, next run, and the last run's outcome.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -734,6 +760,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
                     `  Last run: ${last.status}${last.finishedAt ? `, ${formatInstant(last.finishedAt, zone)}` : ""}`,
                   ]
                 : []),
+              `  Session mode: ${describeJobSessionMode(job)}`,
               `  Approvals: ${job.approvalMode}; model: ${job.model ?? "project default"}`,
               `  ${job.watch ? "What matters" : job.briefing ? "Notes" : "Prompt"}: ${oneLine(job.prompt, 300)}`,
             ].join("\n");
@@ -768,7 +795,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
 
   const scheduleJob = defineTool({
     name: "schedule_job",
-    description: `Create a scheduled job, or change one by passing its jobId (from list_jobs) with only the fields to change. Each run sends the prompt to a new chat in the job's project, with no one watching, and the result lands in the owner's Inbox. Write the prompt as a complete, self-contained instruction for that future chat. The owner always approves the exact job before it is saved, so propose it directly rather than asking first. Runs use the job's approval mode: "autonomous" (default) lets runs edit files and run commands without asking; "ask" pauses a run for the owner on each such action.`,
+    description: `Create a scheduled job, or change one by passing its jobId (from list_jobs) with only the fields to change. Each run sends the prompt in the job's project, with no one watching, and the result lands in the owner's Inbox. Ordinary jobs reuse their job chat when possible by default; set sessionMode to "fresh" to start a new chat each run. Write the prompt as a complete, self-contained instruction so it works even in a new chat. The owner always approves the exact job before it is saved, so propose it directly rather than asking first. Runs use the job's approval mode: "autonomous" (default) lets runs edit files and run commands without asking; "ask" pauses a run for the owner on each such action.`,
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -787,7 +814,7 @@ export function createJobTools(options: JobToolsOptions): JobTools {
           type: "string",
           minLength: 1,
           maxLength: MAX_TOOL_PROMPT_LENGTH,
-          description: "The message each run sends to its new chat",
+          description: "The message sent for each run",
         },
         schedule: scheduleSchema,
         projectId: {
@@ -799,6 +826,12 @@ export function createJobTools(options: JobToolsOptions): JobTools {
           description: "false pauses the job (default true for a new job)",
         },
         approvalMode: { type: "string", enum: [...SESSION_APPROVAL_MODES] },
+        sessionMode: {
+          type: "string",
+          enum: [...JOB_SESSION_MODES],
+          description:
+            'Ordinary jobs only. "reuse" (default for new jobs) continues in the job chat when possible; "fresh" starts a new chat each run.',
+        },
         model: {
           type: "string",
           description:
@@ -1081,6 +1114,18 @@ function describeApprovalMode(mode: string): string {
   return mode === "ask"
     ? "ask (a run pauses for you before editing files or running commands)"
     : "autonomous (runs edit files and run commands without asking; protected files and background actions still ask)";
+}
+
+function describeSessionMode(mode: JobSessionMode): string {
+  return mode === "fresh"
+    ? "fresh (start a new chat each run)"
+    : "reuse (continue in the same job chat when possible)";
+}
+
+function describeJobSessionMode(job: JobFields): string {
+  return job.watch
+    ? "fresh (start a new chat only when there is a change to judge)"
+    : describeSessionMode(effectiveJobSessionMode(job));
 }
 
 function firstRun(schedule: JobSchedule, at: number): number {

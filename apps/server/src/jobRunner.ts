@@ -13,6 +13,7 @@ import { HttpError } from "./httpJson.js";
 import { latestOccurrence, nextOccurrence } from "./jobSchedule.js";
 import {
   JobInputError,
+  effectiveJobSessionMode,
   isActiveRun,
   type JobDefinition,
   type JobRun,
@@ -24,8 +25,8 @@ import type { SessionEventHub } from "./SessionEventHub.js";
 import type { AssistantSessionOperations } from "./workspaceRoutes.js";
 
 /**
- * Runs scheduled jobs. Each run is a new chat in the job's project: the
- * runner creates the session and starts its turn through the same session
+ * Runs scheduled jobs. Each job normally continues its own chat. The
+ * runner starts each turn through the same session
  * operations as the HTTP API, acting as a job principal (the owner, with
  * the job as its device), then follows the session's events to record the
  * outcome. Runs need no browser and never widen authority: a pending
@@ -188,7 +189,9 @@ interface LiveRun {
   readonly outcome: Promise<Outcome>;
   /** Settles once the run's record is final. */
   done: Promise<void> | undefined;
-  /** The message its chat started with. */
+  /** Only cancel a turn this run actually started or recovered. */
+  ownsTurn?: boolean;
+  /** The message this run sent. */
   prompt?: string;
   /** Model use so far. */
   usage?: JobRunUsage;
@@ -342,6 +345,46 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
     }
   };
 
+  // Only the last chat belonging to this job is eligible. Never search older
+  // chats after a deletion, project move or deliberate fresh run.
+  const previousChat = async (
+    entry: LiveRun,
+    model: AgentModelReference | undefined,
+    effort: CoreReasoningEffort | undefined,
+  ) => {
+    const { job, auth } = entry;
+    if (effectiveJobSessionMode(job) === "fresh") return;
+    const last = store.runs(job.id).find((run) => run.sessionId);
+    if (
+      !last?.sessionId ||
+      last.projectId !== job.projectId ||
+      last.sessionMode === "fresh" ||
+      last.watch ||
+      last.briefing
+    )
+      return;
+    const chat = await operations
+      .readSession(auth, job.projectId, last.sessionId)
+      .catch((error: unknown) => {
+        if (errorCode(error) === "session_not_found") return undefined;
+        throw error;
+      });
+    if (!chat) return;
+    if (chat.busy || chat.pendingApproval)
+      throw new HttpError(409, "session_busy");
+    // Don't change the owner's chat settings or carry context across an
+    // approval boundary. A different configuration starts a new thread.
+    if (
+      chat.approvalMode !== job.approvalMode ||
+      chat.reasoningEffort !== effort ||
+      (model &&
+        (chat.model.providerId !== model.providerId ||
+          chat.model.modelId !== model.modelId))
+    )
+      return;
+    return last.sessionId;
+  };
+
   /**
    * Run a queued entry, or follow `resumed`: a run a previous process left
    * waiting for an approval, whose turn is still suspended.
@@ -403,30 +446,49 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             ? undefined
             : options.projectDefaults?.(job.projectId).reasoningEffort);
         assertNotStopping(entry);
-        ({ sessionId } = await operations.createSession(
-          auth,
-          job.projectId,
-          model,
-          reasoningEffort,
-        ));
-        await save(entry, { sessionId });
-        // A new chat starts autonomous; never wider than the job asks.
-        if (job.approvalMode === "ask") {
-          await operations.setApprovalMode(
+        sessionId = await previousChat(entry, model, reasoningEffort);
+        const sessionEventCursor = sessionId
+          ? options.events.latestSequence(
+              operations.sessionKey(job.projectId, sessionId),
+            )
+          : undefined;
+        assertNotStopping(entry);
+        if (!sessionId) {
+          ({ sessionId } = await operations.createSession(
             auth,
             job.projectId,
-            sessionId,
-            "ask",
-          );
+            model,
+            reasoningEffort,
+          ));
+          if (job.approvalMode === "ask") {
+            await operations.setApprovalMode(
+              auth,
+              job.projectId,
+              sessionId,
+              "ask",
+            );
+          }
         }
+        await save(entry, {
+          sessionId,
+          sessionMode: effectiveJobSessionMode(job),
+          ...(sessionEventCursor !== undefined ? { sessionEventCursor } : {}),
+        });
       }
       if (!final && sessionId) {
         final = await followTurn(entry, sessionId, prompt, resumed);
       }
     } catch (error) {
+      const code = errorCode(error);
       final = entry.stopping
         ? { status: entry.stopping.status, error: entry.stopping.reason }
-        : { status: "failed", error: errorCode(error) };
+        : code === "session_busy" || code === "interaction_pending"
+          ? {
+              status: "skipped",
+              error: "session_busy",
+              errorDetail: "The job's chat is busy or waiting for approval.",
+            }
+          : { status: "failed", error: code };
     }
     await settle(entry, final ?? { status: "failed", error: "run_failed" });
   };
@@ -457,11 +519,21 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       assertNotStopping(entry);
 
       const sessionKey = operations.sessionKey(job.projectId, sessionId);
+      entry.ownsTurn = !!resumed;
       let result: TurnResult | undefined;
       const subscription = options.events.subscribe(
         sessionKey,
         options.events.latestSequence(sessionKey),
         ({ event }) => {
+          if (!entry.ownsTurn) {
+            if (
+              event.kind !== "task" ||
+              event.state !== "started" ||
+              event.actor.deviceId !== auth.session.deviceId
+            )
+              return;
+            entry.ownsTurn = true;
+          }
           if (event.kind === "turn") {
             if ("result" in event.event) result = event.event.result;
             if (event.event.type === "usage.updated" && event.event.usage) {
@@ -489,6 +561,8 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             }
             return;
           }
+          if (event.state === "failed" || event.status !== "suspended")
+            entry.ownsTurn = false;
           if (event.state === "failed") {
             entry.finish({ status: "failed", error: event.error });
             return;
@@ -524,7 +598,11 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       } else {
         await operations.startTurn(auth, job.projectId, sessionId, prompt);
         // Stopped while the turn was starting: its cancel came too early.
-        if (entry.stopping && entry.stopping.reason !== "server_stopped") {
+        if (
+          entry.ownsTurn &&
+          entry.stopping &&
+          entry.stopping.reason !== "server_stopped"
+        ) {
           await operations
             .cancel(auth, job.projectId, sessionId)
             .catch(() => undefined);
@@ -610,7 +688,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       }
       const sessionId = entry.run.sessionId;
       // Closing: the routes stop every turn themselves.
-      if (sessionId && reason !== "server_stopped") {
+      if (sessionId && entry.ownsTurn && reason !== "server_stopped") {
         await operations
           .cancel(entry.auth, entry.job.projectId, sessionId)
           .catch(() => undefined);

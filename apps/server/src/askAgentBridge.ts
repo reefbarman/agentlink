@@ -302,7 +302,11 @@ export interface AskAgentBridge {
   followSession(
     auth: AssistantServerAuth,
     workspaceSessionId: string,
-    run: { readonly title: string; readonly prompt: string },
+    run: {
+      readonly title: string;
+      readonly prompt: string;
+      readonly after?: number;
+    },
   ): void;
   /** Make a chat the open one, for links from the inbox or jobs. */
   openSession(auth: AssistantServerAuth, sessionId: string): Promise<boolean>;
@@ -2458,6 +2462,7 @@ export async function createAskAgentBridge(
       readonly title: string;
       readonly prompt: string;
       readonly history?: BrowserGatewayAskAgentPersistedSession;
+      readonly after?: number;
     },
   ) => {
     const at = now();
@@ -2482,6 +2487,14 @@ export async function createAskAgentBridge(
           nextMessageSequence: 1,
         };
     store.upsertSession(session);
+    if (run.history && run.prompt) {
+      store.appendSessionMessage(workspaceSessionId, {
+        role: "user",
+        content: run.prompt,
+        blocks: [{ type: "text", text: run.prompt }],
+        now: at,
+      });
+    }
     const message = store.startAssistantMessage({
       now: at,
       sessionId: workspaceSessionId,
@@ -2540,8 +2553,8 @@ export async function createAskAgentBridge(
       projectOf(workspaceSessionId),
       workspaceSessionId,
     );
-    // From the start: events before this call belong to the run too.
-    const subscription = options.events.subscribe(key, 0, onEvent);
+    // A continuing schedule already has older turns in its transcript.
+    const subscription = options.events.subscribe(key, run.after ?? 0, onEvent);
     entry.subscription = subscription;
     if (!subscription.reset) {
       for (const event of subscription.replay) onEvent(event);
@@ -2956,14 +2969,14 @@ export async function createAskAgentBridge(
         state.scheduled.push(workspaceSessionId);
       }
       void saveState().catch(() => undefined);
-      if (!linked) {
+      if (!linked && run.after === undefined) {
         followRun(workspaceSessionId, {
           title: state.titles[workspaceSessionId]!,
           prompt: run.prompt,
         });
         return;
       }
-      // A task's chat: its history stays, and its new work streams below.
+      // Keep previous turns visible while the new work streams below them.
       pendingFollows.add(workspaceSessionId);
       void (async () => {
         const history = await readHistorySession(
@@ -2975,7 +2988,8 @@ export async function createAskAgentBridge(
         if (!pendingFollows.delete(workspaceSessionId) || closed) return;
         followRun(workspaceSessionId, {
           title: state.titles[workspaceSessionId]!,
-          prompt: history ? "" : run.prompt,
+          prompt: linked && history ? "" : run.prompt,
+          ...(run.after !== undefined ? { after: run.after } : {}),
           ...(history ? { history } : {}),
         });
       })();

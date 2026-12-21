@@ -291,6 +291,12 @@ The agent can also edit files in a folder granted for commands, without running 
 
 `present_files` still works only in the scratch folder.
 
+## Assistant scheduled jobs
+
+In an Assistant project chat, ask to schedule a check or change an existing one. `schedule_job` uses one chat per job by default (`sessionMode: "reuse"`), including for existing jobs and **Run now**. Follow-ups in that chat become part of the context for later runs. Ask “Start a fresh chat every time you run my feature check” (`sessionMode: "fresh"`) to keep runs independent, or “Keep my feature checks in one chat again” to switch back. `list_jobs` shows the mode. Changes need your approval.
+
+Earlier separate chats are not merged. A deleted chat or incompatible project, model, reasoning or approval settings start a new thread. A busy chat or one waiting on an approval skips that occurrence. Page watches and briefings keep separate chats.
+
 ## Work with people and the session
 
 - `ask_user` asks structured questions. Host-authenticated human answers in VS Code and mirrored browser workspace chat can inform Guardian review of the matching session. The host binds the literal question, options, answer and note to its request and tool call; agent-authored question text is context, not independent human instructions. Coordinator replies, relays to another session and arbitrary tool output cannot create human authority. Rules, risk review and approvals remain in force. While a question card is open, **Chat input** sets it aside so the composer works as the normal chat input (for example to run `/mcp`); the question stays pending with its selections and draft kept, and **Back to question** returns to it. The CLI uses the same `ask_user` schema, checks and result, including `modeSwitch` (an answer mapped to a mode switches without a second card and the result has `modeSwitched`), but no answer attachments. A background agent's question goes straight to the user, since there is no coordinator to answer first, and has no `modeSwitch`. The Assistant offers no `ask_user`; it reaches its owner through approval cards and messages.
