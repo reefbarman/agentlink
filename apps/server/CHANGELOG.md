@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.104.0
+
+- The Jobs editor now shows whether a scheduled prompt continues in the job’s chat or starts a new chat each run.
+- Assistant now saves chats separately, so a project's accumulated history no longer stops new scheduled jobs. The size limit applies to each chat. Low disk space can still pause scheduled runs. Back up before upgrading: the first access migrates existing chats and approvals, and rolling back requires the pre-upgrade data.
+- Scheduled jobs now keep their updates and your follow-ups in one chat per job, including existing schedules. Ask the Assistant to start a fresh chat on every run if you prefer. Page watches and briefings still use separate chats.
+
 ## 0.103.1
 
 - fix(terminal): open full URLs across wrapped rows

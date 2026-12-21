@@ -1,76 +1,95 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "34711837e3be328892b4ff161f456de816f26603",
-  "createdAt": "2026-12-21T04:51:39.262Z",
+  "sourceSha": "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5",
+  "createdAt": "2026-12-21T05:22:31.150Z",
   "units": {
     "vscode": {
-      "published": "1.131.1",
-      "baselineRef": "v1.131.1",
+      "published": "1.132.0",
+      "baselineRef": "v1.132.0",
       "reserved": "1.132.0",
       "commits": [
-        "59c4f42508e13fdedf8048af5328e5d36b51b094",
-        "34711837e3be328892b4ff161f456de816f26603"
+        "03293913e6db00b48abbcdd3e532de1c59564e90",
+        "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+        "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5"
       ],
-      "changes": [".release/changes/terminal-wrapped-links.md"],
+      "changes": [".release/changes/per-session-file-storage.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.132.0",
+      "version": "1.133.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.132.0",
-      "pendingBump": "minor",
+      "tag": "v1.133.0",
       "notes": [
         {
-          "sha": "59c4f42508e13fdedf8048af5328e5d36b51b094",
-          "subject": "feat(assistant): guard scheduled runs against session storage pressure",
+          "sha": "03293913e6db00b48abbcdd3e532de1c59564e90",
+          "subject": "feat(assistant): store each chat and its approvals in a separate snapshot",
           "breaking": false
         },
         {
-          "sha": "34711837e3be328892b4ff161f456de816f26603",
-          "subject": "fix(terminal): open full URLs across wrapped rows",
+          "sha": "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+          "subject": "feat(assistant): keep scheduled updates in one chat per job by default",
+          "breaking": false
+        },
+        {
+          "sha": "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5",
+          "subject": "fix(assistant): keep old run chats private and separate live updates from history",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-wrapped-links.md",
+          "file": ".release/changes/per-session-file-storage.md",
           "breaking": false,
-          "note": "- Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row."
+          "note": "- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default."
         }
       ]
     },
     "desktop": {
-      "published": "0.130.0",
-      "baselineRef": "desktop-v0.130.0",
-      "reserved": "0.130.0",
-      "commits": ["34711837e3be328892b4ff161f456de816f26603"],
-      "changes": [".release/changes/terminal-wrapped-links.md"],
+      "published": "0.130.1",
+      "baselineRef": "desktop-v0.130.1",
+      "reserved": "0.130.1",
+      "commits": [
+        "03293913e6db00b48abbcdd3e532de1c59564e90",
+        "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+        "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5"
+      ],
+      "changes": [".release/changes/per-session-file-storage.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.130.1",
-      "effectiveBump": "patch",
+      "version": "0.131.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.130.1",
+      "tag": "desktop-v0.131.0",
       "notes": [
         {
-          "sha": "34711837e3be328892b4ff161f456de816f26603",
-          "subject": "fix(terminal): open full URLs across wrapped rows",
+          "sha": "03293913e6db00b48abbcdd3e532de1c59564e90",
+          "subject": "feat(assistant): store each chat and its approvals in a separate snapshot",
+          "breaking": false
+        },
+        {
+          "sha": "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+          "subject": "feat(assistant): keep scheduled updates in one chat per job by default",
+          "breaking": false
+        },
+        {
+          "sha": "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5",
+          "subject": "fix(assistant): keep old run chats private and separate live updates from history",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-wrapped-links.md",
+          "file": ".release/changes/per-session-file-storage.md",
           "breaking": false,
-          "note": "- Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row."
+          "note": "- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default."
         }
       ]
     },
@@ -78,54 +97,122 @@
       "published": "0.91.0",
       "baselineRef": "cli-v0.91.0",
       "reserved": "0.91.0",
-      "commits": [],
-      "changes": [],
+      "commits": ["03293913e6db00b48abbcdd3e532de1c59564e90"],
+      "changes": [".release/changes/per-session-file-storage.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "minor",
+      "status": "release",
+      "version": "0.92.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.92.0",
+      "notes": [
+        {
+          "sha": "03293913e6db00b48abbcdd3e532de1c59564e90",
+          "subject": "feat(assistant): store each chat and its approvals in a separate snapshot",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/per-session-file-storage.md",
+          "breaking": false,
+          "note": "- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default."
+        }
+      ]
     },
     "sdk": {
       "published": "0.72.0",
       "baselineRef": "sdk-v0.72.0",
       "reserved": "0.72.0",
-      "commits": [],
-      "changes": [],
+      "commits": ["03293913e6db00b48abbcdd3e532de1c59564e90"],
+      "changes": [".release/changes/per-session-file-storage.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.103.0",
-      "baselineRef": "assistant-v0.103.0",
-      "reserved": "0.103.0",
-      "commits": ["34711837e3be328892b4ff161f456de816f26603"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.103.1",
-      "effectiveBump": "patch",
+      "version": "0.73.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.103.1",
+      "tag": "sdk-v0.73.0",
       "notes": [
         {
-          "sha": "34711837e3be328892b4ff161f456de816f26603",
-          "subject": "fix(terminal): open full URLs across wrapped rows",
+          "sha": "03293913e6db00b48abbcdd3e532de1c59564e90",
+          "subject": "feat(assistant): store each chat and its approvals in a separate snapshot",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/per-session-file-storage.md",
+          "breaking": false,
+          "note": "- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.103.1",
+      "baselineRef": "assistant-v0.103.1",
+      "reserved": "0.103.1",
+      "commits": [
+        "03293913e6db00b48abbcdd3e532de1c59564e90",
+        "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+        "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5"
+      ],
+      "changes": [
+        ".release/changes/assistant-job-chat-label.md",
+        ".release/changes/assistant-per-chat-storage.md",
+        ".release/changes/assistant-scheduled-chats.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.104.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.104.0",
+      "notes": [
+        {
+          "sha": "03293913e6db00b48abbcdd3e532de1c59564e90",
+          "subject": "feat(assistant): store each chat and its approvals in a separate snapshot",
+          "breaking": false
+        },
+        {
+          "sha": "fbeab7fd43e0d5ae85b7786d3194260b054768f7",
+          "subject": "feat(assistant): keep scheduled updates in one chat per job by default",
+          "breaking": false
+        },
+        {
+          "sha": "f489af87de8ecb5d6d2c7b66c573be1e1ae185a5",
+          "subject": "fix(assistant): keep old run chats private and separate live updates from history",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/assistant-job-chat-label.md",
+          "breaking": false,
+          "note": "- The Jobs editor now shows whether a scheduled prompt continues in the job’s chat or starts a new chat each run."
+        },
+        {
+          "file": ".release/changes/assistant-per-chat-storage.md",
+          "breaking": false,
+          "note": "- Assistant now saves chats separately, so a project's accumulated history no longer stops new scheduled jobs. The size limit applies to each chat. Low disk space can still pause scheduled runs. Back up before upgrading: the first access migrates existing chats and approvals, and rolling back requires the pre-upgrade data."
+        },
+        {
+          "file": ".release/changes/assistant-scheduled-chats.md",
+          "breaking": false,
+          "note": "- Scheduled jobs now keep their updates and your follow-ups in one chat per job, including existing schedules. Ask the Assistant to start a fresh chat on every run if you prefer. Page watches and briefings still use separate chats."
+        }
+      ]
     }
   }
 }

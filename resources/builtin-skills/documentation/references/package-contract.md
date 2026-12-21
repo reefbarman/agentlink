@@ -9,7 +9,7 @@ This bundled reference is generated from the extension's `package.json` during b
 | Field          | Value                        |
 | -------------- | ---------------------------- |
 | Name           | `AgentLink: AI Coding Agent` |
-| Version        | `1.132.0`                    |
+| Version        | `1.133.0`                    |
 | Publisher      | `agentlink`                  |
 | License        | `MIT`                        |
 | VS Code engine | `^1.140.0`                   |

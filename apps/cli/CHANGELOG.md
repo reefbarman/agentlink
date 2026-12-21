@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.92.0
+
+- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default.
+
 ## 0.91.0
 
 - Workspace hosts can report session storage usage and set a per-project byte limit. The default remains 16 MiB.

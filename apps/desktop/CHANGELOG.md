@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.131.0
+
+- The bundled Node and workspace hosts support opt-in per-session snapshots that keep approvals and turn ownership with each chat. Existing hosts keep their shared snapshot by default.
+
 ## 0.130.1
 
 - Clicking any part of a URL that wraps across terminal rows now opens the full address instead of just the first row.
