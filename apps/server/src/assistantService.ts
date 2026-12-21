@@ -215,11 +215,8 @@ import {
 import { isActiveTask, openTaskStore, type TaskRun } from "./taskStore.js";
 import { combineApprovalHostTools, createTaskTools } from "./taskTools.js";
 import { openRepositorySnapshots } from "./repositorySnapshots.js";
-import {
-  chatTaskCards,
-  openTaskDeliveries,
-  workNotice,
-} from "./taskResultDelivery.js";
+import { createTaskChatTracking } from "./taskChatTracking.js";
+import { chatTaskCards, openTaskDeliveries } from "./taskResultDelivery.js";
 import { createTaskWorkspaces } from "./taskWorkspace.js";
 import { bundledWebAssets } from "./webAssets.js";
 import {
@@ -2067,94 +2064,6 @@ export async function startAssistantService(
       };
       return auth;
     };
-    /** Whether each task was working when last seen, to follow or adopt its chat. */
-    const taskChatActivity = new Map<string, boolean>();
-    /**
-     * A task's own chat is a chat like any other: listed (tagged as a task)
-     * in the chat list it was started from, or the first, live while it
-     * works, and written to like the VS Code chat it is.
-     */
-    const showTaskChat = (task: TaskRun) => {
-      const sessionId = task.sessionId;
-      if (!sessionId) return;
-      const bridge =
-        bridges.get(task.origin?.projectId ?? "") ??
-        bridges.values().next().value;
-      const auth = ownerDeliveryAuth();
-      if (!bridge || !auth) return;
-      const title = `Task: ${task.objective.split("\n", 1)[0]!.slice(0, 80)}`;
-      const active = isActiveTask(task);
-      const was = taskChatActivity.get(task.id);
-      taskChatActivity.set(task.id, active);
-      void (async () => {
-        await bridge.linkSession(auth, sessionId, {
-          projectId: task.projectId,
-          title,
-        });
-        if (active && was !== true) {
-          bridge.followSession(auth, sessionId, {
-            title,
-            prompt: task.objective,
-          });
-        } else if (!active && was === true) {
-          await bridge.adoptSession(auth, sessionId, title);
-        }
-      })().catch((error: unknown) => {
-        log(`Could not show task ${task.id}'s chat: ${message(error)}`);
-      });
-    };
-    /** "Work here": the chat each task is shown in, and its last state. */
-    const workShownIn = new Map<
-      string,
-      { readonly projectId: string; readonly sessionId: string }
-    >();
-    const workStates = new Map<string, TaskRun["state"]>();
-    /**
-     * "Work here": while a task works, the chat that asked for it shows the
-     * work live and takes the owner's messages for it, with a line for each
-     * check and review. Once it stops working, the chat is its own again
-     * and the outcome is delivered there like any task's.
-     */
-    const showWorkHere = (task: TaskRun) => {
-      const origin = task.here ? task.origin : undefined;
-      const active = isActiveTask(task);
-      const shown = workShownIn.get(task.id);
-      if (
-        shown &&
-        (!active ||
-          shown.projectId !== origin?.projectId ||
-          shown.sessionId !== origin.sessionId)
-      ) {
-        bridges.get(shown.projectId)?.detachWork(shown.sessionId);
-        workShownIn.delete(task.id);
-      }
-      const previous = workStates.get(task.id);
-      if (!origin || !active) {
-        workStates.delete(task.id);
-        return;
-      }
-      workStates.set(task.id, task.state);
-      const bridge = bridges.get(origin.projectId);
-      const auth = ownerDeliveryAuth();
-      if (!bridge || !auth || !task.sessionId) return;
-      const workspaceSessionId = task.sessionId;
-      void (async () => {
-        if (!workShownIn.has(task.id)) {
-          workShownIn.set(task.id, origin);
-          await bridge.attachWork(auth, origin.sessionId, {
-            projectId: task.projectId,
-            workspaceSessionId,
-            title: task.objective.split("\n", 1)[0]!.slice(0, 120),
-          });
-        }
-        const notice = previous !== task.state ? workNotice(task) : undefined;
-        if (notice) bridge.noteWork(origin.sessionId, notice);
-      })().catch((error: unknown) => {
-        log(
-          `Could not show task ${task.id}'s work in its chat: ${message(error)}`,
-        );
-      });
-    };
     // A task's outcomes go back to the chat that started it, once each.
     const taskDeliveries = await openTaskDeliveries({
       file: path.join(serverTasksDirectory(config), "deliveries.json"),
@@ -2170,6 +2079,12 @@ export async function startAssistantService(
         if (!auth) return "unavailable";
         return bridge.deliverTaskResult(auth, origin.sessionId, task);
       },
+    });
+    const taskChats = createTaskChatTracking({
+      bridges,
+      ownerDeliveryAuth,
+      deliveries: taskDeliveries,
+      log,
     });
     // Watches check pages through the same connector and rules as
     // `web_fetch`, and only ask a model when the page changed.
@@ -2549,10 +2464,7 @@ export async function startAssistantService(
             onTaskChanged: (task) => {
               assistantChanged();
               recordTaskInInbox(task);
-              // Before the outcome is delivered: the chat is its own again.
-              showWorkHere(task);
-              taskDeliveries.taskChanged(task);
-              showTaskChat(task);
+              void taskChats.taskChanged(task);
             },
           });
           return {
@@ -2578,19 +2490,7 @@ export async function startAssistantService(
                   });
                   assistantChanged();
                 }
-                taskDeliveries.forget(taskId);
-                taskChatActivity.delete(taskId);
-                const shown = workShownIn.get(taskId);
-                if (shown) {
-                  bridges.get(shown.projectId)?.detachWork(shown.sessionId);
-                  workShownIn.delete(taskId);
-                }
-                workStates.delete(taskId);
-                if (sessionId) {
-                  for (const bridge of bridges.values()) {
-                    await bridge.unlinkSession(sessionId);
-                  }
-                }
+                await taskChats.forget(taskId, sessionId);
               },
             },
             workspaces,
@@ -3121,7 +3021,7 @@ export async function startAssistantService(
         await tasks.openTaskProject(task).catch((error: unknown) => {
           log(`Could not open task ${task.id}'s clone: ${message(error)}`);
         });
-        showTaskChat(task);
+        void taskChats.restore(task);
       }
       // Outcomes reached while the server was down, not yet delivered.
       taskDeliveries.start(taskStore.list());
