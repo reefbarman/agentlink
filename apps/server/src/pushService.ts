@@ -154,6 +154,7 @@ const ENTRY_DESCRIPTIONS: Readonly<
   run_failed: "Failed. Open the chat to see what happened.",
   run_blocked: "Blocked. It needs you to sign in again or wait for limits.",
   needs_approval: "Waiting for your approval.",
+  task_pr_activity: "Open the task to review GitHub activity.",
   task_published:
     "Its draft pull request is open. Open it to see the evidence.",
   task_ready: "Ready, but not published. Open it to see why.",

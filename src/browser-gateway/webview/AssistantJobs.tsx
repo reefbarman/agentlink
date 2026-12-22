@@ -153,6 +153,7 @@ export interface InboxEntry {
     | "run_failed"
     | "run_blocked"
     | "needs_approval"
+    | "task_pr_activity"
     | "task_published"
     | "task_ready"
     | "task_blocked"
@@ -219,6 +220,7 @@ const INBOX_ICONS: Record<InboxEntry["kind"], string> = {
   run_failed: "error",
   run_blocked: "warning",
   needs_approval: "shield",
+  task_pr_activity: "git-pull-request",
   task_published: "git-pull-request",
   task_ready: "pass",
   task_blocked: "warning",
@@ -1715,6 +1717,20 @@ export function InboxPanel({
                         {formatClock(entry.createdAt)}
                       </time>
                     </button>
+                    {entry.kind === "task_pr_activity" && entry.sessionId && (
+                      <button
+                        type="button"
+                        class="assistant-panel-action"
+                        title="Review the PR, then send your own instructions to continue. Nothing runs when you open the chat."
+                        onClick={() => {
+                          openChat(entry.projectId, entry.sessionId!).catch(
+                            (caught: unknown) => setError(errorText(caught)),
+                          );
+                        }}
+                      >
+                        Continue in task chat
+                      </button>
+                    )}
                     {!entry.read && offersStop(entry) && (
                       <span class="assistant-inbox-actions">
                         <button

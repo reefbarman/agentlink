@@ -49,6 +49,10 @@ The token can submit reports only. The Inbox holds up to 100 feedback entries an
 
 ### AgentLink improvement backlog
 
+For published backlog tasks, Assistant checks GitHub through the configured publisher at startup and every five minutes without running a model. The connection needs read access to checks, pull requests and issue comments. Failed check runs on the published commit, reviews and comments (including your own) appear together in **Inbox**. Open the task to inspect the PR. **Continue in task chat** opens the existing conversation without starting work. Send your own instructions to authorise a follow-up. Publishing still requires a separate decision.
+
+Unchanged activity stays quiet across restarts. Checks pause during maintenance, back off on errors or an unexpected branch head, and stop when a PR closes. The watcher reads up to 10 pages per category and skips incomplete polls. It does not post replies, run fixes or merge PRs.
+
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one existing job and save. In **Jobs**, ask it to include a separate line for each idea in its final answer, for example:
 
 ```text

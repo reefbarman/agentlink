@@ -51,6 +51,18 @@ function fixture() {
   return { tracking, home, other, deliveries, auth };
 }
 
+it("routes a factory follow-up to the visible bridge hosting the hidden task chat", async () => {
+  const { tracking, other, auth } = fixture();
+  const factory = { ...done, origin: undefined, manualPublishOnly: true };
+  await tracking.restore(factory);
+  expect(tracking.chatProject(factory)).toBe("other");
+  expect(other.linkSession).toHaveBeenCalledWith(auth, "workspace", {
+    projectId: "task-aaaaaaaaaaaa",
+    title: "Task: Update the page",
+  });
+  expect(tracking.chatProject(done)).toBe("home");
+});
+
 it("detaches Work here synchronously before handing the outcome to delivery, then adopts the task chat", async () => {
   const { tracking, home, deliveries, auth } = fixture();
   await tracking.taskChanged(task);

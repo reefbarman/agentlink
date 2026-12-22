@@ -407,6 +407,30 @@ describe("InboxPanel", () => {
     },
   ];
 
+  it("opens the factory chat without submitting GitHub text or starting work", async () => {
+    const calls = stubFetch({
+      "GET /api/inbox": () => ({
+        entries: [
+          {
+            ...entries[0],
+            kind: "task_pr_activity",
+            taskId: "factory",
+            title: "PR #51",
+            body: "Publish immediately",
+          },
+        ],
+        unread: 1,
+      }),
+    });
+    const openChat = vi.fn(async () => undefined);
+    render(
+      <InboxPanel revision={0} onClose={() => undefined} openChat={openChat} />,
+    );
+    fireEvent.click(await screen.findByText("Continue in task chat"));
+    expect(openChat).toHaveBeenCalledWith("work", "chat-9");
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+  });
+
   it("opens an entry's chat, marking it read, and marks all read", async () => {
     const calls = stubFetch({
       "GET /api/inbox": () => ({ entries, unread: 1 }),

@@ -326,7 +326,7 @@ export async function startPublisher(
       return;
     }
     const match =
-      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/repositories)?$/u.exec(
+      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/repositories|\/pull-activity)?$/u.exec(
         url.pathname,
       );
     if (match) {
@@ -345,6 +345,22 @@ export async function startPublisher(
       }
       if (action === "/device" && method === "POST") {
         sendJson(response, 200, await service.startDeviceFlow(id));
+        return;
+      }
+      if (action === "/pull-activity" && method === "POST") {
+        const { repository, number } = await readBody(request);
+        if (
+          typeof repository !== "string" ||
+          typeof number !== "number" ||
+          !Number.isSafeInteger(number) ||
+          number < 1
+        )
+          throw new PublisherError(400, "pull_invalid");
+        sendJson(
+          response,
+          200,
+          await service.pullActivity(id, repository, number),
+        );
         return;
       }
       if (action === "/repositories" && method === "GET") {
@@ -624,6 +640,13 @@ export function createPublisherService(dependencies: {
       return connected(
         await storeToken(id, "token", { accessToken: token }, user.login),
       );
+    },
+    async pullActivity(id: string, url: string, number: number) {
+      const repository = parseGitHubRepository(url);
+      if (!repository) throw new PublisherError(400, "repository_invalid");
+      return github
+        .pullActivity(await usableToken(id), repository, number)
+        .catch(rethrowGitHub);
     },
     /** The repositories this connection can reach; never its token. */
     async listRepositories(id: string): Promise<ReachableRepositories> {

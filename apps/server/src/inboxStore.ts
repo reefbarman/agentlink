@@ -30,6 +30,7 @@ export type InboxEntryKind =
   | "run_blocked"
   | "needs_approval"
   /** A task's draft pull request was opened or updated. */
+  | "task_pr_activity"
   | "task_published"
   /** A task is ready with its evidence but was not published. */
   | "task_ready"
@@ -93,6 +94,12 @@ export interface InboxStore {
   add(entry: NewInboxEntry, now: number): Promise<InboxEntry | undefined>;
   /** Record once by submission ID, even if the visible entry was evicted. */
   addFeedback(report: FeedbackReport, now: number): Promise<boolean>;
+  pullClosed(taskId: string, number: number, commit: string): boolean;
+  recordPull(
+    task: TaskRun,
+    activity: import("./pullActivity.js").PullActivity,
+    now: number,
+  ): Promise<boolean>;
   /** Mark entries read: these IDs, or every entry. Resolves to how many. */
   markRead(ids: readonly string[] | "all"): Promise<number>;
   /** Mark a run's unread entries of one kind read (it moved on). */
@@ -121,6 +128,10 @@ interface StoredInbox {
   readonly entries: InboxEntry[];
   /** Receipts outlive the bounded display list. No report contents are kept here. */
   readonly feedbackIds?: readonly string[];
+  readonly pulls?: Record<
+    string,
+    { number: number; closedAt?: string; keys: string[] }
+  >;
 }
 
 const FEEDBACK_TITLES = {
@@ -463,7 +474,12 @@ export async function openInboxStore(options: {
     return next;
   };
   let directoryReady = false;
-  const persist = async (nextEntries: InboxEntry[], feedbackId?: string) => {
+  let pulls = stored.pulls ?? {};
+  const persist = async (
+    nextEntries: InboxEntry[],
+    feedbackId?: string,
+    nextPulls = pulls,
+  ) => {
     if (!directoryReady) {
       await fs.mkdir(options.directory, { recursive: true, mode: 0o700 });
       // Persist the directory itself as well as the file inside it.
@@ -479,11 +495,13 @@ export async function openInboxStore(options: {
     const content: StoredInbox = {
       schemaVersion: 1,
       entries: nextEntries,
+      ...(Object.keys(nextPulls).length ? { pulls: nextPulls } : {}),
       ...(ids.length > 0 ? { feedbackIds: ids } : {}),
     };
     await writeFileAtomic(file, `${JSON.stringify(content)}\n`);
     // Only visible/acknowledged after the entry and its receipt reach disk.
     entries = nextEntries;
+    pulls = nextPulls;
     if (feedbackId !== undefined) feedbackIds.add(feedbackId);
     for (const id of expired) feedbackIds.delete(id);
   };
@@ -602,6 +620,60 @@ export async function openInboxStore(options: {
         return true;
       });
     },
+    pullClosed(id, number, commit) {
+      return pulls[id]?.number === number && pulls[id].closedAt === commit;
+    },
+    recordPull(task, activity, now) {
+      return serialize(async () => {
+        const number = task.pullRequest!.number;
+        const prior = pulls[task.id];
+        const seen = new Set(prior?.number === number ? prior.keys : []);
+        const fresh = activity.events.filter(({ key }) => !seen.has(key));
+        const closed = activity.state === "closed";
+        if (!fresh.length && !closed) return false;
+        for (const event of fresh) seen.add(event.key);
+        const receipts = {
+          ...pulls,
+          [task.id]: {
+            number,
+            ...(closed ? { closedAt: task.publishedCommit } : {}),
+            keys: [...seen].slice(-5000),
+          },
+        };
+        const next = entries.filter(
+          (entry) =>
+            entry.taskId !== task.id ||
+            entry.kind !== "task_pr_activity" ||
+            entry.read,
+        );
+        if (!closed) {
+          const previous = entries.find(
+            (entry) =>
+              entry.taskId === task.id &&
+              entry.kind === "task_pr_activity" &&
+              !entry.read,
+          );
+          const body = [...fresh.map((event) => event.summary), previous?.body]
+            .filter(Boolean)
+            .join(" · ");
+          next.push({
+            id: randomUUID(),
+            kind: "task_pr_activity",
+            projectId: task.projectId,
+            taskId: task.id,
+            sessionId: task.sessionId,
+            title: `PR #${number}: GitHub activity (${activity.head.slice(0, 8)})`,
+            body: truncate(body, MAX_BODY_LENGTH),
+            createdAt: now,
+            read: false,
+          });
+        }
+        // The receipt and notification must survive a crash together.
+        const changed = !closed || next.length !== entries.length;
+        await persist(prune(next), undefined, receipts);
+        return changed;
+      });
+    },
     markRead(ids) {
       if (ids === "all") return markWhere(() => true);
       const wanted = new Set(ids);
@@ -630,7 +702,11 @@ export async function openInboxStore(options: {
               entry.projectId === about.projectId));
         const next = entries.filter((entry) => !matches(entry));
         const removed = entries.length - next.length;
-        if (removed > 0) await persist(next);
+        if (about.taskId && pulls[about.taskId]) {
+          const remaining = { ...pulls };
+          delete remaining[about.taskId];
+          await persist(next, undefined, remaining);
+        } else if (removed > 0) await persist(next);
         return removed;
       });
     },
@@ -668,6 +744,9 @@ async function readInbox(file: string): Promise<StoredInbox> {
         ? parsed.entries.filter(isEntry)
         : [],
     ...(ids === undefined ? {} : { feedbackIds: ids }),
+    ...(parsed?.schemaVersion === 1 && parsed.pulls
+      ? { pulls: parsed.pulls }
+      : {}),
   };
 }
 

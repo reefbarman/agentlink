@@ -6,6 +6,7 @@
  * GitHub's message but never a token.
  */
 
+import { readPullActivity, type PullActivity } from "./pullActivity.js";
 export const GITHUB_WEB = "https://github.com";
 export const GITHUB_API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -161,6 +162,11 @@ export function reachableRepository(
 }
 
 export interface GitHubApi {
+  pullActivity(
+    token: string,
+    repository: GitHubRepository,
+    number: number,
+  ): Promise<PullActivity>;
   requestDeviceCode(clientId: string): Promise<DeviceCode>;
   pollDeviceToken(clientId: string, deviceCode: string): Promise<DevicePoll>;
   /** Device-flow tokens refresh with the client ID alone. */
@@ -397,6 +403,25 @@ export function createGitHubApi(
         return fail("github_user_failed", result);
       }
       return { login: result.body.login };
+    },
+    async pullActivity(token, repository, number) {
+      return readPullActivity(number, async (route) => {
+        const result = await send(`${repoPath(repository)}${route}`, {
+          method: "GET",
+          token,
+        });
+        // A publishing connection can read PRs but lack Checks permission.
+        // Still surface reviews and explicitly flag the gap in Inbox.
+        if (
+          result.status === 403 &&
+          route.includes("/check-runs?") &&
+          result.body.message === "Resource not accessible by integration"
+        ) {
+          return { check_runs: [], checksUnavailable: true };
+        }
+        if (result.status !== 200) return fail("pull_activity_failed", result);
+        return result.body;
+      });
     },
     async findOpenPull(token, repository, branch) {
       const query = new URLSearchParams({

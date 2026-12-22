@@ -186,6 +186,7 @@ import { createImprovementRoutes } from "./improvementRoutes.js";
 import { createPublisherClient } from "./publisherClient.js";
 import { takeRestoredMarker } from "./backup.js";
 import { createBackupMonitor } from "./backupMonitor.js";
+import { createPullWatcher } from "./pullWatcher.js";
 import { backupProblem, createBackupClient } from "./backupClient.js";
 import { createBackupRoutes } from "./backupRoutes.js";
 import { createUpdaterClient } from "./updaterClient.js";
@@ -2513,6 +2514,19 @@ export async function startAssistantService(
         })()
       : undefined;
     taskRunner = tasks?.runner;
+    const pullWatcher =
+      publisher && tasks
+        ? createPullWatcher({
+            publisher,
+            tasks: taskStore,
+            factoryIds: () =>
+              backlog.snapshot().candidates.map((c) => c.taskId),
+            inbox,
+            paused: workPaused,
+            changed: assistantChanged,
+            log,
+          })
+        : undefined;
     if (config.editor && runnerManager && tasks) {
       const editorRunner = tasks.runner;
       const proxy = config.commandWorker?.egressProxy;
@@ -2718,6 +2732,12 @@ export async function startAssistantService(
         auth.principal.subjectId === server.store.ownerId,
     });
     const inboxRoutes = createInboxRoutes({
+      taskChatProject: (id, sessionId) => {
+        const task = taskStore.get(id);
+        return task?.sessionId === sessionId && task.state === "published"
+          ? taskChats.chatProject(task)
+          : undefined;
+      },
       store: inbox,
       isOwner: (auth) =>
         server !== undefined &&
@@ -2832,6 +2852,7 @@ export async function startAssistantService(
       onClose: async () => {
         // Before the routes stop turns: open runs are recorded interrupted.
         if (snapshotSweep) clearInterval(snapshotSweep);
+        await pullWatcher?.close();
         await backupMonitor?.close();
         await maintenance?.close();
         await jobs.close();
@@ -3043,6 +3064,7 @@ export async function startAssistantService(
     backupMonitor?.start();
     if (tasks) {
       await tasks.runner.start();
+      pullWatcher?.start();
       // Earlier tasks' chats stay readable: mount each clone still on disk.
       for (const task of taskStore.list()) {
         if (!(await tasks.workspaces.exists(task))) continue;

@@ -48,6 +48,12 @@ export interface PublisherClient {
   remove(connectionId: string): Promise<boolean>;
   /** The repositories a connection can reach (names, never a token). */
   repositories(connectionId: string): Promise<ReachableRepositories>;
+  pullActivity(
+    connectionId: string,
+    repository: string,
+    number: number,
+    signal?: AbortSignal,
+  ): Promise<import("./pullActivity.js").PullActivity>;
   publish(request: PublishRequest): Promise<PublishResult>;
   /**
    * Write a git bundle of the repository's base branch to `destination`,
@@ -85,6 +91,7 @@ export function createPublisherClient(options: {
     method: string,
     pathname: string,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<Response> => {
     try {
       return await fetchImpl(`${base}${pathname}`, {
@@ -95,7 +102,9 @@ export function createPublisherClient(options: {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+          : AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new PublisherRequestError(
@@ -125,8 +134,9 @@ export function createPublisherClient(options: {
     method: string,
     pathname: string,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<T> => {
-    const response = await send(method, pathname, body);
+    const response = await send(method, pathname, body, signal);
     if (!response.ok) throw await failed(response);
     try {
       return (await response.json()) as T;
@@ -183,6 +193,13 @@ export function createPublisherClient(options: {
     remove: async (id) =>
       (await call<{ removed: boolean }>("DELETE", connection(id))).removed,
     repositories: (id) => call("GET", `${connection(id)}/repositories`),
+    pullActivity: (id, repository, number, signal) =>
+      call(
+        "POST",
+        `${connection(id)}/pull-activity`,
+        { repository, number },
+        signal,
+      ),
     publish: (request) => call("POST", "/v1/publish", request),
     async snapshot(request, destination) {
       const response = await send("POST", "/v1/snapshot", request);

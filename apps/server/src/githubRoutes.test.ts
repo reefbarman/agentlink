@@ -85,6 +85,7 @@ function fakePublisher() {
       },
     ),
     remove: vi.fn(async (id: string) => statuses.delete(id)),
+    pullActivity: vi.fn<PublisherClient["pullActivity"]>(),
     repositories: vi.fn(async (_id: string) => ({
       login: "reefbarman",
       repositories: [

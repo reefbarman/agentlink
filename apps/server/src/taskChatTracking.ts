@@ -28,12 +28,15 @@ export function createTaskChatTracking(options: {
 
   // Link in the originating project (or the first available chat list).
   // Only adopt a session we were previously following, not a saved result.
+  function chatProject(task: TaskRun) {
+    const origin = task.origin?.projectId;
+    return origin && bridges.has(origin) ? origin : bridges.keys().next().value;
+  }
+
   async function showTaskChat(task: TaskRun) {
     const sessionId = task.sessionId;
     if (!sessionId) return;
-    const bridge =
-      bridges.get(task.origin?.projectId ?? "") ??
-      bridges.values().next().value;
+    const bridge = bridges.get(chatProject(task) ?? "");
     const auth = ownerDeliveryAuth();
     if (!bridge || !auth) return;
     const title = `Task: ${task.objective.split("\n", 1)[0]!.slice(0, 80)}`;
@@ -93,6 +96,7 @@ export function createTaskChatTracking(options: {
   }
 
   return {
+    chatProject,
     // Restoring a clone only relinks its chat. Delivery replays separately.
     restore: showTaskChat,
     taskChanged(task: TaskRun) {

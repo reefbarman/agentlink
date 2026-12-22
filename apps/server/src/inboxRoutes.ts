@@ -27,6 +27,10 @@ export type InboxAction = "stop" | "keep_going";
 
 export interface InboxRoutesOptions {
   readonly store: InboxStore;
+  readonly taskChatProject?: (
+    taskId: string,
+    sessionId: string,
+  ) => string | undefined;
   readonly isOwner: (auth: AssistantServerAuth) => boolean;
   /** After entries are marked read, so open apps update their count. */
   readonly onChanged?: () => void;
@@ -89,7 +93,23 @@ export function createInboxRoutes(options: InboxRoutesOptions): InboxRoutes {
       if (url.pathname === "/api/inbox") {
         if (method !== "GET") throw new HttpError(405, "method_not_allowed");
         sendJson(response, 200, {
-          entries: store.list(),
+          entries: store.list().map((entry) => {
+            if (
+              entry.kind !== "task_pr_activity" ||
+              !entry.taskId ||
+              !entry.sessionId
+            )
+              return entry;
+            // The stored task project is hidden. Resolve its visible chat
+            // list on read, since projects may change across restarts.
+            const projectId = options.taskChatProject?.(
+              entry.taskId,
+              entry.sessionId,
+            );
+            return projectId
+              ? { ...entry, projectId }
+              : { ...entry, sessionId: undefined };
+          }),
           unread: store.unreadCount(),
         });
         return true;

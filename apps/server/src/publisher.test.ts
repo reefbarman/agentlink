@@ -196,6 +196,12 @@ function fakeGitHub(overrides: Partial<GitHubApi> = {}) {
       Object.assign(pull, request);
       return pull;
     },
+    pullActivity: async () => ({
+      state: "open",
+      head: "a".repeat(40),
+      branch: "factory",
+      events: [],
+    }),
     listRepositories: async () => ({
       repositories: [
         { owner: "reefbarman", name: "site", private: true, archived: false },
@@ -878,6 +884,15 @@ describe("publisher HTTP", { timeout: 30_000 }, () => {
         host: "127.0.0.1",
         port: publisher.port,
         token: async () => "shared-token",
+      });
+      await client.importToken(CONNECTION, TOKEN);
+      await expect(
+        client.pullActivity(CONNECTION, REPOSITORY, 51),
+      ).resolves.toEqual({
+        state: "open",
+        head: "a".repeat(40),
+        branch: "factory",
+        events: [],
       });
       const destination = path.join(setup.root, "files.tar");
       await expect(
