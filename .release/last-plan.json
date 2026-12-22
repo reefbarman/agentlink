@@ -1,63 +1,149 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2e5bdef8ed014884052cddac96841b8efd4183be",
-  "createdAt": "2026-12-21T11:29:47.060Z",
+  "sourceSha": "4f2840b685dee38bf42a00019bc4d97310e81f7c",
+  "createdAt": "2026-12-22T06:27:53.206Z",
   "units": {
     "vscode": {
-      "published": "1.136.1",
-      "baselineRef": "v1.136.1",
-      "reserved": "1.136.1",
-      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
-      "changes": [".release/changes/feedback-node-fallback.md"],
+      "published": "1.136.2",
+      "baselineRef": "v1.136.2",
+      "reserved": "1.136.2",
+      "commits": [
+        "9c0fc399e5ab8aab1098361825a48228d5459259",
+        "bb1d2f0a9ec93100890010474295617af15a7202",
+        "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+        "facbf943e2df694b0e003f8822ba22747001cebb",
+        "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+        "4f2840b685dee38bf42a00019bc4d97310e81f7c"
+      ],
+      "changes": [
+        ".release/changes/composer-drafts-per-tab.md",
+        ".release/changes/question-drafts-tab-switch.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.136.2",
-      "effectiveBump": "patch",
+      "version": "1.137.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.136.2",
+      "tag": "v1.137.0",
       "notes": [
         {
-          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
-          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
+          "sha": "9c0fc399e5ab8aab1098361825a48228d5459259",
+          "subject": "feat(assistant): watch published improvement PRs for CI and review activity",
+          "breaking": false
+        },
+        {
+          "sha": "bb1d2f0a9ec93100890010474295617af15a7202",
+          "subject": "feat(assistant): fix improvement backlog PRs automatically when allowed",
+          "breaking": false
+        },
+        {
+          "sha": "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+          "subject": "feat(assistant): act on GitHub as the app bot",
+          "breaking": false
+        },
+        {
+          "sha": "facbf943e2df694b0e003f8822ba22747001cebb",
+          "subject": "feat(assistant): reply on improvement backlog pull requests",
+          "breaking": false
+        },
+        {
+          "sha": "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+          "subject": "fix(chat): keep partial question answers across tab switches",
+          "breaking": false
+        },
+        {
+          "sha": "4f2840b685dee38bf42a00019bc4d97310e81f7c",
+          "subject": "feat(chat): keep a separate composer draft per chat tab",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-node-fallback.md",
+          "file": ".release/changes/composer-drafts-per-tab.md",
           "breaking": false,
-          "note": "- Development builds can retry feedback with a trusted standalone Node executable when VS Code cannot verify an Assistant CA’s name constraints. Certificate verification stays enabled."
+          "note": "- Each chat tab now keeps its own unsent message, including attached files and pasted images. Switching tabs shows that tab's draft. Previously one draft followed you from tab to tab."
+        },
+        {
+          "file": ".release/changes/question-drafts-tab-switch.md",
+          "breaking": false,
+          "note": "- Partly completed question cards now keep your answers, notes, attachments and current step when you switch chat tabs. Previously, switching away before submitting could discard them."
         }
       ]
     },
     "desktop": {
-      "published": "0.134.1",
-      "baselineRef": "desktop-v0.134.1",
-      "reserved": "0.134.1",
-      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
-      "changes": [],
+      "published": "0.134.2",
+      "baselineRef": "desktop-v0.134.2",
+      "reserved": "0.134.2",
+      "commits": [
+        "9c0fc399e5ab8aab1098361825a48228d5459259",
+        "bb1d2f0a9ec93100890010474295617af15a7202",
+        "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+        "facbf943e2df694b0e003f8822ba22747001cebb",
+        "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+        "4f2840b685dee38bf42a00019bc4d97310e81f7c"
+      ],
+      "changes": [
+        ".release/changes/composer-drafts-per-tab.md",
+        ".release/changes/question-drafts-tab-switch.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.134.2",
-      "effectiveBump": "patch",
+      "version": "0.135.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.134.2",
+      "tag": "desktop-v0.135.0",
       "notes": [
         {
-          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
-          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
+          "sha": "9c0fc399e5ab8aab1098361825a48228d5459259",
+          "subject": "feat(assistant): watch published improvement PRs for CI and review activity",
+          "breaking": false
+        },
+        {
+          "sha": "bb1d2f0a9ec93100890010474295617af15a7202",
+          "subject": "feat(assistant): fix improvement backlog PRs automatically when allowed",
+          "breaking": false
+        },
+        {
+          "sha": "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+          "subject": "feat(assistant): act on GitHub as the app bot",
+          "breaking": false
+        },
+        {
+          "sha": "facbf943e2df694b0e003f8822ba22747001cebb",
+          "subject": "feat(assistant): reply on improvement backlog pull requests",
+          "breaking": false
+        },
+        {
+          "sha": "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+          "subject": "fix(chat): keep partial question answers across tab switches",
+          "breaking": false
+        },
+        {
+          "sha": "4f2840b685dee38bf42a00019bc4d97310e81f7c",
+          "subject": "feat(chat): keep a separate composer draft per chat tab",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/composer-drafts-per-tab.md",
+          "breaking": false,
+          "note": "- Each chat tab now keeps its own unsent message, including attached files and pasted images. Switching tabs shows that tab's draft. Previously one draft followed you from tab to tab."
+        },
+        {
+          "file": ".release/changes/question-drafts-tab-switch.md",
+          "breaking": false,
+          "note": "- Partly completed question cards now keep your answers, notes, attachments and current step when you switch chat tabs. Previously, switching away before submitting could discard them."
+        }
+      ]
     },
     "cli": {
       "published": "0.93.0",
@@ -88,29 +174,87 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.107.1",
-      "baselineRef": "assistant-v0.107.1",
-      "reserved": "0.107.1",
-      "commits": ["2e5bdef8ed014884052cddac96841b8efd4183be"],
-      "changes": [],
+      "published": "0.107.2",
+      "baselineRef": "assistant-v0.107.2",
+      "reserved": "0.107.2",
+      "commits": [
+        "9c0fc399e5ab8aab1098361825a48228d5459259",
+        "bb1d2f0a9ec93100890010474295617af15a7202",
+        "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+        "facbf943e2df694b0e003f8822ba22747001cebb",
+        "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+        "4f2840b685dee38bf42a00019bc4d97310e81f7c"
+      ],
+      "changes": [
+        ".release/changes/assistant-pr-replies.md",
+        ".release/changes/assistant-github-bot.md",
+        ".release/changes/assistant-pr-follow-up.md",
+        ".release/changes/assistant-pr-watcher.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.107.2",
-      "effectiveBump": "patch",
+      "version": "0.108.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.107.2",
+      "tag": "assistant-v0.108.0",
       "notes": [
         {
-          "sha": "2e5bdef8ed014884052cddac96841b8efd4183be",
-          "subject": "fix(vscode): support constrained feedback CAs with opt-in standalone Node",
+          "sha": "9c0fc399e5ab8aab1098361825a48228d5459259",
+          "subject": "feat(assistant): watch published improvement PRs for CI and review activity",
+          "breaking": false
+        },
+        {
+          "sha": "bb1d2f0a9ec93100890010474295617af15a7202",
+          "subject": "feat(assistant): fix improvement backlog PRs automatically when allowed",
+          "breaking": false
+        },
+        {
+          "sha": "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
+          "subject": "feat(assistant): act on GitHub as the app bot",
+          "breaking": false
+        },
+        {
+          "sha": "facbf943e2df694b0e003f8822ba22747001cebb",
+          "subject": "feat(assistant): reply on improvement backlog pull requests",
+          "breaking": false
+        },
+        {
+          "sha": "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
+          "subject": "fix(chat): keep partial question answers across tab switches",
+          "breaking": false
+        },
+        {
+          "sha": "4f2840b685dee38bf42a00019bc4d97310e81f7c",
+          "subject": "feat(chat): keep a separate composer draft per chat tab",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/assistant-pr-replies.md",
+          "breaking": false,
+          "note": "- Assistant can reply on its own improvement backlog pull requests. Turn on **Reply on the pull request** for a repository in **GitHub**: when an automatic follow-up ends, it comments with what it pushed, why no change was needed, or that it needs you, and answers an inline review comment in its thread. Update the publisher together with the server."
+        },
+        {
+          "file": ".release/changes/assistant-github-bot.md",
+          "breaking": false,
+          "note": "- Assistant can push and open pull requests as your GitHub App's own bot instead of as you, so you can tell its work apart and approve its pull requests. In **GitHub**, choose **Use its bot** on an existing connection, or **GitHub App bot** for a new one, and pick the app's private key file. Update the publisher together with the server."
+        },
+        {
+          "file": ".release/changes/assistant-pr-follow-up.md",
+          "breaking": false,
+          "note": "- Assistant can fix its own improvement backlog pull requests. Turn it on per repository in **GitHub**: a failed check or a comment from an account you trust continues the original task, and a fix that passes validation and another model's review is pushed to the same pull request. It stops and tells you after three attempts or if the branch changed outside the task, and merging stays manual. Update the publisher together with the server."
+        },
+        {
+          "file": ".release/changes/assistant-pr-watcher.md",
+          "breaking": false,
+          "note": "- Assistant groups failed GitHub checks and review feedback for published improvement tasks in Inbox. Open the original task chat to request a fix. Checking for updates uses no model tokens, and publishing stays manual."
+        }
+      ]
     }
   }
 }

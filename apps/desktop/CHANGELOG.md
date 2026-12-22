@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.135.0
+
+- Each chat tab now keeps its own unsent message, including attached files and pasted images. Switching tabs shows that tab's draft. Previously one draft followed you from tab to tab.
+- Partly completed question cards now keep your answers, notes, attachments and current step when you switch chat tabs. Previously, switching away before submitting could discard them.
+
 ## 0.134.2
 
 - fix(vscode): support constrained feedback CAs with opt-in standalone Node

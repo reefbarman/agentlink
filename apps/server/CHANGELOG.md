@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.108.0
+
+- Assistant can reply on its own improvement backlog pull requests. Turn on **Reply on the pull request** for a repository in **GitHub**: when an automatic follow-up ends, it comments with what it pushed, why no change was needed, or that it needs you, and answers an inline review comment in its thread. Update the publisher together with the server.
+- Assistant can push and open pull requests as your GitHub App's own bot instead of as you, so you can tell its work apart and approve its pull requests. In **GitHub**, choose **Use its bot** on an existing connection, or **GitHub App bot** for a new one, and pick the app's private key file. Update the publisher together with the server.
+- Assistant can fix its own improvement backlog pull requests. Turn it on per repository in **GitHub**: a failed check or a comment from an account you trust continues the original task, and a fix that passes validation and another model's review is pushed to the same pull request. It stops and tells you after three attempts or if the branch changed outside the task, and merging stays manual. Update the publisher together with the server.
+- Assistant groups failed GitHub checks and review feedback for published improvement tasks in Inbox. Open the original task chat to request a fix. Checking for updates uses no model tokens, and publishing stays manual.
+
 ## 0.107.2
 
 - fix(vscode): support constrained feedback CAs with opt-in standalone Node

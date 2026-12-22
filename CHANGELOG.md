@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.137.0
+
+- Each chat tab now keeps its own unsent message, including attached files and pasted images. Switching tabs shows that tab's draft. Previously one draft followed you from tab to tab.
+- Partly completed question cards now keep your answers, notes, attachments and current step when you switch chat tabs. Previously, switching away before submitting could discard them.
+
 ## 1.136.2
 
 - Development builds can retry feedback with a trusted standalone Node executable when VS Code cannot verify an Assistant CA’s name constraints. Certificate verification stays enabled.
