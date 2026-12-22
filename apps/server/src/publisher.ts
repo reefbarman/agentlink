@@ -15,6 +15,7 @@ import {
   type GitHubApi,
   type GitHubAppKey,
   type GitHubRepository,
+  type PullComment,
   type PullRequest,
   type ReachableRepository,
 } from "./githubApi.js";
@@ -26,13 +27,14 @@ import {
   type StoredCredential,
   type StoredTokenCredential,
 } from "./publisherVault.js";
+import { PULL_COMMENT_KEY_PATTERN } from "./pullCommentMarker.js";
 import { TASK_BRANCH_PREFIX, isSafeBranchName } from "./taskStore.js";
 
 /**
  * The publisher holds every GitHub connection's token and makes the only
  * GitHub effects a task can have: push its commit to its own `agentlink/*`
- * branch (never forced) and open or update its draft pull request. It runs
- * in its own container with the task workspaces mounted read-only, and
+ * branch (never forced), open or update its draft pull request, and comment
+ * on that pull request. It runs in its own container with the task workspaces mounted read-only, and
  * answers only the assistant server, which authenticates with a shared
  * token over a private network. Tokens never leave this process.
  *
@@ -133,6 +135,15 @@ export interface PublishRequest {
    * at `head`: never open another or build on someone else's push.
    */
   readonly update?: { readonly number: number; readonly head: string };
+}
+
+/** A comment on the open pull request of a task's branch, and no other. */
+export interface PullCommentRequest extends PullComment {
+  /** `https://github.com/<owner>/<name>`. */
+  readonly repository: string;
+  readonly number: number;
+  /** `agentlink/...`: the pull request must be from this branch. */
+  readonly branch: string;
 }
 
 /** What the server asks for when a task starts on a connected repository. */
@@ -336,7 +347,7 @@ export async function startPublisher(
       return;
     }
     const match =
-      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity)?$/u.exec(
+      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity|\/pull-comment)?$/u.exec(
         url.pathname,
       );
     if (match) {
@@ -371,6 +382,11 @@ export async function startPublisher(
           200,
           await service.pullActivity(id, repository, number),
         );
+        return;
+      }
+      if (action === "/pull-comment" && method === "POST") {
+        const comment = parsePullComment(await readBody(request));
+        sendJson(response, 200, await service.commentOnPull(id, comment));
         return;
       }
       if (action === "/repositories" && method === "GET") {
@@ -610,6 +626,9 @@ export function createPublisherService(dependencies: {
     };
   };
 
+  /** Comments being posted, by key. */
+  const commenting = new Map<string, Promise<{ readonly url: string }>>();
+
   const pollLater = (id: string, flow: DeviceFlow, deviceCode: string) => {
     let interval = 5;
     const poll = async () => {
@@ -783,6 +802,35 @@ export function createPublisherService(dependencies: {
       return github
         .pullActivity(await usableToken(id, repository), repository, number)
         .catch(rethrowGitHub);
+    },
+    /** Comment on a task's own open pull request, at most once per key. */
+    async commentOnPull(id: string, request: PullCommentRequest) {
+      const { key, body, thread } = request;
+      const post = async () => {
+        const repository = parseGitHubRepository(request.repository);
+        if (!repository) throw new PublisherError(400, "repository_invalid");
+        const token = await usableToken(id, repository);
+        const open = await github
+          .findOpenPull(token, repository, request.branch)
+          .catch(rethrowGitHub);
+        if (open?.number !== request.number) {
+          throw new PublisherError(409, "pull_request_changed");
+        }
+        return github
+          .commentOnPull(token, repository, request.number, {
+            key,
+            body,
+            ...(thread === undefined ? {} : { thread }),
+          })
+          .catch(rethrowGitHub);
+      };
+      // A restarted server can ask again while its first request still runs:
+      // neither would find the other's comment.
+      const running = commenting.get(key);
+      if (running) return running;
+      const posting = post().finally(() => commenting.delete(key));
+      commenting.set(key, posting);
+      return posting;
     },
     /** The repositories this connection can reach; never its token. */
     async listRepositories(id: string): Promise<ReachableRepositories> {
@@ -1286,6 +1334,50 @@ export function parsePublish(body: Record<string, unknown>): PublishRequest {
     throw new PublisherError(400, "body_invalid");
   }
   return request;
+}
+
+/** Validate a comment request from the server. Unknown keys are refused. */
+export function parsePullComment(
+  value: Record<string, unknown>,
+): PullCommentRequest {
+  const { repository, number, branch, key, body, thread, ...rest } = value;
+  const isId = (id: unknown): id is number =>
+    typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+  if (Object.keys(rest).length > 0) {
+    throw new PublisherError(400, "field_unknown");
+  }
+  if (typeof repository !== "string") {
+    throw new PublisherError(400, "repository_invalid");
+  }
+  if (!isId(number)) throw new PublisherError(400, "pull_invalid");
+  if (
+    typeof branch !== "string" ||
+    !branch.startsWith(TASK_BRANCH_PREFIX) ||
+    !isSafeBranchName(branch)
+  ) {
+    throw new PublisherError(400, "branch_not_allowed");
+  }
+  if (typeof key !== "string" || !PULL_COMMENT_KEY_PATTERN.test(key)) {
+    throw new PublisherError(400, "key_invalid");
+  }
+  if (
+    typeof body !== "string" ||
+    !body.trim() ||
+    body.length > MAX_PR_BODY_LENGTH
+  ) {
+    throw new PublisherError(400, "body_invalid");
+  }
+  if (thread !== undefined && !isId(thread)) {
+    throw new PublisherError(400, "thread_invalid");
+  }
+  return {
+    repository,
+    number,
+    branch,
+    key,
+    body,
+    ...(thread === undefined ? {} : { thread }),
+  };
 }
 
 /** Validate an archive request from the server. Unknown keys are refused. */

@@ -2,6 +2,7 @@ import { HttpError } from "./httpJson.js";
 import { promises as fs } from "node:fs";
 import { parseGitHubRepository } from "./githubApi.js";
 import type { AutomaticFollowUp } from "./pullFollowUp.js";
+import type { PullReply } from "./pullReplies.js";
 import path from "node:path";
 import { planRepositories } from "./projectCatalog.js";
 import { randomBytes } from "node:crypto";
@@ -95,7 +96,7 @@ export function evidenceFor(
  * restart means the publisher must look before acting again.
  */
 export interface TaskEffectIntent {
-  readonly kind: "push" | "pull_request";
+  readonly kind: "push" | "pull_request" | "pull_comment";
   readonly commit: string;
   readonly status: "intended" | "done" | "failed";
   readonly at: number;
@@ -165,6 +166,8 @@ export interface TaskRun extends TaskRequest {
   readonly pendingFollowUp?: string;
   /** Automatic follow-ups on its pull request, once one was considered. */
   readonly automaticFollowUp?: AutomaticFollowUp;
+  /** Comments for its pull request that are not posted yet. */
+  readonly pullReplies?: readonly PullReply[];
   /** While `editing`: when the owner took over, and the head then. */
   readonly takeover?: { readonly at: number; readonly head: string };
   readonly createdAt: number;
@@ -512,6 +515,7 @@ function isStoredTask(value: unknown): value is TaskRun {
     typeof task.createdAt === "number" &&
     typeof task.updatedAt === "number" &&
     isStoredFollowUp(task.automaticFollowUp) &&
+    (task.pullReplies === undefined || Array.isArray(task.pullReplies)) &&
     (task.references === undefined ||
       (Array.isArray(task.references) &&
         task.references.every((reference) => typeof reference === "string")))

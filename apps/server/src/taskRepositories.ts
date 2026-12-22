@@ -22,8 +22,9 @@ const ACCOUNT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}(?:\[bot\])?$/u;
 /**
  * Standing permission to publish this repository's tasks: push each task's
  * commit to its own `agentlink/*` branch (never forced) and open or update
- * that task's draft pull request, with one GitHub connection. Nothing else
- * (merging, other branches, comments, labels) can be granted.
+ * that task's draft pull request, with one GitHub connection. Merging, other
+ * branches and labels can never be granted; comments on that pull request
+ * only with `FollowUpPermission.replies`.
  */
 export interface PublishPermission {
   readonly connectionId: string;
@@ -40,6 +41,8 @@ export interface PublishPermission {
 export interface FollowUpPermission {
   readonly accounts: readonly string[];
   readonly grantedAt: number;
+  /** Also comment on the pull request with how each follow-up ended. */
+  readonly replies?: boolean;
 }
 
 export interface RepositorySettings {
@@ -73,11 +76,13 @@ export interface RepositorySettingsStore {
   /**
    * Allow (with the trusted accounts) or stop (undefined) automatic
    * follow-ups. Refused without a publish permission and validation commands.
+   * `replies` is kept as it was when not given.
    */
   setFollowUp(
     repository: string,
     accounts: readonly string[] | undefined,
     now: number,
+    replies?: boolean,
   ): Promise<RepositorySettings | undefined>;
   /** Revoke every permission that uses this connection. */
   revokeConnection(connectionId: string, now: number): Promise<void>;
@@ -226,7 +231,7 @@ export async function openRepositorySettings(options: {
             : { connectionId, grantedAt: now };
       return store(key, current?.validation ?? [], publish, now);
     },
-    async setFollowUp(repository, accounts, now) {
+    async setFollowUp(repository, accounts, now, replies) {
       const key = repositoryKey(repository);
       const current = entries.get(key);
       if (accounts === undefined) {
@@ -248,6 +253,7 @@ export async function openRepositorySettings(options: {
           current.followUp && sameAccounts(current.followUp.accounts, parsed)
             ? current.followUp.grantedAt
             : now,
+        ...((replies ?? current.followUp?.replies) ? { replies: true } : {}),
       });
     },
     async revokeConnection(connectionId, now) {
@@ -294,7 +300,9 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
             entry.followUp.accounts.every(
               (account: unknown) => typeof account === "string",
             ) &&
-            typeof entry.followUp.grantedAt === "number")) &&
+            typeof entry.followUp.grantedAt === "number" &&
+            (entry.followUp.replies === undefined ||
+              typeof entry.followUp.replies === "boolean"))) &&
         typeof entry.updatedAt === "number",
     );
   if (!valid) {

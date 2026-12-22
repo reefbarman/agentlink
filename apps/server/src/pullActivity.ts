@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { isAssistantComment } from "./pullCommentMarker.js";
+
 /** Longest quoted GitHub text per event. */
 const MAX_TEXT_LENGTH = 2_000;
 
@@ -16,6 +18,8 @@ export interface PullEvent {
   at?: string;
   /** A failed check that a change to the branch might fix. */
   fixable?: boolean;
+  /** The first comment of the inline review thread it is in. */
+  thread?: number;
 }
 
 export interface PullActivity {
@@ -144,6 +148,9 @@ export async function readPullActivity(
       )
         continue;
       if (!body && item.state !== "CHANGES_REQUESTED") continue;
+      if (isAssistantComment(body)) continue;
+      // GitHub takes replies to a thread's first comment only.
+      const thread = item.in_reply_to_id ?? item.id;
       const user = item.user ? row(item.user) : {};
       const at = item.updated_at ?? item.submitted_at;
       const comment = quoted(
@@ -164,6 +171,9 @@ export async function readPullActivity(
           ...(typeof user.login === "string" ? { author: user.login } : {}),
           ...(comment ? { text: comment } : {}),
           ...(typeof at === "string" ? { at } : {}),
+          ...(kind === "Inline" && Number.isSafeInteger(thread)
+            ? { thread: thread as number }
+            : {}),
         },
       );
     }

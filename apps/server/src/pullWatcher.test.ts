@@ -90,6 +90,7 @@ it("groups #51's failed check, same-account review, inline and issue comments at
       runner: {
         followUpPull: async () => undefined,
         settleFollowUp: async () => undefined,
+        deliverPullReplies: async () => undefined,
       },
       publisher: { pullActivity },
       paused: () => false,
@@ -194,6 +195,7 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
     runner: {
       followUpPull: async () => undefined,
       settleFollowUp: async () => undefined,
+      deliverPullReplies: async () => undefined,
     },
     publisher: { pullActivity },
     changed: vi.fn(),
@@ -242,7 +244,11 @@ it("stops holding back a failed fix when GitHub can no longer be read", async ()
         updatedAt: 0,
       }),
     },
-    runner: { followUpPull: async () => undefined, settleFollowUp },
+    runner: {
+      followUpPull: async () => undefined,
+      settleFollowUp,
+      deliverPullReplies: async () => undefined,
+    },
     publisher: {
       pullActivity: async () => {
         throw new Error("signed out");

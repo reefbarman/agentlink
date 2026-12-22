@@ -52,7 +52,7 @@ export interface RepositorySettings {
   repository: string;
   validation: string[];
   publish?: { connectionId: string; grantedAt: number };
-  followUp?: { accounts: string[]; grantedAt: number };
+  followUp?: { accounts: string[]; grantedAt: number; replies?: boolean };
 }
 
 type PendingSignIn = {
@@ -975,6 +975,7 @@ function RepositoryForm({
   const [accounts, setAccounts] = useState(
     settings?.followUp?.accounts.join(", ") ?? "",
   );
+  const [replies, setReplies] = useState(settings?.followUp?.replies === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The server refuses it without both.
@@ -995,6 +996,7 @@ function RepositoryForm({
             followUp && canFollowUp
               ? accounts.split(/[\s,]+/u).filter(Boolean)
               : null,
+          followUpReplies: followUp && canFollowUp && replies,
         },
       });
       onSaved();
@@ -1047,7 +1049,7 @@ function RepositoryForm({
       <p class="assistant-project-hint">
         Publishing pushes each task's commit to its own agentlink/ branch (never
         forced) and opens or updates that task's draft pull request. It never
-        merges, comments elsewhere, or touches other branches.
+        merges or touches other branches.
       </p>
       <label class="assistant-project-choice">
         <input
@@ -1078,6 +1080,23 @@ function RepositoryForm({
             placeholder="your-username"
             onInput={(event) => setAccounts(event.currentTarget.value)}
           />
+        </label>
+      )}
+      {followUp && canFollowUp && (
+        <label class="assistant-project-choice">
+          <input
+            type="checkbox"
+            checked={replies}
+            onChange={(event) => setReplies(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Reply on the pull request</strong>
+            <small>
+              Comments on that pull request, as the publishing account, when a
+              fix is pushed, no change was needed or it needs you. Answers an
+              inline review comment in its thread.
+            </small>
+          </span>
         </label>
       )}
       {error && (

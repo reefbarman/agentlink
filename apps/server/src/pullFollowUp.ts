@@ -38,6 +38,10 @@ export interface AutomaticFollowUp {
    * permission ends it: the account it acts on may no longer be trusted.
    */
   readonly grantedAt?: number;
+  /** The inline review threads it answers, by first comment. */
+  readonly threads?: readonly number[];
+  /** It also answers something outside those threads. */
+  readonly elsewhere?: boolean;
   /** Why the attempt before it failed, when this one retries it. */
   readonly failure?: string;
   readonly stopped?: FollowUpStop;

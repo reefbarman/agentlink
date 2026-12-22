@@ -92,6 +92,7 @@ async function setup(
     close: vi.fn(async () => undefined),
     followUpPull: vi.fn(async () => undefined),
     settleFollowUp: vi.fn(async () => undefined),
+    deliverPullReplies: vi.fn(async () => undefined),
   } satisfies TaskRunner;
   const repositories = await openRepositorySettings({
     file: path.join(dir, "repositories.json"),
@@ -475,10 +476,38 @@ describe("task routes", () => {
         repository: { followUp: { accounts: ["ReefBarman", "codex[bot]"] } },
       },
     });
+    // Replies are off until asked for, and leave the accounts as they are.
+    await expect(put({ followUpReplies: "yes" })).resolves.toMatchObject({
+      status: 400,
+      body: { error: "follow_up_replies_invalid" },
+    });
+    await expect(put({ followUpReplies: true })).resolves.toMatchObject({
+      status: 200,
+      body: {
+        repository: {
+          followUp: { accounts: ["ReefBarman", "codex[bot]"], replies: true },
+        },
+      },
+    });
+    const kept = await put({ followUpAccounts: ["reefbarman"] });
+    expect(kept).toMatchObject({
+      body: { repository: { followUp: { replies: true } } },
+    });
+    const quiet = await put({ followUpReplies: false });
+    expect(quiet).toMatchObject({
+      body: { repository: { followUp: { accounts: ["reefbarman"] } } },
+    });
+    expect(quiet.body).not.toHaveProperty("repository.followUp.replies");
     // Losing either gate ends it; giving that back does not restore it.
-    await put({ validation: [] });
+    await expect(
+      put({ validation: [], followUpReplies: false }),
+    ).resolves.toMatchObject({ status: 200 });
     const restored = await put({ validation: ["npm test"] });
     expect(restored.body).not.toHaveProperty("repository.followUp");
+    await expect(put({ followUpReplies: true })).resolves.toMatchObject({
+      status: 409,
+      body: { error: "follow_up_replies_need_follow_up" },
+    });
     await put({ followUpAccounts: [] });
     const off = await put({ followUpAccounts: null });
     expect(off).toMatchObject({

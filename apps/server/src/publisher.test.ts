@@ -18,6 +18,7 @@ import {
   createPublisherService,
   parseArchive,
   parsePublish,
+  parsePullComment,
   parseSnapshot,
   startPublisher,
   type LocalGit,
@@ -206,6 +207,9 @@ function fakeGitHub(overrides: Partial<GitHubApi> = {}) {
       Object.assign(pull, request);
       return pull;
     },
+    commentOnPull: async (_token, _repository, number, comment) => ({
+      url: `https://github.com/octo/hello/pull/${number}#${comment.key}`,
+    }),
     pullActivity: async () => ({
       state: "open",
       head: "a".repeat(40),
@@ -321,6 +325,97 @@ describe("parsePublish", () => {
     expect(() => parsePublish({ ...valid, connectionId: "../x" })).toThrow(
       "connectionId_invalid",
     );
+  });
+});
+
+describe("commenting on a pull request", { timeout: 30_000 }, () => {
+  const comment = {
+    repository: REPOSITORY,
+    number: 1,
+    branch: BRANCH,
+    key: "0b5c3b1e-7a44-4a55-9d1f-2f6f3c1f0a11",
+    body: "Done.",
+    thread: 11,
+  };
+
+  it("parses the request strictly", () => {
+    expect(parsePullComment(comment)).toEqual(comment);
+    for (const [bad, code] of [
+      [{ approve: true }, "field_unknown"],
+      [{ repository: 1 }, "repository_invalid"],
+      [{ number: 0 }, "pull_invalid"],
+      [{ branch: "main" }, "branch_not_allowed"],
+      [{ key: "x --> hi" }, "key_invalid"],
+      [{ body: " " }, "body_invalid"],
+      [{ body: "x".repeat(70_000) }, "body_invalid"],
+      [{ thread: "11/../../merge" }, "thread_invalid"],
+    ] as const) {
+      expect(() => parsePullComment({ ...comment, ...bad })).toThrow(code);
+    }
+  });
+
+  it("comments only on the open pull request of the task's branch", async () => {
+    const setup = await fixture();
+    const github = fakeGitHub();
+    const posted = vi.spyOn(github.api, "commentOnPull");
+    const { publisher } = await service({
+      fixture: setup,
+      github: github.api,
+      withCredential: true,
+    });
+    await expect(
+      publisher.commentOnPull(CONNECTION, comment),
+    ).rejects.toMatchObject({ code: "pull_request_changed" });
+    await github.api.createDraftPull(
+      TOKEN,
+      { owner: "octo", name: "hello" },
+      { branch: BRANCH, base: "main", title: "Docs", body: "" },
+    );
+    await expect(
+      publisher.commentOnPull(CONNECTION, { ...comment, number: 2 }),
+    ).rejects.toMatchObject({ code: "pull_request_changed" });
+    expect(posted).not.toHaveBeenCalled();
+    await expect(publisher.commentOnPull(CONNECTION, comment)).resolves.toEqual(
+      {
+        url: `https://github.com/octo/hello/pull/1#${comment.key}`,
+      },
+    );
+    expect(posted.mock.calls[0]!.slice(1)).toEqual([
+      { owner: "octo", name: "hello" },
+      1,
+      { key: comment.key, body: "Done.", thread: 11 },
+    ]);
+  });
+
+  it("posts once when the same comment is asked for twice at the same time", async () => {
+    const setup = await fixture();
+    let finish: (() => void) | undefined;
+    const posted = vi.fn(
+      () =>
+        new Promise<{ url: string }>((resolve) => {
+          finish = () => resolve({ url: "https://github.com/c1" });
+        }),
+    );
+    const github = fakeGitHub({ commentOnPull: posted });
+    await github.api.createDraftPull(
+      TOKEN,
+      { owner: "octo", name: "hello" },
+      { branch: BRANCH, base: "main", title: "Docs", body: "" },
+    );
+    const { publisher } = await service({
+      fixture: setup,
+      github: github.api,
+      withCredential: true,
+    });
+    const first = publisher.commentOnPull(CONNECTION, comment);
+    await vi.waitFor(() => expect(posted).toHaveBeenCalled());
+    const second = publisher.commentOnPull(CONNECTION, comment);
+    finish!();
+    expect(await Promise.all([first, second])).toEqual([
+      { url: "https://github.com/c1" },
+      { url: "https://github.com/c1" },
+    ]);
+    expect(posted).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1235,6 +1330,16 @@ describe("publisher HTTP", { timeout: 30_000 }, () => {
         branch: "factory",
         events: [],
       });
+      // Reaches the service: no such pull request is open.
+      await expect(
+        client.commentOnPull(CONNECTION, {
+          repository: REPOSITORY,
+          number: 51,
+          branch: BRANCH,
+          key: "0b5c3b1e-7a44-4a55-9d1f-2f6f3c1f0a11",
+          body: "Done.",
+        }),
+      ).rejects.toMatchObject({ code: "pull_request_changed" });
       const destination = path.join(setup.root, "files.tar");
       await expect(
         client.archive({ repository: REPOSITORY }, destination),

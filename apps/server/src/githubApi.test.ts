@@ -243,6 +243,66 @@ describe("GitHub API", () => {
     ...extra,
   });
 
+  it("comments once per key, in the thread it answers, and never reads itself", async () => {
+    const repository = { owner: "octo", name: "hello" };
+    const comments: Record<string, unknown>[] = [];
+    const posts: string[] = [];
+    let loseAnswer = true;
+    const api = createGitHubApi({
+      fetch: async (url, init) => {
+        const route = new URL(String(url)).pathname.replace(
+          "/repos/octo/hello",
+          "",
+        );
+        if (init?.method === "POST") {
+          posts.push(route);
+          if (route.includes("/404/")) return respond(404, {});
+          const { body } = JSON.parse(String(init.body)) as { body: string };
+          const comment = {
+            id: 90 + posts.length,
+            user: { login: "octo" },
+            body,
+            html_url: `https://github.com/octo/hello/pull/5#c${posts.length}`,
+          };
+          comments.push(comment);
+          if (loseAnswer) {
+            loseAnswer = false;
+            throw new Error("socket hang up");
+          }
+          return respond(201, comment);
+        }
+        if (route === "/pulls/5") {
+          return respond(200, {
+            state: "open",
+            head: { sha: "a".repeat(40), ref: "factory" },
+          });
+        }
+        if (route.endsWith("/check-runs"))
+          return respond(200, { check_runs: [] });
+        return respond(200, route === "/issues/5/comments" ? comments : []);
+      },
+    });
+    const comment = {
+      key: "0b5c3b1e-7a44-4a55-9d1f-2f6f3c1f0a11",
+      body: "Fixed.",
+    };
+    await expect(
+      api.commentOnPull("ghs_x", repository, 5, comment),
+    ).rejects.toThrow();
+    await expect(
+      api.commentOnPull("ghs_x", repository, 5, comment),
+    ).resolves.toEqual({ url: "https://github.com/octo/hello/pull/5#c1" });
+    expect(posts).toEqual(["/issues/5/comments"]);
+    expect((await api.pullActivity("ghs_x", repository, 5)).events).toEqual([]);
+
+    const other = { ...comment, key: "1b5c3b1e-7a44-4a55-9d1f-2f6f3c1f0a11" };
+    await api.commentOnPull("ghs_x", repository, 5, { ...other, thread: 11 });
+    expect(posts.at(-1)).toBe("/pulls/5/comments/11/replies");
+    await expect(
+      api.commentOnPull("ghs_x", repository, 5, { ...other, thread: 404 }),
+    ).rejects.toMatchObject({ code: "pull_comment_thread_missing" });
+  });
+
   it("lists every installation's repositories for an app token, page by page", async () => {
     const urls: string[] = [];
     const page = Array.from({ length: 100 }, (_, index) =>

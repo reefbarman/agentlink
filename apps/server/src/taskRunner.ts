@@ -23,6 +23,11 @@ import {
   type AutomaticFollowUp,
   type FollowUpStop,
 } from "./pullFollowUp.js";
+import {
+  pullReplies,
+  type FollowUpResult,
+  type PullReply,
+} from "./pullReplies.js";
 import type { SessionEventHub } from "./SessionEventHub.js";
 import {
   AUTO_CONTINUE_PROMPT,
@@ -93,7 +98,8 @@ import type { AssistantSessionOperations } from "./workspaceRoutes.js";
  * With the repository's follow-up permission, GitHub activity on a manual
  * task's pull request may also continue it (`followUpPull`): the same checks
  * apply, and the approved commit is pushed to that pull request only while
- * its branch is where this task left it.
+ * its branch is where this task left it. With `replies` it also comments
+ * there with how each one ended: saved with the outcome, then posted.
  *
  * A restart never continues a task's work by itself: it is recorded
  * interrupted with its clone and chats kept, and the owner resumes it. A
@@ -125,6 +131,13 @@ const CONTINUE_PROMPT =
 const MAX_HANDLED_EVENTS = 5_000;
 /** The publisher refused an update: someone else changed the PR. */
 const BRANCH_MOVED_ERRORS = new Set(["branch_moved", "pull_request_changed"]);
+/** A reply that could not be posted for this long is dropped. */
+const MAX_REPLY_AGE_MS = 24 * 60 * 60 * 1_000;
+/** There is nowhere left to post it. */
+const REPLY_TARGET_GONE = new Set([
+  "pull_request_changed",
+  "pull_comment_thread_missing",
+]);
 export const TASK_PROJECT_PREFIX = "task-";
 
 export interface TaskRunnerOptions {
@@ -150,7 +163,10 @@ export interface TaskRunnerOptions {
   /** GitHub connections; with the publisher, ready tasks can be published. */
   readonly connections?: Pick<GitHubConnectionStore, "get">;
   /** Publishes ready tasks, and fetches connected repositories' bases. */
-  readonly publisher?: Pick<PublisherClient, "publish" | "snapshot">;
+  readonly publisher?: Pick<
+    PublisherClient,
+    "commentOnPull" | "publish" | "snapshot"
+  >;
   /**
    * The connection to clone a repository with when the owner set none for
    * it: the one connection that can reach it, if there is one.
@@ -223,6 +239,12 @@ export interface TaskRunner {
    * stands, and the owner is told.
    */
   settleFollowUp(taskId: string): Promise<void>;
+  /**
+   * Post the task's waiting pull request comments, within the repository's
+   * permission. What cannot be posted now, or before `signal` aborts, waits
+   * for the next call.
+   */
+  deliverPullReplies(taskId: string, signal?: AbortSignal): Promise<void>;
   /** Stop a queued or working task; it can be resumed. */
   stop(taskId: string): Promise<TaskRun>;
   /** Queue a stopped, failed, blocked or interrupted task again. */
@@ -332,6 +354,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   const queue: LiveTask[] = [];
   let running = 0;
   let closed = false;
+  const closing = new AbortController();
 
   const changed = (task: TaskRun) => {
     try {
@@ -924,6 +947,141 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     );
   };
 
+  /** The owner lets the Assistant comment on this task's pull request. */
+  const mayReply = (task: TaskRun) => {
+    const settings = options.repositories?.get(task.repository);
+    return (
+      followUpAccounts(settings) !== undefined &&
+      settings?.followUp?.replies === true &&
+      settings.publish?.connectionId === task.connectionId
+    );
+  };
+
+  /** The task's waiting replies and, when allowed, those for `result`. */
+  const withReplies = (
+    task: TaskRun,
+    result: FollowUpResult | undefined,
+  ): Pick<TaskRun, "pullReplies"> =>
+    result && mayReply(task)
+      ? {
+          pullReplies: [
+            ...(task.pullReplies ?? []),
+            ...pullReplies(task, result, now()),
+          ],
+        }
+      : {};
+
+  /** What a run's end leaves of its automatic follow-up, saved in one go. */
+  const followUpEnd = (
+    task: TaskRun,
+    outcome: Outcome,
+  ): Pick<TaskRun, "automaticFollowUp" | "pullReplies"> => {
+    const after = followUpAfter(task, outcome);
+    return {
+      ...after,
+      ...withReplies(
+        task,
+        followUpResult(task, outcome, after.automaticFollowUp?.stopped),
+      ),
+    };
+  };
+
+  const delivering = new Set<string>();
+  const deliverPullReplies = async (
+    taskId: string,
+    stopped?: AbortSignal,
+  ): Promise<void> => {
+    const { publisher } = options;
+    if (!publisher || delivering.has(taskId)) return;
+    delivering.add(taskId);
+    const signal = stopped
+      ? AbortSignal.any([closing.signal, stopped])
+      : closing.signal;
+    const current = () => live.get(taskId)?.task ?? store.get(taskId);
+    /** It is posted or given up. A run in progress keeps its own copy. */
+    const settle = async (reply: PullReply, url?: string) => {
+      const task = current();
+      // Something is preparing its next record from the one before this.
+      // Left waiting, the next call finds the comment already posted.
+      if (!task || starting.has(taskId)) return;
+      const waiting = task.pullReplies?.filter(({ key }) => key !== reply.key);
+      const updated: TaskRun = {
+        ...task,
+        pullReplies: waiting?.length ? waiting : undefined,
+        ...(url
+          ? {
+              effects: [
+                ...task.effects,
+                {
+                  kind: "pull_comment",
+                  commit: reply.commit,
+                  status: "done",
+                  at: now(),
+                  url,
+                },
+              ],
+            }
+          : {}),
+      };
+      const entry = live.get(taskId);
+      if (entry) entry.task = updated;
+      // Not `changed`: the task's outcome is the same, and already told.
+      await store.save(updated);
+    };
+    try {
+      for (const reply of current()?.pullReplies ?? []) {
+        const task = current();
+        if (signal.aborted || !task) return;
+        if (
+          !mayReply(task) ||
+          task.pullRequest?.number !== reply.pull ||
+          task.connectionId !== reply.connectionId ||
+          now() - reply.at > MAX_REPLY_AGE_MS
+        ) {
+          log(`Task ${taskId}: dropped a reply that may not be posted`);
+          await settle(reply);
+          continue;
+        }
+        try {
+          const { key, body, thread } = reply;
+          const { url } = await publisher.commentOnPull(
+            reply.connectionId,
+            {
+              repository: task.repository,
+              number: reply.pull,
+              branch: task.branch,
+              key,
+              body,
+              ...(thread === undefined ? {} : { thread }),
+            },
+            signal,
+          );
+          // Left waiting if this is lost: the publisher then finds it posted.
+          if (signal.aborted) return;
+          await settle(reply, url);
+          log(`Task ${taskId}: commented on its pull request: ${url}`);
+        } catch (error) {
+          if (signal.aborted) return;
+          log(
+            `Task ${taskId}: could not comment on its pull request: ${describe(error)}`,
+          );
+          // In order: a later one may point at this one.
+          if (
+            !(error instanceof PublisherRequestError) ||
+            !REPLY_TARGET_GONE.has(error.code)
+          ) {
+            return;
+          }
+          await settle(reply);
+        }
+      }
+    } catch (error) {
+      log(`Task ${taskId}: could not record a reply: ${describe(error)}`);
+    } finally {
+      delivering.delete(taskId);
+    }
+  };
+
   const updateEffect = (
     entry: LiveTask,
     intent: TaskEffectIntent,
@@ -1203,7 +1361,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     if (live.get(entry.task.id) === entry) live.delete(entry.task.id);
     await save(entry, {
       state: final.state,
-      ...followUpAfter(entry.task, final),
+      ...followUpEnd(entry.task, final),
       finishedAt: now(),
       error: final.error,
       errorDetail,
@@ -1215,6 +1373,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     log(
       `Task ${entry.task.id} ${final.state}${final.error ? ` (${final.error})` : ""}${errorDetail ? `: ${errorDetail}` : ""}`,
     );
+    void deliverPullReplies(entry.task.id);
   };
 
   const stop = async (
@@ -1231,7 +1390,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         if (live.get(entry.task.id) === entry) live.delete(entry.task.id);
         await save(entry, {
           state,
-          ...followUpAfter(entry.task, { state, error: reason }),
+          ...followUpEnd(entry.task, { state, error: reason }),
           error: reason,
           finishedAt: now(),
         });
@@ -1250,8 +1409,15 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     await entry.done;
   };
 
-  /** Automatic follow-ups stop here; the change tells the owner. */
-  const stopFollowUps = async (task: TaskRun, reason: FollowUpStop) => {
+  /**
+   * Automatic follow-ups stop here; the change tells the owner. `answers`:
+   * someone on the pull request is waiting for one.
+   */
+  const stopFollowUps = async (
+    task: TaskRun,
+    reason: FollowUpStop,
+    answers: boolean,
+  ) => {
     const followUp = task.automaticFollowUp;
     if (followUp?.stopped) return;
     const updated: TaskRun = {
@@ -1261,6 +1427,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         running: undefined,
         stopped: reason,
       },
+      ...withReplies(task, answers ? reason : undefined),
       updatedAt: now(),
     };
     await store.save(updated);
@@ -1273,6 +1440,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     const settled: TaskRun = {
       ...task,
       automaticFollowUp: { ...task.automaticFollowUp!, running: undefined },
+      ...withReplies(task, "blocked"),
       updatedAt: now(),
     };
     await store.save(settled);
@@ -1305,7 +1473,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         const recovered: TaskRun = {
           ...task,
           state,
-          ...followUpAfter(task, { state, error: "server_restarted" }),
+          ...followUpEnd(task, { state, error: "server_restarted" }),
           error: "server_restarted",
           finishedAt: at,
           updatedAt: at,
@@ -1416,8 +1584,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           return await settleFollowUps(task);
         }
         const head = pullHead(task, activity, now());
-        if (head === "moved") return await stopFollowUps(task, "branch_moved");
         const pending = pendingEvents(task, activity, recorded, accounts);
+        const answers = retry || pending.length > 0;
+        if (head === "moved") {
+          return await stopFollowUps(task, "branch_moved", answers);
+        }
         // Only the push was missing, or its answer was lost.
         const publishOnly =
           retry &&
@@ -1427,15 +1598,15 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           !publishBlocker(task, { automatic: true, allowUnreviewed: false });
         if (head === "stale") return;
         if (head === "unrecorded" && !publishOnly) {
-          return await stopFollowUps(task, "branch_moved");
+          return await stopFollowUps(task, "branch_moved", answers);
         }
         if (!retry && pending.length === 0) return;
         const attempts = (previous?.attempts ?? 0) + 1;
         if (attempts > MAX_AUTOMATIC_FOLLOW_UPS) {
-          return await stopFollowUps(task, "attempt_limit");
+          return await stopFollowUps(task, "attempt_limit", answers);
         }
         if (!task.sessionId || !(await workspaces.exists(task))) {
-          return await stopFollowUps(task, "clone_changed");
+          return await stopFollowUps(task, "clone_changed", answers);
         }
         if (!retry) {
           const inspection = await workspaces.inspect(task);
@@ -1444,7 +1615,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
             inspection.branch !== task.branch ||
             inspection.head !== task.publishedCommit
           ) {
-            return await stopFollowUps(task, "clone_changed");
+            return await stopFollowUps(task, "clone_changed", answers);
           }
         }
         const { events, evidence: quoted } = followUpEvidence(
@@ -1453,6 +1624,10 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         const evidence = [retry ? previous?.evidence : undefined, quoted]
           .filter(Boolean)
           .join("\n");
+        const threads = new Set(retry ? previous?.threads : undefined);
+        for (const { thread } of events) {
+          if (thread !== undefined) threads.add(thread);
+        }
         const label = followUpLabel(task.pullRequest.number, attempts, events);
         const at = now();
         const updated: TaskRun = {
@@ -1469,6 +1644,10 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
               ...events.map((event) => event.key),
             ].slice(-MAX_HANDLED_EVENTS),
             running: true,
+            threads: [...threads],
+            elsewhere:
+              (retry && previous?.elsewhere === true) ||
+              events.some((event) => event.thread === undefined),
             evidence,
             grantedAt: settings?.followUp?.grantedAt,
             ...(retry
@@ -1489,6 +1668,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         await enqueue(updated, publishOnly ? "publish" : "work");
       } finally {
         release();
+        void deliverPullReplies(taskId);
       }
     },
     async settleFollowUp(taskId) {
@@ -1499,8 +1679,10 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         if (task) await settleFollowUps(task);
       } finally {
         release();
+        void deliverPullReplies(taskId);
       }
     },
+    deliverPullReplies,
     async create(request, extras = {}) {
       assertAdmitting();
       const { improvementTaskId } = extras;
@@ -1675,6 +1857,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     },
     async close() {
       closed = true;
+      closing.abort();
       await Promise.all(
         [...live.values()].map((entry) =>
           // A publish in flight stays publishing, for the next start.
@@ -1719,6 +1902,42 @@ function followUpAfter(
   return couldRetry && followUp.attempts >= MAX_AUTOMATIC_FOLLOW_UPS
     ? stop("attempt_limit")
     : {};
+}
+
+/**
+ * How an automatic follow-up ended, for its pull request. Undefined when
+ * another attempt follows, or the owner stopped or withdrew it.
+ */
+function followUpResult(
+  task: TaskRun,
+  outcome: Outcome,
+  stopped: FollowUpStop | undefined,
+): FollowUpResult | undefined {
+  if (
+    !task.automaticFollowUp?.running ||
+    outcome.error === "follow_up_not_allowed"
+  ) {
+    return undefined;
+  }
+  if (stopped) return stopped;
+  switch (outcome.state) {
+    case "published":
+      return outcome.error === "follow_up_no_change" ? "no_change" : "fixed";
+    case "ready":
+    case "failed":
+    case "blocked_review":
+    case "blocked_auth":
+    case "blocked_quota":
+      return retriesFollowUp({
+        ...task,
+        state: outcome.state,
+        error: outcome.error,
+      })
+        ? undefined
+        : "blocked";
+    default:
+      return undefined;
+  }
 }
 
 /** Why the finished chat's work is not acceptable yet, if it is not. */

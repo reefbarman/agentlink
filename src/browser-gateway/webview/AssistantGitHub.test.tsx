@@ -432,6 +432,7 @@ describe("GitHubPanel", () => {
         validation: ["npm ci", "npm test"],
         connectionId: "conn-1",
         followUpAccounts: null,
+        followUpReplies: false,
       }),
     );
   });
@@ -473,10 +474,16 @@ describe("GitHubPanel", () => {
     fireEvent.input(screen.getByPlaceholderText("your-username"), {
       target: { value: "octocat, codex[bot]" },
     });
+    const replies = screen.getByRole("checkbox", {
+      name: /Reply on the pull request/u,
+    }) as HTMLInputElement;
+    expect(replies.checked).toBe(false);
+    fireEvent.click(replies);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
         followUpAccounts: ["octocat", "codex[bot]"],
+        followUpReplies: true,
       }),
     );
   });

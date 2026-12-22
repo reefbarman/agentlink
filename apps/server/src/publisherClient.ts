@@ -11,6 +11,7 @@ import {
   type ConnectionStatus,
   type PublishRequest,
   type PublishResult,
+  type PullCommentRequest,
   type ReachableRepositories,
   type SnapshotRequest,
 } from "./publisher.js";
@@ -59,6 +60,12 @@ export interface PublisherClient {
     number: number,
     signal?: AbortSignal,
   ): Promise<import("./pullActivity.js").PullActivity>;
+  /** Comment on a task's own open pull request, at most once per key. */
+  commentOnPull(
+    connectionId: string,
+    request: PullCommentRequest,
+    signal?: AbortSignal,
+  ): Promise<{ readonly url: string }>;
   publish(request: PublishRequest): Promise<PublishResult>;
   /**
    * Write a git bundle of the repository's base branch to `destination`,
@@ -207,6 +214,8 @@ export function createPublisherClient(options: {
         { repository, number },
         signal,
       ),
+    commentOnPull: (id, request, signal) =>
+      call("POST", `${connection(id)}/pull-comment`, request, signal),
     publish: (request) => call("POST", "/v1/publish", request),
     async snapshot(request, destination) {
       const response = await send("POST", "/v1/snapshot", request);

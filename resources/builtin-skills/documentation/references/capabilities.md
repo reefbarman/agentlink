@@ -51,7 +51,7 @@ The token can submit reports only. The Inbox holds up to 100 feedback entries an
 
 For published backlog tasks, Assistant checks GitHub through the configured publisher at startup and every five minutes without running a model. The connection needs read access to checks, pull requests and issue comments. Failed check runs on the published commit, reviews and comments (including your own) appear together in **Inbox**. Open the task to inspect the PR. **Continue in task chat** opens the existing conversation without starting work. Send your own instructions to authorise a follow-up. Publishing still requires a separate decision, unless you turn on automatic follow-ups below.
 
-Unchanged activity stays quiet across restarts. Checks pause during maintenance, back off on errors or an unexpected branch head, and stop when a PR closes. The watcher reads up to 10 pages per category and skips incomplete polls. It does not post replies or merge PRs.
+Unchanged activity stays quiet across restarts. Checks pause during maintenance, back off on errors or an unexpected branch head, and stop when a PR closes. The watcher reads up to 10 pages per category and skips incomplete polls. It never merges PRs, and posts replies only if you turn them on below.
 
 Automatic follow-ups are off by default. To allow them for one repository, open **GitHub** in Assistant, edit the repository, set validation commands and a publishing account, then select **Fix improvement backlog pull requests automatically** and list the GitHub accounts whose comments may start a fix (leave it empty for failed checks only). They apply only to published improvement backlog tasks:
 
@@ -60,6 +60,7 @@ Automatic follow-ups are off by default. To allow them for one repository, open 
 - A fix is pushed to the same pull request only when validation passes and a model from another provider approves that exact commit.
 - After three attempts it stops and tells you in Inbox. It also stops if the pull request or its branch changed outside the task, and never overwrites commits. A fix that turned out to need no change is reported too.
 - Writing in the task chat puts you back in charge: you publish that work yourself, and later activity gets three new attempts.
+- Select **Reply on the pull request** as well to have it comment there when a follow-up ends: what it pushed, why no change was needed, or that it needs you. It answers a single inline review comment in its thread, and otherwise posts one comment for the whole follow-up plus a short pointer in each thread. This is off by default. Failure details stay in Inbox.
 - Merging is always yours.
 
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one existing job and save. In **Jobs**, ask it to include a separate line for each idea in its final answer, for example:

@@ -33,6 +33,7 @@ import type { AssistantSessionOperations } from "./workspaceRoutes.js";
 import type { GitHubConnection } from "./githubConnections.js";
 import type {
   PublishRequest,
+  PullCommentRequest,
   PublishResult,
   SnapshotRequest,
 } from "./publisher.js";
@@ -374,6 +375,8 @@ async function setup(
     followUp?: readonly string[] | undefined;
     /** When that was allowed; changed whenever the accounts change. */
     grantedAt?: number;
+    /** Automatic follow-ups are answered on the pull request; read each time. */
+    replies?: boolean;
     /** The publisher's pull request number. */
     readonly pullNumber?: number;
     /** The publisher's answer to each publish, in order; then success. */
@@ -400,6 +403,15 @@ async function setup(
   const recovered: TaskRun[] = [];
   const failures = [...(options.publishFailures ?? [])];
   const publisher = {
+    commentOnPull: vi.fn(
+      async (
+        _connectionId: string,
+        request: PullCommentRequest,
+        _signal?: AbortSignal,
+      ) => ({
+        url: `${request.repository}/pull/${request.number}#${request.key}`,
+      }),
+    ),
     publish: vi.fn(async (_request: PublishRequest): Promise<PublishResult> => {
       const failure = failures.shift();
       if (failure) throw failure;
@@ -453,6 +465,7 @@ async function setup(
                     followUp: {
                       accounts: options.followUp,
                       grantedAt: options.grantedAt ?? 0,
+                      ...(options.replies ? { replies: true } : {}),
                     },
                   }
                 : {}),
@@ -1780,6 +1793,7 @@ describe("automatic pull request follow-ups", () => {
     };
     const checks: Array<Record<string, unknown>> = [];
     const comments: Array<Record<string, unknown>> = [];
+    const inline: Array<Record<string, unknown>> = [];
     const api = createGitHubApi({
       fetch: async (url, init) => {
         expect(init?.method).toBe("GET");
@@ -1791,7 +1805,9 @@ describe("automatic pull request follow-ups", () => {
               ? { check_runs: checks }
               : route.endsWith("/issues/51/comments")
                 ? comments
-                : [],
+                : route.endsWith("/pulls/51/comments")
+                  ? inline
+                  : [],
         );
       },
     });
@@ -1854,8 +1870,27 @@ describe("automatic pull request follow-ups", () => {
         body,
         updated_at: new Date().toISOString(),
       });
+    const inlineComment = (commentId: number, body: string, thread?: number) =>
+      inline.push({
+        id: commentId,
+        user,
+        body,
+        path: "DEVELOPMENT.md",
+        updated_at: new Date().toISOString(),
+        ...(thread === undefined ? {} : { in_reply_to_id: thread }),
+      });
     const task = () => test.store.get(id)!;
+    /** What was posted, once the runner is done posting. */
+    const replies = async (count: number) => {
+      await vi.waitFor(() => {
+        expect(test.publisher.commentOnPull).toHaveBeenCalledTimes(count);
+        expect(task().pullReplies).toBeUndefined();
+      });
+      return test.publisher.commentOnPull.mock.calls.map((call) => call[1]);
+    };
     return {
+      inlineComment,
+      replies,
       ...test,
       id,
       at,
@@ -2122,6 +2157,232 @@ describe("automatic pull request follow-ups", () => {
     expect(test.store.get(first.id)?.automaticFollowUp?.stopped).toBe(
       "attempt_limit",
     );
+  });
+
+  it("answers an inline comment in its thread once the fix is pushed", async () => {
+    const test = await published({ replies: true });
+    test.inlineComment(12, "Use the merge base", 11);
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", {
+      text: "Used it, thanks @reefbarman and \\`@codex \\`. <!-- hidden --> Kept `@scope/pkg`.",
+    });
+    await test.waitFor(test.id, "published");
+    const [reply] = await test.replies(1);
+    expect(reply).toMatchObject({
+      repository: REQUEST.repository,
+      number: 51,
+      branch: test.task().branch,
+      thread: 11,
+    });
+    expect(reply!.body).toContain(FIXED);
+    expect(reply!.body).toContain("`@scope/pkg`");
+    expect(reply!.body).not.toContain("@reefbarman");
+    expect(reply!.body).not.toContain("@codex");
+    expect(reply!.body).not.toContain("<!--");
+    expect(test.task().effects.at(-1)).toMatchObject({
+      kind: "pull_comment",
+      commit: FIXED,
+      status: "done",
+    });
+    test.pull.head.sha = FIXED;
+    await test.poll();
+    await test.replies(1);
+  });
+
+  it("posts one summary for a check and comments, and points threads at it", async () => {
+    const test = await published({ replies: true });
+    test.failCheck();
+    test.inlineComment(11, "First");
+    test.inlineComment(21, "Second");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.publisher.commentOnPull.mockRejectedValueOnce(
+      new PublisherRequestError(502, "pull_comment_failed"),
+    );
+    test.inspections.push(test.at(HEAD));
+    test.endTurn("completed", { text: "The check is flaky." });
+    await test.waitFor(test.id, "published");
+    // No pointer goes out before the comment it points at.
+    await vi.waitFor(() =>
+      expect(test.publisher.commentOnPull).toHaveBeenCalledTimes(1),
+    );
+    await new Promise(setImmediate);
+    expect(test.publisher.commentOnPull).toHaveBeenCalledTimes(1);
+    expect(test.task().pullReplies).toHaveLength(3);
+    await test.poll();
+    const posted = (await test.replies(4)).slice(1);
+    expect(posted.map((reply) => reply.thread)).toEqual([undefined, 11, 21]);
+    expect(posted[0]!.body).toContain("made no change");
+    expect(posted[0]!.body).toContain("The check is flaky.");
+    expect(posted[1]!.body).not.toContain("The check is flaky.");
+    expect(new Set(posted.map((reply) => reply.key)).size).toBe(3);
+  });
+
+  it("replies only when allowed, and not for an attempt it will retry", async () => {
+    const quietTest = await published();
+    quietTest.comment(1, "Is this right?");
+    quietTest.inspections.push(quietTest.at(HEAD));
+    await quietTest.poll();
+    await quietTest.waitForTurns(2);
+    quietTest.inspections.push(quietTest.at(HEAD));
+    quietTest.endTurn("completed", { text: "It is right." });
+    await quietTest.waitFor(quietTest.id, "published");
+    expect(quietTest.task().pullReplies).toBeUndefined();
+    expect(quietTest.publisher.commentOnPull).not.toHaveBeenCalled();
+
+    const test = await published({ replies: true });
+    test.inlineComment(11, "Please fix");
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      if (attempt === 1) test.inspections.push(test.at(HEAD));
+      await test.poll();
+      await test.waitForTurns(attempt + 1);
+      expect(test.publisher.commentOnPull).not.toHaveBeenCalled();
+      test.endTurn("failed", {
+        error: { code: "provider_broke", category: "internal" },
+      });
+      await test.waitFor(test.id, "failed");
+    }
+    const [reply] = await test.replies(1);
+    // The thread is remembered from the first attempt.
+    expect(reply).toMatchObject({ thread: 11 });
+    expect(reply!.body).toContain("all 3 automatic follow-ups");
+    expect(reply!.body).not.toContain("provider_broke");
+  });
+
+  it("keeps a reply that could not be posted, under the same key, until it is", async () => {
+    const test = await published({ replies: true });
+    test.publisher.commentOnPull.mockRejectedValueOnce(
+      new PublisherRequestError(502, "publisher_unreachable"),
+    );
+    test.comment(1, "Is this right?");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.inspections.push(test.at(HEAD));
+    test.endTurn("completed", { text: "It is right." });
+    await test.waitFor(test.id, "published");
+    await vi.waitFor(() =>
+      expect(test.publisher.commentOnPull).toHaveBeenCalledTimes(1),
+    );
+    const waiting = test.task();
+    expect(waiting.pullReplies).toHaveLength(1);
+
+    // After a restart the watcher's first check posts it.
+    const later = await setup({
+      ...test.options,
+      prepareStore: async (store) => {
+        await store.create(waiting);
+      },
+    });
+    await later.runner.deliverPullReplies(test.id);
+    expect(later.publisher.commentOnPull).toHaveBeenCalledExactlyOnceWith(
+      CONNECTION.id,
+      expect.objectContaining({ key: waiting.pullReplies![0]!.key }),
+      expect.any(AbortSignal),
+    );
+    expect(later.store.get(test.id)?.pullReplies).toBeUndefined();
+
+    // The branch has another pull request by now: it is not told about this.
+    const moved = await setup({
+      ...test.options,
+      prepareStore: async (store) => {
+        await store.create({
+          ...waiting,
+          pullRequest: { ...waiting.pullRequest!, number: 52 },
+        });
+      },
+    });
+    await moved.runner.deliverPullReplies(test.id);
+    expect(moved.publisher.commentOnPull).not.toHaveBeenCalled();
+    expect(moved.store.get(test.id)?.pullReplies).toBeUndefined();
+
+    // Withdrawn meanwhile: dropped, not posted.
+    test.options.replies = false;
+    const { calls } = test.publisher.commentOnPull.mock;
+    const before = calls.length;
+    await vi.waitFor(async () => {
+      await test.runner.deliverPullReplies(test.id);
+      expect(test.task().pullReplies).toBeUndefined();
+    });
+    expect(calls).toHaveLength(before);
+  });
+
+  it("says it stopped only when someone is waiting for an answer", async () => {
+    const idle = await published({ replies: true });
+    idle.pull.head.sha = "d".repeat(40);
+    await idle.poll();
+    expect(idle.task().automaticFollowUp?.stopped).toBe("branch_moved");
+    expect(idle.task().pullReplies).toBeUndefined();
+    expect(idle.publisher.commentOnPull).not.toHaveBeenCalled();
+
+    const test = await published({ replies: true });
+    test.comment(1, "Please fix");
+    test.inspections.push({ ...test.at(HEAD), clean: false });
+    await test.poll();
+    expect(test.task().automaticFollowUp?.stopped).toBe("clone_changed");
+    const [reply] = await test.replies(1);
+    expect(reply!.body).toContain("I have stopped");
+  });
+
+  it("keeps the owner's message when a reply is posted while it is taken in", async () => {
+    const test = await published({ replies: true });
+    let answer: (() => void) | undefined;
+    test.publisher.commentOnPull.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ url: "https://github.com/c1" });
+        }),
+    );
+    test.comment(1, "Is this right?");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.inspections.push(test.at(HEAD));
+    test.endTurn("completed", { text: "It is right." });
+    await test.waitFor(test.id, "published");
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    const steering = test.runner.continueTask(test.id, "Add a test too.");
+    answer!();
+    await steering;
+    await test.waitForTurns(3);
+    expect(test.turns.at(-1)!.text).toContain("Add a test too.");
+    // Asked for again under the same key, which the publisher finds posted.
+    await test.runner.deliverPullReplies(test.id);
+    expect(test.task().pullReplies).toBeUndefined();
+    expect(
+      test.task().effects.filter((effect) => effect.kind === "pull_comment"),
+    ).toHaveLength(1);
+    const keys = test.publisher.commentOnPull.mock.calls.map(
+      (call) => call[1].key,
+    );
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  it("does not hold up closing for a reply, and keeps it", async () => {
+    const test = await published({ replies: true });
+    test.publisher.commentOnPull.mockImplementationOnce(
+      (_id, _request, signal) =>
+        new Promise((_resolve, reject) =>
+          signal!.addEventListener("abort", () => reject(new Error("aborted"))),
+        ),
+    );
+    test.comment(1, "Is this right?");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.inspections.push(test.at(HEAD));
+    test.endTurn("completed", { text: "It is right." });
+    await test.waitFor(test.id, "published");
+    await vi.waitFor(() =>
+      expect(test.publisher.commentOnPull).toHaveBeenCalled(),
+    );
+    await test.runner.close();
+    expect(test.task().pullReplies).toHaveLength(1);
+    expect(test.publisher.commentOnPull).toHaveBeenCalledTimes(1);
   });
 
   it("does not act on what was said or failed before it was allowed", async () => {

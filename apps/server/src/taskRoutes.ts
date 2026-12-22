@@ -55,11 +55,12 @@ import {
  *   task and open its draft pull request, within the repository's
  *   standing permission
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
- *   (`{ repository, validation?, connectionId?, followUpAccounts? }`): each
- *   repository's
+ *   (`{ repository, validation?, connectionId?, followUpAccounts?,
+ *   followUpReplies? }`): each repository's
  *   validation commands, and the GitHub connection its tasks publish with
- *   (`null` revokes the permission), and the accounts whose pull request
- *   comments may start an automatic follow-up (`null` turns them off)
+ *   (`null` revokes the permission), the accounts whose pull request
+ *   comments may start an automatic follow-up (`null` turns them off), and
+ *   whether the Assistant comments there with how each one ended
  *
  * Unsafe methods have already passed the server's Host, Origin and
  * fetch-site checks; mutations re-check the sign-in before they apply.
@@ -74,6 +75,7 @@ const REPOSITORY_FIELDS = new Set([
   "validation",
   "connectionId",
   "followUpAccounts",
+  "followUpReplies",
 ]);
 const PUBLISH_FIELDS = new Set(["allowUnreviewed"]);
 
@@ -190,7 +192,8 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       if (
         body.validation === undefined &&
         body.connectionId === undefined &&
-        body.followUpAccounts === undefined
+        body.followUpAccounts === undefined &&
+        body.followUpReplies === undefined
       ) {
         throw new HttpError(400, "repository_change_required");
       }
@@ -198,10 +201,14 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         body.validation === undefined
           ? undefined
           : parseValidationCommands(body.validation);
-      const accounts =
+      let accounts =
         body.followUpAccounts === undefined || body.followUpAccounts === null
           ? body.followUpAccounts
           : parseFollowUpAccounts(body.followUpAccounts);
+      const replies = body.followUpReplies;
+      if (replies !== undefined && typeof replies !== "boolean") {
+        throw new HttpError(400, "follow_up_replies_invalid");
+      }
       let connectionId: string | null | undefined;
       if (body.connectionId !== undefined) {
         if (body.connectionId === null) {
@@ -220,6 +227,20 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       }
       await requireValid(auth);
       let saved = repositories.get(body.repository);
+      if (
+        replies !== undefined &&
+        accounts === undefined &&
+        connectionId !== null &&
+        validation?.length !== 0
+      ) {
+        // On its own it changes the permission already there, unless this
+        // request ends that.
+        const current = saved?.followUp?.accounts;
+        accounts = current && [...current];
+      }
+      if (replies && !accounts) {
+        throw new HttpError(409, "follow_up_replies_need_follow_up");
+      }
       if (
         accounts &&
         (!(validation ?? saved?.validation)?.length ||
@@ -243,6 +264,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
           body.repository,
           accounts ?? undefined,
           now(),
+          replies,
         );
       }
       sendJson(response, 200, { repository: saved ?? null });

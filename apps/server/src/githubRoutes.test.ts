@@ -110,6 +110,7 @@ function fakePublisher() {
       ],
       truncated: false,
     })),
+    commentOnPull: vi.fn(),
     publish: vi.fn(),
     snapshot: vi.fn(),
     archive: vi.fn(),

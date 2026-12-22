@@ -14,14 +14,18 @@ const INTERVAL = 5 * 60_000;
 /** Reached after three failed reads in a row: stop waiting to retry a fix. */
 const GIVE_UP_DELAY = INTERVAL * 8;
 
-// No model or write-capable GitHub API. What an event leads to is the task
-// runner's decision: nothing without the repository's follow-up permission.
+// No model or write-capable GitHub API. What an event leads to, and whether a
+// waiting reply is posted, is the task runner's decision: nothing without the
+// repository's follow-up permission.
 export function createPullWatcher(options: {
   factoryIds: () => (string | undefined)[];
   tasks: Pick<TaskStore, "get">;
   inbox: Pick<InboxStore, "pullClosed" | "pullFollowUps" | "recordPull">;
   repositories: Pick<RepositorySettingsStore, "get">;
-  runner: Pick<TaskRunner, "followUpPull" | "settleFollowUp">;
+  runner: Pick<
+    TaskRunner,
+    "deliverPullReplies" | "followUpPull" | "settleFollowUp"
+  >;
   publisher: Pick<PublisherClient, "pullActivity">;
   paused: () => boolean;
   changed: () => void;
@@ -35,7 +39,12 @@ export function createPullWatcher(options: {
   async function poll() {
     for (const id of options.factoryIds()) {
       if (stopped || options.paused()) return;
-      if (!id || (retry.get(id)?.after ?? 0) > Date.now()) continue;
+      if (!id) continue;
+      if (options.tasks.get(id)?.pullReplies?.length) {
+        await options.runner.deliverPullReplies(id, controller.signal);
+        if (stopped || options.paused()) return;
+      }
+      if ((retry.get(id)?.after ?? 0) > Date.now()) continue;
       const task = options.tasks.get(id);
       const retrying = task !== undefined && retriesFollowUp(task);
       if (

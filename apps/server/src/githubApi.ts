@@ -3,13 +3,14 @@ import { createPrivateKey, sign } from "node:crypto";
 /**
  * The few GitHub calls the publisher makes: the GitHub App device flow and
  * its token refresh, the app's own (bot) tokens, the signed-in user, the
- * repositories a connection can reach, and finding, opening and updating a
- * task's draft pull request.
+ * repositories a connection can reach, and finding, opening, updating and
+ * commenting on a task's draft pull request.
  * Only `github.com` and `api.github.com` are ever contacted. Errors carry
  * GitHub's message but never a token.
  */
 
 import { readPullActivity, type PullActivity } from "./pullActivity.js";
+import { pullCommentMarker } from "./pullCommentMarker.js";
 export const GITHUB_WEB = "https://github.com";
 export const GITHUB_API = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -134,6 +135,14 @@ export interface PullRequest {
   readonly draft: boolean;
 }
 
+export interface PullComment {
+  /** Unique to this comment; it is posted at most once. */
+  readonly key: string;
+  readonly body: string;
+  /** Reply to this inline review comment instead of the pull request. */
+  readonly thread?: number;
+}
+
 /** A repository a connection can reach: names and metadata, nothing else. */
 export interface ReachableRepository {
   readonly owner: string;
@@ -241,6 +250,13 @@ export interface GitHubApi {
     number: number,
     request: { readonly title: string; readonly body: string },
   ): Promise<PullRequest>;
+  /** Post a comment, or find it when it was already posted. */
+  commentOnPull(
+    token: string,
+    repository: GitHubRepository,
+    number: number,
+    comment: PullComment,
+  ): Promise<{ readonly url: string }>;
   /**
    * The repositories a token can reach: for a GitHub App user token, those
    * of the installations it can see; for a pasted token, `/user/repos`.
@@ -652,6 +668,44 @@ export function createGitHubApi(
       });
       if (result.status !== 200) return fail("pull_request_failed", result);
       return pullRequest(result.body);
+    },
+    async commentOnPull(token, repository, number, { key, body, thread }) {
+      const route = `${repoPath(repository)}/${thread === undefined ? "issues" : "pulls"}/${number}/comments`;
+      const marker = pullCommentMarker(key);
+      const posted = (comment: Record<string, unknown>) => {
+        if (typeof comment.html_url !== "string") {
+          throw new GitHubError("github_response_invalid");
+        }
+        return { url: comment.html_url };
+      };
+      // An earlier try may have gone through although its answer was lost.
+      for (let page = 1; ; page += 1) {
+        // Not knowing whether it is there, do not risk posting it twice.
+        if (page > MAX_PAGES) throw new GitHubError("pull_comments_too_many");
+        const result = await send(
+          `${route}?per_page=${PAGE_SIZE}&page=${page}`,
+          { method: "GET", token },
+        );
+        const list = result.body.items;
+        if (result.status !== 200 || !Array.isArray(list)) {
+          return fail("pull_comment_failed", result);
+        }
+        const existing = (list as Record<string, unknown>[]).find(
+          (comment) =>
+            typeof comment?.body === "string" && comment.body.includes(marker),
+        );
+        if (existing) return posted(existing);
+        if (list.length < PAGE_SIZE) break;
+      }
+      const result = await send(
+        thread === undefined ? route : `${route}/${thread}/replies`,
+        { method: "POST", token, body: { body: `${body}\n\n${marker}` } },
+      );
+      if (result.status === 404 && thread !== undefined) {
+        return fail("pull_comment_thread_missing", result);
+      }
+      if (result.status !== 201) return fail("pull_comment_failed", result);
+      return posted(result.body);
     },
     async listRepositories(token, kind) {
       if (kind === "token") {
