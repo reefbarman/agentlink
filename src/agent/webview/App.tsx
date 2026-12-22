@@ -4722,6 +4722,7 @@ export function App({
               />
             </ChatActivityShelf>
             <InputArea
+              draftKey={selectedWorkspaceTab?.tabId}
               onSend={handleSend}
               contextMode={
                 state.questionRequest && activeQuestionContextMode

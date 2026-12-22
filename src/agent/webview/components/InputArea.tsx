@@ -273,8 +273,26 @@ export interface ComposerContextMode {
   };
 }
 
+interface ComposerDraft {
+  text: string;
+  attachments: string[];
+  mediaAttachments: MediaAttachment[];
+}
+
+const EMPTY_COMPOSER_DRAFT: ComposerDraft = {
+  text: "",
+  attachments: [],
+  mediaAttachments: [],
+};
+
 interface InputAreaProps {
   onSend: ComposerSubmitHandler;
+  /**
+   * Chat tab that owns the unsent draft. Each key keeps its own draft while the
+   * composer stays mounted. Undefined means the tab is not known yet and leaves
+   * the current draft in place.
+   */
+  draftKey?: string;
   /** Opt in to retaining the draft until delivery is accepted in this chat. */
   sendAcceptanceScope?: string;
   /** Discard retained delivery identity when the user edits or leaves a draft. */
@@ -406,6 +424,7 @@ export function InputArea({
   onComposerEvent,
   sendAcceptanceScope,
   onDraftChanged,
+  draftKey,
 }: InputAreaProps) {
   // An open question card can be set aside so the composer behaves as the
   // normal chat input (slash commands such as /mcp, mode/model controls)
@@ -427,7 +446,37 @@ export function InputArea({
     [],
   );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Identifies the active draft's content. Versions are never reused, so a
+  // late delivery result cannot match a different tab's draft.
   const draftVersionRef = useRef(0);
+  const lastDraftVersionRef = useRef(0);
+  const bumpDraftVersion = () => {
+    draftVersionRef.current = ++lastDraftVersionRef.current;
+  };
+  const activeDraftKeyRef = useRef(draftKey);
+  const inactiveDraftsRef = useRef(
+    new Map<string, ComposerDraft & { version: number }>(),
+  );
+  /**
+   * Changes a draft whose tab is no longer selected. Returns false when that
+   * draft is the active one, which the caller must update through state.
+   */
+  const updateInactiveDraft = useCallback(
+    (
+      key: string | undefined,
+      change: (draft: ComposerDraft) => Partial<ComposerDraft>,
+    ): boolean => {
+      if (key === undefined || key === activeDraftKeyRef.current) return false;
+      const draft = inactiveDraftsRef.current.get(key) ?? EMPTY_COMPOSER_DRAFT;
+      inactiveDraftsRef.current.set(key, {
+        ...draft,
+        ...change(draft),
+        version: ++lastDraftVersionRef.current,
+      });
+      return true;
+    },
+    [],
+  );
   const draftChangedRef = useRef(onDraftChanged);
   draftChangedRef.current = onDraftChanged;
 
@@ -437,11 +486,7 @@ export function InputArea({
     requestedAttachmentPreviewsRef.current.clear();
     setAttachmentPreviews({});
   }, []);
-  const normalDraftRef = useRef<{
-    text: string;
-    attachments: string[];
-    mediaAttachments: MediaAttachment[];
-  } | null>(null);
+  const normalDraftRef = useRef<ComposerDraft | null>(null);
   const activeContextKeyRef = useRef<string | null>(null);
   // The last chat the composer was bound to. A scope that briefly disappears
   // while the page reloads its snapshot, then returns, is still the same chat:
@@ -455,7 +500,7 @@ export function InputArea({
     ) {
       observedScopeRef.current = sendAcceptanceScope;
       observedNormalDraftRef.current = null;
-      draftVersionRef.current += 1;
+      bumpDraftVersion();
       draftChangedRef.current?.();
     }
     // Question context temporarily borrows the composer. It does not create a
@@ -469,7 +514,7 @@ export function InputArea({
     )
       return;
     observedNormalDraftRef.current = { text, attachments, mediaAttachments };
-    draftVersionRef.current += 1;
+    bumpDraftVersion();
     draftChangedRef.current?.();
   }, [
     text,
@@ -549,6 +594,7 @@ export function InputArea({
     if (!onPolishPrompt || polishing) return;
     const draft = textareaRef.current?.value ?? text;
     if (!draft.trim()) return;
+    const polishedDraftKey = activeDraftKeyRef.current;
     setPolishError(null);
     setPolishing(true);
     onComposerEvent?.("polish.click", { chars: draft.length });
@@ -557,7 +603,7 @@ export function InputArea({
       // The user may have kept typing while the request was in flight; never
       // clobber a draft that no longer matches what was sent for polishing.
       const current = textareaRef.current?.value ?? "";
-      if (current !== draft) {
+      if (current !== draft || activeDraftKeyRef.current !== polishedDraftKey) {
         onComposerEvent?.("polish.stale", {});
         return;
       }
@@ -584,7 +630,21 @@ export function InputArea({
     }
   }, [onPolishPrompt, polishing, text, onComposerEvent]);
 
+  // Dictation belongs to the tab it was started in, even if it finishes after
+  // another tab is selected.
+  const voiceDraftKeyRef = useRef<string | undefined>(undefined);
   const handleVoiceTranscript = useCallback((transcript: string) => {
+    if (
+      updateInactiveDraft(voiceDraftKeyRef.current, (draft) => ({
+        text: insertTranscript(
+          draft.text,
+          draft.text.length,
+          draft.text.length,
+          transcript,
+        ).value,
+      }))
+    )
+      return;
     const el = textareaRef.current;
     const value = el?.value ?? "";
     const start = el?.selectionStart ?? value.length;
@@ -600,10 +660,14 @@ export function InputArea({
     });
   }, []);
   const [voiceAutoSendPending, setVoiceAutoSendPending] = useState(false);
-  const requestVoiceAutoSend = useCallback(
-    () => setVoiceAutoSendPending(true),
-    [],
-  );
+  const requestVoiceAutoSend = useCallback(() => {
+    // Never submit another tab's draft on behalf of this dictation.
+    if (
+      voiceDraftKeyRef.current === undefined ||
+      voiceDraftKeyRef.current === activeDraftKeyRef.current
+    )
+      setVoiceAutoSendPending(true);
+  }, []);
   const {
     status: voiceStatus,
     error: voiceError,
@@ -619,6 +683,10 @@ export function InputArea({
     onAutoSend: requestVoiceAutoSend,
     onEvent: onComposerEvent,
   });
+  const voiceActive = voiceStatus !== "idle";
+  useLayoutEffect(() => {
+    if (voiceActive) voiceDraftKeyRef.current = activeDraftKeyRef.current;
+  }, [voiceActive]);
   const handleVoiceShortcutKeyUp = useCallback(
     (event: KeyboardEvent) => {
       if (event.code === "KeyM" || event.key === "Alt") pressVoiceEnd();
@@ -879,17 +947,47 @@ export function InputArea({
 
   useLayoutEffect(() => {
     const nextKey = contextMode?.key ?? null;
-    if (nextKey === activeContextKeyRef.current) return;
+    const contextChanged = nextKey !== activeContextKeyRef.current;
+    const previousDraftKey = activeDraftKeyRef.current;
+    const draftKeyChanged =
+      draftKey !== undefined && draftKey !== previousDraftKey;
+    if (draftKeyChanged) activeDraftKeyRef.current = draftKey;
+    // The first known tab adopts whatever was typed before it was known.
+    const switchesDraft = draftKeyChanged && previousDraftKey !== undefined;
+    if (!contextChanged && !switchesDraft) return;
+
+    let normalDraft: ComposerDraft =
+      activeContextKeyRef.current !== null && normalDraftRef.current
+        ? normalDraftRef.current
+        : { text, attachments, mediaAttachments };
+    if (switchesDraft) {
+      inactiveDraftsRef.current.set(previousDraftKey, {
+        ...normalDraft,
+        version: draftVersionRef.current,
+      });
+      const restored = inactiveDraftsRef.current.get(draftKey);
+      inactiveDraftsRef.current.delete(draftKey);
+      normalDraft = restored ?? EMPTY_COMPOSER_DRAFT;
+      if (restored) draftVersionRef.current = restored.version;
+      else bumpDraftVersion();
+      // Showing another tab's draft is not an edit to it.
+      observedNormalDraftRef.current = normalDraft;
+      setLastPolish(null);
+      setPolishError(null);
+      setMcpError("");
+      closeSlash();
+      closePicker();
+      closeEmoji();
+    }
+    if (nextKey && !contextChanged) {
+      // The same question stays open, so only the draft behind it changes.
+      normalDraftRef.current = normalDraft;
+      return;
+    }
 
     clearAttachmentPreviews();
     if (nextKey) {
-      if (activeContextKeyRef.current === null) {
-        normalDraftRef.current = {
-          text,
-          attachments,
-          mediaAttachments,
-        };
-      }
+      normalDraftRef.current = normalDraft;
       setText(contextMode?.initialText ?? "");
       setAttachments(contextMode?.initialAttachments ?? []);
       setMediaAttachments(
@@ -910,16 +1008,13 @@ export function InputArea({
         });
       }
     } else {
-      const normalDraft = normalDraftRef.current;
-      if (normalDraft) {
-        setText(normalDraft.text);
-        setAttachments(normalDraft.attachments);
-        setMediaAttachments(normalDraft.mediaAttachments);
-      }
+      setText(normalDraft.text);
+      setAttachments(normalDraft.attachments);
+      setMediaAttachments(normalDraft.mediaAttachments);
       normalDraftRef.current = null;
     }
     activeContextKeyRef.current = nextKey;
-  }, [clearAttachmentPreviews, contextMode?.key]);
+  }, [clearAttachmentPreviews, contextMode?.key, draftKey]);
 
   const handleSubmit = useCallback(
     (asInterjection = false) => {
@@ -962,12 +1057,27 @@ export function InputArea({
           : onSend;
 
       const submittedDraftVersion = draftVersionRef.current;
+      const submittedDraftKey = activeDraftKeyRef.current;
       const settleSubmission = (
         submission: ReturnType<ComposerSubmitHandler>,
       ) => {
         if (contextMode || sendAcceptanceScope === undefined) return;
         void Promise.resolve(submission)
           .then((accepted) => {
+            if (
+              submittedDraftKey !== undefined &&
+              submittedDraftKey !== activeDraftKeyRef.current
+            ) {
+              // Accepted after another tab was selected: drop the sent draft so
+              // it is not offered again, unless it has changed since.
+              const drafts = inactiveDraftsRef.current;
+              if (
+                accepted !== false &&
+                drafts.get(submittedDraftKey)?.version === submittedDraftVersion
+              )
+                drafts.delete(submittedDraftKey);
+              return;
+            }
             if (
               accepted === false ||
               observedScopeRef.current !== sendAcceptanceScope ||
@@ -1585,12 +1695,27 @@ export function InputArea({
     setMediaAttachments((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
+  // Files are read asynchronously, so the tab may have changed by the time one
+  // is ready.
+  const addMediaToDraft = useCallback(
+    (key: string | undefined, attachment: MediaAttachment) => {
+      if (
+        !updateInactiveDraft(key, (draft) => ({
+          mediaAttachments: [...draft.mediaAttachments, attachment],
+        }))
+      )
+        setMediaAttachments((prev) => [...prev, attachment]);
+    },
+    [updateInactiveDraft],
+  );
+
   /**
    * Reads accepted image/document files into media attachments. Returns how
    * many files were accepted (including ones rejected only for size).
    */
   const addMediaFiles = useCallback(
     (files: File[], fallbackNamePrefix: string): number => {
+      const targetDraftKey = activeDraftKeyRef.current;
       const acceptedFiles = files.filter(
         (file) =>
           ACCEPTED_IMAGE_TYPES.has(file.type) || getDocumentMimeType(file),
@@ -1628,7 +1753,7 @@ export function InputArea({
             dataUrl,
             kind: isImage ? "image" : "document",
           };
-          setMediaAttachments((prev) => [...prev, attachment]);
+          addMediaToDraft(targetDraftKey, attachment);
         };
         reader.readAsDataURL(file);
       }
@@ -1763,6 +1888,7 @@ export function InputArea({
 
         const fileName =
           file.name || (isImage ? "pasted-image.png" : "pasted-file.txt");
+        const targetDraftKey = activeDraftKeyRef.current;
         const reader = new FileReader();
         reader.onload = () => {
           const dataUrl = reader.result as string;
@@ -1796,7 +1922,7 @@ export function InputArea({
             dataUrl,
             kind: isImage ? "image" : "document",
           };
-          setMediaAttachments((prev) => [...prev, attachment]);
+          addMediaToDraft(targetDraftKey, attachment);
         };
         reader.readAsDataURL(file);
       }
@@ -1925,12 +2051,11 @@ export function InputArea({
         break;
       }
       case "attachment":
-        if (
-          allowAttachments &&
-          injection.path &&
-          !attachments.includes(injection.path)
-        ) {
-          setAttachments((prev) => [...prev, injection.path!]);
+        if (allowAttachments && injection.path) {
+          const path = injection.path;
+          setAttachments((prev) =>
+            prev.includes(path) ? prev : [...prev, path],
+          );
         }
         requestAnimationFrame(() => textareaRef.current?.focus());
         break;
@@ -1946,7 +2071,7 @@ export function InputArea({
         break;
     }
     onInjectionConsumed();
-  }, [injection, allowAttachments, attachments, onInjectionConsumed, onSend]);
+  }, [injection, allowAttachments, onInjectionConsumed, onSend]);
 
   // Drag & drop file handling
   const [dragOver, setDragOver] = useState(false);

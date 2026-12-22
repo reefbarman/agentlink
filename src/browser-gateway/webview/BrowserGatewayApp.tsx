@@ -1748,6 +1748,15 @@ export function BrowserGatewayApp({
   } | null>(null);
 
   const isAskAgentSelected = selectedTabId === BROWSER_GATEWAY_ASK_AGENT_TAB_ID;
+  // Undefined while a workspace's chat tabs are still loading, so text typed
+  // in that gap stays put instead of being filed under a temporary key.
+  const composerDraftKey = isAskAgentSelected
+    ? selectedTabId
+    : selectedLogicalTab
+      ? `${selectedLogicalTab.instanceId}:${selectedLogicalTab.tabId}`
+      : snapshot && !snapshot.session.chatWorkspace
+        ? selectedTabId
+        : undefined;
   const selectedInstanceId = isAskAgentSelected ? "" : selectedTabId;
   const selectedProjectId =
     snapshot?.session.foreground?.project?.projectId ??
@@ -12687,12 +12696,16 @@ export function BrowserGatewayApp({
                     hidden={composerCollapsed}
                   >
                     <InputArea
+                      draftKey={composerDraftKey}
                       onSend={handleSend}
                       sendAcceptanceScope={
                         isAskAgentSelected ? foreground?.sessionId : undefined
                       }
                       onDraftChanged={() => {
-                        askAgentSendTransportRef.current.discardDraft();
+                        // Other tabs have their own drafts; editing one must
+                        // not forget an unconfirmed Ask Agent delivery.
+                        if (isAskAgentSelected)
+                          askAgentSendTransportRef.current.discardDraft();
                       }}
                       voiceInput={voiceInput}
                       placeholder={

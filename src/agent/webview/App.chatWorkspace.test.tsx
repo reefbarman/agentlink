@@ -937,6 +937,32 @@ describe("App chat workspace integration", () => {
     });
   });
 
+  it("keeps a separate composer draft for each tab", () => {
+    const { container } = render(<App vscodeApi={createVsCodeApi()} />);
+    const composer = () =>
+      container.querySelector(".chat-input") as HTMLTextAreaElement;
+    const focusTab = (tab: 1 | 2) => {
+      deliver({
+        type: "chatWorkspaceUpdate",
+        snapshot: createSnapshot(`tab-${tab}`),
+      });
+      deliver({
+        ...sessionLoaded(`session-${tab}`, `transcript ${tab}`),
+        origin: "focus",
+      });
+    };
+
+    focusTab(1);
+    fireEvent.input(composer(), { target: { value: "draft for T1" } });
+    focusTab(2);
+    expect(composer().value).toBe("");
+    fireEvent.input(composer(), { target: { value: "draft for T2" } });
+    focusTab(1);
+    expect(composer().value).toBe("draft for T1");
+    focusTab(2);
+    expect(composer().value).toBe("draft for T2");
+  });
+
   it("keeps partial question answers across tab switches", async () => {
     const vscodeApi = createVsCodeApi();
     const { container } = render(<App vscodeApi={vscodeApi} />);

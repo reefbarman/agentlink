@@ -63,6 +63,158 @@ function renderInputArea(
   );
 }
 
+describe("drafts per chat tab", () => {
+  type Props = Partial<Parameters<typeof InputArea>[0]>;
+  function renderTabs(shared: Props = {}) {
+    const view = (draftKey: string | undefined, props: Props = {}) => (
+      <InputArea
+        onSend={vi.fn()}
+        onStop={vi.fn()}
+        streaming={false}
+        reasoningEffort="none"
+        onSetReasoningEffort={vi.fn()}
+        onExportTranscript={vi.fn()}
+        hasMessages={false}
+        vscodeApi={{ postMessage: vi.fn() }}
+        injection={null}
+        onInjectionConsumed={vi.fn()}
+        {...shared}
+        {...props}
+        draftKey={draftKey}
+      />
+    );
+    const { container, rerender } = render(view(undefined));
+    const input = container.querySelector(".chat-input") as HTMLTextAreaElement;
+    return {
+      container,
+      input,
+      show: (draftKey: string | undefined, props?: Props) =>
+        rerender(view(draftKey, props)),
+      type: (value: string) => fireEvent.input(input, { target: { value } }),
+    };
+  }
+
+  it("shows each tab its own text and attachments", () => {
+    const { container, input, show, type } = renderTabs();
+    type("typed before the tab was known");
+    show("tab-a");
+    expect(input.value).toBe("typed before the tab was known");
+    type("draft a");
+    show("tab-a", { injection: { type: "attachment", path: "src/a.ts" } });
+    expect(container.textContent).toContain("a.ts");
+
+    show("tab-b");
+    expect(input.value).toBe("");
+    expect(container.textContent).not.toContain("a.ts");
+    type("draft b");
+
+    // A tab that is briefly unknown must not disturb the visible draft.
+    show(undefined);
+    expect(input.value).toBe("draft b");
+
+    show("tab-a");
+    expect(input.value).toBe("draft a");
+    expect(container.textContent).toContain("a.ts");
+    show("tab-b");
+    expect(input.value).toBe("draft b");
+  });
+
+  it("keeps drafts separate when a question borrows the composer", () => {
+    const { input, show, type } = renderTabs();
+    const contextMode: ComposerContextMode = {
+      key: "question-1:choice",
+      title: "Question",
+      placeholder: "Add details",
+      initialText: "",
+      onSubmit: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    show("tab-a");
+    type("draft a");
+    show("tab-a", { contextMode });
+    type("question note");
+
+    show("tab-b");
+    expect(input.value).toBe("");
+    type("draft b");
+    show("tab-a", { contextMode });
+    expect(input.value).toBe("");
+    show("tab-a");
+    expect(input.value).toBe("draft a");
+    show("tab-b");
+    expect(input.value).toBe("draft b");
+  });
+
+  it.each([
+    [true, ""],
+    [false, "sent from a"],
+  ])(
+    "settles a delivery (accepted: %s) that finishes on another tab",
+    async (accepted, expected) => {
+      let settle!: (accepted: boolean) => void;
+      const onDraftChanged = vi.fn();
+      const { input, show, type } = renderTabs({
+        onSend: () =>
+          new Promise<boolean>((resolve) => {
+            settle = resolve;
+          }),
+        onDraftChanged,
+      });
+      const scoped = { sendAcceptanceScope: "chat-a" };
+      show("tab-a", scoped);
+      type("sent from a");
+      fireEvent.keyDown(input, { key: "Enter" });
+      onDraftChanged.mockClear();
+
+      show("tab-b");
+      // Looking at another tab is not an edit to the unconfirmed message.
+      expect(onDraftChanged).not.toHaveBeenCalled();
+      type("draft b");
+      await act(async () => settle(accepted));
+      expect(input.value).toBe("draft b");
+
+      onDraftChanged.mockClear();
+      show("tab-a", scoped);
+      expect(input.value).toBe(expected);
+      if (!accepted) expect(onDraftChanged).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns dictation to the tab it started in without sending", async () => {
+    const onSend = vi.fn();
+    let listener!: ComposerVoiceSessionListener;
+    let finish!: (text: string) => void;
+    const voiceInput: ComposerVoiceInput = {
+      autoSend: true,
+      start: vi.fn(async (next: ComposerVoiceSessionListener) => {
+        listener = next;
+      }),
+      finish: () =>
+        new Promise<string>((resolve) => {
+          finish = resolve;
+        }),
+      cancel: vi.fn(),
+    };
+    const { container, input, show, type } = renderTabs({ voiceInput, onSend });
+    show("tab-a");
+    type("open");
+    const mic = () =>
+      container.querySelector<HTMLButtonElement>(".voice-input-button")!;
+    fireEvent.click(mic());
+    await waitFor(() =>
+      expect(mic().getAttribute("aria-pressed")).toBe("true"),
+    );
+    show("tab-b");
+    type("draft b");
+    await act(async () => listener.onAutoStop());
+    await act(async () => finish("the readme"));
+    expect(input.value).toBe("draft b");
+    expect(onSend).not.toHaveBeenCalled();
+    show("tab-a");
+    expect(input.value).toBe("open the readme");
+  });
+});
+
 describe("send acceptance", () => {
   it("keeps an unconfirmed draft and clears it only after a successful retry", async () => {
     const responses: Array<(accepted: boolean) => void> = [];

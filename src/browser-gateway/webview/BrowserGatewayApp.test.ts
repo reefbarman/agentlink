@@ -61,6 +61,7 @@ vi.mock("../../agent/webview/components/InputArea", () => ({
     onSelectModel,
     onSend,
     sendAcceptanceScope,
+    draftKey,
     onDraftChanged,
     onSetReasoningEffort,
     onSetServiceTier,
@@ -95,6 +96,7 @@ vi.mock("../../agent/webview/components/InputArea", () => ({
       skillSelection?: { skillId: string; skillRevision: string },
     ) => Promise<boolean>;
     sendAcceptanceScope?: string;
+    draftKey?: string;
     onDraftChanged?: () => void;
     onSetReasoningEffort?: (effort: "none" | "low" | "medium" | "high") => void;
     onSetServiceTier?: (tier: "standard" | "fast" | "ultrafast") => void;
@@ -133,6 +135,7 @@ vi.mock("../../agent/webview/components/InputArea", () => ({
         { "data-testid": "send-acceptance-scope" },
         sendAcceptanceScope,
       ),
+      h("span", { "data-testid": "draft-key" }, draftKey),
       contextMode?.content,
       onDraftChanged
         ? h(
@@ -7029,6 +7032,30 @@ describe("BrowserGatewayApp /mcp behavior", () => {
         String(input).includes("/api/ui-state?instanceId=instance-2"),
       ),
     ).toBe(true);
+
+    // Every chat tab owns its own composer draft, and returning to a tab
+    // selects the same draft again.
+    const draftKeyFor = async (name: RegExp) => {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("tab", { name }).getAttribute("aria-selected"),
+        ).toBe("true"),
+      );
+      return screen.getByTestId("draft-key").textContent;
+    };
+    const names = [
+      /Ask Agent/,
+      /T1.*Worker foreground/,
+      /T2.*Worker detached/,
+      /T1.*Foreground chat/,
+      /T2.*Detached chat/,
+    ];
+    const draftKeys: Array<string | null> = [];
+    for (const name of names) draftKeys.push(await draftKeyFor(name));
+    expect(draftKeys.every(Boolean)).toBe(true);
+    expect(new Set(draftKeys).size).toBe(names.length);
+    expect(await draftKeyFor(names[1])).toBe(draftKeys[1]);
   });
 
   it("refreshes detached session detail after accepted rapid sends", async () => {
