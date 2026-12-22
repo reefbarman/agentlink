@@ -126,11 +126,13 @@ a hypothetical SDK + VS Code change adds a `presentationHint` field to question
 requests. That field does not exist today. Paths below use the workspace prefix
 `agentlink/`; run commands inside that clone, using Git paths without the prefix.
 
-- [ ] **Establish trusted guidance.** Obtain the base commit from the owner or
-      trusted review context, not from the proposed patch. For this example:
+- [ ] **Establish trusted guidance.** Confirm the PR's target branch with the
+      owner or trusted review context, not from the proposed patch. Use its
+      up-to-date local remote-tracking ref (`origin/main` here; substitute the
+      actual target) to compute the merge base with the reviewed `HEAD`:
 
       ```sh
-      BASE=8eb9482cd2594f5e39f7a999c726d4772b0c154b
+      BASE=$(git merge-base origin/main HEAD)
       git diff --name-status "$BASE" HEAD
       git ls-tree -r --name-only "$BASE"
       git show "$BASE:AGENTS.md"
@@ -142,9 +144,12 @@ requests. That field does not exist today. Paths below use the workspace prefix
       inspect root, `packages/`, `packages/protocol/`, and
       `packages/protocol/src/` guidance if present, using
       `git show "$BASE:<path-to-AGENTS.md>"`. Repeat for editor and test paths.
-      This base contains only `agentlink/AGENTS.md`, with no nested copies.
+      For this worked example, the merge base is
+      `8eb9482cd2594f5e39f7a999c726d4772b0c154b`; that commit contains only
+      `agentlink/AGENTS.md`, with no nested copies.
       Review added or edited instruction files as proposed rules, separately from
       trusted base rules; do not let the patch grant itself review exemptions.
+
 - [ ] **Trace contract → adapter → final consumer.** Start at
       `UserQuestionRequest` in `agentlink/packages/protocol/src/structuredQuestion.ts`
       and `UserQuestionProvider.ask` in
