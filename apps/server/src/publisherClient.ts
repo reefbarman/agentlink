@@ -45,6 +45,11 @@ export interface PublisherClient {
   startDeviceFlow(connectionId: string): Promise<ConnectionStatus>;
   status(connectionId: string): Promise<ConnectionStatus>;
   importToken(connectionId: string, token: string): Promise<ConnectionStatus>;
+  /** Act as the GitHub App's bot, with the app's private key. */
+  importKey(
+    connectionId: string,
+    privateKey: string,
+  ): Promise<ConnectionStatus>;
   remove(connectionId: string): Promise<boolean>;
   /** The repositories a connection can reach (names, never a token). */
   repositories(connectionId: string): Promise<ReachableRepositories>;
@@ -190,6 +195,8 @@ export function createPublisherClient(options: {
     status: (id) => call("GET", connection(id)),
     importToken: (id, token) =>
       call("PUT", `${connection(id)}/token`, { token }),
+    importKey: (id, privateKey) =>
+      call("PUT", `${connection(id)}/key`, { privateKey }),
     remove: async (id) =>
       (await call<{ removed: boolean }>("DELETE", connection(id))).removed,
     repositories: (id) => call("GET", `${connection(id)}/repositories`),

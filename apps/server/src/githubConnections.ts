@@ -18,8 +18,11 @@ const EMAIL_PATTERN = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/u;
 
 export interface GitHubConnection {
   readonly id: string;
-  /** `app`: signed in through the GitHub App. `token`: a pasted token. */
-  readonly kind: "app" | "token";
+  /**
+   * `app`: signed in through the GitHub App. `token`: a pasted token. `bot`:
+   * the GitHub App itself, not a person.
+   */
+  readonly kind: "app" | "token" | "bot";
   /** The GitHub account, once signed in. */
   readonly login?: string;
   /** Credited as `Co-authored-by` on this connection's task commits. */
@@ -192,7 +195,9 @@ async function readConnections(file: string): Promise<GitHubConnection[]> {
       (entry) =>
         typeof entry?.id === "string" &&
         /^[0-9a-f]{12}$/u.test(entry.id) &&
-        (entry.kind === "app" || entry.kind === "token") &&
+        (entry.kind === "app" ||
+          entry.kind === "token" ||
+          entry.kind === "bot") &&
         typeof entry.commitName === "string" &&
         typeof entry.commitEmail === "string" &&
         typeof entry.createdAt === "number",

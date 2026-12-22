@@ -1,13 +1,21 @@
 import { Dialog, errorText, requestJson } from "./AssistantProjects";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 /**
  * GitHub for the AgentLink Assistant's coding tasks: the accounts tasks
- * publish with (connected through the GitHub App's device code, or a
- * fine-grained token), and per repository the validation commands the
- * server runs and which connection may publish its tasks. Tokens never
- * reach this page: the server only reports each connection's status.
+ * publish with (connected through the GitHub App's device code, as the app's
+ * own bot, or with a fine-grained token), and per repository the validation
+ * commands the server runs and which connection may publish its tasks. This
+ * page sends a pasted token or key once; the server never sends one back.
  */
+
+type ConnectionKind = "app" | "token" | "bot";
+
+const KIND_LABELS: Record<ConnectionKind, string> = {
+  app: "GitHub App",
+  token: "Fine-grained token",
+  bot: "GitHub App bot",
+};
 
 export type ConnectionStatus =
   | {
@@ -18,7 +26,7 @@ export type ConnectionStatus =
     }
   | {
       status: "connected";
-      kind: "app" | "token";
+      kind: ConnectionKind;
       login: string;
       signedIn: boolean;
     }
@@ -27,7 +35,7 @@ export type ConnectionStatus =
 
 export interface GitHubConnection {
   id: string;
-  kind: "app" | "token";
+  kind: ConnectionKind;
   login?: string;
   commitName: string;
   commitEmail: string;
@@ -60,6 +68,11 @@ export function connectionStatusLabel(status: ConnectionStatus): {
 } {
   switch (status.status) {
     case "connected":
+      if (status.kind === "bot") {
+        return status.signedIn
+          ? { text: `Acts as @${status.login}`, tone: "ok" }
+          : { text: "The publisher has no GitHub App client ID", tone: "warn" };
+      }
       return status.signedIn
         ? { text: `Signed in as @${status.login}`, tone: "ok" }
         : { text: "Signed out: sign in again", tone: "warn" };
@@ -98,6 +111,7 @@ export function GitHubPanel({
   const [view, setView] = useState<
     | { kind: "list" }
     | { kind: "connect" }
+    | { kind: "bot"; connection: GitHubConnection }
     | { kind: "repository"; settings: RepositorySettings | null }
   >({ kind: "list" });
   const [signIn, setSignIn] = useState<PendingSignIn | null>(null);
@@ -196,6 +210,25 @@ export function GitHubPanel({
             if (status.status === "connected") {
               setNotice(`Connected as @${status.login}.`);
             }
+            setReloads((count) => count + 1);
+          }}
+        />
+      </Dialog>
+    );
+  }
+
+  if (view.kind === "bot") {
+    return (
+      <Dialog title="Use the app's bot" onClose={onClose} wide>
+        <BotForm
+          connection={view.connection}
+          used={repositories.filter(
+            (settings) => settings.publish?.connectionId === view.connection.id,
+          )}
+          onCancel={() => setView({ kind: "list" })}
+          onSaved={(login) => {
+            setView({ kind: "list" });
+            setNotice(`Now acts as @${login}.`);
             setReloads((count) => count + 1);
           }}
         />
@@ -309,9 +342,7 @@ export function GitHubPanel({
                             {label.text}
                           </span>
                           {" · "}
-                          {connection.kind === "app"
-                            ? "GitHub App"
-                            : "Fine-grained token"}
+                          {KIND_LABELS[connection.kind]}
                         </span>
                         <span class="assistant-job-meta">
                           Commits credit {connection.commitName} &lt;
@@ -340,6 +371,19 @@ export function GitHubPanel({
                               aria-hidden="true"
                             />{" "}
                             Sign in again
+                          </button>
+                        )}
+                        {connection.kind === "app" && info.deviceFlow && (
+                          <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => setView({ kind: "bot", connection })}
+                          >
+                            <i
+                              class="codicon codicon-robot"
+                              aria-hidden="true"
+                            />{" "}
+                            Use its bot
                           </button>
                         )}
                         <button
@@ -624,6 +668,127 @@ function ReachableRepositories({
   );
 }
 
+/**
+ * The GitHub App's private key, read from the file GitHub downloads. `onKey`
+ * gets the chosen file's key, or "" while there is none (also once hidden).
+ */
+function PrivateKeyField({ onKey }: { onKey: (key: string) => void }) {
+  const latest = useRef(0);
+  useEffect(
+    () => () => {
+      latest.current += 1;
+      onKey("");
+    },
+    [],
+  );
+  const read = (file: File | undefined) => {
+    latest.current += 1;
+    const mine = latest.current;
+    onKey("");
+    file?.text().then(
+      (key) => {
+        // Another file was chosen, or none, while this one was read.
+        if (latest.current === mine) onKey(key);
+      },
+      () => undefined,
+    );
+  };
+  return (
+    <label>
+      <span>
+        Private key (.pem). Create one on the app's page at{" "}
+        <a
+          href="https://github.com/settings/apps"
+          target="_blank"
+          rel="noreferrer"
+        >
+          github.com/settings/apps
+        </a>
+        , under Private keys
+      </span>
+      <input
+        type="file"
+        accept=".pem"
+        aria-label="Private key"
+        onChange={(event) => read(event.currentTarget.files?.[0])}
+      />
+    </label>
+  );
+}
+
+/** Make an account's connection act as the app's bot instead. */
+function BotForm({
+  connection,
+  used,
+  onCancel,
+  onSaved,
+}: {
+  connection: GitHubConnection;
+  /** The repositories that publish with it now. */
+  used: RepositorySettings[];
+  onCancel: () => void;
+  onSaved: (login: string) => void;
+}) {
+  const [privateKey, setPrivateKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: Event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const { status } = await requestJson<{ status: ConnectionStatus }>(
+        `/api/github/connections/${encodeURIComponent(connection.id)}/key`,
+        { method: "PUT", body: { privateKey } },
+      );
+      onSaved(status.status === "connected" ? status.login : "the app's bot");
+    } catch (caught) {
+      setError(errorText(caught));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form class="assistant-project-form" onSubmit={submit}>
+      <p class="assistant-project-hint">
+        Pushes and pull requests will come from the GitHub App's own bot instead
+        of @{connection.login ?? "your account"}, on the repositories the app is
+        installed on. Commits still credit {connection.commitName} as co-author.
+      </p>
+      {used.length > 0 && (
+        <p class="assistant-project-hint">
+          This changes every repository that publishes with this connection:{" "}
+          {used
+            .map((settings) =>
+              settings.repository.replace(/^https:\/\/github\.com\//u, ""),
+            )
+            .join(", ")}
+          .
+        </p>
+      )}
+      <PrivateKeyField onKey={setPrivateKey} />
+      <p class="assistant-project-hint">
+        The key is sent once to the publisher, which keeps it encrypted. Delete
+        the downloaded file afterwards.
+      </p>
+      {error && (
+        <div class="assistant-project-error" role="alert">
+          <p>{error}</p>
+        </div>
+      )}
+      <footer>
+        <button type="button" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+        <button class="primary" type="submit" disabled={busy || !privateKey}>
+          {busy ? "Checking…" : "Use the bot"}
+        </button>
+      </footer>
+    </form>
+  );
+}
+
 function ConnectForm({
   deviceFlow,
   onCancel,
@@ -633,12 +798,13 @@ function ConnectForm({
   onCancel: () => void;
   onConnected: (connectionId: string, status: ConnectionStatus) => void;
 }) {
-  const [method, setMethod] = useState<"device" | "token">(
+  const [method, setMethod] = useState<"device" | "token" | "bot">(
     deviceFlow ? "device" : "token",
   );
   const [commitName, setCommitName] = useState("");
   const [commitEmail, setCommitEmail] = useState("");
   const [token, setToken] = useState("");
+  const [privateKey, setPrivateKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -657,10 +823,12 @@ function ConnectForm({
           commitName,
           commitEmail,
           ...(method === "token" ? { token } : {}),
+          ...(method === "bot" ? { privateKey } : {}),
         },
       });
-      // The token is not kept on this page once sent.
+      // The token or key is not kept on this page once sent.
       setToken("");
+      setPrivateKey("");
       onConnected(result.connection.id, result.status);
     } catch (caught) {
       setError(errorText(caught));
@@ -718,6 +886,22 @@ function ConnectForm({
           <input
             type="radio"
             name="github-method"
+            checked={method === "bot"}
+            disabled={!deviceFlow}
+            onChange={() => setMethod("bot")}
+          />
+          <span>
+            <strong>GitHub App bot</strong>
+            <small>
+              Pushes and opens pull requests as the app itself, not as you, so
+              you can review and approve them. Needs the app's private key.
+            </small>
+          </span>
+        </label>
+        <label class="assistant-project-choice">
+          <input
+            type="radio"
+            name="github-method"
             checked={method === "token"}
             onChange={() => setMethod("token")}
           />
@@ -743,6 +927,7 @@ function ConnectForm({
           />
         </label>
       )}
+      {method === "bot" && <PrivateKeyField onKey={setPrivateKey} />}
       {error && (
         <div class="assistant-project-error" role="alert">
           <p>{error}</p>
@@ -752,7 +937,11 @@ function ConnectForm({
         <button type="button" disabled={busy} onClick={onCancel}>
           Cancel
         </button>
-        <button class="primary" type="submit" disabled={busy}>
+        <button
+          class="primary"
+          type="submit"
+          disabled={busy || (method === "bot" && !privateKey)}
+        >
           {busy
             ? "Connecting…"
             : method === "device"

@@ -1,7 +1,10 @@
+import { createPrivateKey, sign } from "node:crypto";
+
 /**
  * The few GitHub calls the publisher makes: the GitHub App device flow and
- * its token refresh, the signed-in user, the repositories a connection can
- * reach, and finding, opening and updating a task's draft pull request.
+ * its token refresh, the app's own (bot) tokens, the signed-in user, the
+ * repositories a connection can reach, and finding, opening and updating a
+ * task's draft pull request.
  * Only `github.com` and `api.github.com` are ever contacted. Errors carry
  * GitHub's message but never a token.
  */
@@ -84,6 +87,37 @@ export interface UserToken {
   readonly expiresIn?: number;
   readonly refreshToken?: string;
   readonly refreshTokenExpiresIn?: number;
+}
+
+/** What the GitHub App needs to act as itself (its bot) rather than a user. */
+export interface GitHubAppKey {
+  readonly clientId: string;
+  /** PEM, as downloaded from the app's settings. */
+  readonly privateKey: string;
+}
+
+/** Whether `pem` is an unencrypted RSA private key, the kind GitHub issues. */
+export function isAppPrivateKey(pem: string): boolean {
+  try {
+    return createPrivateKey(pem).asymmetricKeyType === "rsa";
+  } catch {
+    return false;
+  }
+}
+
+/** The short-lived token that proves a request comes from the app itself. */
+function appToken(key: GitHubAppKey, now: number): string {
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const seconds = Math.floor(now / 1_000);
+  // Backdated a minute and under GitHub's 10-minute limit, for clock drift.
+  const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
+    iat: seconds - 60,
+    exp: seconds + 8 * 60,
+    iss: key.clientId,
+  })}`;
+  const signature = sign("RSA-SHA256", Buffer.from(unsigned), key.privateKey);
+  return `${unsigned}.${signature.toString("base64url")}`;
 }
 
 /** A poll of the device flow: a token, or why not yet. */
@@ -173,6 +207,18 @@ export interface GitHubApi {
   refreshToken(clientId: string, refreshToken: string): Promise<UserToken>;
   /** The account a token belongs to. */
   user(token: string): Promise<{ readonly login: string }>;
+  /** The app's bot account (`<app>[bot]`), which also checks the key. */
+  bot(key: GitHubAppKey): Promise<{ readonly login: string }>;
+  /**
+   * A token for the app's bot, good for an hour and only this repository.
+   * Fails with `app_not_installed` where the app is not installed.
+   */
+  botToken(key: GitHubAppKey, repository: GitHubRepository): Promise<string>;
+  /** The repositories the app is installed on, bounded as below. */
+  listBotRepositories(key: GitHubAppKey): Promise<{
+    readonly repositories: readonly ReachableRepository[];
+    readonly truncated: boolean;
+  }>;
   /** The open pull request from `branch` in the same repository, if any. */
   findOpenPull(
     token: string,
@@ -213,9 +259,11 @@ export function createGitHubApi(
   options: {
     readonly fetch?: Fetch;
     readonly timeoutMs?: number;
+    readonly now?: () => number;
   } = {},
 ): GitHubApi {
   const fetchImpl = options.fetch ?? fetch;
+  const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? 30_000;
 
   const send = async (
@@ -326,6 +374,109 @@ export function createGitHubApi(
   const repoPath = (repository: GitHubRepository) =>
     `${GITHUB_API}/repos/${encodeURIComponent(repository.owner)}/${encodeURIComponent(repository.name)}`;
 
+  /** A token for one installation, limited to `repository` when given. */
+  const installationToken = async (
+    key: GitHubAppKey,
+    installation: number,
+    repository?: GitHubRepository,
+  ): Promise<string> => {
+    const result = await send(
+      `${GITHUB_API}/app/installations/${installation}/access_tokens`,
+      {
+        method: "POST",
+        token: appToken(key, now()),
+        body: repository ? { repositories: [repository.name] } : {},
+      },
+    );
+    if (result.status !== 201 || typeof result.body.token !== "string") {
+      return fail("app_token_failed", result);
+    }
+    return result.body.token;
+  };
+
+  /**
+   * Installation IDs from a paged list, at most `MAX_INSTALLATIONS`
+   * (`truncated` when there may be more).
+   */
+  const listInstallations = async (
+    url: string,
+    token: string,
+    items: (body: Record<string, unknown>) => unknown,
+  ): Promise<{ ids: number[]; truncated: boolean }> => {
+    const installations: number[] = [];
+    let complete = false;
+    for (
+      let page = 1;
+      installations.length < MAX_INSTALLATIONS && page <= MAX_PAGES;
+      page += 1
+    ) {
+      const result = await send(`${url}?per_page=${PAGE_SIZE}&page=${page}`, {
+        method: "GET",
+        token,
+      });
+      const list = items(result.body);
+      if (result.status !== 200 || !Array.isArray(list)) {
+        return fail("github_installations_failed", result);
+      }
+      for (const item of list as Record<string, unknown>[]) {
+        // A suspended installation refuses its token: skip it.
+        if (typeof item?.id === "number" && !item.suspended_at) {
+          installations.push(item.id);
+        }
+      }
+      if (list.length < PAGE_SIZE) {
+        complete = true;
+        break;
+      }
+    }
+    return {
+      ids: installations.slice(0, MAX_INSTALLATIONS),
+      truncated: !complete || installations.length > MAX_INSTALLATIONS,
+    };
+  };
+
+  /** Gathers repositories from paged lists, up to the per-connection limit. */
+  const repositoryList = (incomplete = false) => {
+    const found = new Map<string, ReachableRepository>();
+    let truncated = incomplete;
+    return {
+      /** Read pages of `url` until one is short; false once full. */
+      async collect(
+        url: string,
+        token: string,
+        items: (body: Record<string, unknown>) => unknown,
+      ): Promise<boolean> {
+        for (let page = 1; page <= MAX_PAGES; page += 1) {
+          const separator = url.includes("?") ? "&" : "?";
+          const result = await send(
+            `${url}${separator}per_page=${PAGE_SIZE}&page=${page}`,
+            { method: "GET", token },
+          );
+          const list = items(result.body);
+          if (result.status !== 200 || !Array.isArray(list)) {
+            return fail("github_repositories_failed", result);
+          }
+          for (const item of list) {
+            const repository = reachableRepository(item);
+            if (!repository) continue;
+            if (found.size >= MAX_REACHABLE_REPOSITORIES) {
+              truncated = true;
+              return false;
+            }
+            found.set(
+              `${repository.owner}/${repository.name}`.toLowerCase(),
+              repository,
+            );
+          }
+          if (list.length < PAGE_SIZE) return true;
+        }
+        truncated = true;
+        return false;
+      },
+      result: () => ({ repositories: [...found.values()], truncated }),
+    };
+  };
+
   return {
     async requestDeviceCode(clientId) {
       const result = await send(`${GITHUB_WEB}/login/device/code`, {
@@ -404,6 +555,44 @@ export function createGitHubApi(
       }
       return { login: result.body.login };
     },
+    async bot(key) {
+      const result = await send(`${GITHUB_API}/app`, {
+        method: "GET",
+        token: appToken(key, now()),
+      });
+      if (result.status !== 200 || typeof result.body.slug !== "string") {
+        return fail("github_app_failed", result);
+      }
+      return { login: `${result.body.slug}[bot]` };
+    },
+    async botToken(key, repository) {
+      const result = await send(`${repoPath(repository)}/installation`, {
+        method: "GET",
+        token: appToken(key, now()),
+      });
+      if (result.status === 404) return fail("app_not_installed", result);
+      if (result.status !== 200 || typeof result.body.id !== "number") {
+        return fail("github_installations_failed", result);
+      }
+      return installationToken(key, result.body.id, repository);
+    },
+    async listBotRepositories(key) {
+      const installations = await listInstallations(
+        `${GITHUB_API}/app/installations`,
+        appToken(key, now()),
+        (body) => body.items,
+      );
+      const list = repositoryList(installations.truncated);
+      for (const id of installations.ids) {
+        const more = await list.collect(
+          `${GITHUB_API}/installation/repositories`,
+          await installationToken(key, id),
+          (body) => body.repositories,
+        );
+        if (!more) break;
+      }
+      return list.result();
+    },
     async pullActivity(token, repository, number) {
       return readPullActivity(number, async (route) => {
         const result = await send(`${repoPath(repository)}${route}`, {
@@ -465,73 +654,30 @@ export function createGitHubApi(
       return pullRequest(result.body);
     },
     async listRepositories(token, kind) {
-      const found = new Map<string, ReachableRepository>();
-      let truncated = false;
-      /** Read pages of `url` until one is short; false once full. */
-      const collect = async (
-        url: string,
-        items: (body: Record<string, unknown>) => unknown,
-      ): Promise<boolean> => {
-        for (let page = 1; page <= MAX_PAGES; page += 1) {
-          const separator = url.includes("?") ? "&" : "?";
-          const result = await send(
-            `${url}${separator}per_page=${PAGE_SIZE}&page=${page}`,
-            { method: "GET", token },
-          );
-          const list = items(result.body);
-          if (result.status !== 200 || !Array.isArray(list)) {
-            return fail("github_repositories_failed", result);
-          }
-          for (const item of list) {
-            const repository = reachableRepository(item);
-            if (!repository) continue;
-            if (found.size >= MAX_REACHABLE_REPOSITORIES) {
-              truncated = true;
-              return false;
-            }
-            found.set(
-              `${repository.owner}/${repository.name}`.toLowerCase(),
-              repository,
-            );
-          }
-          if (list.length < PAGE_SIZE) return true;
-        }
-        truncated = true;
-        return false;
-      };
       if (kind === "token") {
-        await collect(`${GITHUB_API}/user/repos?sort=pushed`, (body) =>
-          Array.isArray(body.items) ? body.items : undefined,
+        const list = repositoryList();
+        await list.collect(
+          `${GITHUB_API}/user/repos?sort=pushed`,
+          token,
+          (body) => body.items,
         );
-        return { repositories: [...found.values()], truncated };
+        return list.result();
       }
-      const installations: number[] = [];
-      for (
-        let page = 1;
-        installations.length < MAX_INSTALLATIONS && page <= MAX_PAGES;
-        page += 1
-      ) {
-        const result = await send(
-          `${GITHUB_API}/user/installations?per_page=${PAGE_SIZE}&page=${page}`,
-          { method: "GET", token },
-        );
-        const list = result.body.installations;
-        if (result.status !== 200 || !Array.isArray(list)) {
-          return fail("github_installations_failed", result);
-        }
-        for (const item of list as Record<string, unknown>[]) {
-          if (typeof item?.id === "number") installations.push(item.id);
-        }
-        if (list.length < PAGE_SIZE) break;
-      }
-      for (const id of installations.slice(0, MAX_INSTALLATIONS)) {
-        const more = await collect(
+      const installations = await listInstallations(
+        `${GITHUB_API}/user/installations`,
+        token,
+        (body) => body.installations,
+      );
+      const list = repositoryList(installations.truncated);
+      for (const id of installations.ids) {
+        const more = await list.collect(
           `${GITHUB_API}/user/installations/${id}/repositories`,
+          token,
           (body) => body.repositories,
         );
         if (!more) break;
       }
-      return { repositories: [...found.values()], truncated };
+      return list.result();
     },
   };
 }

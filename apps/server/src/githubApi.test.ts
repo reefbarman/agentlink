@@ -3,6 +3,7 @@ import {
   createGitHubApi,
   parseGitHubRepository,
 } from "./githubApi.js";
+import { generateKeyPairSync, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 function respond(status: number, body: unknown): Response {
@@ -34,6 +35,104 @@ describe("parseGitHubRepository", () => {
     ]) {
       expect(parseGitHubRepository(repository)).toBeUndefined();
     }
+  });
+});
+
+describe("the app's bot", () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  });
+  const key = { clientId: "Iv1.id", privateKey };
+  const NOW = 1_800_000_000_000;
+
+  function fakeApi(answers: Record<string, () => Response>) {
+    const seen: { token: string; body: unknown }[] = [];
+    const api = createGitHubApi({
+      now: () => NOW,
+      fetch: async (url, init) => {
+        seen.push({
+          token: new Headers(init?.headers)
+            .get("authorization")!
+            .replace("Bearer ", ""),
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        const call = `${init?.method} ${String(url).replace("https://api.github.com", "")}`;
+        return answers[call]?.() ?? respond(404, { message: "Not Found" });
+      },
+    });
+    return { api, seen };
+  }
+
+  it("proves it is the app with a short-lived signature", async () => {
+    const { api, seen } = fakeApi({
+      "GET /app": () => respond(200, { slug: "agentlink-factory" }),
+    });
+    expect(await api.bot(key)).toEqual({ login: "agentlink-factory[bot]" });
+    const [header, payload, signature] = seen[0]!.token.split(".");
+    expect(
+      verify(
+        "RSA-SHA256",
+        Buffer.from(`${header}.${payload}`),
+        publicKey,
+        Buffer.from(signature!, "base64url"),
+      ),
+    ).toBe(true);
+    const claims = JSON.parse(
+      Buffer.from(payload!, "base64url").toString("utf8"),
+    ) as { iat: number; exp: number; iss: string };
+    expect(claims.iss).toBe("Iv1.id");
+    expect(claims.exp - claims.iat).toBeLessThanOrEqual(600);
+    expect(claims.iat).toBeLessThan(NOW / 1_000);
+  });
+
+  it("gets a token for one repository only", async () => {
+    const { api, seen } = fakeApi({
+      "GET /repos/octo/hello/installation": () => respond(200, { id: 7 }),
+      "POST /app/installations/7/access_tokens": () =>
+        respond(201, { token: "ghs_one" }),
+    });
+    expect(await api.botToken(key, { owner: "octo", name: "hello" })).toBe(
+      "ghs_one",
+    );
+    expect(seen[1]!.body).toEqual({ repositories: ["hello"] });
+    await expect(
+      api.botToken(key, { owner: "octo", name: "other" }),
+    ).rejects.toMatchObject({ code: "app_not_installed" });
+  });
+
+  it("says when there are more installations than it looks at", async () => {
+    const ids = Array.from({ length: 51 }, (_, index) => ({ id: index + 1 }));
+    const api = createGitHubApi({
+      fetch: async (url) => {
+        const { pathname } = new URL(String(url));
+        if (pathname === "/app/installations") return respond(200, ids);
+        if (pathname.endsWith("/access_tokens")) {
+          return respond(201, { token: "ghs_all" });
+        }
+        return respond(200, { repositories: [] });
+      },
+    });
+    expect((await api.listBotRepositories(key)).truncated).toBe(true);
+  });
+
+  it("lists what the app is installed on, skipping suspended installations", async () => {
+    const { api, seen } = fakeApi({
+      "GET /app/installations?per_page=100&page=1": () =>
+        respond(200, [{ id: 7 }, { id: 8, suspended_at: "2026-01-01" }]),
+      "POST /app/installations/7/access_tokens": () =>
+        respond(201, { token: "ghs_all" }),
+      "GET /installation/repositories?per_page=100&page=1": () =>
+        respond(200, { repositories: [{ full_name: "octo/hello" }] }),
+    });
+    expect(await api.listBotRepositories(key)).toEqual({
+      repositories: [
+        { owner: "octo", name: "hello", private: false, archived: false },
+      ],
+      truncated: false,
+    });
+    expect(seen.at(-1)!.token).toBe("ghs_all");
   });
 });
 

@@ -13,7 +13,8 @@ import { writeFileAtomic } from "./atomicFile.js";
 
 export const CONNECTION_ID_PATTERN = /^[0-9a-f]{12}$/u;
 
-export interface StoredCredential {
+/** Acts as a GitHub account, with that account's token. */
+export interface StoredTokenCredential {
   readonly id: string;
   /** `app`: GitHub App device-flow sign-in. `token`: a pasted token. */
   readonly kind: "app" | "token";
@@ -27,9 +28,28 @@ export interface StoredCredential {
   readonly updatedAt: number;
 }
 
+/** Acts as the GitHub App's own bot; tokens are made from the key when used. */
+export interface StoredBotCredential {
+  readonly id: string;
+  readonly kind: "bot";
+  /** `<app>[bot]`. */
+  readonly login: string;
+  /** The app's private key (PEM). */
+  readonly privateKey: string;
+  readonly updatedAt: number;
+}
+
+export type StoredCredential = StoredTokenCredential | StoredBotCredential;
+
+/** Changes apply in order, each only once it is safely on disk. */
 export interface CredentialVault {
   get(id: string): StoredCredential | undefined;
   put(credential: StoredCredential): Promise<void>;
+  /** Put `credential` only if `previous` is still the one stored. */
+  replace(
+    previous: StoredCredential,
+    credential: StoredCredential,
+  ): Promise<void>;
   delete(id: string): Promise<boolean>;
 }
 
@@ -105,9 +125,11 @@ function isCredential(value: unknown): value is StoredCredential {
   return (
     typeof entry.id === "string" &&
     CONNECTION_ID_PATTERN.test(entry.id) &&
-    (entry.kind === "app" || entry.kind === "token") &&
+    (entry.kind === "bot"
+      ? typeof entry.privateKey === "string"
+      : (entry.kind === "app" || entry.kind === "token") &&
+        typeof entry.accessToken === "string") &&
     typeof entry.login === "string" &&
-    typeof entry.accessToken === "string" &&
     typeof entry.updatedAt === "number"
   );
 }
@@ -120,7 +142,7 @@ export async function openCredentialVault(options: {
   readonly file: string;
   readonly key: Buffer;
 }): Promise<CredentialVault> {
-  const credentials = new Map<string, StoredCredential>();
+  let credentials = new Map<string, StoredCredential>();
   let content: string | undefined;
   try {
     content = await fs.readFile(options.file, "utf8");
@@ -139,28 +161,46 @@ export async function openCredentialVault(options: {
     for (const entry of entries) credentials.set(entry.id, entry);
   }
   let writes: Promise<void> = Promise.resolve();
-  const persist = () => {
-    const sealed = sealCredentials(options.key, [...credentials.values()]);
-    const next = writes.then(async () => {
+  /** Apply `edit` after earlier changes; false when it changes nothing. */
+  const change = (
+    edit: (next: Map<string, StoredCredential>) => boolean,
+  ): Promise<boolean> => {
+    const done = writes.then(async () => {
+      const next = new Map(credentials);
+      if (!edit(next)) return false;
       await fs.mkdir(path.dirname(options.file), {
         recursive: true,
         mode: 0o700,
       });
-      await writeFileAtomic(options.file, sealed, 0o600);
+      await writeFileAtomic(
+        options.file,
+        sealCredentials(options.key, [...next.values()]),
+        0o600,
+      );
+      credentials = next;
+      return true;
     });
-    writes = next.catch(() => undefined);
-    return next;
+    writes = done.then(
+      () => undefined,
+      () => undefined,
+    );
+    return done;
   };
   return {
     get: (id) => credentials.get(id),
     async put(credential) {
-      credentials.set(credential.id, credential);
-      await persist();
+      await change((next) => {
+        next.set(credential.id, credential);
+        return true;
+      });
     },
-    async delete(id) {
-      if (!credentials.delete(id)) return false;
-      await persist();
-      return true;
+    async replace(previous, credential) {
+      await change((next) => {
+        if (next.get(previous.id) !== previous) return false;
+        next.set(credential.id, credential);
+        return true;
+      });
     },
+    delete: (id) => change((next) => next.delete(id)),
   };
 }

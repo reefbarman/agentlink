@@ -10,8 +10,11 @@ import { SERVER_BUILD } from "./serverBuild.js";
 import {
   GitHubError,
   createGitHubApi,
+  isAppPrivateKey,
   parseGitHubRepository,
   type GitHubApi,
+  type GitHubAppKey,
+  type GitHubRepository,
   type PullRequest,
   type ReachableRepository,
 } from "./githubApi.js";
@@ -19,7 +22,9 @@ import {
   CONNECTION_ID_PATTERN,
   openCredentialVault,
   type CredentialVault,
+  type StoredBotCredential,
   type StoredCredential,
+  type StoredTokenCredential,
 } from "./publisherVault.js";
 import { TASK_BRANCH_PREFIX, isSafeBranchName } from "./taskStore.js";
 
@@ -189,7 +194,7 @@ export type ConnectionStatus =
     }
   | {
       readonly status: "connected";
-      readonly kind: "app" | "token";
+      readonly kind: StoredCredential["kind"];
       readonly login: string;
       /** The connection can still get a working token without a sign-in. */
       readonly signedIn: boolean;
@@ -230,7 +235,7 @@ export async function startPublisher(
   const now = options.now ?? Date.now;
   const log = options.log ?? (() => undefined);
   const flows = new Map<string, DeviceFlow>();
-  const refreshes = new Map<string, Promise<StoredCredential>>();
+  const refreshes = new Map<string, Promise<StoredTokenCredential>>();
   /** One publish per connection and branch at a time. */
   const publishing = new Set<string>();
 
@@ -331,7 +336,7 @@ export async function startPublisher(
       return;
     }
     const match =
-      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/repositories|\/pull-activity)?$/u.exec(
+      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity)?$/u.exec(
         url.pathname,
       );
     if (match) {
@@ -380,6 +385,14 @@ export async function startPublisher(
         sendJson(response, 200, await service.importToken(id, body.token));
         return;
       }
+      if (action === "/key" && method === "PUT") {
+        const body = await readBody(request);
+        if (typeof body.privateKey !== "string") {
+          throw new PublisherError(400, "app_key_required");
+        }
+        sendJson(response, 200, await service.importKey(id, body.privateKey));
+        return;
+      }
     }
     throw new PublisherError(404, "not_found");
   }
@@ -419,7 +432,7 @@ export function createPublisherService(dependencies: {
   readonly now: () => number;
   readonly log: (line: string) => void;
   readonly flows?: Map<string, DeviceFlow>;
-  readonly refreshes?: Map<string, Promise<StoredCredential>>;
+  readonly refreshes?: Map<string, Promise<StoredTokenCredential>>;
   readonly publishing?: Set<string>;
   /** Largest archive sent (defaults to `MAX_ARCHIVE_BYTES`). */
   readonly maxArchiveBytes?: number;
@@ -428,10 +441,18 @@ export function createPublisherService(dependencies: {
   const maxArchiveBytes = dependencies.maxArchiveBytes ?? MAX_ARCHIVE_BYTES;
   const flows = dependencies.flows ?? new Map<string, DeviceFlow>();
   const refreshes =
-    dependencies.refreshes ?? new Map<string, Promise<StoredCredential>>();
+    dependencies.refreshes ?? new Map<string, Promise<StoredTokenCredential>>();
   const publishing = dependencies.publishing ?? new Set<string>();
 
   const connected = (credential: StoredCredential): ConnectionStatus => {
+    if (credential.kind === "bot") {
+      return {
+        status: "connected",
+        kind: "bot",
+        login: credential.login,
+        signedIn: dependencies.clientId !== undefined,
+      };
+    }
     const signedIn =
       credential.accessTokenExpiresAt === undefined ||
       credential.accessTokenExpiresAt > now() ||
@@ -455,9 +476,9 @@ export function createPublisherService(dependencies: {
   const expiry = (seconds: number | undefined) =>
     seconds === undefined ? undefined : now() + seconds * 1_000;
 
-  const storeToken = async (
+  const tokenCredential = (
     id: string,
-    kind: "app" | "token",
+    kind: StoredTokenCredential["kind"],
     token: {
       accessToken: string;
       expiresIn?: number;
@@ -465,10 +486,10 @@ export function createPublisherService(dependencies: {
       refreshTokenExpiresIn?: number;
     },
     login: string,
-  ): Promise<StoredCredential> => {
+  ): StoredTokenCredential => {
     const accessTokenExpiresAt = expiry(token.expiresIn);
     const refreshTokenExpiresAt = expiry(token.refreshTokenExpiresIn);
-    const credential: StoredCredential = {
+    return {
       id,
       kind,
       login,
@@ -478,14 +499,51 @@ export function createPublisherService(dependencies: {
       ...(refreshTokenExpiresAt !== undefined ? { refreshTokenExpiresAt } : {}),
       updatedAt: now(),
     };
+  };
+
+  const storeToken = async (
+    ...parts: Parameters<typeof tokenCredential>
+  ): Promise<StoredTokenCredential> => {
+    const credential = tokenCredential(...parts);
     await vault.put(credential);
     return credential;
   };
 
-  /** A token that works now, refreshing it first when it is about to expire. */
-  const usableToken = async (id: string): Promise<string> => {
+  const requireCredential = (id: string): StoredCredential => {
     const credential = vault.get(id);
     if (!credential) throw new PublisherError(404, "connection_missing");
+    return credential;
+  };
+
+  const appKey = (credential: StoredBotCredential): GitHubAppKey => {
+    if (!dependencies.clientId) {
+      throw new PublisherError(409, "github_app_not_configured");
+    }
+    return {
+      clientId: dependencies.clientId,
+      privateKey: credential.privateKey,
+    };
+  };
+
+  /**
+   * A token that works now for `repository`. The bot gets a new one each
+   * time, for that repository only, so nothing stale is ever kept.
+   */
+  const usableToken = async (
+    id: string,
+    repository: GitHubRepository,
+  ): Promise<string> => {
+    const credential = requireCredential(id);
+    return credential.kind === "bot"
+      ? github.botToken(appKey(credential), repository).catch(rethrowGitHub)
+      : accountToken(credential);
+  };
+
+  /** The account's token, refreshed first when it is about to expire. */
+  const accountToken = async (
+    credential: StoredTokenCredential,
+  ): Promise<string> => {
+    const { id } = credential;
     if (
       credential.accessTokenExpiresAt === undefined ||
       credential.accessTokenExpiresAt - REFRESH_MARGIN_MS > now()
@@ -509,7 +567,16 @@ export function createPublisherService(dependencies: {
             dependencies.clientId!,
             credential.refreshToken!,
           );
-          return await storeToken(id, credential.kind, token, credential.login);
+          const refreshed = tokenCredential(
+            id,
+            credential.kind,
+            token,
+            credential.login,
+          );
+          // Replaced or removed meanwhile (for example by the app's key):
+          // finish this request, but do not bring the old account back.
+          await vault.replace(credential, refreshed);
+          return refreshed;
         } finally {
           refreshes.delete(id);
         }
@@ -526,6 +593,21 @@ export function createPublisherService(dependencies: {
         error instanceof GitHubError ? error.detail : undefined,
       );
     }
+  };
+
+  /**
+   * Counts how often each connection was set or removed. A key or token is
+   * stored only if nothing newer happened while GitHub was checking it.
+   */
+  const changes = new Map<string, number>();
+  const beginChange = (id: string) => {
+    const mine = (changes.get(id) ?? 0) + 1;
+    changes.set(id, mine);
+    return () => {
+      if (changes.get(id) !== mine) {
+        throw new PublisherError(409, "connection_changed_meanwhile");
+      }
+    };
   };
 
   const pollLater = (id: string, flow: DeviceFlow, deviceCode: string) => {
@@ -555,6 +637,8 @@ export function createPublisherService(dependencies: {
             return;
           case "token": {
             const { login } = await github.user(result.token.accessToken);
+            // Removed or connected another way during that lookup.
+            if (flows.get(id) !== flow) return;
             const credential = await storeToken(id, "app", result.token, login);
             flow.result = connected(credential);
             log(`publisher: connection ${id} signed in as ${login}`);
@@ -582,6 +666,7 @@ export function createPublisherService(dependencies: {
       if (!dependencies.clientId) {
         throw new PublisherError(409, "github_app_not_configured");
       }
+      const requireCurrent = beginChange(id);
       const previous = flows.get(id);
       if (previous?.timer) clearTimeout(previous.timer);
       const code = await github
@@ -593,6 +678,7 @@ export function createPublisherService(dependencies: {
             error instanceof GitHubError ? error.detail : undefined,
           );
         });
+      requireCurrent();
       const flow: DeviceFlow = {
         userCode: code.userCode,
         verificationUri: code.verificationUri,
@@ -632,6 +718,7 @@ export function createPublisherService(dependencies: {
       if (!TOKEN_PATTERN.test(token)) {
         throw new PublisherError(400, "token_invalid");
       }
+      const requireCurrent = beginChange(id);
       const user = await github.user(token).catch((error: unknown) => {
         throw new PublisherError(
           400,
@@ -639,6 +726,7 @@ export function createPublisherService(dependencies: {
           error instanceof GitHubError ? error.detail : undefined,
         );
       });
+      requireCurrent();
       const flow = flows.get(id);
       if (flow?.timer) clearTimeout(flow.timer);
       flows.delete(id);
@@ -646,20 +734,67 @@ export function createPublisherService(dependencies: {
         await storeToken(id, "token", { accessToken: token }, user.login),
       );
     },
+    /** Act as the app's bot from now on, with the app's private key. */
+    async importKey(id: string, privateKey: string) {
+      if (!dependencies.clientId) {
+        throw new PublisherError(409, "github_app_not_configured");
+      }
+      if (!isAppPrivateKey(privateKey)) {
+        throw new PublisherError(
+          400,
+          "app_key_invalid",
+          "This is not a GitHub App private key (.pem).",
+        );
+      }
+      const requireCurrent = beginChange(id);
+      const bot = await github
+        .bot({ clientId: dependencies.clientId, privateKey })
+        .catch((error: unknown) => {
+          if (
+            error instanceof GitHubError &&
+            error.code !== "github_unauthorized"
+          ) {
+            return rethrowGitHub(error);
+          }
+          throw new PublisherError(
+            400,
+            "app_key_rejected",
+            "GitHub did not accept this key for the configured app. Use a key from the same app.",
+          );
+        });
+      requireCurrent();
+      const flow = flows.get(id);
+      if (flow?.timer) clearTimeout(flow.timer);
+      flows.delete(id);
+      const credential: StoredBotCredential = {
+        id,
+        kind: "bot",
+        login: bot.login,
+        privateKey,
+        updatedAt: now(),
+      };
+      await vault.put(credential);
+      log(`publisher: connection ${id} acts as ${bot.login}`);
+      return connected(credential);
+    },
     async pullActivity(id: string, url: string, number: number) {
       const repository = parseGitHubRepository(url);
       if (!repository) throw new PublisherError(400, "repository_invalid");
       return github
-        .pullActivity(await usableToken(id), repository, number)
+        .pullActivity(await usableToken(id, repository), repository, number)
         .catch(rethrowGitHub);
     },
     /** The repositories this connection can reach; never its token. */
     async listRepositories(id: string): Promise<ReachableRepositories> {
-      const token = await usableToken(id);
-      const credential = vault.get(id)!;
-      const listed = await github
-        .listRepositories(token, credential.kind)
-        .catch(rethrowGitHub);
+      const credential = requireCredential(id);
+      const listed = await (
+        credential.kind === "bot"
+          ? github.listBotRepositories(appKey(credential))
+          : github.listRepositories(
+              await accountToken(credential),
+              credential.kind,
+            )
+      ).catch(rethrowGitHub);
       return {
         login: credential.login,
         repositories: listed.repositories,
@@ -667,6 +802,7 @@ export function createPublisherService(dependencies: {
       };
     },
     async remove(id: string): Promise<boolean> {
+      beginChange(id);
       const flow = flows.get(id);
       if (flow?.timer) clearTimeout(flow.timer);
       const hadFlow = flows.delete(id);
@@ -683,7 +819,7 @@ export function createPublisherService(dependencies: {
       if (publishing.has(lock)) throw new PublisherError(409, "publish_busy");
       publishing.add(lock);
       try {
-        const token = await usableToken(request.connectionId);
+        const token = await usableToken(request.connectionId, repository);
         const { update } = request;
         if (update) {
           const open = await github
@@ -752,7 +888,7 @@ export function createPublisherService(dependencies: {
       const repository = parseGitHubRepository(request.repository);
       if (!repository) throw new PublisherError(400, "repository_invalid");
       const token = request.connectionId
-        ? await usableToken(request.connectionId)
+        ? await usableToken(request.connectionId, repository)
         : "";
       const authenticated = token !== "";
       const scratch = await fs.mkdtemp(
@@ -815,7 +951,7 @@ export function createPublisherService(dependencies: {
     async snapshot(request: SnapshotRequest): Promise<Snapshot> {
       const repository = parseGitHubRepository(request.repository);
       if (!repository) throw new PublisherError(400, "repository_invalid");
-      const token = await usableToken(request.connectionId);
+      const token = await usableToken(request.connectionId, repository);
       const scratch = await fs.mkdtemp(
         path.join(dependencies.scratchRoot, "snapshot-"),
       );
@@ -925,6 +1061,13 @@ function githubGit(options: {
 function rethrowGitHub(error: unknown): never {
   if (error instanceof PublisherError) throw error;
   if (error instanceof GitHubError) {
+    if (error.code === "app_not_installed") {
+      throw new PublisherError(
+        409,
+        error.code,
+        "Install the GitHub App on this repository at github.com/settings/installations.",
+      );
+    }
     throw new PublisherError(
       error.code === "github_unauthorized" ? 409 : 502,
       error.code === "github_unauthorized"

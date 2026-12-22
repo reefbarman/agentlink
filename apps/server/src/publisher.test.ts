@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,7 +12,7 @@ import type {
   PullRequest,
   UserToken,
 } from "./githubApi.js";
-import { GitHubError } from "./githubApi.js";
+import { GitHubError, parseGitHubRepository } from "./githubApi.js";
 import {
   PublisherError,
   createPublisherService,
@@ -27,7 +28,13 @@ import { openCredentialVault } from "./publisherVault.js";
 
 const KEY = Buffer.alloc(32, 7);
 const TOKEN = "ghu_secrettoken0123456789abcdef";
+const BOT_TOKEN = "ghs_bottoken0123456789abcdef";
 const CONNECTION = "c0ffee000001";
+const APP_KEY = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: "spki", format: "pem" },
+  privateKeyEncoding: { type: "pkcs1", format: "pem" },
+}).privateKey;
 const REPOSITORY = "https://github.com/octo/hello";
 const REMOTE_URL = "https://github.com/octo/hello.git";
 const BRANCH = "agentlink/add-docs-0123456789ab";
@@ -179,6 +186,9 @@ function fakeGitHub(overrides: Partial<GitHubApi> = {}) {
       refreshTokenExpiresIn: 15_000_000,
     }),
     user: async () => ({ login: "reefbarman" }),
+    bot: async () => ({ login: "agentlink-factory[bot]" }),
+    botToken: async () => BOT_TOKEN,
+    listBotRepositories: async () => ({ repositories: [], truncated: false }),
     findOpenPull: async (_token, _repository: GitHubRepository, branch) =>
       pulls.find((pull) => pull.branch === branch),
     createDraftPull: async (_token, _repository, request) => {
@@ -619,7 +629,7 @@ describe("connections", { timeout: 30_000 }, () => {
       file: path.join(setup.root, "vault", "connections.enc"),
       key: KEY,
     });
-    expect(reopened.get("c0ffee000002")?.accessToken).toBe(TOKEN);
+    expect(reopened.get("c0ffee000002")).toMatchObject({ accessToken: TOKEN });
     await expect(
       openCredentialVault({
         file: path.join(setup.root, "vault", "connections.enc"),
@@ -671,9 +681,9 @@ describe("connections", { timeout: 30_000 }, () => {
       publisher.publish(request(setup)),
     ]);
     expect(refreshes).toBe(1);
-    expect(vault.get(CONNECTION)?.accessToken).toBe(
-      "ghu_refreshedtoken0123456789",
-    );
+    expect(vault.get(CONNECTION)).toMatchObject({
+      accessToken: "ghu_refreshedtoken0123456789",
+    });
   });
 
   it("asks for a new sign-in when the refresh fails", async () => {
@@ -722,6 +732,243 @@ describe("connections", { timeout: 30_000 }, () => {
     expect(await publisher.status("c0ffee000004")).toEqual({
       status: "missing",
     });
+  });
+});
+
+describe("the app's bot", { timeout: 30_000 }, () => {
+  it("turns an account's connection into the bot, with a token for each repository", async () => {
+    const setup = await fixture();
+    const asked: string[] = [];
+    const used: string[] = [];
+    const base = fakeGitHub();
+    const { publisher, vault } = await service({
+      fixture: setup,
+      github: {
+        ...base.api,
+        botToken: async (key, repository) => {
+          expect(key).toEqual({
+            clientId: "Iv1.clientid",
+            privateKey: APP_KEY,
+          });
+          asked.push(`${repository.owner}/${repository.name}`);
+          return BOT_TOKEN;
+        },
+        findOpenPull: async (token, ...rest) => {
+          used.push(token);
+          return base.api.findOpenPull(token, ...rest);
+        },
+      },
+    });
+    expect(await publisher.importKey(CONNECTION, APP_KEY)).toEqual({
+      status: "connected",
+      kind: "bot",
+      login: "agentlink-factory[bot]",
+      signedIn: true,
+    });
+    // The person's token is gone, not kept beside the key.
+    expect(JSON.stringify(vault.get(CONNECTION))).not.toContain(TOKEN);
+
+    const publish = request(setup);
+    await publisher.publish(publish);
+    const { owner, name } = parseGitHubRepository(publish.repository)!;
+    expect(asked).toEqual([`${owner}/${name}`]);
+    expect(new Set(used)).toEqual(new Set([BOT_TOKEN]));
+
+    // It survives a restart, sealed.
+    const file = path.join(setup.root, "vault", "connections.enc");
+    expect(await fs.readFile(file, "utf8")).not.toContain("PRIVATE KEY");
+    const reopened = await openCredentialVault({ file, key: KEY });
+    expect(reopened.get(CONNECTION)).toMatchObject({
+      kind: "bot",
+      privateKey: APP_KEY,
+    });
+  });
+
+  it("keeps the account when the key is not usable", async () => {
+    const setup = await fixture();
+    const github = fakeGitHub({
+      bot: async () => {
+        throw new GitHubError("github_unauthorized", "Bad credentials", 401);
+      },
+    });
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    await expect(
+      publisher.importKey(CONNECTION, "not a key"),
+    ).rejects.toMatchObject({ code: "app_key_invalid" });
+    await expect(
+      publisher.importKey(CONNECTION, APP_KEY),
+    ).rejects.toMatchObject({ status: 400, code: "app_key_rejected" });
+    expect(await publisher.status(CONNECTION)).toMatchObject({
+      kind: "app",
+      login: "reefbarman",
+    });
+  });
+
+  it("does not bring the account back when its token refresh finishes late", async () => {
+    const setup = await fixture();
+    let finish!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const github = fakeGitHub({
+      refreshToken: async () => {
+        started();
+        await waiting;
+        return { accessToken: "ghu_refreshedtoken0123456789" };
+      },
+    });
+    const { publisher } = await service({
+      fixture: setup,
+      github: github.api,
+      expiresAt: 500,
+    });
+    const listing = publisher.listRepositories(CONNECTION);
+    await refreshing;
+    await publisher.importKey(CONNECTION, APP_KEY);
+    finish();
+    await listing;
+    expect(await publisher.status(CONNECTION)).toMatchObject({ kind: "bot" });
+  });
+
+  it("forgets a key whose connection is removed while GitHub checks it", async () => {
+    const setup = await fixture();
+    let answer!: (bot: { login: string }) => void;
+    const github = fakeGitHub({
+      bot: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    const importing = publisher.importKey(CONNECTION, APP_KEY);
+    await publisher.remove(CONNECTION);
+    answer({ login: "agentlink-factory[bot]" });
+    await expect(importing).rejects.toMatchObject({
+      status: 409,
+      code: "connection_changed_meanwhile",
+    });
+    expect(await publisher.status(CONNECTION)).toEqual({ status: "missing" });
+  });
+
+  it("does not start a sign-in over a key saved while GitHub prepared its code", async () => {
+    const setup = await fixture();
+    let finish!: () => void;
+    const code = {
+      deviceCode: "device-1",
+      userCode: "ABCD-1234",
+      verificationUri: "https://github.com/login/device",
+      interval: 5,
+      expiresIn: 900,
+    };
+    const github = fakeGitHub({
+      requestDeviceCode: () =>
+        new Promise((resolve) => {
+          finish = () => resolve(code);
+        }),
+    });
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    const starting = publisher.startDeviceFlow(CONNECTION);
+    await publisher.importKey(CONNECTION, APP_KEY);
+    finish();
+    await expect(starting).rejects.toMatchObject({
+      status: 409,
+      code: "connection_changed_meanwhile",
+    });
+    expect(await publisher.status(CONNECTION)).toMatchObject({
+      status: "connected",
+      kind: "bot",
+    });
+  });
+
+  it("does not let an earlier sign-in replace the bot when it finishes late", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const setup = await fixture();
+      let answer!: (user: { login: string }) => void;
+      const github = fakeGitHub({
+        pollDeviceToken: async () => ({
+          kind: "token",
+          token: { accessToken: TOKEN },
+        }),
+        user: () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      });
+      const { publisher } = await service({
+        fixture: setup,
+        github: github.api,
+      });
+      await publisher.startDeviceFlow(CONNECTION);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await publisher.importKey(CONNECTION, APP_KEY);
+      answer({ login: "reefbarman" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await publisher.status(CONNECTION)).toMatchObject({ kind: "bot" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps acting as the account when the key cannot be saved", async () => {
+    const setup = await fixture();
+    const { publisher, vault } = await service({ fixture: setup });
+    const directory = path.join(setup.root, "vault");
+    await fs.rm(directory, { recursive: true, force: true });
+    await fs.writeFile(directory, "in the way");
+    await expect(publisher.importKey(CONNECTION, APP_KEY)).rejects.toThrow();
+    expect(vault.get(CONNECTION)).toMatchObject({ kind: "app" });
+  });
+
+  it("says how to fix a repository the app is not installed on", async () => {
+    const setup = await fixture();
+    const github = fakeGitHub({
+      botToken: async () => {
+        throw new GitHubError("app_not_installed", "Not Found", 404);
+      },
+    });
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    await publisher.importKey(CONNECTION, APP_KEY);
+    await expect(publisher.publish(request(setup))).rejects.toMatchObject({
+      status: 409,
+      code: "app_not_installed",
+      detail: expect.stringContaining("settings/installations"),
+    });
+  });
+
+  it("takes the key over the server's client", async () => {
+    const setup = await fixture();
+    const publisher = await startPublisher({
+      host: "127.0.0.1",
+      port: 0,
+      token: "shared-token",
+      tasksRoot: setup.tasksRoot,
+      dataDirectory: path.join(setup.root, "publisher-data"),
+      vaultKey: KEY,
+      clientId: "Iv1.clientid",
+      github: fakeGitHub().api,
+      git: setup.localGit,
+    });
+    try {
+      const client = createPublisherClient({
+        host: "127.0.0.1",
+        port: publisher.port,
+        token: async () => "shared-token",
+      });
+      await client.importKey(CONNECTION, APP_KEY);
+      expect(await client.status(CONNECTION)).toEqual({
+        status: "connected",
+        kind: "bot",
+        login: "agentlink-factory[bot]",
+        signedIn: true,
+      });
+    } finally {
+      await publisher.close();
+    }
   });
 });
 

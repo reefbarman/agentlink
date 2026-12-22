@@ -191,6 +191,98 @@ describe("GitHubPanel", () => {
     );
   });
 
+  it("switches a connection to the app's bot with its key file", async () => {
+    let connection: { kind: string; login: string } = CONNECTION;
+    const status = () => ({
+      status: "connected",
+      kind: connection.kind,
+      login: connection.login,
+      signedIn: true,
+    });
+    const calls = stubFetch({
+      "GET /api/github": () => configured([{ connection, status: status() }]),
+      "GET /api/tasks/repositories": () => ({
+        repositories: [
+          {
+            repository: "https://github.com/octocat/hello-world",
+            validation: [],
+            publish: { connectionId: "conn-1", grantedAt: 1 },
+          },
+        ],
+      }),
+      "PUT /api/github/connections/conn-1/key": () => {
+        connection = { ...CONNECTION, kind: "bot", login: "factory[bot]" };
+        return { connection, status: status() };
+      },
+    });
+    render(<GitHubPanel onClose={() => undefined} />);
+    fireEvent.click(await screen.findByText("Use its bot"));
+    expect(screen.getByText(/changes every repository/u).textContent).toContain(
+      "octocat/hello-world",
+    );
+    const submit = screen.getByText("Use the bot") as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Private key"), {
+      target: { files: [{ text: async () => "pem-text" }] },
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    expect(await screen.findByText("Acts as @factory[bot]")).toBeTruthy();
+    expect(screen.queryByText("Use its bot")).toBeNull();
+    expect(calls.find((call) => call.path.endsWith("/key"))?.body).toEqual({
+      privateKey: "pem-text",
+    });
+  });
+
+  it("uses only the key file chosen last, and forgets it when hidden", async () => {
+    const calls = stubFetch({
+      "GET /api/github": () => configured(),
+      "GET /api/tasks/repositories": () => ({ repositories: [] }),
+      "POST /api/github/connections": () => ({
+        connection: CONNECTION,
+        status: { status: "missing" },
+      }),
+    });
+    render(<GitHubPanel onClose={() => undefined} />);
+    const open = await screen.findByRole("button", { name: /Connect GitHub/u });
+    await waitFor(() =>
+      expect((open as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(open);
+    const choose = (text: () => Promise<string>) =>
+      fireEvent.change(screen.getByLabelText("Private key"), {
+        target: { files: [{ text }] },
+      });
+    const connect = () => screen.getByText("Connect") as HTMLButtonElement;
+
+    fireEvent.click(screen.getByLabelText(/GitHub App bot/u));
+    let finishFirst!: (key: string) => void;
+    choose(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    choose(async () => "second");
+    await waitFor(() => expect(connect().disabled).toBe(false));
+    finishFirst("first");
+    await Promise.resolve();
+
+    fireEvent.click(screen.getByLabelText(/Fine-grained token/u));
+    fireEvent.click(screen.getByLabelText(/GitHub App bot/u));
+    await waitFor(() => expect(connect().disabled).toBe(true));
+
+    choose(async () => "third");
+    await waitFor(() => expect(connect().disabled).toBe(false));
+    fireEvent.click(connect());
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "POST")?.body).toMatchObject({
+        method: "bot",
+        privateKey: "third",
+      }),
+    );
+  });
+
   it("filters reachable repositories by every word", () => {
     const entry = (fullName: string, description?: string) => ({
       repository: `https://github.com/${fullName}`,

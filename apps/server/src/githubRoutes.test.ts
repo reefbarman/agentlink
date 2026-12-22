@@ -84,6 +84,18 @@ function fakePublisher() {
         return status;
       },
     ),
+    importKey: vi.fn(
+      async (id: string, _privateKey: string): Promise<ConnectionStatus> => {
+        const status: ConnectionStatus = {
+          status: "connected",
+          kind: "bot",
+          login: "agentlink-factory[bot]",
+          signedIn: true,
+        };
+        statuses.set(id, status);
+        return status;
+      },
+    ),
     remove: vi.fn(async (id: string) => statuses.delete(id)),
     pullActivity: vi.fn<PublisherClient["pullActivity"]>(),
     repositories: vi.fn(async (_id: string) => ({
@@ -182,6 +194,123 @@ async function setup(options: { readonly publisher?: boolean } = {}) {
 }
 
 describe("GitHub routes", () => {
+  it("turns a connection into the app's bot, keeping its ID and permissions", async () => {
+    const test = await setup();
+    const created = await test.call("POST", "/api/github/connections", {
+      method: "token",
+      token: "github_pat_good0123456789",
+      ...IDENTITY,
+    });
+    const id = (created.body.connection as { id: string }).id;
+    const repository = "https://github.com/reefbarman/site";
+    await test.repositories.setPublish(repository, id, 5);
+    const route = `/api/github/connections/${id}/key`;
+
+    expect(await test.call("PUT", route, {})).toMatchObject({
+      status: 400,
+      body: { error: "app_key_required" },
+    });
+    const switched = await test.call("PUT", route, { privateKey: " pem " });
+    expect(switched).toMatchObject({
+      status: 200,
+      body: {
+        connection: {
+          id,
+          kind: "bot",
+          login: "agentlink-factory[bot]",
+          ...IDENTITY,
+        },
+      },
+    });
+    expect(JSON.stringify(switched.body)).not.toContain("pem");
+    expect(test.publisher.importKey).toHaveBeenCalledWith(id, "pem");
+    // Tasks already tied to this connection can still publish.
+    expect(test.repositories.get(repository)?.publish).toEqual({
+      connectionId: id,
+      grantedAt: 5,
+    });
+  });
+
+  it("leaves no key behind when the connection is removed during the switch", async () => {
+    const test = await setup();
+    const { id } = await test.connections.create("app", IDENTITY, 1);
+    test.publisher.importKey.mockImplementationOnce(async () => {
+      await test.connections.delete(id);
+      const status: ConnectionStatus = {
+        status: "connected",
+        kind: "bot",
+        login: "agentlink-factory[bot]",
+        signedIn: true,
+      };
+      test.statuses.set(id, status);
+      return status;
+    });
+    expect(
+      await test.call("PUT", `/api/github/connections/${id}/key`, {
+        privateKey: "pem",
+      }),
+    ).toMatchObject({ status: 404 });
+    expect(test.statuses.has(id)).toBe(false);
+  });
+
+  it("keeps a connection given a key while its first sign-in fails", async () => {
+    const test = await setup();
+    test.publisher.startDeviceFlow.mockImplementationOnce(async (id) => {
+      await test.call("PUT", `/api/github/connections/${id}/key`, {
+        privateKey: "pem",
+      });
+      throw new PublisherRequestError(502, "device_flow_failed");
+    });
+    expect(
+      await test.call("POST", "/api/github/connections", {
+        method: "device",
+        ...IDENTITY,
+      }),
+    ).toMatchObject({ status: 502 });
+    expect(test.connections.list()).toMatchObject([{ kind: "bot" }]);
+  });
+
+  it("keeps a connection listed until its secret is removed", async () => {
+    const test = await setup();
+    const { id } = await test.connections.create("app", IDENTITY, 1);
+    const repository = "https://github.com/reefbarman/site";
+    await test.repositories.setPublish(repository, id, 5);
+    test.publisher.remove.mockRejectedValueOnce(
+      new PublisherRequestError(500, "publisher_failed"),
+    );
+    const route = `/api/github/connections/${id}`;
+    expect(await test.call("DELETE", route)).toMatchObject({ status: 502 });
+    expect(test.connections.get(id)).toBeDefined();
+    // Its permission is gone either way.
+    expect(test.repositories.get(repository)?.publish).toBeUndefined();
+    expect(await test.call("DELETE", route)).toMatchObject({ status: 200 });
+    expect(test.connections.get(id)).toBeUndefined();
+  });
+
+  it("connects a new bot with its key, and refuses mixed-up fields", async () => {
+    const test = await setup();
+    expect(
+      await test.call("POST", "/api/github/connections", {
+        method: "bot",
+        token: "github_pat_good0123456789",
+        ...IDENTITY,
+      }),
+    ).toMatchObject({
+      status: 400,
+      body: { error: "connection_field_unknown" },
+    });
+    expect(
+      await test.call("POST", "/api/github/connections", {
+        method: "bot",
+        privateKey: "pem",
+        ...IDENTITY,
+      }),
+    ).toMatchObject({
+      status: 201,
+      body: { connection: { kind: "bot", login: "agentlink-factory[bot]" } },
+    });
+  });
+
   it("connects with a device code and records the account when signed in", async () => {
     const test = await setup();
     const created = await test.call("POST", "/api/github/connections", {

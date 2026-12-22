@@ -23,13 +23,15 @@ import type { RepositorySettingsStore } from "./taskRepositories.js";
  *
  * - `GET /api/github`: whether publishing is set up, and every connection
  *   with its status (`pending`, `connected`, `missing`, ...)
- * - `POST /api/github/connections` (`{ method: "device" | "token",
- *   commitName, commitEmail, token? }`): a new connection; `device` returns
- *   the code to enter at github.com/login/device
+ * - `POST /api/github/connections` (`{ method: "device" | "token" | "bot",
+ *   commitName, commitEmail, token?, privateKey? }`): a new connection;
+ *   `device` returns the code to enter at github.com/login/device
  * - `GET /api/github/connections/:id`: one connection's status (poll it
  *   while a sign-in is pending)
  * - `POST /api/github/connections/:id/device`: sign in again
  * - `PUT /api/github/connections/:id/token` (`{ token }`): use a token
+ * - `PUT /api/github/connections/:id/key` (`{ privateKey }`): act as the
+ *   GitHub App's bot, with the app's private key
  * - `PATCH /api/github/connections/:id` (`{ commitName?, commitEmail? }`)
  * - `DELETE /api/github/connections/:id`: also revokes every repository
  *   permission that uses it
@@ -40,8 +42,14 @@ import type { RepositorySettingsStore } from "./taskRepositories.js";
 
 const MAX_BODY_BYTES = 16 * 1024;
 const CONNECTION_ROUTE =
-  /^\/api\/github\/connections\/([0-9a-f]{12})(?:\/(device|token))?$/u;
-const CREATE_FIELDS = new Set(["method", "commitName", "commitEmail", "token"]);
+  /^\/api\/github\/connections\/([0-9a-f]{12})(?:\/(device|token|key))?$/u;
+/** How each way to connect names its secret, and the connection it makes. */
+const METHODS = {
+  device: { kind: "app", secret: undefined },
+  token: { kind: "token", secret: "token" },
+  bot: { kind: "bot", secret: "privateKey" },
+} as const;
+const CREATE_FIELDS = new Set(["method", "commitName", "commitEmail"]);
 const PATCH_FIELDS = new Set(["commitName", "commitEmail"]);
 
 export interface GitHubRoutesOptions {
@@ -127,9 +135,16 @@ export function createGitHubRoutes(options: GitHubRoutesOptions): GitHubRoutes {
     return { connection, status };
   };
 
-  const readToken = (value: unknown) => {
+  const readSecret = (
+    body: Record<string, unknown>,
+    field: "token" | "privateKey",
+  ) => {
+    const value = body[field];
     if (typeof value !== "string" || !value.trim()) {
-      throw new HttpError(400, "token_required");
+      throw new HttpError(
+        400,
+        field === "token" ? "token_required" : "app_key_required",
+      );
     }
     return value.trim();
   };
@@ -186,32 +201,39 @@ export function createGitHubRoutes(options: GitHubRoutesOptions): GitHubRoutes {
       if (method !== "POST") throw new HttpError(405, "method_not_allowed");
       const publisher = requirePublisher();
       const body = await readJsonBody(request, MAX_BODY_BYTES, auth.signal);
-      if (Object.keys(body).some((key) => !CREATE_FIELDS.has(key))) {
-        throw new HttpError(400, "connection_field_unknown");
-      }
-      if (body.method !== "device" && body.method !== "token") {
+      if (
+        body.method !== "device" &&
+        body.method !== "token" &&
+        body.method !== "bot"
+      ) {
         throw new HttpError(400, "connection_method_invalid");
       }
-      const identity = parseCommitIdentity(body) as CommitIdentity;
-      const token = body.method === "token" ? readToken(body.token) : undefined;
-      if (body.method === "device" && body.token !== undefined) {
+      const { kind, secret: field } = METHODS[body.method];
+      if (
+        Object.keys(body).some(
+          (key) => !CREATE_FIELDS.has(key) && key !== field,
+        )
+      ) {
         throw new HttpError(400, "connection_field_unknown");
       }
+      const identity = parseCommitIdentity(body) as CommitIdentity;
+      const secret = field ? readSecret(body, field) : "";
       await requireValid(auth);
-      const connection = await connections.create(
-        body.method === "device" ? "app" : "token",
-        identity,
-        now(),
-      );
+      const connection = await connections.create(kind, identity, now());
       let status: ConnectionStatus;
       try {
         status =
-          token === undefined
+          kind === "app"
             ? await publisher.startDeviceFlow(connection.id)
-            : await publisher.importToken(connection.id, token);
+            : kind === "token"
+              ? await publisher.importToken(connection.id, secret)
+              : await publisher.importKey(connection.id, secret);
       } catch (error) {
-        // Nothing to keep: the connection never worked.
-        await connections.delete(connection.id);
+        // Nothing to keep: the connection never worked, unless another
+        // request connected it meanwhile (which replaced this record).
+        if (connections.get(connection.id) === connection) {
+          await connections.delete(connection.id);
+        }
         throw error;
       }
       const saved =
@@ -246,24 +268,30 @@ export function createGitHubRoutes(options: GitHubRoutesOptions): GitHubRoutes {
       sendJson(response, 200, { connection: saved, status });
       return true;
     }
-    if (action === "token") {
+    if (action === "token" || action === "key") {
       if (method !== "PUT") throw new HttpError(405, "method_not_allowed");
       const publisher = requirePublisher();
+      const { kind, secret: field } =
+        METHODS[action === "key" ? "bot" : action];
       const body = await readJsonBody(request, MAX_BODY_BYTES, auth.signal);
-      if (Object.keys(body).some((key) => key !== "token")) {
+      if (Object.keys(body).some((key) => key !== field)) {
         throw new HttpError(400, "connection_field_unknown");
       }
-      const token = readToken(body.token);
+      const secret = readSecret(body, field);
       await requireValid(auth);
-      const status = await publisher.importToken(id, token);
+      const status =
+        kind === "bot"
+          ? await publisher.importKey(id, secret)
+          : await publisher.importToken(id, secret);
+      if (!connections.get(id)) {
+        // Removed meanwhile: leave no secret nobody could remove later.
+        await publisher.remove(id);
+        throw new HttpError(404, "connection_not_found");
+      }
       options.directory?.invalidate();
       const saved =
         status.status === "connected"
-          ? await connections.update(
-              id,
-              { login: status.login, kind: "token" },
-              now(),
-            )
+          ? await connections.update(id, { login: status.login, kind }, now())
           : connection;
       sendJson(response, 200, { connection: saved, status });
       return true;
@@ -289,13 +317,9 @@ export function createGitHubRoutes(options: GitHubRoutesOptions): GitHubRoutes {
       await requireValid(auth);
       // Revoke first: no task may publish with a connection being removed.
       await options.repositories.revokeConnection(id, now());
-      if (options.publisher) {
-        await options.publisher.remove(id).catch((error: unknown) => {
-          // The token stays in the publisher until it is reachable again;
-          // without the connection here, nothing can ask it to be used.
-          if (!(error instanceof PublisherRequestError)) throw error;
-        });
-      }
+      // When this fails the connection stays listed, so the owner can retry:
+      // without it, nothing could remove the publisher's secret.
+      await options.publisher?.remove(id);
       await connections.delete(id);
       options.directory?.invalidate();
       sendJson(response, 200, { ok: true });
