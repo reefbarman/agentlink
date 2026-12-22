@@ -51,6 +51,15 @@ const MAX_DETAIL_LENGTH = 2_000;
 /** Each validation command's time limit. */
 const VALIDATION_TIMEOUT_MS = 20 * 60 * 1_000;
 const MAX_VALIDATION_OUTPUT_TAIL = 4_000;
+/**
+ * Where the kernel counts what it killed for memory in the container that
+ * runs the checks. Outside a container with its own limit there is no such
+ * file (or not on this kernel), and nothing is detected.
+ */
+const MEMORY_EVENTS_FILE = "/sys/fs/cgroup/memory.events";
+const MEMORY_EVENTS_TIMEOUT_MS = 10_000;
+/** Commit messages read for a pull request's description. */
+const MAX_MESSAGES_BYTES = 64 * 1024;
 /** Diff given to the reviewer; longer ones are cut, with a note. */
 const MAX_DIFF_BYTES = 120 * 1024;
 
@@ -143,6 +152,8 @@ export interface TaskWorkspaces {
    * commands change or leave behind is put back afterwards.
    */
   validate(task: TaskRun, commands: readonly string[]): Promise<ValidationRun>;
+  /** The messages of `baseCommit..headCommit`, oldest first. */
+  commitMessages(task: TaskRun): Promise<readonly string[]>;
   /** `baseCommit..HEAD`, for the reviewer. */
   diff(task: TaskRun): Promise<TaskDiff>;
   /** Delete the task's folder. */
@@ -158,6 +169,8 @@ export function createTaskWorkspaces(options: {
   /** Absolute shell there; each command runs as `<shell> -c <command>`. */
   readonly shell: string;
   readonly validationTimeoutMs?: number;
+  /** Defaults to this container's own; read where commands run. */
+  readonly memoryEventsFile?: string;
 }): TaskWorkspaces {
   const { tasksRoot, git } = options;
 
@@ -192,6 +205,32 @@ export function createTaskWorkspaces(options: {
       );
     }
     return result.output;
+  };
+
+  /**
+   * How many processes were killed for memory so far where checks run. A
+   * check's own exit code does not say: a build whose helper was killed
+   * often reports an ordinary failure.
+   */
+  const memoryKills = async (cwd: string): Promise<number | undefined> => {
+    try {
+      const { exitCode, output } = await options.run({
+        executable: options.shell,
+        args: [
+          "-c",
+          'cat "$0" 2>/dev/null',
+          options.memoryEventsFile ?? MEMORY_EVENTS_FILE,
+        ],
+        cwd,
+        purpose: "task-validation",
+        timeoutMs: MEMORY_EVENTS_TIMEOUT_MS,
+      });
+      const count = /^oom_kill (\d+)$/mu.exec(output)?.[1];
+      return exitCode === 0 && count !== undefined ? Number(count) : undefined;
+    } catch {
+      // Only explains a failure; the check itself reports a broken worker.
+      return undefined;
+    }
   };
 
   return {
@@ -425,6 +464,7 @@ export function createTaskWorkspaces(options: {
       );
       const results: ValidationCommandResult[] = [];
       for (const command of commands) {
+        const killsBefore = await memoryKills(workspace);
         let result;
         try {
           result = await options.run({
@@ -443,12 +483,19 @@ export function createTaskWorkspaces(options: {
           }
           throw error;
         }
+        const killsAfter =
+          result.exitCode !== 0 && killsBefore !== undefined
+            ? await memoryKills(workspace)
+            : undefined;
         results.push({
           command,
           exitCode: result.exitCode,
           timedOut: result.timedOut,
           durationMs: result.durationMs,
           outputTail: result.output.slice(-MAX_VALIDATION_OUTPUT_TAIL),
+          ...(killsAfter !== undefined && killsAfter > killsBefore!
+            ? { outOfMemory: true }
+            : {}),
         });
         if (result.exitCode !== 0) break;
       }
@@ -476,6 +523,44 @@ export function createTaskWorkspaces(options: {
         commands: results,
         ...(changedFiles ? { changedFiles } : {}),
       };
+    },
+    async commitMessages(task) {
+      taskFolder(task);
+      if (!task.baseCommit || !task.headCommit) {
+        throw new TaskWorkspaceError("base_unknown");
+      }
+      let log;
+      try {
+        log = await git({
+          args: [
+            "log",
+            "-z",
+            "--reverse",
+            "--no-color",
+            "--no-show-signature",
+            "--format=%s%n%b",
+            `${task.baseCommit}..${task.headCommit}`,
+            "--",
+          ],
+          cwd: task.workspace,
+          purpose: "task-workspace",
+          maxOutputBytes: MAX_MESSAGES_BYTES,
+          keep: "head",
+          streams: "stdout",
+        });
+      } catch (error) {
+        if (error instanceof GitLaunchError) {
+          throw new TaskWorkspaceError("git_unavailable", error.message);
+        }
+        throw error;
+      }
+      if (log.exitCode !== 0) {
+        throw new TaskWorkspaceError("workspace_unreadable");
+      }
+      // Each message ends with a NUL; the last may be cut short instead.
+      const messages = log.output.split("\0").map((message) => message.trim());
+      if (messages.at(-1) === "") messages.pop();
+      return messages;
     },
     async diff(task) {
       taskFolder(task);

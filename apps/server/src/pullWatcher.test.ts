@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createGitHubApi } from "./githubApi.js";
 import { openInboxStore } from "./inboxStore.js";
+import { readPullActivity } from "./pullActivity.js";
+import { startsFollowUp } from "./pullFollowUp.js";
 import { createPullWatcher } from "./pullWatcher.js";
 import type { TaskRun } from "./taskStore.js";
 
@@ -175,6 +177,119 @@ it("reports missing Checks permission without losing same-account comments", asy
     expect.stringContaining("Checks read"),
     "Comment: Fix the title",
   ]);
+});
+
+it("notes CI jobs that were cancelled or never started, once, without starting a fix", async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "watch-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  // Shaped like PR #53's macOS jobs, which GitHub gave up on.
+  const cancelled = {
+    id: 1,
+    name: "test (macos)",
+    status: "completed",
+    conclusion: "cancelled",
+    started_at: "2026-12-22T10:00:00Z",
+    completed_at: "2026-12-22T10:15:00Z",
+    output: { title: null, summary: null },
+  };
+  const waiting = {
+    id: 2,
+    name: "build",
+    status: "queued",
+    conclusion: null,
+    started_at: "2026-12-22T10:30:00Z",
+  };
+  const read = () =>
+    readPullActivity(
+      53,
+      async (route) =>
+        route === "/pulls/53"
+          ? { state: "open", head: { sha: head, ref: task.branch } }
+          : route.includes("/check-runs")
+            ? {
+                check_runs: [
+                  cancelled,
+                  waiting,
+                  { ...waiting, id: 3, started_at: "2026-12-22T11:55:00Z" },
+                  { ...waiting, id: 4, status: "in_progress" },
+                  { ...cancelled, id: 5, conclusion: "skipped" },
+                ],
+              }
+            : { items: [] },
+      now,
+    );
+  const activity = await read();
+  expect(activity.events.map((event) => event.summary)).toEqual([
+    "CI: test (macos) (cancelled or never started)",
+    "CI: build (not started after an hour)",
+  ]);
+  expect(activity.events.some((event) => startsFollowUp(event, []))).toBe(
+    false,
+  );
+  const inbox = await openInboxStore({ directory });
+  const pull = { ...task, pullRequest: { number: 53, url: "" } } as TaskRun;
+  expect(await inbox.recordPull(pull, activity, now)).toBe(true);
+  expect(inbox.list()).toMatchObject([
+    {
+      kind: "task_pr_activity",
+      read: false,
+      body: expect.stringContaining("test (macos) (cancelled"),
+    },
+  ]);
+  expect(await inbox.recordPull(pull, await read(), now)).toBe(false);
+
+  // A whole matrix does not fit in one note: it says there is more.
+  const matrix = Array.from({ length: 6 }, (_, index) => ({
+    key: `job-${index}`,
+    kind: "notice" as const,
+    summary: `CI: ${"x".repeat(110)} ${index} (cancelled or never started)`,
+  }));
+  await inbox.recordPull(pull, { ...activity, events: matrix }, now);
+  const body = inbox.list().find((entry) => !entry.read)!.body!;
+  expect(body).toMatch(/… More on the pull request\.$/u);
+  expect(body.length).toBeLessThanOrEqual(500);
+});
+
+it("times a queued check without a start time from when it was first seen", async () => {
+  let checks = [{ id: 9, name: "build", status: "queued", started_at: null }];
+  let now = Date.parse("2026-12-22T12:00:00Z");
+  const api = createGitHubApi({
+    now: () => now,
+    fetch: async (url) => {
+      const path = new URL(String(url)).pathname;
+      return Response.json(
+        path.endsWith("/pulls/53")
+          ? { state: "open", head: { sha: head, ref: task.branch } }
+          : path.endsWith("/check-runs")
+            ? { check_runs: checks }
+            : [],
+      );
+    },
+  });
+  const events = async () =>
+    (
+      await api.pullActivity(
+        "fixture",
+        { owner: "reefbarman", name: "agentlink" },
+        53,
+      )
+    ).events;
+  expect(await events()).toEqual([]);
+  now += 59 * 60_000;
+  expect(await events()).toEqual([]);
+  now += 2 * 60_000;
+  const late = await events();
+  expect(late).toMatchObject([
+    { kind: "notice", summary: "CI: build (not started after an hour)" },
+  ]);
+  // The same event on every later poll, so Inbox records it once.
+  now += 5 * 60_000;
+  expect(await events()).toEqual(late);
+  checks = [{ ...checks[0]!, status: "in_progress" }];
+  expect(await events()).toEqual([]);
 });
 
 it("backs off a moved head, pauses during maintenance and stops polling on close", async () => {

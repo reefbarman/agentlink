@@ -135,6 +135,12 @@ export interface PullRequest {
   readonly draft: boolean;
 }
 
+/** An open pull request with what it says now. */
+export interface OpenPullRequest extends PullRequest {
+  readonly title: string;
+  readonly body: string;
+}
+
 export interface PullComment {
   /** Unique to this comment; it is posted at most once. */
   readonly key: string;
@@ -233,7 +239,7 @@ export interface GitHubApi {
     token: string,
     repository: GitHubRepository,
     branch: string,
-  ): Promise<PullRequest | undefined>;
+  ): Promise<OpenPullRequest | undefined>;
   createDraftPull(
     token: string,
     repository: GitHubRepository,
@@ -248,7 +254,8 @@ export interface GitHubApi {
     token: string,
     repository: GitHubRepository,
     number: number,
-    request: { readonly title: string; readonly body: string },
+    /** Without a title, that stays as it is. */
+    request: { readonly title?: string; readonly body: string },
   ): Promise<PullRequest>;
   /** Post a comment, or find it when it was already posted. */
   commentOnPull(
@@ -281,6 +288,7 @@ export function createGitHubApi(
   const fetchImpl = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? 30_000;
+  const firstQueued = new Map<unknown, number>();
 
   const send = async (
     url: string,
@@ -610,7 +618,7 @@ export function createGitHubApi(
       return list.result();
     },
     async pullActivity(token, repository, number) {
-      return readPullActivity(number, async (route) => {
+      const get = async (route: string) => {
         const result = await send(`${repoPath(repository)}${route}`, {
           method: "GET",
           token,
@@ -626,7 +634,8 @@ export function createGitHubApi(
         }
         if (result.status !== 200) return fail("pull_activity_failed", result);
         return result.body;
-      });
+      };
+      return readPullActivity(number, get, now(), firstQueued);
     },
     async findOpenPull(token, repository, branch) {
       const query = new URLSearchParams({
@@ -642,7 +651,13 @@ export function createGitHubApi(
         return fail("github_pulls_failed", result);
       }
       const [first] = result.body.items as Record<string, unknown>[];
-      return first ? pullRequest(first) : undefined;
+      return first
+        ? {
+            ...pullRequest(first),
+            title: typeof first.title === "string" ? first.title : "",
+            body: typeof first.body === "string" ? first.body : "",
+          }
+        : undefined;
     },
     async createDraftPull(token, repository, request) {
       const result = await send(`${repoPath(repository)}/pulls`, {
@@ -664,7 +679,10 @@ export function createGitHubApi(
       const result = await send(`${repoPath(repository)}/pulls/${number}`, {
         method: "PATCH",
         token,
-        body: { title: request.title, body: request.body },
+        body: {
+          ...(request.title === undefined ? {} : { title: request.title }),
+          body: request.body,
+        },
       });
       if (result.status !== 200) return fail("pull_request_failed", result);
       return pullRequest(result.body);

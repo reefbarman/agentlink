@@ -1,5 +1,6 @@
 import { parseGitHubRepository } from "./githubApi.js";
 import type { GitHubConnection } from "./githubConnections.js";
+import { quiet } from "./pullReplies.js";
 import { describeFinding } from "./taskReview.js";
 import type { PublishPermission } from "./taskRepositories.js";
 import { evidenceFor, type TaskRun } from "./taskStore.js";
@@ -11,8 +12,12 @@ import { evidenceFor, type TaskRun } from "./taskStore.js";
  * validation (when the repository has commands) and a review.
  */
 
-const MAX_TITLE_LENGTH = 72;
+/** GitHub's own limit is 256. */
+const MAX_TITLE_LENGTH = 200;
+
 const MAX_BODY_LENGTH = 55_000;
+/** Commits named in the description. */
+const MAX_LISTED_COMMITS = 50;
 
 export interface PublishProblem {
   readonly code: string;
@@ -96,32 +101,55 @@ export function publishProblem(input: {
   return undefined;
 }
 
-export function pullRequestTitle(task: TaskRun): string {
-  const line =
-    task.objective
-      .split("\n")
-      .map((entry) => entry.trim())
-      .find(Boolean) ?? "AgentLink task";
-  return line.length > MAX_TITLE_LENGTH
-    ? `${line.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
-    : line;
+/**
+ * The first commit names the change; later ones are fixes to it. `messages`
+ * are the task's commit messages, oldest first.
+ */
+export function pullRequestTitle(
+  task: TaskRun,
+  messages: readonly string[],
+): string {
+  const title =
+    messages.map(firstLine).find(Boolean) ?? `AgentLink task ${task.id}`;
+  return title.length > MAX_TITLE_LENGTH
+    ? `${title.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    : title;
 }
 
-export function pullRequestBody(task: TaskRun): string {
+function firstLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .map((entry) => entry.trim())
+      .find(Boolean) ?? ""
+  );
+}
+
+/**
+ * The change in its commits' words, then the evidence for the exact head.
+ * Not the objective (instructions to a model) or the chat's last message,
+ * which can be about something other than this commit.
+ */
+export function pullRequestBody(
+  task: TaskRun,
+  messages: readonly string[],
+): string {
   const head = task.headCommit ?? "";
   const evidence = evidenceFor(task, head);
-  const lines: string[] = [task.objective.trim(), ""];
-  if (task.followUps?.length) {
-    lines.push("### Follow-ups", "");
-    for (const followUp of task.followUps) {
-      lines.push(`- ${followUp.instructions.trim().replace(/\n+/gu, " ")}`);
+  const lines: string[] = [];
+  const description = commitDescription(messages[0] ?? "");
+  if (description) lines.push(quiet(description), "");
+  if (messages.length > 1) {
+    lines.push("### Commits", "");
+    for (const message of messages.slice(0, MAX_LISTED_COMMITS)) {
+      lines.push(`- ${quiet(firstLine(message)) || "(no message)"}`);
+    }
+    if (messages.length > MAX_LISTED_COMMITS) {
+      lines.push(`- and ${messages.length - MAX_LISTED_COMMITS} more`);
     }
     lines.push("");
   }
-  if (task.summary) {
-    lines.push("### Summary", "", task.summary.trim(), "");
-  }
-  lines.push("### Validation", "");
+  lines.push("### Checks", "");
   const validation = evidence.validation;
   if (!validation) {
     lines.push("No validation commands are set for this repository.");
@@ -158,6 +186,32 @@ export function pullRequestBody(task: TaskRun): string {
   return body.length > MAX_BODY_LENGTH
     ? `${body.slice(0, MAX_BODY_LENGTH)}\n\n(Shortened.)`
     : body;
+}
+
+/**
+ * A commit message without its subject and credits. GitHub shows every line
+ * end in a pull request, so lines wrapped for a terminal are joined again.
+ */
+function commitDescription(message: string): string {
+  const joined: string[] = [];
+  let fenced = false;
+  let open = false;
+  for (const line of message.trim().split("\n").slice(1)) {
+    if (/^(?:co-authored-by|signed-off-by):/iu.test(line)) continue;
+    const text = line.trimEnd();
+    const fence = /^\s*(?:```|~~~)/u.test(text);
+    // Headings, lists, quotes, tables and indented code start their own line.
+    const starts = /^(?:\s{4}|\t|\s*(?:[>#|]|(?:[-*+]|\d+[.)])\s))/u.test(text);
+    if (open && text && !fence && !fenced && !starts) {
+      joined.push(`${joined.pop()!} ${text.trim()}`);
+      continue;
+    }
+    joined.push(text);
+    if (fence) fenced = !fenced;
+    open =
+      text !== "" && !fence && !fenced && !/^(?:\s{4}|\t|\s*[#|])/u.test(text);
+  }
+  return joined.join("\n").trim();
 }
 
 function formatDuration(ms: number): string {

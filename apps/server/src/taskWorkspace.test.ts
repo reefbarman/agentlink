@@ -123,6 +123,8 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
       git: createGitCommand({ ...processOptions, gitExecutable: git! }),
       run: createProcessRunner(processOptions),
       shell: "/bin/sh",
+      // A stand-in for the container's own counter.
+      memoryEventsFile: path.join(dir, "memory.events"),
     });
     const taskFor = (id: string, extra: Partial<TaskRun> = {}): TaskRun => ({
       id,
@@ -292,6 +294,63 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
     ).resolves.toBe("hello\n");
     expect((await workspaces.inspect(task)).clean).toBe(true);
     expect(run(task.workspace, "rev-parse", "HEAD")).toBe(task.baseCommit);
+  });
+
+  it("tells a check that ran out of memory from one that failed", async () => {
+    const { dir, workspaces, taskFor } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    const events = path.join(dir, "memory.events");
+    const kill = (count: number) =>
+      `printf 'oom 9\\noom_kill ${count}\\noom_group_kill 9\\n' > '${events}'`;
+    const outcome = async (...commands: string[]) => {
+      const { passed, commands: results } = await workspaces.validate(
+        task,
+        commands,
+      );
+      return { passed, outOfMemory: results.at(-1)!.outOfMemory };
+    };
+    // Not limited by a container: nothing to read.
+    expect(await outcome("exit 1")).toEqual({ passed: false });
+
+    await fs.writeFile(events, "oom 9\noom_kill 1\noom_group_kill 9\n");
+    // An earlier kill, or one a passing check survived, explains nothing.
+    expect(await outcome("exit 1")).toEqual({ passed: false });
+    expect(await outcome(kill(2), "exit 1")).toEqual({ passed: false });
+    // The build's helper was killed and the build itself exited 1.
+    expect(await outcome(`${kill(3)}; exit 1`)).toEqual({
+      passed: false,
+      outOfMemory: true,
+    });
+  });
+
+  it("reads the task's commit messages, oldest first", async () => {
+    const { workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await expect(workspaces.commitMessages(task)).rejects.toBeInstanceOf(
+      TaskWorkspaceError,
+    );
+    const commit = (message: string) =>
+      run(
+        task.workspace,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--allow-empty-message",
+        "-m",
+        message,
+      );
+    commit("fix: one\n\nFirst line.\n\nSecond.");
+    commit("");
+    commit("test: three");
+    const headCommit = run(task.workspace, "rev-parse", "HEAD");
+    commit("not part of it");
+    expect(await workspaces.commitMessages({ ...task, headCommit })).toEqual([
+      "fix: one\nFirst line.\n\nSecond.",
+      "",
+      "test: three",
+    ]);
   });
 
   it("clones a snapshot bundle, never keeping it or naming it as origin", async () => {

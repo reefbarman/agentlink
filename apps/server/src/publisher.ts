@@ -28,6 +28,7 @@ import {
   type StoredTokenCredential,
 } from "./publisherVault.js";
 import { PULL_COMMENT_KEY_PATTERN } from "./pullCommentMarker.js";
+import { markedPullBody, pullTextUpdate } from "./pullText.js";
 import { TASK_BRANCH_PREFIX, isSafeBranchName } from "./taskStore.js";
 
 /**
@@ -128,6 +129,7 @@ export interface PublishRequest {
   /** The exact commit to publish; the branch must point at it. */
   readonly commit: string;
   readonly baseBranch: string;
+  /** Not used on an open pull request whose text someone has edited. */
   readonly title: string;
   readonly body: string;
   /**
@@ -895,13 +897,18 @@ export function createPublisherService(dependencies: {
           throw new PublisherError(409, "pull_request_changed");
         }
         if (existing) {
-          const updated = await github
-            .updatePull(token, repository, existing.number, {
-              title: request.title,
-              body: request.body,
-            })
-            .catch(rethrowGitHub);
-          return { push, pullRequest: { ...updated, created: false } };
+          const { number, url, draft } = existing;
+          const text = pullTextUpdate(existing, request);
+          if (text) {
+            await github
+              .updatePull(token, repository, number, text)
+              .catch(rethrowGitHub);
+          } else {
+            log(
+              `publisher: kept the description of PR #${number} for ${repository.owner}/${repository.name}: it is not the one last published`,
+            );
+          }
+          return { push, pullRequest: { number, url, draft, created: false } };
         }
         let created: PullRequest;
         try {
@@ -909,14 +916,20 @@ export function createPublisherService(dependencies: {
             branch: request.branch,
             base: request.baseBranch,
             title: request.title,
-            body: request.body,
+            body: markedPullBody(request),
           });
         } catch (error) {
           // Opened meanwhile (or a response was lost): use that one.
           const raced = await github
             .findOpenPull(token, repository, request.branch)
             .catch(() => undefined);
-          if (raced) return { push, pullRequest: { ...raced, created: false } };
+          if (raced) {
+            const { number, url, draft } = raced;
+            return {
+              push,
+              pullRequest: { number, url, draft, created: false },
+            };
+          }
           return rethrowGitHub(error);
         }
         log(

@@ -338,6 +338,9 @@ function createFakeWorkspaces() {
           })),
         },
     ),
+    commitMessages: vi.fn(async (_task: TaskRun): Promise<string[]> => [
+      "fix: steady the clock\nIt drifted at midnight.",
+    ]),
     diff: vi.fn(async () => ({
       stat: " src/clock.ts | 2 +-",
       patch: "-a\n+b\n",
@@ -760,6 +763,42 @@ describe("task runner", () => {
     await test.waitFor(created.id, "ready");
     expect(test.workspaces.validate).toHaveBeenCalledTimes(2);
     expect(test.turns).toHaveLength(1);
+  });
+
+  it("stops without a fix round when a check runs out of memory, then runs it again", async () => {
+    const test = await setup({ validation: ["npm run build"] });
+    const created = await test.runner.create(REQUEST);
+    test.validations.push({
+      passed: false,
+      commands: [
+        {
+          command: "npm run build",
+          exitCode: 1,
+          timedOut: false,
+          outOfMemory: true,
+          durationMs: 6,
+          outputTail: "Error: The service was stopped",
+        },
+      ],
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "failed");
+    const failed = test.store.get(created.id)!;
+    expect(failed).toMatchObject({
+      error: "validation_out_of_memory",
+      errorDetail: expect.stringContaining("AGENTLINK_WORKER_MEMORY"),
+      fixRounds: 0,
+    });
+    expect(taskProblemHint(failed)).toContain("resume the task");
+    expect(test.reviewTurns).toHaveLength(0);
+
+    // The same commit, checked again without asking the chat for anything.
+    await test.runner.resume(created.id);
+    await test.waitFor(created.id, "ready");
+    expect(test.workspaces.validate).toHaveBeenCalledTimes(2);
+    expect(test.turns).toHaveLength(1);
+    expect(test.store.get(created.id)?.fixRounds).toBe(0);
   });
 
   it("sends blocking findings back and reviews the new commit again", async () => {
@@ -1364,9 +1403,7 @@ describe("follow-ups", () => {
     expect(test.publisher.publish).toHaveBeenCalledTimes(2);
     const second = test.publisher.publish.mock.calls[1]![0];
     expect(second).toMatchObject({ branch: created.branch, commit: "c2" });
-    expect(second.body).toContain(
-      "### Follow-ups\n\n- Also mention the desktop app.",
-    );
+    expect(second.body).not.toContain("Also mention the desktop app.");
     expect(test.store.get(created.id)).toMatchObject({
       pullRequest: { number: 7 },
       publishedCommit: "c2",
@@ -1511,9 +1548,14 @@ describe("publishing tasks", () => {
       branch: created.branch,
       commit: "c1",
       baseBranch: "main",
-      title: "Fix the clock test",
+      title: "fix: steady the clock",
     });
+    expect(test.workspaces.commitMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ baseCommit: "base0", headCommit: "c1" }),
+    );
     const body = test.publisher.publish.mock.calls[0]![0].body;
+    expect(body).toMatch(/^It drifted at midnight\./u);
+    expect(body).not.toContain("Fixed it.");
     expect(body).toContain("`npm test`: passed");
     expect(body).toContain("Approved by `claude/sonnet`");
     expect(task).toMatchObject({
@@ -2536,6 +2578,23 @@ describe("automatic pull request follow-ups", () => {
     test.endTurn("completed", { text: "Fixed." });
     await test.waitFor(test.id, "ready");
     expect(steered).toMatchObject({ code: "task_busy" });
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+    expect(test.task().error).toBe("follow_up_not_allowed");
+  });
+
+  it("pushes nothing when permission is withdrawn while it reads the commits", async () => {
+    const test = await published();
+    test.failCheck();
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.workspaces.commitMessages.mockImplementationOnce(async () => {
+      test.options.followUp = undefined;
+      return ["fix: too late"];
+    });
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", { text: "Fixed." });
+    await test.waitFor(test.id, "ready");
     expect(test.publisher.publish).not.toHaveBeenCalled();
     expect(test.task().error).toBe("follow_up_not_allowed");
   });

@@ -889,11 +889,13 @@ function TaskDetailView({
                       />{" "}
                       <code>{result.command}</code>{" "}
                       <span class="assistant-job-meta">
-                        {result.timedOut
-                          ? "timed out"
-                          : passed
-                            ? "passed"
-                            : `exit ${result.exitCode ?? "signal"}`}
+                        {result.outOfMemory
+                          ? "out of memory"
+                          : result.timedOut
+                            ? "timed out"
+                            : passed
+                              ? "passed"
+                              : `exit ${result.exitCode ?? "signal"}`}
                         , {formatDuration(result.durationMs)}
                       </span>
                     </summary>

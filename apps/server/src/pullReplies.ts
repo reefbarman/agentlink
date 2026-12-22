@@ -53,10 +53,10 @@ function headline(result: FollowUpResult, commit: string): string {
 const CODE = /(^```[^\n`]*\n[\s\S]*?^```[ \t]*$|(?<![\\`])`[^`\n]+`(?!`))/gmu;
 
 /**
- * A model's words as a comment: nobody is notified and no other bot is
- * called by an `@name` in them, and nothing hides in an HTML comment.
+ * A model's words on GitHub: nobody is notified and no other bot is called
+ * by an `@name` in them, and nothing hides in an HTML comment.
  */
-function quiet(text: string): string {
+export function quiet(text: string): string {
   const quieted = text
     .split(CODE)
     .map((part, index) =>

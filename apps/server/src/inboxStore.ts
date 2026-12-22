@@ -28,6 +28,7 @@ const MAX_FEEDBACK_RECEIPTS = 10_000;
 const MAX_FEEDBACK_ENTRIES = 100;
 const MAX_TITLE_LENGTH = 200;
 const MAX_BODY_LENGTH = 500;
+const MORE_ACTIVITY = " More on the pull request.";
 
 export type InboxEntryKind =
   | "run_completed"
@@ -731,7 +732,11 @@ export async function openInboxStore(options: {
             taskId: task.id,
             sessionId: task.sessionId,
             title: `PR #${number}: GitHub activity (${activity.head.slice(0, 8)})`,
-            body: truncate(body, MAX_BODY_LENGTH),
+            // These events are not reported again, so say when some are cut.
+            body:
+              body.length > MAX_BODY_LENGTH
+                ? `${truncate(body, MAX_BODY_LENGTH - MORE_ACTIVITY.length)}${MORE_ACTIVITY}`
+                : truncate(body, MAX_BODY_LENGTH),
             createdAt: now,
             read: false,
           });

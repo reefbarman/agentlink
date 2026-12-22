@@ -4,6 +4,9 @@ import { isAssistantComment } from "./pullCommentMarker.js";
 
 /** Longest quoted GitHub text per event. */
 const MAX_TEXT_LENGTH = 2_000;
+/** A job still waiting for a runner after this long is worth a look. */
+const NEVER_STARTED_AFTER = 60 * 60_000;
+const MAX_FIRST_QUEUED = 5_000;
 
 export interface PullEvent {
   key: string;
@@ -55,6 +58,9 @@ function quoted(...values: unknown[]) {
 export async function readPullActivity(
   number: number,
   get: (path: string) => Promise<Row>,
+  now = Date.now(),
+  /** When queued checks without a start time were first seen, by ID. */
+  firstQueued = new Map<unknown, number>(),
 ): Promise<PullActivity> {
   const path = `/pulls/${number}`;
   const pr = await get(path);
@@ -133,6 +139,44 @@ export async function readPullActivity(
           ...(reported ? { text: reported } : {}),
         },
       );
+    } else if (
+      check.status === "completed" &&
+      (check.conclusion === "cancelled" || check.conclusion === "stale")
+    ) {
+      // GitHub also cancels a job no runner picked up. Neither says anything
+      // about the change, so only the owner is told.
+      add(
+        "check",
+        check,
+        [head, check.conclusion, check.completed_at],
+        `CI: ${text(check.name).slice(0, 120)} (cancelled or never started)`,
+        {
+          kind: "notice",
+          ...(typeof check.completed_at === "string"
+            ? { at: check.completed_at }
+            : {}),
+        },
+      );
+    } else if (check.status === "queued") {
+      let since: number;
+      if (typeof check.started_at === "string") {
+        since = Date.parse(check.started_at);
+      } else {
+        since = firstQueued.get(check.id) ?? now;
+        firstQueued.set(check.id, since);
+        // Forget the oldest: checks that started are never looked up again.
+        if (firstQueued.size > MAX_FIRST_QUEUED)
+          firstQueued.delete(firstQueued.keys().next().value);
+      }
+      if (now - since > NEVER_STARTED_AFTER) {
+        add(
+          "check",
+          check,
+          [head, "queued"],
+          `CI: ${text(check.name).slice(0, 120)} (not started after an hour)`,
+          { kind: "notice", at: new Date(since).toISOString() },
+        );
+      }
     }
   }
   for (const [kind, route] of [

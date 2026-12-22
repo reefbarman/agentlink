@@ -925,6 +925,7 @@ describe("the runner protocol", () => {
       ),
     } as unknown as RunnerHost;
     const state = createRunnerSessionState();
+    const queued = vi.spyOn(state, "queue");
     const server = await startRunnerHttpServer({
       host: "127.0.0.1",
       port: 0,
@@ -954,11 +955,14 @@ describe("the runner protocol", () => {
       takeInterjections: () => queue.splice(0),
     });
     await vi.waitFor(() => expect(release).toBeDefined());
-    await vi.waitFor(() =>
-      expect(state.busy() && queue.length === 0).toBe(true),
+    // The poll's request has reached the runner: the turn can take them.
+    await vi.waitFor(
+      () =>
+        expect(queued).toHaveBeenCalledWith("s1", [
+          { id: "i1", text: "also do this" },
+        ]),
+      { timeout: 10_000 },
     );
-    // Give the poll's request time to land before the turn takes them.
-    await new Promise((resolve) => setTimeout(resolve, 50));
     release();
     await expect(turn).resolves.toMatchObject({ status: "completed" });
     expect(events).toEqual([{ type: "turn.started" }]);

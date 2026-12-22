@@ -797,8 +797,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         if (
           !validation ||
           !sameCommands(validation, commands) ||
-          // About the setup, not the commit: it may be installed by now.
-          missingCommand(validation)
+          // About the setup, not the commit: it may be put right by now.
+          setupProblem(validation)
         ) {
           await save(entry, { state: "validating" });
           const run = await workspaces.validate(entry.task, commands);
@@ -809,14 +809,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         if (!validation.passed) {
           // The check itself cannot run here: no change to the code fixes
           // that, so it is not worth a fix round.
-          const missing = missingCommand(validation);
-          if (missing) {
-            return {
-              state: "failed",
-              error: "validation_command_missing",
-              errorDetail: missingCommandDetail(missing).slice(0, 2_000),
-            };
-          }
+          const setup = setupProblem(validation);
+          if (setup) return { state: "failed", ...setup };
           if (fixRounds >= maxFixRounds) {
             return {
               state: "failed",
@@ -1128,8 +1122,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       effects: [...task.effects, intent],
     });
     try {
+      const messages = await workspaces.commitMessages(entry.task);
       if (automatic) {
-        // Withdrawn while that was saved: nothing has left yet.
+        // Withdrawn meanwhile: nothing has left yet. Await nothing after this.
         const withdrawn = !mayFollowUp(entry.task)
           ? "follow_up_not_allowed"
           : publishBlocker(entry.task, { automatic, allowUnreviewed: false })
@@ -1143,8 +1138,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         branch: task.branch,
         commit,
         baseBranch: task.resolvedBaseBranch ?? task.baseBranch ?? "main",
-        title: pullRequestTitle(entry.task),
-        body: pullRequestBody(entry.task),
+        title: pullRequestTitle(entry.task, messages),
+        body: pullRequestBody(entry.task, messages),
         ...(automatic
           ? {
               update: {
@@ -1966,25 +1961,42 @@ function sameCommands(
 /** Shell exit status for a command that is not installed. */
 const COMMAND_NOT_FOUND_EXIT = 127;
 
-/** The failing check whose program is not installed where checks run. */
-export function missingCommand(
+/**
+ * Why the failing check says nothing about the change: its program is not
+ * installed where checks run, or it ran out of memory there.
+ */
+function setupProblem(
   validation: Pick<ValidationEvidence, "commands">,
-): string | undefined {
-  const failed = validation.commands.find(
-    (result) => !result.timedOut && result.exitCode !== 0,
-  );
-  return failed?.exitCode === COMMAND_NOT_FOUND_EXIT
-    ? failed.command
-    : undefined;
-}
-
-function missingCommandDetail(command: string): string {
-  const program = command.trim().split(/\s+/)[0] ?? command;
-  return [
-    `The check "${command}" can't run here: ${program} isn't installed where the server runs checks.`,
-    "This is a problem with the setup, not with the change, so no fix rounds were used.",
-    `Install ${program} in the command worker, or change this repository's checks to a command that is available, then resume the task.`,
-  ].join(" ");
+): { readonly error: string; readonly errorDetail: string } | undefined {
+  const failed = validation.commands.find((result) => result.exitCode !== 0);
+  if (!failed) return undefined;
+  const { command } = failed;
+  const problem = (error: string, what: string, remedy: string) => ({
+    error,
+    errorDetail: [
+      what,
+      "This is a problem with the setup, not with the change, so it did not use a fix round.",
+      remedy,
+    ]
+      .join(" ")
+      .slice(0, 2_000),
+  });
+  if (failed.outOfMemory) {
+    return problem(
+      "validation_out_of_memory",
+      `The check "${command}" failed after running out of memory where the server runs checks.`,
+      "Give the command worker more memory (AGENTLINK_WORKER_MEMORY), or change this repository's checks to use less, then resume the task to run them again.",
+    );
+  }
+  if (!failed.timedOut && failed.exitCode === COMMAND_NOT_FOUND_EXIT) {
+    const program = command.trim().split(/\s+/)[0] ?? command;
+    return problem(
+      "validation_command_missing",
+      `The check "${command}" can't run here: ${program} isn't installed where the server runs checks.`,
+      `Install ${program} in the command worker, or change this repository's checks to a command that is available, then resume the task.`,
+    );
+  }
+  return undefined;
 }
 
 export function describeValidation(validation: ValidationEvidence): string {
@@ -2020,6 +2032,7 @@ export function taskPrompt(task: TaskRun): string {
     `- Change files only in the clone. It is on branch ${task.branch}, made from ${task.resolvedBaseBranch ?? task.baseBranch ?? "the default branch"} at ${task.baseCommit ?? "its latest commit"}.`,
     "- Make the change, then run the project's relevant tests or checks if you can.",
     `- Commit all of your work on ${task.branch} with clear commit messages. Do not create or switch branches, rebase, or push: the owner publishes the result.`,
+    "- Your first commit's message becomes the pull request: its subject is the title and its body the description. Follow the repository's commit style, and in the body say what was wrong or missing and what changed, for a reader who has not seen this task. Leave out check results: the server adds them.",
     "- Finish with no uncommitted or untracked files: commit what belongs to the change and delete scratch files.",
     "- After you finish, the server runs the repository's validation commands and another model reviews your commit; you may be asked to fix what they find.",
     "- End with a short summary of what changed and how you checked it.",

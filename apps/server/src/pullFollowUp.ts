@@ -63,6 +63,7 @@ export function followUpAccounts(
 /** Failures no further attempt can settle without the owner. */
 const NEEDS_OWNER = new Set([
   "validation_command_missing",
+  "validation_out_of_memory",
   "no_reviewer",
   "follow_up_not_allowed",
 ]);

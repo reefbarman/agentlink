@@ -51,6 +51,12 @@ The token can submit reports only. The Inbox holds up to 100 feedback entries an
 
 For published backlog tasks, Assistant checks GitHub through the configured publisher at startup and every five minutes without running a model. The connection needs read access to checks, pull requests and issue comments. Failed check runs on the published commit, reviews and comments (including your own) appear together in **Inbox**. Open the task to inspect the PR. **Continue in task chat** opens the existing conversation without starting work. Send your own instructions to authorise a follow-up. Publishing still requires a separate decision, unless you turn on automatic follow-ups below.
 
+A CI job that was cancelled, that GitHub gave up starting, or that has waited over an hour for a runner also appears in Inbox. It says nothing about the change, so it never starts a follow-up: re-run it on GitHub.
+
+The pull request's title and description come from the task's first commit message, followed by the checks and review of the published commit. If you edit the description on GitHub, later updates leave the title and description alone. If you edit only the title, they keep your title. Pull requests opened by older versions keep their text.
+
+If a check runs out of memory in the command worker, the task stops without asking the model to fix anything. Give the worker more memory (`AGENTLINK_WORKER_MEMORY`) or lighten the repository's checks, then select **Resume** to run them again on the same commit.
+
 Unchanged activity stays quiet across restarts. Checks pause during maintenance, back off on errors or an unexpected branch head, and stop when a PR closes. The watcher reads up to 10 pages per category and skips incomplete polls. It never merges PRs, and posts replies only if you turn them on below.
 
 Automatic follow-ups are off by default. To allow them for one repository, open **GitHub** in Assistant, edit the repository, set validation commands and a publishing account, then select **Fix improvement backlog pull requests automatically** and list the GitHub accounts whose comments may start a fix (leave it empty for failed checks only). They apply only to published improvement backlog tasks:

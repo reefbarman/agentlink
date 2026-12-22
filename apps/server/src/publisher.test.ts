@@ -538,7 +538,52 @@ describe("publishing", { timeout: 30_000 }, () => {
     expect(second.push).toBe("unchanged");
     expect(second.pullRequest).toMatchObject({ number: 1, created: false });
     expect(github.pulls).toHaveLength(1);
-    expect(github.pulls[0]!.body).toBe("Updated body");
+    expect(github.pulls[0]!.body).toMatch(/^Updated body\n\n<!-- /u);
+    // Only what the server knows about a pull request goes back to it.
+    expect(second.pullRequest).toEqual({
+      number: 1,
+      url: "https://github.com/octo/hello/pull/1",
+      draft: true,
+      created: false,
+    });
+  });
+
+  it("keeps a title or description someone has edited", async () => {
+    const setup = await fixture();
+    const github = fakeGitHub();
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    const publish = (title: string, body: string) =>
+      publisher.publish(request(setup, { title, body }));
+    await publish("First", "One");
+    const pull = github.pulls[0]!;
+
+    // GitHub's editor saves CRLF line ends: that alone is not an edit.
+    pull.body = pull.body.replaceAll("\n", "\r\n");
+    await publish("Second", "Two");
+    expect(pull.title).toBe("Second");
+    expect(pull.body).toMatch(/^Two\n/u);
+
+    // An edited title stays, now and after later updates.
+    pull.title = "Mine";
+    await publish("Third", "Three");
+    await publish("Fourth", "Four");
+    expect(pull.title).toBe("Mine");
+    expect(pull.body).toMatch(/^Four\n/u);
+
+    // An edited description keeps both, wherever it was edited.
+    const written = pull.body;
+    for (const edited of [
+      written.replace("Four", "Four, reworded"),
+      `${written}\n\nPS: tested by hand.`,
+      "Rewritten",
+      "",
+    ]) {
+      pull.body = edited;
+      await expect(publish("Fifth", "Five")).resolves.toMatchObject({
+        pullRequest: { number: 1, created: false },
+      });
+      expect(pull).toMatchObject({ title: "Mine", body: edited });
+    }
   });
 
   it("fast-forwards a later commit and refuses a rewritten branch", async () => {

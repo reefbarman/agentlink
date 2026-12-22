@@ -72,6 +72,8 @@ export interface ValidationCommandResult {
   /** Undefined (absent on the wire) when it was stopped by a signal. */
   readonly exitCode?: number | undefined;
   readonly timedOut: boolean;
+  /** It failed, and something was killed for memory while it ran. */
+  readonly outOfMemory?: boolean;
   readonly durationMs: number;
   /** The end of its output. */
   readonly outputTail: string;
