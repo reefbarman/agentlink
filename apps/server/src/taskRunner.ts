@@ -9,6 +9,20 @@ import {
   PublisherRequestError,
   type PublisherClient,
 } from "./publisherClient.js";
+import type { PullActivity } from "./pullActivity.js";
+import {
+  MAX_AUTOMATIC_FOLLOW_UPS,
+  followUpAccounts,
+  followUpEvidence,
+  followUpInstructions,
+  followUpLabel,
+  ownerDirected,
+  pendingEvents,
+  pullHead,
+  retriesFollowUp,
+  type AutomaticFollowUp,
+  type FollowUpStop,
+} from "./pullFollowUp.js";
 import type { SessionEventHub } from "./SessionEventHub.js";
 import {
   AUTO_CONTINUE_PROMPT,
@@ -76,6 +90,11 @@ import type { AssistantSessionOperations } from "./workspaceRoutes.js";
  * task branch and opens a draft pull request. Only the owner may publish
  * without a review. The push is recorded as an intent first.
  *
+ * With the repository's follow-up permission, GitHub activity on a manual
+ * task's pull request may also continue it (`followUpPull`): the same checks
+ * apply, and the approved commit is pushed to that pull request only while
+ * its branch is where this task left it.
+ *
  * A restart never continues a task's work by itself: it is recorded
  * interrupted with its clone and chats kept, and the owner resumes it. A
  * task that was publishing is published again unless it requires an owner
@@ -102,6 +121,10 @@ const TURN_LIMIT_ERROR = "turn_execution_limit_reached";
 const MAX_TURN_CONTINUATIONS = 10;
 const CONTINUE_PROMPT =
   "You reached the limit for one turn; nothing is lost. Continue the task from where you stopped.";
+/** GitHub event keys kept per task, as many as the Inbox keeps. */
+const MAX_HANDLED_EVENTS = 5_000;
+/** The publisher refused an update: someone else changed the PR. */
+const BRANCH_MOVED_ERRORS = new Set(["branch_moved", "pull_request_changed"]);
 export const TASK_PROJECT_PREFIX = "task-";
 
 export interface TaskRunnerOptions {
@@ -184,6 +207,22 @@ export interface TaskRunner {
     instructions: string,
     extras?: { readonly origin?: TaskRun["origin"]; readonly here?: boolean },
   ): Promise<TaskRun>;
+  /**
+   * Act on a task's pull request activity, within the repository's follow-up
+   * permission: start the next automatic attempt, or stop and leave it to
+   * the owner. `recorded` are the events kept while that was allowed. Does
+   * nothing when there is nothing to act on.
+   */
+  followUpPull(
+    taskId: string,
+    activity: PullActivity,
+    recorded: readonly string[],
+  ): Promise<void>;
+  /**
+   * No automatic attempt will follow a failed one after all: its outcome
+   * stands, and the owner is told.
+   */
+  settleFollowUp(taskId: string): Promise<void>;
   /** Stop a queued or working task; it can be resumed. */
   stop(taskId: string): Promise<TaskRun>;
   /** Queue a stopped, failed, blocked or interrupted task again. */
@@ -250,6 +289,8 @@ interface LiveTask {
   stopping: { readonly reason: string; readonly state: TaskState } | undefined;
   /** The chat whose turn is running: implementation or review. */
   activeSessionId: string | undefined;
+  /** The model that ran the latest implementation turn. */
+  implementer: AgentModelReference | undefined;
   /** Ends the turn being waited for, if any. */
   endTurn: ((outcome: Outcome) => void) | undefined;
   /** Each chat's todo list as its turns last set it, for Auto Continue. */
@@ -356,6 +397,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       todos: new Map(),
       stopping: undefined,
       activeSessionId: undefined,
+      implementer: undefined,
       endTurn: undefined,
       done: undefined,
     };
@@ -567,6 +609,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     try {
       entry.activeSessionId = sessionId;
       if (role === "implement") {
+        entry.implementer = await chatModel(entry, sessionId);
         await save(entry, { attempts: entry.task.attempts + 1 });
       }
       await operations.startTurn(entry.auth, projectId, sessionId, text);
@@ -592,12 +635,25 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     return model;
   };
 
+  /**
+   * The model the chat really uses. The owner can change it there, and the
+   * default may have changed since the chat was made.
+   */
+  const chatModel = async (entry: LiveTask, sessionId: string) =>
+    (await operations.readSession(entry.auth, entry.task.projectId, sessionId))
+      .model;
+
   /** Review the exact commit in a new, read-only chat on another provider. */
   const review = async (
     entry: LiveTask,
     commit: string,
   ): Promise<ReviewEvidence | Outcome> => {
-    const model = options.reviewModel(implementerModel(entry.task));
+    const model = options.reviewModel(
+      entry.implementer ??
+        (entry.task.sessionId
+          ? await chatModel(entry, entry.task.sessionId)
+          : implementerModel(entry.task)),
+    );
     if (!model) {
       return {
         state: "blocked_review",
@@ -857,6 +913,17 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       ...flags,
     });
 
+  /** The permission this automatic attempt was started under still holds. */
+  const mayFollowUp = (task: TaskRun) => {
+    const settings = options.repositories?.get(task.repository);
+    return (
+      task.pullRequest !== undefined &&
+      task.publishedCommit !== undefined &&
+      followUpAccounts(settings) !== undefined &&
+      settings?.followUp?.grantedAt === task.automaticFollowUp?.grantedAt
+    );
+  };
+
   const updateEffect = (
     entry: LiveTask,
     intent: TaskEffectIntent,
@@ -881,9 +948,12 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         ? { openFindings: task.openFindings }
         : {}),
     });
+    // Without the owner: only an approved commit, to the same pull request.
+    const automatic = task.automaticFollowUp?.running === true;
+    if (automatic && !mayFollowUp(task)) return stay("follow_up_not_allowed");
     const problem = publishBlocker(task, {
-      automatic: false,
-      allowUnreviewed: entry.allowUnreviewed,
+      automatic,
+      allowUnreviewed: !automatic && entry.allowUnreviewed,
     });
     if (problem) return stay(problem.code, problem.detail);
     const { permission, connection } = publishTarget(task);
@@ -900,6 +970,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       effects: [...task.effects, intent],
     });
     try {
+      if (automatic) {
+        // Withdrawn while that was saved: nothing has left yet.
+        const withdrawn = !mayFollowUp(entry.task)
+          ? "follow_up_not_allowed"
+          : publishBlocker(entry.task, { automatic, allowUnreviewed: false })
+              ?.code;
+        if (withdrawn) throw new HttpError(409, withdrawn);
+      }
       const result = await options.publisher!.publish({
         connectionId: connection!.id,
         repository: task.repository,
@@ -909,6 +987,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         baseBranch: task.resolvedBaseBranch ?? task.baseBranch ?? "main",
         title: pullRequestTitle(entry.task),
         body: pullRequestBody(entry.task),
+        ...(automatic
+          ? {
+              update: {
+                number: task.pullRequest!.number,
+                head: task.publishedCommit!,
+              },
+            }
+          : {}),
       });
       await save(entry, {
         effects: [
@@ -953,6 +1039,17 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         return await finish(entry, final);
       }
       if (!options.ownerId()) throw new HttpError(409, "owner_missing");
+      if (entry.task.automaticFollowUp?.running && !mayFollowUp(entry.task)) {
+        // Withdrawn while it waited its turn: start nothing. A failure it
+        // was to retry has not been reported yet.
+        const { failure } = entry.task.automaticFollowUp;
+        await save(entry, { pendingFollowUp: undefined });
+        return await finish(entry, {
+          state: failure === undefined ? "published" : "failed",
+          error: "follow_up_not_allowed",
+          ...(failure === undefined ? {} : { errorDetail: failure }),
+        });
+      }
       if (entry.task.startedAt === undefined) {
         await save(entry, { startedAt: now() });
       }
@@ -1048,11 +1145,21 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         prompt = taskPrompt(entry.task);
       }
       final = await work(entry, sessionId, prompt);
+      // Read now: an owner's message while it worked makes it theirs.
+      const automatic = entry.task.automaticFollowUp?.running === true;
+      if (
+        automatic &&
+        final.state === "ready" &&
+        entry.task.headCommit === entry.task.publishedCommit
+      ) {
+        // Nothing to push: the owner reads why in the summary.
+        final = { state: "published", error: "follow_up_no_change" };
+      }
       // Ready, approved and permitted: publish without waiting for the owner.
       if (
         final.state === "ready" &&
         !entry.stopping &&
-        !entry.task.manualPublishOnly &&
+        (!entry.task.manualPublishOnly || automatic) &&
         options.publisher &&
         publishTarget(entry.task).permission &&
         !publishBlocker(entry.task, {
@@ -1096,6 +1203,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     if (live.get(entry.task.id) === entry) live.delete(entry.task.id);
     await save(entry, {
       state: final.state,
+      ...followUpAfter(entry.task, final),
       finishedAt: now(),
       error: final.error,
       errorDetail,
@@ -1121,7 +1229,12 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         // Never started: nothing to cancel.
         queue.splice(index, 1);
         if (live.get(entry.task.id) === entry) live.delete(entry.task.id);
-        await save(entry, { state, error: reason, finishedAt: now() });
+        await save(entry, {
+          state,
+          ...followUpAfter(entry.task, { state, error: reason }),
+          error: reason,
+          finishedAt: now(),
+        });
         entry.controller.abort(new Error(reason));
         return;
       }
@@ -1137,6 +1250,35 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     await entry.done;
   };
 
+  /** Automatic follow-ups stop here; the change tells the owner. */
+  const stopFollowUps = async (task: TaskRun, reason: FollowUpStop) => {
+    const followUp = task.automaticFollowUp;
+    if (followUp?.stopped) return;
+    const updated: TaskRun = {
+      ...task,
+      automaticFollowUp: {
+        ...(followUp ?? { attempts: 0, handled: [] }),
+        running: undefined,
+        stopped: reason,
+      },
+      updatedAt: now(),
+    };
+    await store.save(updated);
+    changed(updated);
+    log(`Task ${task.id}: automatic follow-ups stopped (${reason})`);
+  };
+
+  const settleFollowUps = async (task: TaskRun) => {
+    if (!retriesFollowUp(task)) return;
+    const settled: TaskRun = {
+      ...task,
+      automaticFollowUp: { ...task.automaticFollowUp!, running: undefined },
+      updatedAt: now(),
+    };
+    await store.save(settled);
+    changed(settled);
+  };
+
   const requireTask = (taskId: string) => {
     const task = store.get(taskId);
     if (!task) throw new TaskInputError("task_not_found", 404);
@@ -1150,19 +1292,27 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         if (!isActiveTask(task)) continue;
         // Its push may or may not have happened. The next publish finds the
         // branch and pull request already there instead of repeating. For
-        // manual-only tasks, wait for the owner to request that retry.
-        if (task.state === "publishing" && !task.manualPublishOnly) {
+        // manual-only tasks, wait for the owner to request that retry,
+        // unless this was an automatic follow-up.
+        if (
+          task.state === "publishing" &&
+          (!task.manualPublishOnly || task.automaticFollowUp?.running)
+        ) {
           await enqueue(task, "publish");
           continue;
         }
+        const state = task.state === "publishing" ? "ready" : "interrupted";
         const recovered: TaskRun = {
           ...task,
-          state: task.state === "publishing" ? "ready" : "interrupted",
+          state,
+          ...followUpAfter(task, { state, error: "server_restarted" }),
           error: "server_restarted",
           finishedAt: at,
           updatedAt: at,
         };
         await store.save(recovered);
+        // The last automatic attempt was cut short: the owner hears of it.
+        if (recovered.automaticFollowUp?.stopped) changed(recovered);
         try {
           options.onTaskRecovered?.(recovered);
         } catch {
@@ -1180,12 +1330,19 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         throw new TaskInputError("instructions_too_long");
       }
       // Not working: the message continues it instead.
-      if (!entry || entry.stopping || entry.mode === "publish") {
+      // Nor while it is being pushed: that refuses it as busy.
+      if (
+        !entry ||
+        entry.stopping ||
+        entry.mode === "publish" ||
+        entry.task.state === "publishing"
+      ) {
         return runner.continueTask(taskId, text);
       }
       const at = now();
       const pending = entry.task.pendingFollowUp;
       await save(entry, {
+        ...ownerDirected(entry.task),
         followUps: [
           ...(entry.task.followUps ?? []),
           { instructions: text, at },
@@ -1219,6 +1376,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         const at = now();
         const updated: TaskRun = {
           ...task,
+          ...ownerDirected(task),
           ...(extras.origin
             ? // The latest asker decides where it is shown.
               { origin: extras.origin, here: extras.here === true }
@@ -1232,6 +1390,113 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         };
         await store.save(updated);
         return await enqueue(updated);
+      } finally {
+        release();
+      }
+    },
+    async followUpPull(taskId, activity, recorded) {
+      if (closed || paused() || live.has(taskId) || starting.has(taskId)) {
+        return;
+      }
+      const release = reserve(taskId);
+      try {
+        const task = store.get(taskId);
+        if (!task?.manualPublishOnly || !task.pullRequest) return;
+        const retry = retriesFollowUp(task);
+        if (task.state !== "published" && !retry) return;
+        const previous = task.automaticFollowUp;
+        if (previous?.stopped) return;
+        const settings = options.repositories?.get(task.repository);
+        const accounts = followUpAccounts(settings);
+        if (
+          !accounts ||
+          activity.state === "closed" ||
+          (retry && !mayFollowUp(task))
+        ) {
+          return await settleFollowUps(task);
+        }
+        const head = pullHead(task, activity, now());
+        if (head === "moved") return await stopFollowUps(task, "branch_moved");
+        const pending = pendingEvents(task, activity, recorded, accounts);
+        // Only the push was missing, or its answer was lost.
+        const publishOnly =
+          retry &&
+          task.state === "ready" &&
+          (pending.length === 0 || head === "unrecorded") &&
+          task.headCommit !== task.publishedCommit &&
+          !publishBlocker(task, { automatic: true, allowUnreviewed: false });
+        if (head === "stale") return;
+        if (head === "unrecorded" && !publishOnly) {
+          return await stopFollowUps(task, "branch_moved");
+        }
+        if (!retry && pending.length === 0) return;
+        const attempts = (previous?.attempts ?? 0) + 1;
+        if (attempts > MAX_AUTOMATIC_FOLLOW_UPS) {
+          return await stopFollowUps(task, "attempt_limit");
+        }
+        if (!task.sessionId || !(await workspaces.exists(task))) {
+          return await stopFollowUps(task, "clone_changed");
+        }
+        if (!retry) {
+          const inspection = await workspaces.inspect(task);
+          if (
+            !inspection.clean ||
+            inspection.branch !== task.branch ||
+            inspection.head !== task.publishedCommit
+          ) {
+            return await stopFollowUps(task, "clone_changed");
+          }
+        }
+        const { events, evidence: quoted } = followUpEvidence(
+          publishOnly ? [] : pending,
+        );
+        const evidence = [retry ? previous?.evidence : undefined, quoted]
+          .filter(Boolean)
+          .join("\n");
+        const label = followUpLabel(task.pullRequest.number, attempts, events);
+        const at = now();
+        const updated: TaskRun = {
+          ...task,
+          // Saved before the attempt starts, and as active, so a crash here
+          // is an interrupted attempt: counted, and tried again.
+          state: "queued",
+          error: undefined,
+          errorDetail: undefined,
+          automaticFollowUp: {
+            attempts,
+            handled: [
+              ...(previous?.handled ?? []),
+              ...events.map((event) => event.key),
+            ].slice(-MAX_HANDLED_EVENTS),
+            running: true,
+            evidence,
+            grantedAt: settings?.followUp?.grantedAt,
+            ...(retry
+              ? { failure: task.errorDetail ?? task.error ?? task.state }
+              : {}),
+          },
+          followUps: [
+            ...(task.followUps ?? []),
+            { instructions: label, at, automatic: true },
+          ].slice(-MAX_FOLLOW_UPS),
+          pendingFollowUp: publishOnly
+            ? undefined
+            : followUpInstructions(label, evidence),
+          updatedAt: at,
+        };
+        await store.save(updated);
+        log(`Task ${taskId}: ${label}`);
+        await enqueue(updated, publishOnly ? "publish" : "work");
+      } finally {
+        release();
+      }
+    },
+    async settleFollowUp(taskId) {
+      if (closed || live.has(taskId) || starting.has(taskId)) return;
+      const release = reserve(taskId);
+      try {
+        const task = store.get(taskId);
+        if (task) await settleFollowUps(task);
       } finally {
         release();
       }
@@ -1286,7 +1551,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         throw new TaskInputError("task_not_resumable", 409);
       }
       // No await before this: enqueue marks the task live synchronously.
-      return enqueue(task);
+      return enqueue({ ...task, ...ownerDirected(task) });
     },
     async takeOver(taskId) {
       const task = requireTask(taskId);
@@ -1309,6 +1574,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         const at = now();
         const updated: TaskRun = {
           ...current,
+          ...ownerDirected(current),
           state: "editing",
           error: "taken_over",
           takeover: { at, head: inspection.head },
@@ -1373,7 +1639,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         allowUnreviewed,
       });
       if (problem) throw new TaskInputError(problem.code, 409);
-      return enqueue(task, "publish", allowUnreviewed);
+      return enqueue(
+        { ...task, ...ownerDirected(task) },
+        "publish",
+        allowUnreviewed,
+      );
     },
     async delete(taskId) {
       const task = requireTask(taskId);
@@ -1419,6 +1689,36 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     },
   };
   return runner;
+}
+
+/** What an automatic attempt's end leaves: done, another try, or the owner. */
+function followUpAfter(
+  task: TaskRun,
+  outcome: Outcome,
+): Pick<TaskRun, "automaticFollowUp"> {
+  const followUp = task.automaticFollowUp;
+  if (!followUp) return {};
+  if (outcome.state === "published") {
+    const { attempts, handled } = followUp;
+    return { automaticFollowUp: { attempts, handled } };
+  }
+  if (!followUp.running) return {};
+  const stop = (
+    stopped: FollowUpStop,
+  ): { automaticFollowUp: AutomaticFollowUp } => ({
+    automaticFollowUp: { ...followUp, running: undefined, stopped },
+  });
+  if (BRANCH_MOVED_ERRORS.has(outcome.error ?? "")) return stop("branch_moved");
+  // A stop by the owner, a sign-in or a limit is reported as what it is.
+  const couldRetry = retriesFollowUp({
+    ...task,
+    state: outcome.state,
+    error: outcome.error,
+    automaticFollowUp: { ...followUp, attempts: 0 },
+  });
+  return couldRetry && followUp.attempts >= MAX_AUTOMATIC_FOLLOW_UPS
+    ? stop("attempt_limit")
+    : {};
 }
 
 /** Why the finished chat's work is not acceptable yet, if it is not. */
@@ -1546,7 +1846,9 @@ export function followUpInstructionPrompt(
   instructions: string,
 ): string {
   return [
-    "The owner has a follow-up for this task, on the same clone and branch:",
+    task.automaticFollowUp?.running
+      ? "GitHub reported problems with this task's pull request. The owner allows automatic fixes on the same clone and branch:"
+      : "The owner has a follow-up for this task, on the same clone and branch:",
     "",
     instructions,
     "",

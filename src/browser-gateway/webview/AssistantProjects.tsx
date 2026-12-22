@@ -134,6 +134,10 @@ const ERROR_TEXT: Record<string, string> = {
   connection_limit_reached: "You can have up to 20 GitHub connections.",
   repository_required: "Give the repository's https:// URL.",
   repository_not_github: "Only github.com repositories can be published.",
+  follow_up_accounts_invalid:
+    "Trusted accounts must be GitHub usernames, up to 20.",
+  follow_up_needs_publish_and_validation:
+    "Automatic follow-ups need a publishing account and at least one validation command.",
   repository_limit_reached: "You can set up to 200 repositories.",
   validation_command_invalid:
     "Each validation command can be up to 1,000 characters.",

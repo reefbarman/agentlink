@@ -314,6 +314,100 @@ describe("parsePublish", () => {
   });
 });
 
+describe("updating a pull request", { timeout: 30_000 }, () => {
+  it("parses the expected pull request and head strictly", () => {
+    const valid = {
+      connectionId: CONNECTION,
+      repository: REPOSITORY,
+      workspace: "/srv/agentlink/projects/.tasks/0123456789ab/hello",
+      branch: BRANCH,
+      commit: "a".repeat(40),
+      baseBranch: "main",
+      title: "Add docs",
+      body: "",
+    };
+    const update = { number: 51, head: "b".repeat(40) };
+    expect(parsePublish({ ...valid, update }).update).toEqual(update);
+    for (const bad of [
+      null,
+      {},
+      { ...update, number: 0 },
+      { ...update, head: "abc" },
+      { ...update, force: true },
+    ]) {
+      expect(() => parsePublish({ ...valid, update: bad })).toThrow(
+        "update_invalid",
+      );
+    }
+  });
+
+  it("pushes only while the branch is where it was left and the PR is open", async () => {
+    const setup = await fixture();
+    const github = fakeGitHub();
+    const { publisher } = await service({ fixture: setup, github: github.api });
+    const remoteHead = () =>
+      git(setup.remote, "rev-parse", `refs/heads/${BRANCH}`);
+    const commit = async (name: string) => {
+      await fs.writeFile(path.join(setup.workspace, name), `${name}\n`);
+      git(setup.workspace, "add", name);
+      git(setup.workspace, "commit", "-q", "-m", name);
+      return git(setup.workspace, "rev-parse", "HEAD");
+    };
+    await publisher.publish(request(setup));
+    const fix = await commit("FIX.md");
+    const update = { number: 1, head: setup.commit };
+    await publisher.publish(request(setup, { commit: fix, update }));
+    expect(remoteHead()).toBe(fix);
+    // The answer was lost and it is asked again: already there.
+    await expect(
+      publisher.publish(request(setup, { commit: fix, update })),
+    ).resolves.toMatchObject({ push: "unchanged" });
+
+    // Someone put the branch back. A plain push would fast-forward it.
+    const next = await commit("NEXT.md");
+    git(setup.remote, "update-ref", `refs/heads/${BRANCH}`, setup.commit);
+    await expect(
+      publisher.publish(
+        request(setup, { commit: next, update: { number: 1, head: fix } }),
+      ),
+    ).rejects.toMatchObject({ code: "branch_moved" });
+    expect(remoteHead()).toBe(setup.commit);
+
+    // It moves between the check and the push: GitHub refuses the lease.
+    git(setup.remote, "update-ref", `refs/heads/${BRANCH}`, fix);
+    const racing = await service({
+      fixture: {
+        ...setup,
+        localGit: async (args, options) => {
+          if (args.includes("push")) {
+            git(
+              setup.remote,
+              "update-ref",
+              `refs/heads/${BRANCH}`,
+              setup.commit,
+            );
+          }
+          return setup.localGit(args, options);
+        },
+      },
+      github: github.api,
+    });
+    await expect(
+      racing.publisher.publish(
+        request(setup, { commit: next, update: { number: 1, head: fix } }),
+      ),
+    ).rejects.toMatchObject({ code: "branch_moved" });
+    expect(remoteHead()).toBe(setup.commit);
+
+    github.pulls.length = 0;
+    await expect(
+      publisher.publish(request(setup, { commit: next, update })),
+    ).rejects.toMatchObject({ code: "pull_request_changed" });
+    expect(remoteHead()).toBe(setup.commit);
+    expect(github.pulls).toHaveLength(0);
+  });
+});
+
 describe("publishing", { timeout: 30_000 }, () => {
   it("pushes the exact commit to the task branch and opens one draft PR", async () => {
     const setup = await fixture();

@@ -339,6 +339,52 @@ describe("GitHubPanel", () => {
         repository: "https://github.com/octocat/hello-world",
         validation: ["npm ci", "npm test"],
         connectionId: "conn-1",
+        followUpAccounts: null,
+      }),
+    );
+  });
+
+  it("turns automatic follow-ups on only with commands and an account", async () => {
+    const calls = stubFetch({
+      "GET /api/github": () =>
+        configured([
+          {
+            connection: CONNECTION,
+            status: {
+              status: "connected",
+              kind: "app",
+              login: "octocat",
+              signedIn: true,
+            },
+          },
+        ]),
+      "GET /api/tasks/repositories": () => ({
+        repositories: [
+          {
+            repository: "https://github.com/octocat/hello-world",
+            validation: ["npm test"],
+          },
+        ],
+      }),
+      "PUT /api/tasks/repositories": (body) => ({ repository: body }),
+    });
+    render(<GitHubPanel onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Edit$/u }));
+    const toggle = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(toggle.disabled).toBe(true);
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "conn-1" },
+    });
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.input(screen.getByPlaceholderText("your-username"), {
+      target: { value: "octocat, codex[bot]" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+        followUpAccounts: ["octocat", "codex[bot]"],
       }),
     );
   });

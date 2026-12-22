@@ -123,6 +123,11 @@ export interface PublishRequest {
   readonly baseBranch: string;
   readonly title: string;
   readonly body: string;
+  /**
+   * Only update this open pull request, and only while its branch is still
+   * at `head`: never open another or build on someone else's push.
+   */
+  readonly update?: { readonly number: number; readonly head: string };
 }
 
 /** What the server asks for when a task starts on a connected repository. */
@@ -679,6 +684,15 @@ export function createPublisherService(dependencies: {
       publishing.add(lock);
       try {
         const token = await usableToken(request.connectionId);
+        const { update } = request;
+        if (update) {
+          const open = await github
+            .findOpenPull(token, repository, request.branch)
+            .catch(rethrowGitHub);
+          if (open?.number !== update.number) {
+            throw new PublisherError(409, "pull_request_changed");
+          }
+        }
         const push = await pushCommit({
           git,
           scratchRoot: dependencies.scratchRoot,
@@ -687,10 +701,15 @@ export function createPublisherService(dependencies: {
           branch: request.branch,
           commit: request.commit,
           token,
+          ...(update ? { expectedHead: update.head } : {}),
         });
         const existing = await github
           .findOpenPull(token, repository, request.branch)
           .catch(rethrowGitHub);
+        // Closed or replaced during the push: an update touches no other PR.
+        if (update && existing?.number !== update.number) {
+          throw new PublisherError(409, "pull_request_changed");
+        }
         if (existing) {
           const updated = await github
             .updatePull(token, repository, existing.number, {
@@ -951,6 +970,8 @@ async function pushCommit(options: {
   readonly branch: string;
   readonly commit: string;
   readonly token: string;
+  /** Refuse unless the remote branch is here (or already at `commit`). */
+  readonly expectedHead?: string;
 }): Promise<PublishResult["push"]> {
   const scratch = await fs.mkdtemp(path.join(options.scratchRoot, "push-"));
   const { run, redact, authenticated } = githubGit({
@@ -985,12 +1006,40 @@ async function pushCommit(options: {
         `${options.branch} is at ${head ?? "nothing"}, not ${options.commit}`,
       );
     }
+    let lease: string | undefined;
+    if (options.expectedHead) {
+      const ref = `refs/heads/${options.branch}`;
+      const listed = await run(
+        ["ls-remote", "--", options.remote, ref],
+        "fetch_failed",
+        { authenticated: true },
+      );
+      const current = listed
+        .split("\n")
+        .find((line) => line.trim().endsWith(`\t${ref}`))
+        ?.split("\t")[0];
+      if (current !== options.expectedHead && current !== options.commit) {
+        throw new PublisherError(
+          409,
+          "branch_moved",
+          `${options.branch} is at ${current ?? "nothing"} on GitHub, not ${options.expectedHead}`,
+        );
+      }
+      await run(
+        ["merge-base", "--is-ancestor", current, options.commit],
+        "push_rejected",
+      );
+      // GitHub applies the push only if the branch is still exactly there.
+      // The commit descends from it, so this adds commits and drops none.
+      lease = `--force-with-lease=${ref}:${current}`;
+    }
     const pushed = await options.git(
       [
         "-c",
         "core.hooksPath=/dev/null",
         "push",
         "--porcelain",
+        ...(lease ? [lease] : []),
         "--",
         options.remote,
         `${options.commit}:refs/heads/${options.branch}`,
@@ -1004,7 +1053,11 @@ async function pushCommit(options: {
     if (pushed.exitCode !== 0) {
       throw new PublisherError(
         line?.startsWith("!") ? 409 : 502,
-        line?.startsWith("!") ? "push_rejected" : "push_failed",
+        !line?.startsWith("!")
+          ? "push_failed"
+          : lease && line.includes("stale info")
+            ? "branch_moved"
+            : "push_rejected",
         redact(output),
       );
     }
@@ -1027,6 +1080,7 @@ export function parsePublish(body: Record<string, unknown>): PublishRequest {
     "baseBranch",
     "title",
     "body",
+    "update",
   ];
   if (Object.keys(body).some((key) => !keys.includes(key))) {
     throw new PublisherError(400, "field_unknown");
@@ -1038,6 +1092,24 @@ export function parsePublish(body: Record<string, unknown>): PublishRequest {
     }
     return value;
   };
+  let update: PublishRequest["update"];
+  if (body.update !== undefined) {
+    const { number, head, ...rest } = (body.update ?? {}) as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof number !== "number" ||
+      !Number.isSafeInteger(number) ||
+      number < 1 ||
+      typeof head !== "string" ||
+      !COMMIT_PATTERN.test(head) ||
+      Object.keys(rest).length > 0
+    ) {
+      throw new PublisherError(400, "update_invalid");
+    }
+    update = { number, head };
+  }
   const request: PublishRequest = {
     connectionId: text("connectionId"),
     repository: text("repository"),
@@ -1047,6 +1119,7 @@ export function parsePublish(body: Record<string, unknown>): PublishRequest {
     baseBranch: text("baseBranch"),
     title: text("title"),
     body: text("body"),
+    ...(update ? { update } : {}),
   };
   if (!CONNECTION_ID_PATTERN.test(request.connectionId)) {
     throw new PublisherError(400, "connectionId_invalid");

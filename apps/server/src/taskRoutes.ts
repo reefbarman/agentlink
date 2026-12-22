@@ -19,6 +19,7 @@ import type {
   TaskAuditActor,
 } from "./taskAudit.js";
 import {
+  parseFollowUpAccounts,
   parseValidationCommands,
   type RepositorySettingsStore,
 } from "./taskRepositories.js";
@@ -54,9 +55,11 @@ import {
  *   task and open its draft pull request, within the repository's
  *   standing permission
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
- *   (`{ repository, validation?, connectionId? }`): each repository's
+ *   (`{ repository, validation?, connectionId?, followUpAccounts? }`): each
+ *   repository's
  *   validation commands, and the GitHub connection its tasks publish with
- *   (`null` revokes the permission)
+ *   (`null` revokes the permission), and the accounts whose pull request
+ *   comments may start an automatic follow-up (`null` turns them off)
  *
  * Unsafe methods have already passed the server's Host, Origin and
  * fetch-site checks; mutations re-check the sign-in before they apply.
@@ -66,7 +69,12 @@ const MAX_TASK_BODY_BYTES = 64 * 1024;
 const TASK_ROUTE =
   /^\/api\/tasks\/([^/]+)(?:\/(stop|resume|publish|audit|editor))?$/u;
 const EDITOR_ACTIONS = new Set(["open", "take_over", "hand_back"]);
-const REPOSITORY_FIELDS = new Set(["repository", "validation", "connectionId"]);
+const REPOSITORY_FIELDS = new Set([
+  "repository",
+  "validation",
+  "connectionId",
+  "followUpAccounts",
+]);
 const PUBLISH_FIELDS = new Set(["allowUnreviewed"]);
 
 export interface TaskRoutesOptions {
@@ -179,13 +187,21 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       if (typeof body.repository !== "string") {
         throw new HttpError(400, "repository_required");
       }
-      if (body.validation === undefined && body.connectionId === undefined) {
+      if (
+        body.validation === undefined &&
+        body.connectionId === undefined &&
+        body.followUpAccounts === undefined
+      ) {
         throw new HttpError(400, "repository_change_required");
       }
       const validation =
         body.validation === undefined
           ? undefined
           : parseValidationCommands(body.validation);
+      const accounts =
+        body.followUpAccounts === undefined || body.followUpAccounts === null
+          ? body.followUpAccounts
+          : parseFollowUpAccounts(body.followUpAccounts);
       let connectionId: string | null | undefined;
       if (body.connectionId !== undefined) {
         if (body.connectionId === null) {
@@ -204,6 +220,14 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       }
       await requireValid(auth);
       let saved = repositories.get(body.repository);
+      if (
+        accounts &&
+        (!(validation ?? saved?.validation)?.length ||
+          !(connectionId === undefined ? saved?.publish : connectionId))
+      ) {
+        // Before anything is saved: the request applies whole or not at all.
+        throw new HttpError(409, "follow_up_needs_publish_and_validation");
+      }
       if (validation !== undefined) {
         saved = await repositories.set(body.repository, validation, now());
       }
@@ -211,6 +235,13 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         saved = await repositories.setPublish(
           body.repository,
           connectionId ?? undefined,
+          now(),
+        );
+      }
+      if (accounts !== undefined) {
+        saved = await repositories.setFollowUp(
+          body.repository,
+          accounts ?? undefined,
           now(),
         );
       }

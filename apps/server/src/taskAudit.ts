@@ -296,8 +296,9 @@ export function taskAuditRecords(
       kind: "follow_up",
       data: {
         instructions: text(followUp.instructions),
+        ...(followUp.automatic ? { automatic: true } : {}),
         // The chat that continued it (the origin moves with each one).
-        ...(next.origin ? { origin: next.origin } : {}),
+        ...(next.origin && !followUp.automatic ? { origin: next.origin } : {}),
       },
     });
   }

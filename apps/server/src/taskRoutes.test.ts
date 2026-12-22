@@ -90,6 +90,8 @@ async function setup(
     workingTasks: vi.fn(() => []),
     interruptWorking: vi.fn(async () => []),
     close: vi.fn(async () => undefined),
+    followUpPull: vi.fn(async () => undefined),
+    settleFollowUp: vi.fn(async () => undefined),
   } satisfies TaskRunner;
   const repositories = await openRepositorySettings({
     file: path.join(dir, "repositories.json"),
@@ -434,6 +436,56 @@ describe("task routes", () => {
       status: 400,
       body: { error: "repository_change_required" },
     });
+  });
+
+  it("allows automatic follow-ups only with a publish permission and validation", async () => {
+    const test = await setup();
+    const connection = await test.connections.create(
+      "app",
+      { commitName: "Tristan", commitEmail: "tristan@example.com" },
+      1,
+    );
+    const repository = "https://github.com/reefbarman/demo";
+    const put = (body: Record<string, unknown>) =>
+      test.call("PUT", "/api/tasks/repositories", { repository, ...body });
+    // Refused whole: the commands beside it are not saved either.
+    await expect(
+      put({ validation: ["npm test"], followUpAccounts: ["reefbarman"] }),
+    ).resolves.toMatchObject({
+      status: 409,
+      body: { error: "follow_up_needs_publish_and_validation" },
+    });
+    await expect(
+      test.call("GET", "/api/tasks/repositories"),
+    ).resolves.toMatchObject({ body: { repositories: [] } });
+    for (const followUpAccounts of ["reefbarman", ["not a login"], [1], false])
+      await expect(put({ followUpAccounts })).resolves.toMatchObject({
+        status: 400,
+        body: { error: "follow_up_accounts_invalid" },
+      });
+    await expect(
+      put({
+        validation: ["npm test"],
+        connectionId: connection.id,
+        followUpAccounts: ["@reefbarman", "ReefBarman", "codex[bot]"],
+      }),
+    ).resolves.toMatchObject({
+      status: 200,
+      body: {
+        repository: { followUp: { accounts: ["ReefBarman", "codex[bot]"] } },
+      },
+    });
+    // Losing either gate ends it; giving that back does not restore it.
+    await put({ validation: [] });
+    const restored = await put({ validation: ["npm test"] });
+    expect(restored.body).not.toHaveProperty("repository.followUp");
+    await put({ followUpAccounts: [] });
+    const off = await put({ followUpAccounts: null });
+    expect(off).toMatchObject({
+      status: 200,
+      body: { repository: { publish: { connectionId: connection.id } } },
+    });
+    expect(off.body).not.toHaveProperty("repository.followUp");
   });
 
   it("publishes through the runner, only with known options", async () => {

@@ -15,6 +15,9 @@ import { writeFileAtomic } from "./atomicFile.js";
 export const MAX_VALIDATION_COMMANDS = 10;
 export const MAX_VALIDATION_COMMAND_LENGTH = 1_000;
 const MAX_REPOSITORIES = 200;
+const MAX_FOLLOW_UP_ACCOUNTS = 20;
+/** A GitHub login, or an app's (`name[bot]`). */
+const ACCOUNT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}(?:\[bot\])?$/u;
 
 /**
  * Standing permission to publish this repository's tasks: push each task's
@@ -27,12 +30,25 @@ export interface PublishPermission {
   readonly grantedAt: number;
 }
 
+/**
+ * Standing permission to fix backlog tasks' pull requests without asking:
+ * a failed check or a comment from one of these GitHub accounts continues
+ * the task, and an approved, validated fix is pushed to the same pull
+ * request. Kept only while the repository can publish and has validation
+ * commands.
+ */
+export interface FollowUpPermission {
+  readonly accounts: readonly string[];
+  readonly grantedAt: number;
+}
+
 export interface RepositorySettings {
   /** As given, normalized: `https://host/owner/name` without `.git`. */
   readonly repository: string;
   /** Shell commands run in order in the task's clone; all must pass. */
   readonly validation: readonly string[];
   readonly publish?: PublishPermission;
+  readonly followUp?: FollowUpPermission;
   readonly updatedAt: number;
 }
 
@@ -52,6 +68,15 @@ export interface RepositorySettingsStore {
   setPublish(
     repository: string,
     connectionId: string | undefined,
+    now: number,
+  ): Promise<RepositorySettings | undefined>;
+  /**
+   * Allow (with the trusted accounts) or stop (undefined) automatic
+   * follow-ups. Refused without a publish permission and validation commands.
+   */
+  setFollowUp(
+    repository: string,
+    accounts: readonly string[] | undefined,
     now: number,
   ): Promise<RepositorySettings | undefined>;
   /** Revoke every permission that uses this connection. */
@@ -95,6 +120,32 @@ export function parseValidationCommands(value: unknown): string[] {
   return commands;
 }
 
+/** Validate trusted GitHub accounts from an untrusted body. */
+export function parseFollowUpAccounts(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_FOLLOW_UP_ACCOUNTS) {
+    throw new HttpError(400, "follow_up_accounts_invalid");
+  }
+  const accounts = new Map<string, string>();
+  for (const entry of value) {
+    const account =
+      typeof entry === "string" ? entry.trim().replace(/^@/u, "") : "";
+    if (!ACCOUNT_PATTERN.test(account)) {
+      throw new HttpError(400, "follow_up_accounts_invalid");
+    }
+    accounts.set(account.toLowerCase(), account);
+  }
+  return [...accounts.values()];
+}
+
+function sameAccounts(a: readonly string[], b: readonly string[]): boolean {
+  const key = (accounts: readonly string[]) =>
+    accounts
+      .map((account) => account.toLowerCase())
+      .sort()
+      .join();
+  return key(a) === key(b);
+}
+
 export async function openRepositorySettings(options: {
   readonly file: string;
 }): Promise<RepositorySettingsStore> {
@@ -127,6 +178,7 @@ export async function openRepositorySettings(options: {
     validation: readonly string[],
     publish: PublishPermission | undefined,
     now: number,
+    followUp = entries.get(key)?.followUp,
   ): Promise<RepositorySettings | undefined> => {
     if (validation.length === 0 && !publish) {
       if (entries.delete(key)) await persist();
@@ -139,6 +191,10 @@ export async function openRepositorySettings(options: {
       repository: key,
       validation,
       ...(publish ? { publish } : {}),
+      // Losing either gate ends the permission; restoring it asks again.
+      ...(publish && validation.length > 0 && followUp?.accounts
+        ? { followUp }
+        : {}),
       updatedAt: now,
     };
     entries.set(key, entry);
@@ -169,6 +225,30 @@ export async function openRepositorySettings(options: {
             ? current.publish
             : { connectionId, grantedAt: now };
       return store(key, current?.validation ?? [], publish, now);
+    },
+    async setFollowUp(repository, accounts, now) {
+      const key = repositoryKey(repository);
+      const current = entries.get(key);
+      if (accounts === undefined) {
+        if (!current?.followUp) return current;
+        const { followUp: _followUp, ...rest } = current;
+        const entry = { ...rest, updatedAt: now };
+        entries.set(key, entry);
+        await persist();
+        return entry;
+      }
+      const parsed = parseFollowUpAccounts(accounts);
+      if (!current?.publish || current.validation.length === 0) {
+        throw new HttpError(409, "follow_up_needs_publish_and_validation");
+      }
+      return store(key, current.validation, current.publish, now, {
+        accounts: parsed,
+        // Trusting someone else is a new grant: nothing they said before.
+        grantedAt:
+          current.followUp && sameAccounts(current.followUp.accounts, parsed)
+            ? current.followUp.grantedAt
+            : now,
+      });
     },
     async revokeConnection(connectionId, now) {
       // Collected first: storing changes the map being read.
@@ -209,6 +289,12 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
         (entry.publish === undefined ||
           (typeof entry.publish?.connectionId === "string" &&
             typeof entry.publish.grantedAt === "number")) &&
+        (entry.followUp === undefined ||
+          (Array.isArray(entry.followUp?.accounts) &&
+            entry.followUp.accounts.every(
+              (account: unknown) => typeof account === "string",
+            ) &&
+            typeof entry.followUp.grantedAt === "number")) &&
         typeof entry.updatedAt === "number",
     );
   if (!valid) {

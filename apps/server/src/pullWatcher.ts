@@ -1,15 +1,27 @@
 import type { InboxStore } from "./inboxStore.js";
 import type { PublisherClient } from "./publisherClient.js";
+import {
+  followUpAccounts,
+  followUpFilter,
+  pullHead,
+  retriesFollowUp,
+} from "./pullFollowUp.js";
+import type { RepositorySettingsStore } from "./taskRepositories.js";
+import type { TaskRunner } from "./taskRunner.js";
 import type { TaskStore } from "./taskStore.js";
 
 const INTERVAL = 5 * 60_000;
+/** Reached after three failed reads in a row: stop waiting to retry a fix. */
+const GIVE_UP_DELAY = INTERVAL * 8;
 
-// No model, runner or write-capable GitHub API. Only an owner message in
-// the existing implementation chat can turn an alert into a follow-up.
+// No model or write-capable GitHub API. What an event leads to is the task
+// runner's decision: nothing without the repository's follow-up permission.
 export function createPullWatcher(options: {
   factoryIds: () => (string | undefined)[];
   tasks: Pick<TaskStore, "get">;
-  inbox: Pick<InboxStore, "pullClosed" | "recordPull">;
+  inbox: Pick<InboxStore, "pullClosed" | "pullFollowUps" | "recordPull">;
+  repositories: Pick<RepositorySettingsStore, "get">;
+  runner: Pick<TaskRunner, "followUpPull" | "settleFollowUp">;
   publisher: Pick<PublisherClient, "pullActivity">;
   paused: () => boolean;
   changed: () => void;
@@ -25,19 +37,30 @@ export function createPullWatcher(options: {
       if (stopped || options.paused()) return;
       if (!id || (retry.get(id)?.after ?? 0) > Date.now()) continue;
       const task = options.tasks.get(id);
+      const retrying = task !== undefined && retriesFollowUp(task);
       if (
         !task?.manualPublishOnly ||
-        task.state !== "published" ||
+        // Between automatic attempts it is not published, but still watched.
+        (task.state !== "published" && !retrying) ||
         !task.pullRequest ||
         !task.connectionId ||
-        !task.publishedCommit ||
-        options.inbox.pullClosed(
-          id,
-          task.pullRequest.number,
-          task.publishedCommit,
-        )
+        !task.publishedCommit
       )
         continue;
+      const closed = options.inbox.pullClosed(
+        id,
+        task.pullRequest.number,
+        task.publishedCommit,
+      );
+      if (
+        retrying &&
+        (closed || !followUpAccounts(options.repositories.get(task.repository)))
+      ) {
+        // Decided without GitHub, which may no longer be reachable for it.
+        await options.runner.settleFollowUp(id);
+        continue;
+      }
+      if (closed) continue;
       try {
         const result = await options.publisher.pullActivity(
           task.connectionId,
@@ -47,14 +70,26 @@ export function createPullWatcher(options: {
         );
         if (stopped || options.paused()) return;
         if (options.tasks.get(id) !== task) continue;
+        const head =
+          result.state === "open"
+            ? pullHead(task, result, Date.now())
+            : "current";
         if (
-          result.state === "open" &&
-          (result.head !== task.publishedCommit ||
-            result.branch !== task.branch)
+          head === "current" &&
+          (await options.inbox.recordPull(
+            task,
+            result,
+            Date.now(),
+            followUpFilter(options.repositories.get(task.repository)),
+          ))
         )
-          throw new Error("Branch moved");
-        if (await options.inbox.recordPull(task, result, Date.now()))
           options.changed();
+        await options.runner.followUpPull(
+          id,
+          result,
+          options.inbox.pullFollowUps(id, task.pullRequest.number),
+        );
+        if (head !== "current") throw new Error("Branch moved");
         retry.delete(id);
       } catch {
         if (stopped) return;
@@ -63,6 +98,9 @@ export function createPullWatcher(options: {
           (retry.get(id)?.delay ?? INTERVAL) * 2,
         );
         retry.set(id, { delay, after: Date.now() + delay });
+        if (retrying && delay >= GIVE_UP_DELAY) {
+          await options.runner.settleFollowUp(id);
+        }
         options.log(
           `PR watcher: cannot verify task ${id} PR #${task.pullRequest.number}; retrying in ${delay / 60000} minutes`,
         );

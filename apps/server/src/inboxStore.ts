@@ -1,3 +1,8 @@
+import {
+  MAX_AUTOMATIC_FOLLOW_UPS,
+  retriesFollowUp,
+  type FollowUpStop,
+} from "./pullFollowUp.js";
 import type { JobDefinition, JobRun } from "./jobStore.js";
 import type { SessionAlert } from "./sessionWatch.js";
 import { evidenceFor, type TaskRun } from "./taskStore.js";
@@ -99,7 +104,11 @@ export interface InboxStore {
     task: TaskRun,
     activity: import("./pullActivity.js").PullActivity,
     now: number,
+    /** New events to also keep for an automatic follow-up. */
+    followUp?: (event: import("./pullActivity.js").PullEvent) => boolean,
   ): Promise<boolean>;
+  /** Events recorded for an automatic follow-up, acted on or not. */
+  pullFollowUps(taskId: string, number: number): readonly string[];
   /** Mark entries read: these IDs, or every entry. Resolves to how many. */
   markRead(ids: readonly string[] | "all"): Promise<number>;
   /** Mark a run's unread entries of one kind read (it moved on). */
@@ -130,7 +139,13 @@ interface StoredInbox {
   readonly feedbackIds?: readonly string[];
   readonly pulls?: Record<
     string,
-    { number: number; closedAt?: string; keys: string[] }
+    {
+      number: number;
+      closedAt?: string;
+      keys: string[];
+      /** The keys recorded while automatic follow-ups were allowed. */
+      followUps?: string[];
+    }
   >;
 }
 
@@ -266,6 +281,10 @@ export function inboxEntryForRun(
  * queued and owner-cancelled tasks raise none.
  */
 export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
+  const stopped = task.automaticFollowUp?.stopped;
+  if (stopped) return inboxEntryForFollowUpStop(task, stopped);
+  // Another automatic attempt follows: nothing for the owner yet.
+  if (retriesFollowUp(task)) return undefined;
   const name = taskName(task.objective);
   const base = {
     projectId: task.projectId,
@@ -275,6 +294,21 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
   const evidence = taskEvidenceLine(task);
   switch (task.state) {
     case "published":
+      // The attempt never ran: the pull request is as it was.
+      if (task.error === "follow_up_not_allowed") return undefined;
+      if (task.error === "follow_up_no_change") {
+        return {
+          ...base,
+          kind: "task_blocked",
+          title: `Automatic follow-up made no change: ${name}`,
+          body: joinLines(
+            task.pullRequest
+              ? `PR #${task.pullRequest.number} is unchanged. Open the task chat to decide what to do.`
+              : undefined,
+            task.summary,
+          ),
+        };
+      }
       return {
         ...base,
         kind: "task_published",
@@ -356,6 +390,32 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
     default:
       return undefined;
   }
+}
+
+/** Automatic follow-ups stopped: the owner decides what happens next. */
+function inboxEntryForFollowUpStop(
+  task: TaskRun,
+  reason: FollowUpStop,
+): NewInboxEntry {
+  const number = task.pullRequest?.number;
+  return {
+    projectId: task.projectId,
+    taskId: task.id,
+    ...(task.sessionId ? { sessionId: task.sessionId } : {}),
+    kind: "task_blocked",
+    title: `PR #${number} needs you: ${taskName(task.objective)}`,
+    body: joinLines(
+      {
+        attempt_limit: `${MAX_AUTOMATIC_FOLLOW_UPS} automatic follow-ups did not settle it, so they have stopped.`,
+        branch_moved:
+          "The pull request or its branch changed outside this task, so automatic follow-ups have stopped. Nothing was pushed over it.",
+        clone_changed:
+          "The task's chat or clone is missing or changed, so automatic follow-ups have stopped.",
+      }[reason],
+      "Write in the task chat to continue; that also allows new attempts.",
+      task.state === "published" ? undefined : (task.errorDetail ?? task.error),
+    ),
+  };
 }
 
 /**
@@ -623,7 +683,10 @@ export async function openInboxStore(options: {
     pullClosed(id, number, commit) {
       return pulls[id]?.number === number && pulls[id].closedAt === commit;
     },
-    recordPull(task, activity, now) {
+    pullFollowUps(id, number) {
+      return pulls[id]?.number === number ? (pulls[id].followUps ?? []) : [];
+    },
+    recordPull(task, activity, now, followUp) {
       return serialize(async () => {
         const number = task.pullRequest!.number;
         const prior = pulls[task.id];
@@ -632,12 +695,17 @@ export async function openInboxStore(options: {
         const closed = activity.state === "closed";
         if (!fresh.length && !closed) return false;
         for (const event of fresh) seen.add(event.key);
+        const followUps = [
+          ...(prior?.number === number ? (prior.followUps ?? []) : []),
+          ...(followUp ? fresh.filter(followUp).map(({ key }) => key) : []),
+        ].slice(-5000);
         const receipts = {
           ...pulls,
           [task.id]: {
             number,
             ...(closed ? { closedAt: task.publishedCommit } : {}),
             keys: [...seen].slice(-5000),
+            ...(followUps.length ? { followUps } : {}),
           },
         };
         const next = entries.filter(

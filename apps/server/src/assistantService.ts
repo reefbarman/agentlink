@@ -2519,6 +2519,8 @@ export async function startAssistantService(
         ? createPullWatcher({
             publisher,
             tasks: taskStore,
+            repositories: repositorySettings,
+            runner: tasks.runner,
             factoryIds: () =>
               backlog.snapshot().candidates.map((c) => c.taskId),
             inbox,

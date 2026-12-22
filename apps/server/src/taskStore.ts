@@ -1,6 +1,7 @@
 import { HttpError } from "./httpJson.js";
 import { promises as fs } from "node:fs";
 import { parseGitHubRepository } from "./githubApi.js";
+import type { AutomaticFollowUp } from "./pullFollowUp.js";
 import path from "node:path";
 import { planRepositories } from "./projectCatalog.js";
 import { randomBytes } from "node:crypto";
@@ -162,6 +163,8 @@ export interface TaskRun extends TaskRequest {
   readonly followUps?: readonly TaskFollowUp[];
   /** A follow-up approved but not yet sent to the implementation chat. */
   readonly pendingFollowUp?: string;
+  /** Automatic follow-ups on its pull request, once one was considered. */
+  readonly automaticFollowUp?: AutomaticFollowUp;
   /** While `editing`: when the owner took over, and the head then. */
   readonly takeover?: { readonly at: number; readonly head: string };
   readonly createdAt: number;
@@ -173,6 +176,8 @@ export interface TaskRun extends TaskRequest {
 export interface TaskFollowUp {
   readonly instructions: string;
   readonly at: number;
+  /** Started by GitHub activity under the owner's opt-in, not by the owner. */
+  readonly automatic?: boolean;
 }
 
 /** Longest follow-up instruction from a chat. */
@@ -506,9 +511,22 @@ function isStoredTask(value: unknown): value is TaskRun {
     Array.isArray(task.effects) &&
     typeof task.createdAt === "number" &&
     typeof task.updatedAt === "number" &&
+    isStoredFollowUp(task.automaticFollowUp) &&
     (task.references === undefined ||
       (Array.isArray(task.references) &&
         task.references.every((reference) => typeof reference === "string")))
+  );
+}
+
+/** The attempt count must never be lost to a damaged record. */
+function isStoredFollowUp(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object") return false;
+  const { attempts, handled } = value as Record<string, unknown>;
+  return (
+    Number.isSafeInteger(attempts) &&
+    Array.isArray(handled) &&
+    handled.every((key) => typeof key === "string")
   );
 }
 

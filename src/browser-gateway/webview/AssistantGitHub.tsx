@@ -44,6 +44,7 @@ export interface RepositorySettings {
   repository: string;
   validation: string[];
   publish?: { connectionId: string; grantedAt: number };
+  followUp?: { accounts: string[]; grantedAt: number };
 }
 
 type PendingSignIn = {
@@ -404,6 +405,7 @@ export function GitHubPanel({
                         {settings.publish
                           ? `Publishes draft PRs as ${connectionName(settings.publish.connectionId)}`
                           : "Not published"}
+                        {settings.followUp && " · Fixes its PRs automatically"}
                       </span>
                     </div>
                     <div class="assistant-job-actions">
@@ -780,8 +782,14 @@ function RepositoryForm({
   const [connectionId, setConnectionId] = useState(
     settings?.publish?.connectionId ?? "",
   );
+  const [followUp, setFollowUp] = useState(settings?.followUp !== undefined);
+  const [accounts, setAccounts] = useState(
+    settings?.followUp?.accounts.join(", ") ?? "",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server refuses it without both.
+  const canFollowUp = connectionId !== "" && parseCommands(commands).length > 0;
 
   const submit = async (event: Event) => {
     event.preventDefault();
@@ -794,6 +802,10 @@ function RepositoryForm({
           repository: repository.trim(),
           validation: parseCommands(commands),
           connectionId: connectionId || null,
+          followUpAccounts:
+            followUp && canFollowUp
+              ? accounts.split(/[\s,]+/u).filter(Boolean)
+              : null,
         },
       });
       onSaved();
@@ -848,6 +860,37 @@ function RepositoryForm({
         forced) and opens or updates that task's draft pull request. It never
         merges, comments elsewhere, or touches other branches.
       </p>
+      <label class="assistant-project-choice">
+        <input
+          type="checkbox"
+          checked={followUp && canFollowUp}
+          disabled={!canFollowUp}
+          onChange={(event) => setFollowUp(event.currentTarget.checked)}
+        />
+        <span>
+          <strong>Fix improvement backlog pull requests automatically</strong>
+          <small>
+            {canFollowUp
+              ? "A failed check or a trusted comment continues the task. A fix that passes validation and another model's review is pushed to the same pull request without asking, up to 3 attempts before it stops and tells you. You still merge."
+              : "Needs validation commands and a publishing account."}
+          </small>
+        </span>
+      </label>
+      {followUp && canFollowUp && (
+        <label>
+          <span>
+            GitHub accounts whose comments may start a fix (leave empty for
+            failed checks only)
+          </span>
+          <input
+            value={accounts}
+            autoComplete="off"
+            spellcheck={false}
+            placeholder="your-username"
+            onInput={(event) => setAccounts(event.currentTarget.value)}
+          />
+        </label>
+      )}
       {error && (
         <div class="assistant-project-error" role="alert">
           <p>{error}</p>

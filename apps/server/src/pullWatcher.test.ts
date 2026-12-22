@@ -17,6 +17,7 @@ const task = {
   repository: "https://github.com/reefbarman/agentlink",
   connectionId: "owner",
   publishedCommit: head,
+  effects: [] as TaskRun["effects"],
   branch: "factory",
   pullRequest: {
     number: 51,
@@ -85,6 +86,11 @@ it("groups #51's failed check, same-account review, inline and issue comments at
           id === task.id ? task : { ...task, manualPublishOnly: false },
       },
       inbox,
+      repositories: { get: () => undefined },
+      runner: {
+        followUpPull: async () => undefined,
+        settleFollowUp: async () => undefined,
+      },
       publisher: { pullActivity },
       paused: () => false,
       changed,
@@ -183,7 +189,12 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
   const watcher = createPullWatcher({
     factoryIds: () => [task.id],
     tasks: { get: () => task },
-    inbox: { pullClosed: () => false, recordPull },
+    inbox: { pullClosed: () => false, pullFollowUps: () => [], recordPull },
+    repositories: { get: () => undefined },
+    runner: {
+      followUpPull: async () => undefined,
+      settleFollowUp: async () => undefined,
+    },
     publisher: { pullActivity },
     changed: vi.fn(),
     log: vi.fn(),
@@ -203,6 +214,55 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
     await vi.advanceTimersByTimeAsync(3600000);
     expect(pullActivity).toHaveBeenCalledTimes(2);
     expect(recordPull).not.toHaveBeenCalled();
+  } finally {
+    await watcher.close();
+    vi.useRealTimers();
+  }
+});
+
+it("stops holding back a failed fix when GitHub can no longer be read", async () => {
+  vi.useFakeTimers();
+  const settleFollowUp = vi.fn(async () => undefined);
+  const watcher = createPullWatcher({
+    factoryIds: () => [task.id],
+    tasks: {
+      get: () => waiting,
+    },
+    inbox: {
+      pullClosed: () => false,
+      pullFollowUps: () => [],
+      recordPull: vi.fn(),
+    },
+    repositories: {
+      get: (repository) => ({
+        repository,
+        validation: ["npm test"],
+        publish: { connectionId: "owner", grantedAt: 0 },
+        followUp: { accounts: [], grantedAt: 0 },
+        updatedAt: 0,
+      }),
+    },
+    runner: { followUpPull: async () => undefined, settleFollowUp },
+    publisher: {
+      pullActivity: async () => {
+        throw new Error("signed out");
+      },
+    },
+    changed: vi.fn(),
+    log: vi.fn(),
+    paused: () => false,
+  });
+  const waiting: TaskRun = {
+    ...task,
+    state: "failed",
+    automaticFollowUp: { attempts: 1, handled: [], running: true },
+  };
+  try {
+    await watcher.start();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(settleFollowUp).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(settleFollowUp).toHaveBeenCalledWith(task.id);
   } finally {
     await watcher.close();
     vi.useRealTimers();
