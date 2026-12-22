@@ -430,13 +430,20 @@ function checkSingleCommand(command: string): InteractiveViolation | null {
       };
     }
 
-    if (gitSubCmd === "revert" && opensGitEditorWithoutNoEdit(gitArgs)) {
+    if (
+      gitSubCmd === "revert" &&
+      opensGitEditorWithoutNoEdit(gitArgs) &&
+      !(
+        (gitArgs.includes("--no-commit") || gitArgs.includes("-n")) &&
+        !gitArgs.includes("--commit")
+      )
+    ) {
       return {
         command: "git revert",
         reason:
           '"git revert" without --no-edit may open an editor for the revert message.',
         suggestion:
-          "Use: git revert --no-edit <commit> when the default message is acceptable.",
+          "Use: git revert --no-edit <commit> when the default message is acceptable, or git revert --no-commit <commit> to apply changes without committing.",
       };
     }
 
