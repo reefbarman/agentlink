@@ -65,11 +65,7 @@ import {
   McpFormElicitationCard,
   McpUrlElicitationCard,
 } from "../../shared/ui/McpElicitationCard";
-import {
-  InputArea,
-  type ComposerContextMode,
-  type ComposerMedia,
-} from "./components/InputArea";
+import { InputArea, type ComposerContextMode } from "./components/InputArea";
 import { ChatActivityShelf } from "../../shared/ui/ChatActivityShelf";
 import {
   McpResourceWatchPanel,
@@ -107,6 +103,7 @@ import {
   QuestionCard,
   type QuestionComposerState,
 } from "./components/QuestionCard";
+import { useQuestionDrafts } from "./components/useQuestionDrafts";
 import { SessionHistory } from "./components/SessionHistory";
 import { StreamingStatusBar } from "./components/StreamingStatusBar";
 import { TodoPanel } from "./components/TodoPanel";
@@ -630,34 +627,24 @@ export function App({
     requestId: string;
     state: QuestionComposerState;
   } | null>(null);
-  const [questionAttachments, setQuestionAttachments] = useState<{
-    requestId: string;
-    values: Record<string, { paths: string[]; media: ComposerMedia[] }>;
-  } | null>(null);
   useEffect(() => {
     setQuestionContextMode(null);
-    setQuestionAttachments(null);
   }, [state.questionRequest?.id]);
-  const [remoteQuestionProgress, setRemoteQuestionProgress] = useState<{
-    id: string;
-    step: number;
-    answers: Record<string, string | string[] | number | boolean | undefined>;
-    notes: Record<string, string>;
-    origin: string;
-  } | null>(null);
+  // Holds both this webview's own answers and those mirrored from other surfaces.
+  const {
+    getDraft: getQuestionDraft,
+    setProgress: setQuestionProgress,
+    setAttachments: setQuestionAttachments,
+    removeDraft: removeQuestionDraft,
+  } = useQuestionDrafts();
   const questionProgressOriginRef = useRef<string>(
     `ext-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`,
   );
-  const activeQuestionAttachments =
-    questionAttachments &&
-    questionAttachments.requestId === state.questionRequest?.id
-      ? questionAttachments.values
-      : {};
-  const activeQuestionStep =
-    remoteQuestionProgress &&
-    remoteQuestionProgress.id === state.questionRequest?.id
-      ? remoteQuestionProgress.step
-      : 0;
+  const {
+    progress: activeQuestionProgress,
+    attachments: activeQuestionAttachments,
+  } = getQuestionDraft(state.questionRequest?.id);
+  const activeQuestionStep = activeQuestionProgress?.step ?? 0;
   const activeQuestionContextMode = state.questionRequest
     ? questionContextMode?.requestId === state.questionRequest.id
       ? questionContextMode.state
@@ -666,11 +653,9 @@ export function App({
           questionId:
             state.questionRequest.questions[activeQuestionStep]?.id ?? "",
           initialText:
-            remoteQuestionProgress?.id === state.questionRequest.id
-              ? (remoteQuestionProgress.notes[
-                  state.questionRequest.questions[activeQuestionStep]?.id ?? ""
-                ] ?? "")
-              : "",
+            activeQuestionProgress?.notes[
+              state.questionRequest.questions[activeQuestionStep]?.id ?? ""
+            ] ?? "",
           focusComposer:
             state.questionRequest.questions[activeQuestionStep]?.type !==
               "text" &&
@@ -1601,26 +1586,21 @@ export function App({
 
         case "agentQuestionCleared":
           dispatch({ type: "CLEAR_QUESTION", id: msg.id });
-          setRemoteQuestionProgress((progress) =>
-            progress?.id === msg.id ? null : progress,
-          );
+          removeQuestionDraft(msg.id);
           break;
 
         case "agentInteractionPromptsCleared":
           activeDetectRequestRef.current = null;
           dispatch({ type: "CLEAR_INTERACTION_PROMPTS" });
           setElicitation(null);
-          setRemoteQuestionProgress(null);
           break;
 
         case "agentQuestionProgress":
           if (msg.origin !== questionProgressOriginRef.current) {
-            setRemoteQuestionProgress({
-              id: msg.id,
+            setQuestionProgress(msg.id, {
               step: msg.step,
               answers: msg.answers,
               notes: msg.notes,
-              origin: msg.origin,
             });
           }
           break;
@@ -2669,7 +2649,6 @@ export function App({
       activeDetectRequestRef.current = null;
       dispatch({ type: "CLEAR_INTERACTION_PROMPTS" });
       setElicitation(null);
-      setRemoteQuestionProgress(null);
       vscodeApi.postMessage({
         command: "agentStop",
         sessionId: stateRef.current.sessionId,
@@ -4770,18 +4749,11 @@ export function App({
                         media,
                       ) => {
                         activeQuestionContextMode.onCommit(text);
-                        setQuestionAttachments((current) => ({
-                          requestId: state.questionRequest!.id,
-                          values: {
-                            ...(current?.requestId === state.questionRequest!.id
-                              ? current.values
-                              : {}),
-                            [activeQuestionContextMode.questionId]: {
-                              paths,
-                              media: media ?? [],
-                            },
-                          },
-                        }));
+                        setQuestionAttachments(
+                          state.questionRequest!.id,
+                          activeQuestionContextMode.questionId,
+                          { paths, media: media ?? [] },
+                        );
                       },
                       onCancel: () => setQuestionContextMode(null),
                       content: (
@@ -4815,18 +4787,12 @@ export function App({
                                   },
                             )
                           }
-                          remoteProgress={
-                            remoteQuestionProgress &&
-                            remoteQuestionProgress.id ===
-                              state.questionRequest.id
-                              ? {
-                                  step: remoteQuestionProgress.step,
-                                  answers: remoteQuestionProgress.answers,
-                                  notes: remoteQuestionProgress.notes,
-                                }
-                              : null
-                          }
+                          remoteProgress={activeQuestionProgress}
                           onProgressChange={(progress) => {
+                            setQuestionProgress(
+                              state.questionRequest!.id,
+                              progress,
+                            );
                             vscodeApi.postMessage({
                               command: "agentQuestionProgress",
                               id: state.questionRequest!.id,
@@ -4879,11 +4845,8 @@ export function App({
                               answers,
                               notes,
                             });
-                            setRemoteQuestionProgress((progress) =>
-                              progress?.id === id ? null : progress,
-                            );
+                            removeQuestionDraft(id);
                             setQuestionContextMode(null);
-                            setQuestionAttachments(null);
                             vscodeApi.postMessage({
                               command: "agentQuestionResponse",
                               id,

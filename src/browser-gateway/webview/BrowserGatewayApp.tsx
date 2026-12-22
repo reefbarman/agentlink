@@ -113,6 +113,7 @@ import {
   QuestionCard,
   type QuestionComposerState,
 } from "../../agent/webview/components/QuestionCard";
+import { useQuestionDrafts } from "../../agent/webview/components/useQuestionDrafts";
 import { SessionHistory } from "../../agent/webview/components/SessionHistory";
 import { StreamingStatusBar } from "../../agent/webview/components/StreamingStatusBar";
 import { TodoPanel } from "../../agent/webview/components/TodoPanel";
@@ -1875,7 +1876,6 @@ export function BrowserGatewayApp({
     setLocalDismissedApprovalId(null);
     setLocalDismissedQuestionId(null);
     setQuestionContextMode(null);
-    setQuestionAttachments(null);
     setTranscriptView(null);
     forwardedFollowUpRef.current = "";
     setSelectedTabId(tabId);
@@ -2231,16 +2231,13 @@ export function BrowserGatewayApp({
     requestId: string;
     state: QuestionComposerState;
   } | null>(null);
-  const [questionAttachments, setQuestionAttachments] = useState<{
-    requestId: string;
-    values: Record<string, { paths: string[]; media: ComposerMedia[] }>;
-  } | null>(null);
-  const [localQuestionProgress, setLocalQuestionProgress] = useState<{
-    id: string;
-    step: number;
-    answers: Record<string, string | string[] | number | boolean | undefined>;
-    notes: Record<string, string>;
-  } | null>(null);
+  const {
+    getDraft: getQuestionDraft,
+    setProgress: setLocalQuestionProgress,
+    setAttachments: setQuestionAttachments,
+    clearProgress: clearLocalQuestionProgress,
+    removeDraft: removeQuestionDraft,
+  } = useQuestionDrafts();
   const [sendStatus, setSendStatus] = useState<string>("");
   const [sendDeliveryError, setSendDeliveryError] = useState<{
     sessionId: string;
@@ -3978,9 +3975,13 @@ export function BrowserGatewayApp({
       ? pendingQuestion
       : null;
   const snapshotQuestionProgress = snapshot?.ui.questionProgress ?? null;
+  const {
+    progress: localQuestionProgress,
+    attachments: activeQuestionAttachments,
+  } = getQuestionDraft(visibleQuestion?.id);
   const localProgressForVisibleQuestion =
-    localQuestionProgress?.id === visibleQuestion?.id
-      ? localQuestionProgress
+    localQuestionProgress && visibleQuestion
+      ? { id: visibleQuestion.id, ...localQuestionProgress }
       : null;
   // The gateway republishes browser-originated progress. Keep the browser's
   // local copy until another surface makes a newer update, so a snapshot-driven
@@ -3994,8 +3995,6 @@ export function BrowserGatewayApp({
 
   useEffect(() => {
     setQuestionContextMode(null);
-    setQuestionAttachments(null);
-    setLocalQuestionProgress(null);
   }, [visibleQuestion?.id]);
   useEffect(() => {
     if (
@@ -4003,13 +4002,9 @@ export function BrowserGatewayApp({
       snapshotQuestionProgress.id === visibleQuestion?.id &&
       snapshotQuestionProgress.origin !== questionProgressOriginRef.current
     ) {
-      setLocalQuestionProgress(null);
+      clearLocalQuestionProgress(snapshotQuestionProgress.id);
     }
   }, [snapshotQuestionProgress, visibleQuestion?.id]);
-  const activeQuestionAttachments =
-    questionAttachments && questionAttachments.requestId === visibleQuestion?.id
-      ? questionAttachments.values
-      : {};
   const activeQuestionStep =
     remoteQuestionProgress && remoteQuestionProgress.id === visibleQuestion?.id
       ? remoteQuestionProgress.step
@@ -6620,7 +6615,6 @@ export function BrowserGatewayApp({
     setLocalDismissedApprovalId(null);
     setLocalDismissedQuestionId(null);
     setQuestionContextMode(null);
-    setQuestionAttachments(null);
     setTranscriptView(null);
     forwardedFollowUpRef.current = "";
   };
@@ -12732,19 +12726,11 @@ export function BrowserGatewayApp({
                                 media,
                               ) => {
                                 activeQuestionContextMode.onCommit(text);
-                                setQuestionAttachments((current) => ({
-                                  requestId: visibleQuestion.id,
-                                  values: {
-                                    ...(current?.requestId ===
-                                    visibleQuestion.id
-                                      ? current.values
-                                      : {}),
-                                    [activeQuestionContextMode.questionId]: {
-                                      paths,
-                                      media: media ?? [],
-                                    },
-                                  },
-                                }));
+                                setQuestionAttachments(
+                                  visibleQuestion.id,
+                                  activeQuestionContextMode.questionId,
+                                  { paths, media: media ?? [] },
+                                );
                               },
                               onCancel: () => setQuestionContextMode(null),
                               content: (
@@ -12795,10 +12781,10 @@ export function BrowserGatewayApp({
                                       : null
                                   }
                                   onProgressChange={(progress) => {
-                                    setLocalQuestionProgress({
-                                      id: visibleQuestion.id,
-                                      ...progress,
-                                    });
+                                    setLocalQuestionProgress(
+                                      visibleQuestion.id,
+                                      progress,
+                                    );
                                     browserVscodeApi.postMessage({
                                       command: "agentQuestionProgress",
                                       id: visibleQuestion.id,
@@ -12851,8 +12837,7 @@ export function BrowserGatewayApp({
                                     );
                                     setLocalDismissedQuestionId(id);
                                     setQuestionContextMode(null);
-                                    setQuestionAttachments(null);
-                                    setLocalQuestionProgress(null);
+                                    removeQuestionDraft(id);
                                     browserVscodeApi.postMessage({
                                       command: "agentQuestionResponse",
                                       id,

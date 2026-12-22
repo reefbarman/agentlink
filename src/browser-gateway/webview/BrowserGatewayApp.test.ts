@@ -8673,7 +8673,13 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     await act(async () => {
       source.emit("snapshot", pending);
     });
-    await screen.findByText("Continue?");
+    // The same unanswered request returns (as after a tab switch): its draft
+    // and step are restored without help from the gateway's progress snapshot.
+    await screen.findByText("What details?");
+    expect(
+      document.querySelector<HTMLTextAreaElement>(".question-text-input")!
+        .value,
+    ).toBe("Keep this draft");
     const cleared = structuredClone(missing);
     cleared.ui.recentEvents = [
       { type: "agentQuestionCleared", id: question.id },
@@ -8681,7 +8687,7 @@ describe("BrowserGatewayApp /mcp behavior", () => {
     await act(async () => {
       source.emit("snapshot", cleared);
     });
-    await waitFor(() => expect(screen.queryByText("Continue?")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("What details?")).toBeNull());
   });
 
   it("drops a workspace question answered on another surface while the turn keeps streaming", async () => {

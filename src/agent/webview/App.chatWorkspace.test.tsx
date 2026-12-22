@@ -937,6 +937,103 @@ describe("App chat workspace integration", () => {
     });
   });
 
+  it("keeps partial question answers across tab switches", async () => {
+    const vscodeApi = createVsCodeApi();
+    const { container } = render(<App vscodeApi={vscodeApi} />);
+    const focusTab = (tab: 1 | 2) => {
+      deliver({
+        type: "chatWorkspaceUpdate",
+        snapshot: createSnapshot(`tab-${tab}`),
+      });
+      deliver({
+        ...sessionLoaded(`session-${tab}`, `transcript ${tab}`),
+        origin: "focus",
+      });
+    };
+    const ask = (tab: 1 | 2) =>
+      deliver({
+        type: "agentQuestionRequest",
+        sessionId: `session-${tab}`,
+        id: `question-${tab}`,
+        context: "",
+        questions: [
+          {
+            id: "choice",
+            type: "multiple_choice",
+            question: `Choose for T${tab}`,
+            options: ["one", "two"],
+          },
+          { id: "detail", type: "text", question: `Explain for T${tab}` },
+          { id: "last", type: "yes_no", question: `Finish T${tab}?` },
+        ],
+      });
+    const composer = () =>
+      container.querySelector(".chat-input") as HTMLTextAreaElement;
+    const detail = () =>
+      container.querySelector(".question-text-input") as HTMLTextAreaElement;
+
+    focusTab(1);
+    ask(1);
+    fireEvent.click(await screen.findByRole("button", { name: "two" }));
+    fireEvent.input(composer(), { target: { value: "first note" } });
+    deliver({ type: "agentInjectAttachment", path: "src/evidence.ts" });
+    await waitFor(() => expect(container.textContent).toContain("evidence.ts"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Explain for T1");
+    fireEvent.input(detail(), { target: { value: "half an answer" } });
+    await waitFor(() =>
+      expect(
+        postedCommands(vscodeApi.postMessage, "agentQuestionProgress").at(-1),
+      ).toMatchObject({ answers: { detail: "half an answer" } }),
+    );
+
+    // The other tab has its own pending question, which must start untouched.
+    focusTab(2);
+    ask(2);
+    await screen.findByText("Choose for T2");
+    expect(composer().value).toBe("");
+    expect(container.textContent).not.toContain("evidence.ts");
+
+    focusTab(1);
+    await screen.findByText("Explain for T1");
+    expect(detail().value).toBe("half an answer");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByText("Choose for T1");
+    expect(
+      screen
+        .getByRole("button", { name: "two" })
+        .classList.contains("selected"),
+    ).toBe(true);
+    await waitFor(() => expect(composer().value).toBe("first note"));
+    expect(container.textContent).toContain("evidence.ts");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Explain for T1");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(
+      postedCommands(vscodeApi.postMessage, "agentQuestionResponse"),
+    ).toEqual([
+      expect.objectContaining({
+        id: "question-1",
+        answers: { choice: "two", detail: "half an answer", last: true },
+        notes: expect.objectContaining({ choice: "first note" }),
+        attachments: {
+          choice: [
+            { kind: "file", name: "evidence.ts", path: "src/evidence.ts" },
+          ],
+        },
+      }),
+    ]);
+  });
+
   it("routes approval cards and clears to their owning tab and request", async () => {
     const vscodeApi = createVsCodeApi();
     render(<App vscodeApi={vscodeApi} />);
