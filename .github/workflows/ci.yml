@@ -10,12 +10,11 @@ permissions:
   contents: read
 
 jobs:
+  # The macOS build is in cli-macos.yml, so it cannot hold up releases.
   cli-package:
     strategy:
       matrix:
         include:
-          - target: darwin-arm64
-            runner: macos-15
           - target: linux-x64
             runner: ubuntu-24.04
           - target: linux-arm64
