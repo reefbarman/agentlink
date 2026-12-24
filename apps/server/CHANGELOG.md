@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.112.1
+
+- Scheduled jobs no longer lose a report the model gives when it closes its turn. If it had already written anything, such as "I'll check the news", only that earlier text was kept, so run summaries were cut short, ideas and code review findings never reached the improvement backlog, a briefing's count of items without a source was wrong, and a watch could tell you about a change it had judged not relevant.
+
+  Coding tasks read closing answers too. A review whose findings came that way was asked for again and could then block the task as unreadable, and answers to a reviewer's suggestions, a feedback conclusion or the task's own summary could be missed.
+
 ## 0.112.0
 
 - The improvement backlog can collect from several scheduled jobs instead of one, and from a code review job that reports findings about AgentLink's own code. A new setting, off by default, lets Assistant build findings that ask for tests or a small refactor without asking first. The server checks the size and files of each change before it opens a draft pull request, starts at most one a day and waits while one is open, separately from feedback. Feature ideas, bugs and performance findings still wait for your decision, and merging is always yours. The job you had already selected is kept.
