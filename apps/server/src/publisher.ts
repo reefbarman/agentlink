@@ -61,6 +61,11 @@ const GIT_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_GIT_OUTPUT = 64 * 1024;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const TOKEN_PATTERN = /^[A-Za-z0-9_]{20,255}$/u;
+/**
+ * GitHub refuses a new branch whose workflow files differ from the default
+ * branch's, even when only the default branch changed them.
+ */
+const WORKFLOW_REFUSAL = /refusing to allow .* workflow .* without/iu;
 /** Header naming the branch a snapshot bundle holds. */
 export const SNAPSHOT_BRANCH_HEADER = "x-agentlink-branch";
 /** Header naming the commit an archive holds. */
@@ -1210,18 +1215,20 @@ async function pushCommit(options: {
         `${options.branch} is at ${head ?? "nothing"}, not ${options.commit}`,
       );
     }
-    let lease: string | undefined;
-    if (options.expectedHead) {
-      const ref = `refs/heads/${options.branch}`;
-      const listed = await run(
-        ["ls-remote", "--", options.remote, ref],
-        "fetch_failed",
-        { authenticated: true },
-      );
-      const current = listed
+    const ref = `refs/heads/${options.branch}`;
+    /** Where the branch is on GitHub; undefined when it is not there. */
+    const remoteHead = async () =>
+      (
+        await run(["ls-remote", "--", options.remote, ref], "fetch_failed", {
+          authenticated: true,
+        })
+      )
         .split("\n")
         .find((line) => line.trim().endsWith(`\t${ref}`))
         ?.split("\t")[0];
+    let lease: string | undefined;
+    if (options.expectedHead) {
+      const current = await remoteHead();
       if (current !== options.expectedHead && current !== options.commit) {
         throw new PublisherError(
           409,
@@ -1255,13 +1262,24 @@ async function pushCommit(options: {
       .split("\n")
       .find((entry) => entry.includes(`refs/heads/${options.branch}`));
     if (pushed.exitCode !== 0) {
+      // The caller may rewrite the branch after this one, so it also says
+      // that the branch is not on GitHub.
+      const workflow =
+        line?.startsWith("!") === true &&
+        WORKFLOW_REFUSAL.test(output) &&
+        (await remoteHead().then(
+          (head) => head === undefined,
+          () => false,
+        ));
       throw new PublisherError(
         line?.startsWith("!") ? 409 : 502,
         !line?.startsWith("!")
           ? "push_failed"
           : lease && line.includes("stale info")
             ? "branch_moved"
-            : "push_rejected",
+            : workflow
+              ? "workflow_permission"
+              : "push_rejected",
         redact(output),
       );
     }

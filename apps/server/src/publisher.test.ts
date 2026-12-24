@@ -610,6 +610,32 @@ describe("publishing", { timeout: 30_000 }, () => {
     expect(git(setup.remote, "rev-parse", `refs/heads/${BRANCH}`)).toBe(later);
   });
 
+  it.each([false, true])(
+    "names a refusal over workflow files only when the branch is not on GitHub (it is: %s)",
+    async (present) => {
+      const setup = await fixture();
+      if (present) {
+        const { publisher: earlier } = await service({ fixture: setup });
+        await earlier.publish(request(setup));
+      }
+      const { publisher } = await service({
+        fixture: {
+          ...setup,
+          localGit: async (args, options) =>
+            args.includes("push")
+              ? {
+                  exitCode: 1,
+                  output: `!\t${setup.commit}:refs/heads/${BRANCH}\t[remote rejected] (refusing to allow a GitHub App to create or update workflow \`.github/workflows/ci.yml\` without \`workflows\` permission)`,
+                }
+              : setup.localGit(args, options),
+        },
+      });
+      await expect(publisher.publish(request(setup))).rejects.toMatchObject({
+        code: present ? "push_rejected" : "workflow_permission",
+      });
+    },
+  );
+
   it("refuses a commit the branch no longer points at", async () => {
     const setup = await fixture();
     const { publisher } = await service({ fixture: setup });

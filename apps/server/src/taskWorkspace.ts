@@ -62,6 +62,10 @@ const MEMORY_EVENTS_TIMEOUT_MS = 10_000;
 const MAX_MESSAGES_BYTES = 64 * 1024;
 /** Diff given to the reviewer; longer ones are cut, with a note. */
 const MAX_DIFF_BYTES = 120 * 1024;
+/** Diffs compared after a rebase; a longer one counts as changed. */
+const MAX_COMPARED_DIFF_BYTES = 4 * 1024 * 1024;
+/** Shown to validation commands, so quick checks can find what changed. */
+export const TASK_BASE_VARIABLE = "AGENTLINK_TASK_BASE";
 
 export interface ValidationRun {
   /** Every command exited 0 and none changed tracked files. */
@@ -122,6 +126,16 @@ export interface PreparedWorkspace {
   readonly resolvedBaseBranch: string;
 }
 
+/** The task's commits, copied onto a newer base. */
+export interface RebasedWork {
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  /** `baseCommit..headCommit`, oldest first. */
+  readonly commits: readonly string[];
+  /** The change itself is the same, so a review of it still holds. */
+  readonly samePatch: boolean;
+}
+
 export interface WorkspaceInspection {
   /** The checked-out branch; undefined when HEAD is detached. */
   readonly branch: string | undefined;
@@ -146,6 +160,24 @@ export interface TaskWorkspaces {
    */
   changedSince(task: TaskRun, commit: string): Promise<readonly string[]>;
   exists(task: TaskRun): Promise<boolean>;
+  /**
+   * Fetch the base branch and, when it has moved on, copy the task's commits
+   * onto it. The task branch and its files are left alone: `moveBranch`
+   * switches to the result. Undefined when there is nothing to do (or the
+   * work holds a merge, which a rebase would undo); `conflict` when the
+   * commits do not apply.
+   */
+  rebase(
+    task: TaskRun,
+    options?: { readonly snapshot?: BaseSnapshot },
+  ): Promise<RebasedWork | { readonly conflict: string } | undefined>;
+  /** Move the task branch from `headCommit` to `commit`, keeping no changes. */
+  moveBranch(task: TaskRun, commit: string): Promise<void>;
+  /**
+   * Whether the task branch is at, or builds on, `commit`, whatever is
+   * checked out. Throws when git cannot tell.
+   */
+  contains(task: TaskRun, commit: string): Promise<boolean>;
   /**
    * Run validation commands in the clone, in order, stopping at the first
    * failure. The tree was clean and committed before; anything the
@@ -231,6 +263,56 @@ export function createTaskWorkspaces(options: {
       // Only explains a failure; the check itself reports a broken worker.
       return undefined;
     }
+  };
+
+  const isAncestor = async (cwd: string, commit: string, of: string) => {
+    const { exitCode, output } = await git({
+      args: ["merge-base", "--is-ancestor", commit, of],
+      cwd,
+      purpose: "task-workspace",
+    });
+    if (exitCode === 0) return true;
+    // 1 is git's "no"; anything else means it could not look.
+    if (exitCode === 1) return false;
+    throw new TaskWorkspaceError(
+      "workspace_unreadable",
+      output.trim().slice(-MAX_DETAIL_LENGTH) || undefined,
+    );
+  };
+
+  /**
+   * A diff without what only its place decides (line numbers, blob IDs), to
+   * tell whether a rebase changed the change. Undefined when too long.
+   */
+  const comparablePatch = async (
+    cwd: string,
+    from: string,
+    to: string,
+  ): Promise<string | undefined> => {
+    const result = await git({
+      args: [
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--binary",
+        `${from}..${to}`,
+      ],
+      cwd,
+      purpose: "task-workspace",
+      maxOutputBytes: MAX_COMPARED_DIFF_BYTES,
+      keep: "head",
+      streams: "stdout",
+    });
+    if (result.exitCode !== 0 || result.truncated) return undefined;
+    return (
+      result.output
+        .split("\n")
+        .filter((line) => !line.startsWith("index "))
+        // Only the line numbers: the heading after them says where it applies.
+        .map((line) => line.replace(/^@@ [^@]* @@/u, "@@"))
+        .join("\n")
+    );
   };
 
   return {
@@ -453,6 +535,122 @@ export function createTaskWorkspaces(options: {
         return false;
       }
     },
+    async rebase(task, rebaseOptions = {}) {
+      const folder = taskFolder(task);
+      const { workspace, baseCommit, resolvedBaseBranch: branch } = task;
+      if (!baseCommit || !branch) throw new TaskWorkspaceError("base_unknown");
+      const fetchBase = (from: string) =>
+        run(
+          ["fetch", "-q", "--no-tags", "--", from, `refs/heads/${branch}`],
+          workspace,
+          "fetch_failed",
+        );
+      if (rebaseOptions.snapshot) {
+        const bundle = path.join(folder, "base.bundle");
+        try {
+          await rebaseOptions.snapshot(bundle);
+          await fetchBase(bundle);
+        } finally {
+          await fs.rm(bundle, { force: true });
+        }
+      } else {
+        await fetchBase("origin");
+      }
+      const latest = lastLine(
+        await run(["rev-parse", "FETCH_HEAD"], workspace, "base_unreadable"),
+      );
+      // Also when the branch was wound back: the work holds that already.
+      if (await isAncestor(workspace, latest, "HEAD")) return undefined;
+      const list = async (cwd: string, ...args: string[]) =>
+        (await run(["rev-list", ...args], cwd, "workspace_unreadable"))
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean);
+      if (
+        (await list(workspace, "--merges", `${baseCommit}..HEAD`)).length > 0
+      ) {
+        return undefined;
+      }
+      // In its own checkout: stopping halfway leaves the clone as it was.
+      // A name of its own: the clone beside it is named by its repository.
+      const scratch = await fs.mkdtemp(path.join(folder, "base-update-"));
+      const quiet = ["-c", "core.hooksPath=/dev/null"];
+      const discard = async () => {
+        await fs.rm(scratch, { recursive: true, force: true });
+        await run(["worktree", "prune"], workspace, "workspace_unreadable");
+      };
+      try {
+        await run(
+          [...quiet, "worktree", "add", "-q", "--detach", scratch, "HEAD"],
+          workspace,
+          "rebase_failed",
+        );
+        try {
+          await run(
+            [...quiet, "rebase", "-q", "--onto", latest, baseCommit],
+            scratch,
+            "rebase_failed",
+          );
+        } catch (error) {
+          if (!(error instanceof TaskWorkspaceError)) throw error;
+          if (error.code !== "rebase_failed") throw error;
+          return { conflict: error.detail ?? error.code };
+        }
+        const headCommit = lastLine(
+          await run(["rev-parse", "HEAD"], scratch, "rebase_failed"),
+        );
+        const commits = await list(
+          scratch,
+          "--reverse",
+          `${latest}..${headCommit}`,
+        );
+        if (commits.length === 0) {
+          return { conflict: `${branch} already contains this change` };
+        }
+        const before = await comparablePatch(workspace, baseCommit, "HEAD");
+        const after = await comparablePatch(workspace, latest, headCommit);
+        return {
+          baseCommit: latest,
+          headCommit,
+          commits,
+          samePatch: before !== undefined && before === after,
+        };
+      } finally {
+        await discard();
+      }
+    },
+    async moveBranch(task, commit) {
+      taskFolder(task);
+      const [head, branch] = [
+        lastLine(
+          await run(
+            ["rev-parse", "HEAD"],
+            task.workspace,
+            "workspace_unreadable",
+          ),
+        ),
+        lastLine(
+          await run(
+            ["rev-parse", "--abbrev-ref", "HEAD"],
+            task.workspace,
+            "workspace_unreadable",
+          ),
+        ),
+      ];
+      if (head !== task.headCommit || branch !== task.branch) {
+        throw new TaskWorkspaceError("clone_moved");
+      }
+      // Refuses, rather than drops, changes someone made meanwhile.
+      await run(
+        ["reset", "-q", "--keep", commit],
+        task.workspace,
+        "branch_failed",
+      );
+    },
+    async contains(task, commit) {
+      taskFolder(task);
+      return isAncestor(task.workspace, commit, `refs/heads/${task.branch}`);
+    },
     async remove(task) {
       await removeTaskFolder(taskFolder(task));
     },
@@ -463,13 +661,16 @@ export function createTaskWorkspaces(options: {
         await run(["rev-parse", "HEAD"], workspace, "workspace_unreadable"),
       );
       const results: ValidationCommandResult[] = [];
+      const setBase = /^[0-9a-f]{7,64}$/u.test(task.baseCommit ?? "")
+        ? `export ${TASK_BASE_VARIABLE}=${task.baseCommit}\n`
+        : "";
       for (const command of commands) {
         const killsBefore = await memoryKills(workspace);
         let result;
         try {
           result = await options.run({
             executable: options.shell,
-            args: ["-c", command],
+            args: ["-c", `${setBase}${command}`],
             cwd: workspace,
             purpose: "task-validation",
             timeoutMs: options.validationTimeoutMs ?? VALIDATION_TIMEOUT_MS,

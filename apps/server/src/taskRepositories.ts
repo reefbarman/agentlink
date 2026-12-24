@@ -59,6 +59,12 @@ export interface RepositorySettings {
   readonly repository: string;
   /** Shell commands run in order in the task's clone; all must pass. */
   readonly validation: readonly string[];
+  /**
+   * Quicker commands run instead of `validation` before each review; all of
+   * `validation` then runs once, on the reviewed commit. Kept only while
+   * there are validation commands.
+   */
+  readonly quickValidation?: readonly string[];
   readonly publish?: PublishPermission;
   readonly followUp?: FollowUpPermission;
   readonly triage?: TriagePermission;
@@ -75,6 +81,12 @@ export interface RepositorySettingsStore {
   set(
     repository: string,
     validation: readonly string[],
+    now: number,
+  ): Promise<RepositorySettings | undefined>;
+  /** Replace the quick checks; none removes them. Needs validation commands. */
+  setQuickValidation(
+    repository: string,
+    commands: readonly string[],
     now: number,
   ): Promise<RepositorySettings | undefined>;
   /** Grant (with a connection) or revoke (undefined) publishing. */
@@ -204,6 +216,7 @@ export async function openRepositorySettings(options: {
     now: number,
     followUp = entries.get(key)?.followUp,
     triage = entries.get(key)?.triage,
+    quickValidation = entries.get(key)?.quickValidation,
   ): Promise<RepositorySettings | undefined> => {
     if (validation.length === 0 && !publish) {
       if (entries.delete(key)) await persist();
@@ -215,6 +228,9 @@ export async function openRepositorySettings(options: {
     const entry: RepositorySettings = {
       repository: key,
       validation,
+      ...(validation.length > 0 && quickValidation?.length
+        ? { quickValidation }
+        : {}),
       ...(publish ? { publish } : {}),
       // Losing either gate ends the permission; restoring it asks again.
       ...(publish && validation.length > 0 && followUp?.accounts
@@ -240,6 +256,24 @@ export async function openRepositorySettings(options: {
       const key = repositoryKey(repository);
       const commands = parseValidationCommands(validation);
       return store(key, commands, entries.get(key)?.publish, now);
+    },
+    async setQuickValidation(repository, commands, now) {
+      const key = repositoryKey(repository);
+      const parsed = parseValidationCommands(commands);
+      const current = entries.get(key);
+      if (!current?.validation.length) {
+        if (parsed.length === 0) return current;
+        throw new HttpError(409, "quick_validation_needs_validation");
+      }
+      return store(
+        key,
+        current.validation,
+        current.publish,
+        now,
+        current.followUp,
+        current.triage,
+        parsed,
+      );
     },
     async setPublish(repository, connectionId, now) {
       const key = repositoryKey(repository);
@@ -336,6 +370,11 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
         entry.validation.every(
           (command: unknown) => typeof command === "string",
         ) &&
+        (entry.quickValidation === undefined ||
+          (Array.isArray(entry.quickValidation) &&
+            entry.quickValidation.every(
+              (command: unknown) => typeof command === "string",
+            ))) &&
         (entry.publish === undefined ||
           (typeof entry.publish?.connectionId === "string" &&
             typeof entry.publish.grantedAt === "number")) &&

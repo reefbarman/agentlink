@@ -64,6 +64,9 @@ const blockingReview = (reason: string) =>
     ],
   })}\n\`\`\``;
 
+const SUGGESTION =
+  '```json\n{"verdict":"approve","findings":[{"severity":"suggestion","reason":"Name it"}]}\n```';
+
 interface ReviewReply {
   readonly status: TurnStatus;
   readonly result?: Record<string, unknown>;
@@ -319,6 +322,10 @@ function createFakeWorkspaces() {
       );
     }),
     exists: vi.fn(async (task: TaskRun) => existing.has(task.id)),
+    // Up to date, unless a test says the base moved.
+    rebase: vi.fn<TaskWorkspaces["rebase"]>(async () => undefined),
+    moveBranch: vi.fn(async (_task: TaskRun, _commit: string) => undefined),
+    contains: vi.fn(async (_task: TaskRun, _commit: string) => true),
     remove: vi.fn(async (task: TaskRun) => {
       existing.delete(task.id);
     }),
@@ -370,6 +377,8 @@ async function setup(
     readonly approvalTimeoutMs?: number;
     /** The repository's validation commands; read each time. */
     validation?: readonly string[];
+    /** Quicker checks before each review. */
+    readonly quickValidation?: readonly string[];
     /** False: no model on another provider. */
     readonly reviewer?: boolean;
     /** The repository may publish with connection CONNECTION. */
@@ -462,6 +471,9 @@ async function setup(
           ? {
               repository,
               validation: options.validation ?? [],
+              ...(options.quickValidation
+                ? { quickValidation: options.quickValidation }
+                : {}),
               ...(options.permission
                 ? { publish: { connectionId: CONNECTION.id, grantedAt: 0 } }
                 : {}),
@@ -835,9 +847,11 @@ describe("task runner", () => {
     expect(test.turns[1]!.text).toContain(
       "- [blocking] src/clock.ts:3: The clock still drifts at midnight",
     );
-    // Suggestions are not sent back as work.
-    expect(test.turns[1]!.text).not.toContain("Name the constant");
-    test.endTurn("completed");
+    // The whole review goes back, for it to act on or decline.
+    expect(test.turns[1]!.text).toContain("1. [suggestion] Name the constant");
+    test.endTurn("completed", {
+      text: 'Fixed it.\n```json\n{"suggestions":[{"number":1,"fixed":true,"note":"Named it"}]}\n```',
+    });
     await test.waitFor(created.id, "ready");
     const task = test.store.get(created.id)!;
     expect(test.reviewTurns).toHaveLength(2);
@@ -848,6 +862,11 @@ describe("task runner", () => {
     expect(evidenceFor(task, "c1").review?.verdict).toBe("changes_requested");
     expect(evidenceFor(task, "c2").review?.verdict).toBe("approve");
     expect(task.openFindings).toBe(0);
+    expect(task.summary).toBe("Fixed it.");
+    expect(task.suggestionAnswers).toMatchObject([
+      { finding: { reason: "Name the constant" }, fixed: true },
+    ]);
+    expect(test.reviewTurns[1]!.text).toContain("Named it");
   });
 
   it("is ready with findings still open after two fix rounds", async () => {
@@ -1974,6 +1993,515 @@ describe("publishing tasks", () => {
       code: "connection_changed",
     });
   });
+});
+
+describe("quick checks and base updates", () => {
+  const at = (branch: string, head: string): WorkspaceInspection => ({
+    branch,
+    head,
+    clean: true,
+    status: "",
+    commits: [head],
+  });
+  const moved = (samePatch: boolean) => ({
+    baseCommit: "base1",
+    headCommit: "r1",
+    commits: ["r1"],
+    samePatch,
+  });
+  const commandsRun = (test: Awaited<ReturnType<typeof setup>>) =>
+    test.workspaces.validate.mock.calls.map(([, commands]) => commands[0]);
+
+  it("runs quick checks before each review and the full ones once at the end", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      quickValidation: ["quick"],
+    });
+    const created = await test.runner.create(REQUEST);
+    test.reviewReplies.push({
+      status: "completed",
+      result: { text: blockingReview("It drifts") },
+    });
+    test.inspections.push(at(created.branch, "c1"), at(created.branch, "c2"));
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitForTurns(2);
+    expect(commandsRun(test)).toEqual(["quick"]);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(commandsRun(test)).toEqual(["quick", "quick", "full"]);
+    expect(test.reviewTurns[0]!.text).toContain("after your review");
+    const task = test.store.get(created.id)!;
+    // Only the full checks count as evidence.
+    expect(evidenceFor(task, "c1").validation).toBeUndefined();
+    expect(evidenceFor(task, "c2").validation?.commands[0]?.command).toBe(
+      "full",
+    );
+  });
+
+  it("sends a failure of the full checks after the review back to the chat", async () => {
+    const test = await setup({
+      validation: ["npm test"],
+      quickValidation: ["quick"],
+    });
+    const created = await test.runner.create(REQUEST);
+    test.inspections.push(at(created.branch, "c1"), at(created.branch, "c2"));
+    test.validations.push(
+      { passed: true, commands: [] },
+      failedValidation("broken elsewhere"),
+    );
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitForTurns(2);
+    expect(test.turns[1]!.text).toContain("broken elsewhere");
+    test.endTurn("completed");
+    await test.waitFor(created.id, "ready");
+    // The new commit was reviewed again.
+    expect(test.reviewTurns).toHaveLength(2);
+  });
+
+  it("still runs the full checks when nobody can review", async () => {
+    const test = await setup({
+      permission: true,
+      reviewer: false,
+      validation: ["full"],
+      quickValidation: ["quick"],
+    });
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "blocked_review");
+    expect(commandsRun(test)).toEqual(["quick", "full"]);
+    await test.runner.publish(created.id, { allowUnreviewed: true });
+    await test.waitFor(created.id, "published");
+  });
+
+  it.each([true, false])(
+    "moves the work onto a newer base before the full checks (same change: %s)",
+    async (samePatch) => {
+      const test = await setup({
+        permission: true,
+        validation: ["full"],
+        quickValidation: ["quick"],
+      });
+      const created = await test.runner.create(REQUEST);
+      test.workspaces.rebase.mockResolvedValueOnce(moved(samePatch));
+      test.inspections.push(at(created.branch, "c1"), at(created.branch, "r1"));
+      await test.waitForTurns(1);
+      test.endTurn("completed");
+      await test.waitFor(created.id, "published");
+      expect(test.workspaces.moveBranch).toHaveBeenCalledWith(
+        expect.objectContaining({ headCommit: "c1" }),
+        "r1",
+      );
+      expect(test.store.get(created.id)).toMatchObject({
+        baseCommit: "base1",
+        headCommit: "r1",
+        publishedCommit: "r1",
+      });
+      expect(test.store.get(created.id)?.baseUpdate).toBeUndefined();
+      // Reviewed again only when the change itself differs.
+      expect(test.reviewTurns).toHaveLength(samePatch ? 1 : 2);
+      expect(commandsRun(test).filter((name) => name === "full")).toHaveLength(
+        1,
+      );
+    },
+  );
+
+  it("carries on from the old base when the commits do not apply", async () => {
+    const test = await setup({ permission: true, validation: ["full"] });
+    test.workspaces.rebase.mockResolvedValueOnce({ conflict: "CONFLICT" });
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(test.workspaces.moveBranch).not.toHaveBeenCalled();
+    expect(test.store.get(created.id)?.publishedCommit).toBe("c1");
+  });
+
+  it("updates, checks and pushes again when GitHub refuses changed workflows", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      publishFailures: [new PublisherRequestError(409, "workflow_permission")],
+    });
+    const created = await test.runner.create(REQUEST);
+    test.workspaces.rebase
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(moved(true));
+    test.inspections.push(at(created.branch, "c1"), at(created.branch, "r1"));
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(
+      test.publisher.publish.mock.calls.map(([request]) => request.commit),
+    ).toEqual(["c1", "r1"]);
+    expect(commandsRun(test)).toEqual(["full", "full"]);
+    expect(test.turns).toHaveLength(1);
+    // Published: its branch is never rewritten.
+    const calls = test.workspaces.rebase.mock.calls.length;
+    test.inspections.push(at(created.branch, "r2"));
+    await test.runner.continueTask(created.id, "Rename it");
+    await test.waitForTurns(2);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(test.workspaces.rebase).toHaveBeenCalledTimes(calls);
+  });
+
+  it("publishes a task stuck on an earlier rejection when asked again", async () => {
+    const refusal = new PublisherRequestError(409, "workflow_permission");
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      publishFailures: [refusal, refusal],
+    });
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    // Nothing newer to move onto: GitHub's refusal stands.
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)?.error).toBe("workflow_permission");
+    test.workspaces.rebase.mockResolvedValueOnce(moved(true));
+    test.inspections.push(at(created.branch, "r1"));
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "published");
+    expect(test.store.get(created.id)?.publishedCommit).toBe("r1");
+    expect(test.turns).toHaveLength(1);
+  });
+
+  it("changes no code when asked only to publish, and leaves new findings to the owner", async () => {
+    const refusal = new PublisherRequestError(409, "workflow_permission");
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      publishFailures: [refusal, refusal],
+    });
+    const created = await test.runner.create(REQUEST);
+    for (let round = 1; round <= 3; round += 1) {
+      test.reviewReplies.push({
+        status: "completed",
+        result: { text: blockingReview(`Problem ${round}`) },
+      });
+      test.inspections.push(at(created.branch, `c${round}`));
+      await test.waitForTurns(round);
+      test.endTurn("completed");
+    }
+    await test.waitFor(created.id, "ready");
+    // Accepted by the owner, but the moved change is another change, with as
+    // many findings as before.
+    test.workspaces.rebase.mockResolvedValueOnce(moved(false));
+    test.inspections.push(at(created.branch, "r1"));
+    test.reviewReplies.push({
+      status: "completed",
+      result: { text: blockingReview("Something else") },
+    });
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)?.headCommit).toBe("r1");
+    expect(test.publisher.publish).toHaveBeenCalledTimes(1);
+    expect(test.turns).toHaveLength(3);
+
+    // Accepted again; this time the change stays the same.
+    test.workspaces.rebase.mockResolvedValueOnce({
+      ...moved(true),
+      headCommit: "r2",
+      commits: ["r2"],
+    });
+    test.inspections.push(at(created.branch, "r2"));
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "published");
+    expect(test.store.get(created.id)?.publishedCommit).toBe("r2");
+    expect(test.turns).toHaveLength(3);
+    expect(test.reviewTurns).toHaveLength(4);
+  });
+
+  it.each([true, false])(
+    "publishes unreviewed after a move only the change the owner accepted (same: %s)",
+    async (samePatch) => {
+      const test = await setup({
+        permission: true,
+        reviewer: false,
+        validation: ["full"],
+        publishFailures: [
+          new PublisherRequestError(409, "workflow_permission"),
+        ],
+      });
+      const created = await test.runner.create(REQUEST);
+      await test.waitForTurns(1);
+      test.endTurn("completed");
+      await test.waitFor(created.id, "blocked_review");
+      test.workspaces.rebase.mockResolvedValueOnce(moved(samePatch));
+      test.inspections.push(at(created.branch, "r1"));
+      await test.runner.publish(created.id, { allowUnreviewed: true });
+      await test.waitFor(
+        created.id,
+        samePatch ? "published" : "blocked_review",
+      );
+      expect(test.publisher.publish).toHaveBeenCalledTimes(samePatch ? 2 : 1);
+    },
+  );
+
+  it("asks again before publishing a changed patch, even an approved one", async () => {
+    const refusal = new PublisherRequestError(409, "workflow_permission");
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      publishFailures: [refusal, refusal],
+    });
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "ready");
+    test.workspaces.rebase.mockResolvedValueOnce(moved(false));
+    test.inspections.push(at(created.branch, "r1"));
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)?.headCommit).toBe("r1");
+    expect(test.publisher.publish).toHaveBeenCalledTimes(2);
+    await test.runner.publish(created.id);
+    await test.waitFor(created.id, "published");
+  });
+
+  it("does not push when that cannot be recorded first", async () => {
+    const test = await setup({ permission: true, validation: ["full"] });
+    const created = await test.runner.create(REQUEST);
+    const save = test.store.save.bind(test.store);
+    vi.spyOn(test.store, "save").mockImplementation(async (task) => {
+      if (task.state === "publishing") throw new Error("disk full");
+      return save(task);
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "ready");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+    expect(test.store.get(created.id)?.effects).toEqual([]);
+  });
+
+  it("publishes the approved commit when its suggestions turn fails", async () => {
+    const test = await setup({ permission: true, validation: ["full"] });
+    const created = await test.runner.create(REQUEST);
+    test.reviewReplies.push({
+      status: "completed",
+      result: { text: SUGGESTION },
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitForTurns(2);
+    test.endTurn("failed", {
+      error: { code: "provider_broke", category: "internal" },
+    });
+    await test.waitFor(created.id, "published");
+    expect(test.store.get(created.id)).toMatchObject({
+      publishedCommit: "c1",
+      suggestionAnswers: [{ finding: { reason: "Name it" } }],
+    });
+  });
+
+  it("does not credit a suggestion to the owner's next message", async () => {
+    const test = await setup();
+    const created = await test.runner.create(REQUEST);
+    test.reviewReplies.push({
+      status: "completed",
+      result: { text: SUGGESTION },
+    });
+    test.inspections.push(
+      at(created.branch, "c1"),
+      at(created.branch, "c1"),
+      at(created.branch, "c2"),
+    );
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitForTurns(2);
+    await test.runner.steer(created.id, "Rename the file.");
+    test.endTurn("completed", {
+      text: 'Use:\n```\n{"suggestions": 1}\n```\nDone.\n```json\n{"suggestions":[{"number":1,"fixed":true,"note":"Named"}]}\n```',
+    });
+    await test.waitForTurns(3);
+    expect(test.store.get(created.id)?.suggestionAnswers).toMatchObject([
+      { fixed: false, note: "Named" },
+    ]);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "ready");
+  });
+
+  it("pushes nothing when stopped just before the push", async () => {
+    const test = await setup({ permission: true, validation: ["full"] });
+    let reading: (() => void) | undefined;
+    test.workspaces.commitMessages.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          reading = () => resolve(["fix: it"]);
+        }),
+    );
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await vi.waitFor(() => expect(reading).toBeDefined());
+    const cancelled = test.runner.stop(created.id);
+    reading!();
+    await cancelled;
+    await test.waitFor(created.id, "cancelled");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+    expect(test.store.get(created.id)?.effects).toEqual([]);
+  });
+
+  it("does not move the branch when that cannot be recorded first", async () => {
+    const test = await setup({ permission: true, validation: ["full"] });
+    const created = await test.runner.create(REQUEST);
+    test.workspaces.rebase.mockResolvedValueOnce(moved(true));
+    const save = test.store.save.bind(test.store);
+    vi.spyOn(test.store, "save").mockImplementation(async (task) => {
+      if (task.baseUpdate) throw new Error("disk full");
+      return save(task);
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(test.workspaces.moveBranch).not.toHaveBeenCalled();
+    expect(test.store.get(created.id)).toMatchObject({
+      baseCommit: "base0",
+      publishedCommit: "c1",
+    });
+  });
+
+  it("never rewrites a branch another push failure may have left on GitHub", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["full"],
+      publishFailures: [new PublisherRequestError(409, "push_rejected")],
+    });
+    const created = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "ready");
+    const calls = test.workspaces.rebase.mock.calls.length;
+    test.inspections.push(at(created.branch, "c2"));
+    await test.runner.continueTask(created.id, "Rename it");
+    await test.waitForTurns(2);
+    test.endTurn("completed");
+    await test.waitFor(created.id, "published");
+    expect(test.workspaces.rebase).toHaveBeenCalledTimes(calls);
+  });
+
+  it("keeps the record of a move it cannot check yet", async () => {
+    const test = await setup({
+      prepareStore: async (store) => {
+        await store.create({
+          ...REQUEST,
+          id: "abcdefabcdef",
+          projectId: "task-abcdefabcdef",
+          branch: "agentlink/fix-abcdefabcdef",
+          workspace: "/srv/projects/.tasks/abcdefabcdef/demo",
+          state: "validating",
+          attempts: 1,
+          sessionId: "s0",
+          baseCommit: "base0",
+          headCommit: "c1",
+          baseUpdate: { baseCommit: "base1", headCommit: "r1" },
+          evidence: [],
+          effects: [],
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      },
+    });
+    test.existing.add("abcdefabcdef");
+    test.workspaces.contains.mockRejectedValueOnce(new Error("git broke"));
+    await test.runner.resume("abcdefabcdef");
+    await test.waitFor("abcdefabcdef", "failed");
+    expect(test.store.get("abcdefabcdef")?.baseUpdate).toEqual({
+      baseCommit: "base1",
+      headCommit: "r1",
+    });
+  });
+
+  it.each([true, false])(
+    "gives an approved commit's suggestions one turn before publishing (changed: %s)",
+    async (changed) => {
+      const test = await setup({
+        permission: true,
+        validation: ["full"],
+        quickValidation: ["quick"],
+      });
+      const created = await test.runner.create(REQUEST);
+      const approval = {
+        status: "completed" as const,
+        result: {
+          text: '```json\n{"verdict":"approve","findings":[{"severity":"suggestion","reason":"Name the constant"},{"severity":"suggestion","reason":"Rewrite it"}]}\n```',
+        },
+      };
+      test.reviewReplies.push(approval, approval);
+      const head = changed ? "c2" : "c1";
+      test.inspections.push(at(created.branch, "c1"), at(created.branch, head));
+      await test.waitForTurns(1);
+      test.endTurn("completed", { text: "Steadied the clock." });
+      await test.waitForTurns(2);
+      expect(test.publisher.publish).not.toHaveBeenCalled();
+      expect(test.turns[1]!.text).toContain("2. [suggestion] Rewrite it");
+      test.endTurn("completed", {
+        text: 'Done.\n```json\n{"suggestions":[{"number":1,"fixed":true,"note":"Named"},{"number":2,"fixed":false,"note":"Out of scope"}]}\n```',
+      });
+      await test.waitFor(created.id, "published");
+      const task = test.store.get(created.id)!;
+      expect(task).toMatchObject({
+        publishedCommit: head,
+        summary: "Steadied the clock.",
+        fixRounds: 0,
+        // Claiming a fix without a commit does not make it one.
+        suggestionAnswers: [
+          { fixed: changed, note: "Named" },
+          { fixed: false, note: "Out of scope" },
+        ],
+      });
+      // New suggestions on the new commit do not start another turn.
+      expect(test.turns).toHaveLength(2);
+      expect(test.reviewTurns).toHaveLength(changed ? 2 : 1);
+      expect(commandsRun(test).filter((name) => name === "full")).toHaveLength(
+        1,
+      );
+    },
+  );
+
+  it.each([true, false])(
+    "settles a move a restart cut short (it happened: %s)",
+    async (happened) => {
+      const test = await setup({
+        prepareStore: async (store) => {
+          await store.create({
+            ...REQUEST,
+            id: "abcdefabcdef",
+            projectId: "task-abcdefabcdef",
+            branch: "agentlink/fix-abcdefabcdef",
+            workspace: "/srv/projects/.tasks/abcdefabcdef/demo",
+            state: "validating",
+            attempts: 1,
+            sessionId: "s0",
+            baseCommit: "base0",
+            headCommit: "c1",
+            baseUpdate: { baseCommit: "base1", headCommit: "r1" },
+            evidence: [],
+            effects: [],
+            createdAt: 1,
+            updatedAt: 1,
+          });
+        },
+      });
+      test.existing.add("abcdefabcdef");
+      test.workspaces.contains.mockResolvedValue(happened);
+      await test.runner.resume("abcdefabcdef");
+      await test.waitForTurns(1);
+      // By the base: the commits on it may have been edited since.
+      expect(test.workspaces.contains).toHaveBeenCalledWith(
+        expect.anything(),
+        "base1",
+      );
+      expect(test.store.get("abcdefabcdef")?.baseCommit).toBe(
+        happened ? "base1" : "base0",
+      );
+      expect(test.store.get("abcdefabcdef")?.baseUpdate).toBeUndefined();
+    },
+  );
 });
 
 describe("automatic pull request follow-ups", () => {

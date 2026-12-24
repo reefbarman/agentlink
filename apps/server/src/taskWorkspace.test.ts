@@ -599,6 +599,157 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
     });
   });
 
+  it("copies the work onto a newer base without touching the branch until told", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const prepared = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(path.join(prepared.workspace, "fix.txt"), "fix\n");
+    run(prepared.workspace, "add", "fix.txt");
+    run(prepared.workspace, "commit", "-q", "-m", "fix: it");
+    const headCommit = run(prepared.workspace, "rev-parse", "HEAD");
+    const task = { ...prepared, headCommit };
+    expect(await workspaces.rebase(task)).toBeUndefined();
+
+    await fs.writeFile(path.join(source, "ci.yml"), "new\n");
+    run(source, "add", "ci.yml");
+    run(source, "commit", "-q", "-m", "ci");
+    const latest = run(source, "rev-parse", "main");
+    const rebased = await workspaces.rebase(task);
+    if (!rebased || "conflict" in rebased) throw new Error("not rebased");
+    expect(rebased).toMatchObject({
+      baseCommit: latest,
+      commits: [rebased.headCommit],
+      samePatch: true,
+    });
+    // Nothing moved yet, and no second checkout is left.
+    expect(run(task.workspace, "rev-parse", "HEAD")).toBe(headCommit);
+    expect(run(task.workspace, "worktree", "list").split("\n")).toHaveLength(1);
+    expect(await workspaces.contains(task, rebased.headCommit)).toBe(false);
+
+    await workspaces.moveBranch(task, rebased.headCommit);
+    const updated = { ...task, ...rebased };
+    expect(await workspaces.contains(updated, rebased.headCommit)).toBe(true);
+    expect(await workspaces.inspect(updated)).toMatchObject({
+      branch: task.branch,
+      head: rebased.headCommit,
+      clean: true,
+      commits: rebased.commits,
+    });
+    // The branch is no longer where the record says: refuse to move it.
+    await expect(workspaces.moveBranch(task, headCommit)).rejects.toMatchObject(
+      { code: "clone_moved" },
+    );
+  });
+
+  it("reports a conflict with the newer base and leaves the clone alone", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(path.join(task.workspace, "README.md"), "mine\n");
+    run(task.workspace, "commit", "-qam", "fix: mine");
+    const head = run(task.workspace, "rev-parse", "HEAD");
+    await fs.writeFile(path.join(source, "README.md"), "theirs\n");
+    run(source, "commit", "-qam", "theirs");
+    expect(await workspaces.rebase(task)).toMatchObject({
+      conflict: expect.stringContaining("README.md"),
+    });
+    expect(await workspaces.inspect(task)).toMatchObject({
+      branch: task.branch,
+      head,
+      clean: true,
+    });
+    expect(run(task.workspace, "worktree", "list").split("\n")).toHaveLength(1);
+  });
+
+  it("notices when the newer base changed what surrounds the change", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    const lines = (...changed: [number, string][]) => {
+      const all = Array.from({ length: 12 }, (_, index) => `line ${index}`);
+      for (const [index, text] of changed) all[index] = text;
+      return `${all.join("\n")}\n`;
+    };
+    await fs.writeFile(path.join(source, "list.txt"), lines());
+    run(source, "add", "list.txt");
+    run(source, "commit", "-q", "-m", "list");
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(
+      path.join(task.workspace, "list.txt"),
+      lines([6, "mine"]),
+    );
+    run(task.workspace, "commit", "-qam", "fix: mine");
+    await fs.writeFile(path.join(source, "list.txt"), lines([3, "theirs"]));
+    run(source, "commit", "-qam", "theirs");
+    expect(await workspaces.rebase(task)).toMatchObject({ samePatch: false });
+  });
+
+  it("keeps a clone named like its own scratch folder, and notices a moved heading", async () => {
+    const { source, tasksRoot, workspaces, taskFor, run } = await setup();
+    const code = (name: string, value: string) =>
+      `function ${name}() {\n  a();\n  b();\n  c();\n  d();\n  ${value}\n}\n`;
+    await fs.writeFile(path.join(source, "code.js"), code("first", "old();"));
+    run(source, "add", "code.js");
+    run(source, "commit", "-q", "-m", "code");
+    const base = taskFor("aaaaaaaaaaaa", {
+      workspace: path.join(tasksRoot, "aaaaaaaaaaaa", "base-update"),
+    });
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(
+      path.join(task.workspace, "code.js"),
+      code("first", "mine();"),
+    );
+    run(task.workspace, "commit", "-qam", "fix: mine");
+    const head = run(task.workspace, "rev-parse", "HEAD");
+    await fs.writeFile(path.join(source, "code.js"), code("other", "old();"));
+    run(source, "commit", "-qam", "rename");
+    expect(await workspaces.rebase(task)).toMatchObject({ samePatch: false });
+    expect(run(task.workspace, "rev-parse", "HEAD")).toBe(head);
+    expect(await fs.readdir(path.dirname(task.workspace))).toEqual([
+      "base-update",
+    ]);
+  });
+
+  it("reads the task branch whatever is checked out, and fails when git does", async () => {
+    const { workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    run(task.workspace, "checkout", "-q", "-b", "elsewhere");
+    await fs.writeFile(path.join(task.workspace, "README.md"), "x\n");
+    run(task.workspace, "commit", "-qam", "elsewhere");
+    const other = run(task.workspace, "rev-parse", "HEAD");
+    expect(await workspaces.contains(task, other)).toBe(false);
+    expect(await workspaces.contains(task, task.baseCommit)).toBe(true);
+    await expect(
+      workspaces.contains(task, "f".repeat(40)),
+    ).rejects.toMatchObject({ code: "workspace_unreadable" });
+  });
+
+  it("stays on its base when the upstream branch is wound back", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    await fs.writeFile(path.join(source, "later.txt"), "later\n");
+    run(source, "add", "later.txt");
+    run(source, "commit", "-q", "-m", "later");
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(path.join(task.workspace, "README.md"), "mine\n");
+    run(task.workspace, "commit", "-qam", "fix: mine");
+    run(source, "reset", "-q", "--hard", "HEAD~1");
+    expect(await workspaces.rebase(task)).toBeUndefined();
+  });
+
+  it("tells checks which commit the task started from", async () => {
+    const { workspaces, taskFor } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    const result = await workspaces.validate(task, [
+      'echo "base=$AGENTLINK_TASK_BASE"',
+    ]);
+    expect(result.commands[0]).toMatchObject({
+      command: 'echo "base=$AGENTLINK_TASK_BASE"',
+      outputTail: expect.stringContaining(`base=${task.baseCommit}`),
+    });
+  });
+
   it("credits the connection's person on every commit", async () => {
     const { workspaces, taskFor, run } = await setup();
     const base = taskFor("aaaaaaaaaaaa");

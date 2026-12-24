@@ -1,6 +1,7 @@
 import {
   referenceFolder,
   type ReviewFinding,
+  type SuggestionAnswer,
   type TaskRun,
 } from "./taskStore.js";
 
@@ -19,6 +20,7 @@ import type { TaskDiff } from "./taskWorkspace.js";
 const MAX_FINDINGS = 50;
 const MAX_REASON_LENGTH = 1_000;
 const MAX_FILE_LENGTH = 300;
+const MAX_NOTE_LENGTH = 500;
 
 export interface ReviewResult {
   readonly verdict: "approve" | "changes_requested";
@@ -69,6 +71,8 @@ export function reviewPrompt(
   task: TaskRun,
   diff: TaskDiff,
   validation: readonly string[] = [],
+  /** The full checks run after this review, not before it. */
+  validationPending = false,
 ): string {
   const owned = (task.followUps ?? []).filter((entry) => !entry.automatic);
   const evidence = task.automaticFollowUp?.evidence;
@@ -97,7 +101,7 @@ export function reviewPrompt(
       : []),
     ...(validation.length > 0
       ? [
-          "The repository owner requires these validation commands to pass, and they pass on this commit. Changes needed to satisfy them are in scope, so do not ask for them to be removed:",
+          `The repository owner requires these validation commands to pass, and ${validationPending ? "the server runs them after your review" : "they pass on this commit"}. Changes needed to satisfy them are in scope, so do not ask for them to be removed:`,
           ...validation.map((command) => `$ ${command}`),
           "",
         ]
@@ -117,7 +121,15 @@ export function reviewPrompt(
       ? ["(The diff was cut short; read the changed files for the rest.)"]
       : []),
     "",
+    ...(task.suggestionAnswers?.length
+      ? [
+          "What the implementer says it did about suggestions from earlier reviews. Check it, and do not repeat one it had good reason to leave:",
+          ...task.suggestionAnswers.map(describeAnswer),
+          "",
+        ]
+      : []),
     "Report only real problems: bugs, missing or wrong behaviour against the objective, broken or missing tests for changed behaviour, and security issues. Mark a finding `blocking` only when the change should not be merged as it is; style preferences are `suggestion`s.",
+    "List every blocking problem now: each round of fixes is slow, so do not stop at the first one or hold any back for a later review. Before you answer, go through every changed file, and follow each new or changed field, option or behaviour to every place that creates, copies, saves, forwards or reads it, including code the diff does not touch.",
     "",
     "End your answer with exactly one fenced JSON block in this form, and nothing after it:",
     "```json",
@@ -186,6 +198,83 @@ function readReview(candidate: string): ReviewResult | undefined {
       : undefined;
   if (!verdict) return undefined;
   return { verdict, findings };
+}
+
+/** One suggestion's fate, as the implementer gave it. */
+export function describeAnswer(answer: SuggestionAnswer): string {
+  const { file, line, reason } = answer.finding;
+  const outcome =
+    answer.fixed === undefined
+      ? "No answer"
+      : answer.fixed
+        ? "Fixed"
+        : "Not done";
+  const where = file ? `${file}${line ? `:${line}` : ""}: ` : "";
+  return `- **${outcome}:** ${where}${reason}${answer.note ? ` (Implementer: ${answer.note})` : ""}`;
+}
+
+/** Asks for an answer to each suggestion, in a form the server can read. */
+export function suggestionLines(
+  suggestions: readonly ReviewFinding[],
+): string[] {
+  return [
+    ...suggestions.map(
+      (finding, index) => `${index + 1}. ${describeFinding(finding).slice(2)}`,
+    ),
+    "",
+    "Judge each suggestion yourself. Fix the ones that are right, small and within the task. Leave the others and say why. End your answer with exactly one fenced JSON block covering every suggestion by its number, and nothing after it:",
+    "```json",
+    '{"suggestions":[{"number":1,"fixed":true,"note":"what you changed"},{"number":2,"fixed":false,"note":"why not"}]}',
+    "```",
+  ];
+}
+
+/** The last fenced block, when it ends the message and holds the answers. */
+function answerBlock(text: string) {
+  const trimmed = text.trimEnd();
+  if (!trimmed.endsWith("```")) return undefined;
+  const start = trimmed.lastIndexOf("```", trimmed.length - 4);
+  if (start < 0) return undefined;
+  const json = trimmed.slice(start + 3, -3).replace(/^json\b/u, "");
+  return json.includes('"suggestions"') ? { start, json } : undefined;
+}
+
+/** The answers at the end of the implementer's message, by suggestion. */
+export function parseSuggestionAnswers(
+  text: string | undefined,
+  review: string,
+  suggestions: readonly ReviewFinding[],
+): SuggestionAnswer[] {
+  const answers = new Map<number, { fixed: boolean; note?: string }>();
+  try {
+    const value = JSON.parse(answerBlock(text ?? "")?.json ?? "") as {
+      suggestions?: unknown;
+    };
+    for (const raw of Array.isArray(value.suggestions)
+      ? (value.suggestions as unknown[])
+      : []) {
+      if (!raw || typeof raw !== "object") continue;
+      const { number, fixed, note } = raw as Record<string, unknown>;
+      if (typeof number !== "number" || typeof fixed !== "boolean") continue;
+      const said =
+        typeof note === "string"
+          ? note.replace(/\s+/gu, " ").trim().slice(0, MAX_NOTE_LENGTH)
+          : "";
+      answers.set(number, { fixed, ...(said ? { note: said } : {}) });
+    }
+  } catch {
+    // Unreadable: each counts as unanswered.
+  }
+  return suggestions.map((finding, index) => ({
+    review,
+    finding,
+    ...answers.get(index + 1),
+  }));
+}
+
+/** A message without the answers the server asked for. */
+export function withoutAnswers(text: string): string {
+  return text.slice(0, answerBlock(text)?.start).trim();
 }
 
 export function describeFinding(finding: ReviewFinding): string {

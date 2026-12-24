@@ -57,9 +57,10 @@ import {
  *   task and open its draft pull request, within the repository's
  *   standing permission
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
- *   (`{ repository, validation?, connectionId?, followUpAccounts?,
- *   followUpReplies?, triageFeedback? }`): each repository's
- *   validation commands, and the GitHub connection its tasks publish with
+ *   (`{ repository, validation?, quickValidation?, connectionId?,
+ *   followUpAccounts?, followUpReplies?, triageFeedback? }`): each
+ *   repository's validation commands, the quicker ones run before each
+ *   review instead, and the GitHub connection its tasks publish with
  *   (`null` revokes the permission), the accounts whose pull request
  *   comments may start an automatic follow-up (`null` turns them off),
  *   whether the Assistant comments there with how each one ended, and
@@ -77,6 +78,7 @@ const EDITOR_ACTIONS = new Set(["open", "take_over", "hand_back"]);
 const REPOSITORY_FIELDS = new Set([
   "repository",
   "validation",
+  "quickValidation",
   "connectionId",
   "followUpAccounts",
   "followUpReplies",
@@ -198,6 +200,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       }
       if (
         body.validation === undefined &&
+        body.quickValidation === undefined &&
         body.connectionId === undefined &&
         body.followUpAccounts === undefined &&
         body.followUpReplies === undefined &&
@@ -209,6 +212,10 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         body.validation === undefined
           ? undefined
           : parseValidationCommands(body.validation);
+      const quickValidation =
+        body.quickValidation === undefined
+          ? undefined
+          : parseValidationCommands(body.quickValidation);
       let accounts =
         body.followUpAccounts === undefined || body.followUpAccounts === null
           ? body.followUpAccounts
@@ -272,8 +279,21 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
             : "triage_needs_publish_and_validation",
         );
       }
+      if (
+        quickValidation?.length &&
+        !(validation ?? saved?.validation)?.length
+      ) {
+        throw new HttpError(409, "quick_validation_needs_validation");
+      }
       if (validation !== undefined) {
         saved = await repositories.set(body.repository, validation, now());
+      }
+      if (quickValidation !== undefined) {
+        saved = await repositories.setQuickValidation(
+          body.repository,
+          quickValidation,
+          now(),
+        );
       }
       if (connectionId !== undefined) {
         saved = await repositories.setPublish(

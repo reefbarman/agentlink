@@ -87,6 +87,7 @@ describe("review prompt", () => {
     expect(prompt).toContain("+b");
     expect(prompt).toContain("Do not edit files");
     expect(prompt).toContain("The diff was cut short");
+    expect(prompt).toContain("List every blocking problem now");
     expect(prompt).not.toContain("validation commands");
   });
 

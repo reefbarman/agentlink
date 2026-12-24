@@ -85,6 +85,24 @@ describe("openRepositorySettings", () => {
     expect((await openRepositorySettings({ file })).list()).toEqual([]);
   });
 
+  it("keeps quick checks only beside validation commands", async () => {
+    const file = await settingsFile();
+    const url = "https://github.com/octocat/hello-world";
+    const store = await openRepositorySettings({ file });
+    await expect(
+      store.setQuickValidation(url, ["npm run lint"], 1),
+    ).rejects.toThrow("quick_validation_needs_validation");
+    await store.set(url, ["npm test"], 2);
+    await store.setQuickValidation(url, ["npm run lint"], 3);
+    // Other changes keep them.
+    await store.set(url, ["npm run test:all"], 4);
+    await store.setPublish(url, "c1", 5);
+    const reopened = await openRepositorySettings({ file });
+    expect(reopened.get(url)?.quickValidation).toEqual(["npm run lint"]);
+    await reopened.set(url, [], 6);
+    expect(reopened.get(url)?.quickValidation).toBeUndefined();
+  });
+
   it("refuses to start over an unreadable settings file", async () => {
     const file = await settingsFile();
     await fs.mkdir(path.dirname(file), { recursive: true });

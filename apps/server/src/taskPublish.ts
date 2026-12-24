@@ -1,7 +1,7 @@
 import { parseGitHubRepository } from "./githubApi.js";
 import type { GitHubConnection } from "./githubConnections.js";
 import { quiet } from "./pullReplies.js";
-import { describeFinding } from "./taskReview.js";
+import { describeAnswer, describeFinding } from "./taskReview.js";
 import type { PublishPermission } from "./taskRepositories.js";
 import { evidenceFor, type TaskRun } from "./taskStore.js";
 
@@ -167,15 +167,35 @@ export function pullRequestBody(
   }
   lines.push("", "### Review", "");
   const review = evidence.review;
+  const answers = task.suggestionAnswers ?? [];
   if (!review) {
     lines.push("Not reviewed: published without a review by the owner.");
   } else {
     lines.push(
       `${review.verdict === "approve" ? "Approved" : "Changes requested"} by \`${review.model}\`${task.fixRounds ? ` after ${task.fixRounds} fix round${task.fixRounds === 1 ? "" : "s"}` : ""}.`,
     );
-    if (review.findings.length > 0) {
-      lines.push("", ...review.findings.map(describeFinding));
+    // Answered ones are below, when the answer changed nothing.
+    const open = review.findings.filter(
+      (finding) =>
+        finding.severity === "blocking" ||
+        !answers.some((answer) => answer.review === review.sessionId),
+    );
+    if (open.length > 0) {
+      lines.push(
+        "",
+        "Not acted on, for you to judge:",
+        "",
+        ...open.map(describeFinding),
+      );
     }
+  }
+  if (answers.length > 0) {
+    lines.push(
+      "",
+      "The implementer's answers to the reviewer's suggestions:",
+      "",
+      ...answers.map((answer) => quiet(describeAnswer(answer))),
+    );
   }
   lines.push(
     "",

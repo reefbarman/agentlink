@@ -105,6 +105,60 @@ Opened by AgentLink Assistant for task \`cc50b5a79ea3\` at \`${HEAD.slice(0, 12)
     expect(body).not.toContain("Why it matters");
   });
 
+  it("keeps the answers when the final commit was not reviewed", () => {
+    const body = pullRequestBody(
+      {
+        ...task,
+        evidence: [],
+        suggestionAnswers: [
+          {
+            review: "r0",
+            finding: { severity: "suggestion", reason: "Name it." },
+            fixed: true,
+          },
+        ],
+      },
+      [MESSAGE],
+    );
+    expect(body).toContain("Not reviewed");
+    expect(body).toContain("- **Fixed:** Name it.");
+  });
+
+  it("says what became of each suggestion", () => {
+    const finding = { severity: "suggestion" as const, file: "a.ts", line: 3 };
+    const body = pullRequestBody(
+      {
+        ...task,
+        suggestionAnswers: [
+          {
+            review: "r0",
+            finding: { ...finding, reason: "Name it." },
+            fixed: true,
+            note: "Named, thanks @someone",
+          },
+          {
+            review: "r0",
+            finding: { ...finding, reason: "Rewrite it." },
+            fixed: false,
+            note: "Out of scope",
+          },
+        ],
+        evidence: task.evidence.map((entry) =>
+          entry.kind === "review"
+            ? { ...entry, findings: [{ ...finding, reason: "New one." }] }
+            : entry,
+        ),
+      },
+      [MESSAGE],
+    );
+    expect(body).toContain(
+      "- **Fixed:** a.ts:3: Name it. (Implementer: Named, thanks @\u200bsomeone)\n- **Not done:** a.ts:3: Rewrite it. (Implementer: Out of scope)",
+    );
+    expect(body).toContain(
+      "Not acted on, for you to judge:\n\n- [suggestion] a.ts:3: New one.",
+    );
+  });
+
   it("never falls back to the instructions without a message", () => {
     expect(pullRequestTitle(task, [""])).toBe("AgentLink task cc50b5a79ea3");
     expect(pullRequestTitle(task, ["", "test: cover -n"])).toBe(

@@ -49,12 +49,16 @@ import {
   REVIEW_RETRY_PROMPT,
   describeFinding,
   parseReview,
+  parseSuggestionAnswers,
   reviewPrompt,
+  suggestionLines,
   taskLayout,
+  withoutAnswers,
 } from "./taskReview.js";
 import {
   MAX_FOLLOW_UP_LENGTH,
   MAX_FOLLOW_UPS,
+  MAX_SUGGESTION_ANSWERS,
   TASK_ID_PATTERN,
   TaskInputError,
   evidenceFor,
@@ -64,6 +68,7 @@ import {
   newTaskId,
   taskBranchName,
   type ReviewFinding,
+  type SuggestionAnswer,
   type TaskEffectIntent,
   type TaskEvidence,
   type TaskRequest,
@@ -333,6 +338,12 @@ interface LiveTask {
   endTurn: ((outcome: Outcome) => void) | undefined;
   /** Each chat's todo list as its turns last set it, for Auto Continue. */
   readonly todos: Map<string, TodoItem[]>;
+  /** Its commits moved onto a newer base, and the chat was not told yet. */
+  baseMoved: boolean;
+  /** Such a move changed the change itself, not only what it is based on. */
+  patchChanged: boolean;
+  /** An approved commit's suggestions get one turn a run, not one a review. */
+  suggestionTurnUsed: boolean;
   done: Promise<void> | undefined;
 }
 
@@ -388,6 +399,22 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     changed(entry.task);
   };
 
+  /** Like `save`, but throws, changing nothing, unless it is on disk. */
+  const saveFirst = async (entry: LiveTask, patch: Partial<TaskRun>) => {
+    const before = entry.task;
+    entry.task = { ...before, ...patch, updatedAt: now() };
+    try {
+      await store.save(entry.task);
+    } catch (error) {
+      const undone = Object.fromEntries(
+        Object.keys(patch).map((key) => [key, before[key as keyof TaskRun]]),
+      );
+      entry.task = { ...entry.task, ...undone };
+      throw error;
+    }
+    changed(entry.task);
+  };
+
   const addEvidence = (entry: LiveTask, evidence: TaskEvidence) =>
     save(entry, { evidence: [...entry.task.evidence, evidence] });
 
@@ -436,6 +463,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       controller,
       auth: taskAuth(task.id, options.ownerId() ?? "", controller),
       todos: new Map(),
+      baseMoved: false,
+      patchChanged: false,
+      suggestionTurnUsed: false,
       stopping: undefined,
       activeSessionId: undefined,
       implementer: undefined,
@@ -688,6 +718,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   const review = async (
     entry: LiveTask,
     commit: string,
+    validationPending: boolean,
   ): Promise<ReviewEvidence | Outcome> => {
     const model = options.reviewModel(
       entry.implementer ??
@@ -729,7 +760,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     let outcome = await runTurn(
       entry,
       sessionId,
-      reviewPrompt(entry.task, diff, validation),
+      reviewPrompt(entry.task, diff, validation, validationPending),
       "review",
     );
     if (outcome.state !== "implementing") return unavailable(outcome);
@@ -757,28 +788,95 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     };
   };
 
-  /** Implement, check, validate, review, fix: until ready or stuck. */
+  /**
+   * Implement, check, validate, review, fix: until ready or stuck.
+   * `checkOnly` never writes to the chat: problems end it instead.
+   */
   const work = async (
     entry: LiveTask,
     sessionId: string,
     firstPrompt: string | undefined,
+    checkOnly = false,
   ): Promise<Outcome> => {
+    let fixRoundLimit = checkOnly ? 0 : maxFixRounds;
+    const followUpLimit = checkOnly ? 0 : maxFollowUps;
     let prompt = firstPrompt;
     let followUps = 0;
     let fixRounds = 0;
     let answer: string | undefined;
-    await save(entry, { fixRounds: 0 });
+    /** Suggestions the chat was asked about, and what it said. */
+    let asked:
+      | {
+          readonly review: string;
+          readonly head: string;
+          readonly suggestions: readonly ReviewFinding[];
+          answers?: SuggestionAnswer[];
+        }
+      | undefined;
+    /** The turn is only about an approved commit's suggestions. */
+    let suggestionsOnly = false;
+    /** Keep the chat's answers, given where its turn left the branch. */
+    const recordAnswers = async (head: string) => {
+      if (!asked?.answers) return;
+      // Nothing was committed: whatever it said, nothing is fixed.
+      const changed = head !== asked.head;
+      const answers = asked.answers.map((given) =>
+        given.fixed && !changed ? { ...given, fixed: false } : given,
+      );
+      asked = undefined;
+      await save(entry, {
+        suggestionAnswers: [
+          ...(entry.task.suggestionAnswers ?? []),
+          ...answers,
+        ].slice(-MAX_SUGGESTION_ANSWERS),
+      });
+    };
+    /** The head whose base was last compared with the latest. */
+    let baseCheckedFor: string | undefined;
+    if (!checkOnly) await save(entry, { fixRounds: 0 });
     for (;;) {
       assertNotStopping(entry);
       if (prompt !== undefined) {
-        await save(entry, { state: fixRounds > 0 ? "fixing" : "implementing" });
-        const outcome = await runTurn(entry, sessionId, prompt, "implement");
-        if (outcome.state !== "implementing") return outcome;
-        if (outcome.summary) await save(entry, { summary: outcome.summary });
+        await save(entry, {
+          state: fixRounds > 0 || suggestionsOnly ? "fixing" : "implementing",
+        });
+        const text: string = entry.baseMoved
+          ? `${baseMovedNote(entry.task)}\n\n${prompt}`
+          : prompt;
+        entry.baseMoved = false;
+        const outcome = await runTurn(entry, sessionId, text, "implement");
+        if (outcome.state !== "implementing") {
+          if (!suggestionsOnly || entry.stopping) return outcome;
+          // The commit was already approved. If this optional turn left it
+          // alone, its failure (a usage limit, say) does not matter.
+          const left = await workspaces.inspect(entry.task);
+          if (left.head !== asked?.head || !left.clean) return outcome;
+          log(
+            `Task ${entry.task.id}: the reviewer's suggestions were not looked at: ${outcome.error ?? outcome.state}`,
+          );
+        }
+        if (asked && !asked.answers) {
+          asked.answers = parseSuggestionAnswers(
+            outcome.text,
+            asked.review,
+            asked.suggestions,
+          );
+        }
+        // An answer about suggestions does not say what the task did.
+        const summary =
+          asked && outcome.text
+            ? summarize(withoutAnswers(outcome.text))
+            : outcome.summary;
+        if (summary && !suggestionsOnly) await save(entry, { summary });
+        suggestionsOnly = false;
         answer = outcome.text;
         // The owner wrote in the chat while it worked: that goes first.
         const steering = await takeSteering(entry);
         if (steering !== undefined) {
+          // Before its next turn commits something else.
+          if (asked) {
+            await recordAnswers((await workspaces.inspect(entry.task)).head);
+          }
           prompt = steering;
           continue;
         }
@@ -798,7 +896,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           await save(entry, { triage: { ...entry.task.triage!, verdict } });
           return { state: "cancelled", error: "triage_no_change" };
         }
-        if (followUps >= maxFollowUps) {
+        if (followUps >= followUpLimit) {
           return {
             state: "failed",
             error: problem,
@@ -810,6 +908,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         continue;
       }
       const head = inspection.head;
+      await recordAnswers(head);
       if (!evidenceFor(entry.task, head).implementation) {
         await addEvidence(entry, {
           kind: "implementation",
@@ -818,67 +917,272 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         });
       }
 
-      const commands =
-        options.repositories?.get(entry.task.repository)?.validation ?? [];
-      if (commands.length > 0) {
-        let validation = evidenceFor(entry.task, head).validation;
-        if (
-          !validation ||
-          !sameCommands(validation, commands) ||
+      const settings = options.repositories?.get(entry.task.repository);
+      const commands = settings?.validation ?? [];
+      const quick =
+        commands.length > 0 ? (settings?.quickValidation ?? []) : [];
+      /** The full checks' result for this commit, if it still counts. */
+      const recorded = () => {
+        const validation = evidenceFor(entry.task, head).validation;
+        return validation &&
+          sameCommands(validation, commands) &&
           // About the setup, not the commit: it may be put right by now.
-          setupProblem(validation)
-        ) {
-          await save(entry, { state: "validating" });
-          const run = await workspaces.validate(entry.task, commands);
-          assertNotStopping(entry);
-          validation = { kind: "validation", commit: head, at: now(), ...run };
-          await addEvidence(entry, validation);
-        }
-        if (!validation.passed) {
-          // The check itself cannot run here: no change to the code fixes
-          // that, so it is not worth a fix round.
-          const setup = setupProblem(validation);
-          if (setup) return { state: "failed", ...setup };
-          if (fixRounds >= maxFixRounds) {
-            return {
+          !setupProblem(validation)
+          ? validation
+          : undefined;
+      };
+      /** What to do about failed checks; undefined when they passed. */
+      const failedChecks = (
+        validation: ValidationEvidence,
+      ): Outcome | { readonly fix: string } | undefined => {
+        if (validation.passed) return undefined;
+        // The check itself cannot run here: no change to the code fixes
+        // that, so it is not worth a fix round.
+        const setup = setupProblem(validation);
+        if (setup) return { state: "failed", ...setup };
+        return fixRounds >= fixRoundLimit
+          ? {
               state: "failed",
               error: "validation_failed",
               errorDetail: describeValidation(validation).slice(0, 2_000),
-            };
+            }
+          : { fix: validationFixPrompt(entry.task, validation) };
+      };
+      const check = async (checks: readonly string[]) => {
+        await save(entry, { state: "validating" });
+        const run = await workspaces.validate(entry.task, checks);
+        assertNotStopping(entry);
+        return {
+          kind: "validation",
+          commit: head,
+          at: now(),
+          ...run,
+        } satisfies ValidationEvidence;
+      };
+      /** Send a problem back to the chat, using a fix round. */
+      const sendBack = async (text: string) => {
+        fixRounds += 1;
+        await save(entry, { fixRounds });
+        prompt = text;
+      };
+      /**
+       * All of the validation commands, on the latest base. `restart` when
+       * the task's commits were moved onto it: the head is another commit.
+       */
+      const fullChecks = async (): Promise<
+        ReturnType<typeof failedChecks> | "restart"
+      > => {
+        let validation = recorded();
+        if (!validation) {
+          if (baseCheckedFor !== head) {
+            baseCheckedFor = head;
+            await save(entry, { state: "validating" });
+            if (await updateBase(entry)) {
+              baseCheckedFor = entry.task.headCommit;
+              return "restart";
+            }
           }
-          fixRounds += 1;
-          await save(entry, { fixRounds });
-          prompt = validationFixPrompt(entry.task, validation);
-          continue;
+          validation = await check(commands);
+          await addEvidence(entry, validation);
         }
-      }
+        return failedChecks(validation);
+      };
 
       let reviewed = evidenceFor(entry.task, head).review;
+      if (commands.length > 0 && (quick.length === 0 || recorded())) {
+        const result = await fullChecks();
+        if (result === "restart") {
+          prompt = undefined;
+          continue;
+        }
+        if (result && "fix" in result) {
+          await sendBack(result.fix);
+          continue;
+        }
+        if (result) return result;
+      } else if (quick.length > 0 && !reviewed) {
+        // Not evidence: only the full checks let a commit be published.
+        const result = failedChecks(await check(quick));
+        if (result && "fix" in result) {
+          await sendBack(result.fix);
+          continue;
+        }
+        if (result) return result;
+      }
+
       if (!reviewed) {
         await save(entry, { state: "reviewing" });
-        const result = await review(entry, head);
+        const result = await review(
+          entry,
+          head,
+          commands.length > 0 && !recorded(),
+        );
         assertNotStopping(entry);
-        if (!("kind" in result)) return result;
+        if (!("kind" in result)) {
+          // The owner may still publish it unreviewed, but not unchecked.
+          if (commands.length === 0 || recorded()) return result;
+          const checked = await fullChecks();
+          if (checked === "restart") {
+            prompt = undefined;
+            continue;
+          }
+          if (checked && "fix" in checked) {
+            await sendBack(checked.fix);
+            continue;
+          }
+          return checked ?? result;
+        }
         reviewed = result;
         await addEvidence(entry, reviewed);
       }
       const blocking = reviewed.findings.filter(
         (finding) => finding.severity === "blocking",
       );
-      if (blocking.length > 0 && fixRounds < maxFixRounds) {
-        fixRounds += 1;
-        await save(entry, { fixRounds });
-        prompt = reviewFixPrompt(entry.task, blocking, commands);
+      const { sessionId: reviewId } = reviewed;
+      const suggestions = entry.task.suggestionAnswers?.some(
+        (given) => given.review === reviewId,
+      )
+        ? []
+        : reviewed.findings.filter(
+            (finding) => finding.severity === "suggestion",
+          );
+      if (blocking.length > 0 && fixRounds < fixRoundLimit) {
+        if (suggestions.length > 0) {
+          asked = { review: reviewed.sessionId, head, suggestions };
+        }
+        await sendBack(
+          reviewFixPrompt(entry.task, blocking, suggestions, commands),
+        );
         continue;
       }
       // Written while it validated or was reviewed: not ready yet.
-      const steering = await takeSteering(entry);
+      const suggestionTurn =
+        blocking.length === 0 &&
+        suggestions.length > 0 &&
+        !checkOnly &&
+        !entry.suggestionTurnUsed;
+      let steering = checkOnly ? undefined : await takeSteering(entry);
+      if (steering === undefined && suggestionTurn) {
+        entry.suggestionTurnUsed = true;
+        suggestionsOnly = true;
+        // It was approved: breaking something here must not fail the task
+        // for having no round left to fix it.
+        fixRoundLimit += 1;
+        asked = { review: reviewId, head, suggestions };
+        prompt = suggestionPrompt(entry.task, suggestions, commands);
+        continue;
+      }
+      if (steering === undefined && commands.length > 0 && !recorded()) {
+        const result = await fullChecks();
+        if (result === "restart") {
+          prompt = undefined;
+          continue;
+        }
+        if (result && "fix" in result) {
+          await sendBack(result.fix);
+          continue;
+        }
+        if (result) return result;
+        steering = checkOnly ? undefined : await takeSteering(entry);
+      }
       if (steering !== undefined) {
         prompt = steering;
         continue;
       }
       return { state: "ready", openFindings: blocking.length };
     }
+  };
+
+  /**
+   * Move an unpublished task's commits onto the latest base branch, so the
+   * full checks and the pull request are about today's code. GitHub also
+   * refuses a branch older than a change to the workflow files. The review
+   * carries over when the change itself is the same. False when nothing
+   * moved: up to date, or the commits do not apply (the pull request then
+   * shows the conflict).
+   */
+  const updateBase = async (entry: LiveTask): Promise<boolean> => {
+    const { task } = entry;
+    const branch = task.resolvedBaseBranch;
+    // This refusal says that the branch is not on GitHub, whatever happened
+    // to earlier pushes. No other failure does.
+    const lastPush = task.effects
+      .filter((effect) => effect.kind === "push")
+      .at(-1);
+    if (
+      !options.publisher ||
+      !publishTarget(task).permission ||
+      !task.baseCommit ||
+      !branch ||
+      branch === "HEAD" ||
+      // Its branch is, or may be, on GitHub: that is never rewritten.
+      task.publishedCommit ||
+      task.pullRequest ||
+      (lastPush &&
+        !(
+          lastPush.status === "failed" &&
+          lastPush.error === WORKFLOW_PERMISSION_ERROR
+        ))
+    ) {
+      return false;
+    }
+    let rebased;
+    try {
+      const connection = await fetchConnection(task, task.repository);
+      rebased = await workspaces.rebase(
+        task,
+        connection
+          ? {
+              snapshot: publisherSnapshot(
+                connection.id,
+                task.repository,
+                branch,
+              ),
+            }
+          : {},
+      );
+    } catch (error) {
+      log(
+        `Task ${task.id}: could not update from ${branch}: ${describe(error)}`,
+      );
+      return false;
+    }
+    assertNotStopping(entry);
+    if (!rebased) return false;
+    if ("conflict" in rebased) {
+      log(
+        `Task ${task.id}: its commits do not apply to the latest ${branch}: ${rebased.conflict}`,
+      );
+      return false;
+    }
+    const { baseCommit, headCommit, commits, samePatch } = rebased;
+    try {
+      // Without this on disk, a restart could not tell the base.
+      await saveFirst(entry, { baseUpdate: { baseCommit, headCommit } });
+    } catch (error) {
+      log(
+        `Task ${task.id}: not moved onto ${branch}, as that could not be recorded: ${describe(error)}`,
+      );
+      return false;
+    }
+    assertNotStopping(entry);
+    await workspaces.moveBranch(task, headCommit);
+    entry.baseMoved = true;
+    entry.patchChanged ||= !samePatch;
+    const { review: reviewed } = evidenceFor(task, task.headCommit);
+    await save(entry, {
+      baseCommit,
+      headCommit,
+      commits,
+      baseUpdate: undefined,
+      evidence: [
+        ...entry.task.evidence,
+        { kind: "implementation", commit: headCommit, at: now() },
+        ...(reviewed && samePatch ? [{ ...reviewed, commit: headCommit }] : []),
+      ],
+    });
+    log(`Task ${task.id}: moved onto ${branch} at ${baseCommit.slice(0, 12)}`);
+    return true;
   };
 
   /** The owner's message waiting for the chat, as its next prompt. */
@@ -1163,23 +1467,26 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       status: "intended",
       at: now(),
     };
-    await save(entry, {
-      state: "publishing",
-      connectionId: permission!.connectionId,
-      effects: [...task.effects, intent],
-    });
+    let sent = false;
     try {
+      // On disk first: a branch that may be on GitHub is never rewritten.
+      await saveFirst(entry, {
+        state: "publishing",
+        connectionId: permission!.connectionId,
+        effects: [...task.effects, intent],
+      });
       const messages = await workspaces.commitMessages(entry.task);
-      if (unattended) {
-        // Withdrawn meanwhile: nothing has left yet. Await nothing after this.
-        const withdrawn =
-          notAllowed(entry.task) ??
-          publishBlocker(entry.task, {
-            automatic: true,
-            allowUnreviewed: false,
-          })?.code;
-        if (withdrawn) throw new HttpError(409, withdrawn);
-      }
+      // Stopped or withdrawn meanwhile: nothing has left yet. Await nothing
+      // after this.
+      assertNotStopping(entry);
+      const withdrawn =
+        notAllowed(entry.task) ??
+        publishBlocker(entry.task, {
+          automatic: unattended,
+          allowUnreviewed: !unattended && entry.allowUnreviewed,
+        })?.code;
+      if (withdrawn) throw new HttpError(409, withdrawn);
+      sent = true;
       const result = await options.publisher!.publish({
         connectionId: connection!.id,
         repository: task.repository,
@@ -1223,7 +1530,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       const code =
         error instanceof PublisherRequestError ? error.code : errorCode(error);
       await save(entry, {
-        effects: updateEffect(entry, intent, { status: "failed", error: code }),
+        effects: sent
+          ? updateEffect(entry, intent, { status: "failed", error: code })
+          : entry.task.effects.filter((effect) => effect !== intent),
       });
       return stay(
         code,
@@ -1232,12 +1541,64 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     }
   };
 
+  /** A finished task may be published without waiting for the owner. */
+  const publishesItself = (task: TaskRun) =>
+    (!task.manualPublishOnly ||
+      task.automaticFollowUp?.running === true ||
+      mayOpenTriagePull(task)) &&
+    options.publisher !== undefined &&
+    publishTarget(task).permission !== undefined &&
+    !publishBlocker(task, { automatic: true, allowUnreviewed: false });
+
+  /**
+   * Publish; when GitHub refuses the branch because the base's workflow files
+   * changed since it was made, move it onto the latest base, check it again
+   * and publish once more. Asked only to publish, it changes no code: what
+   * the checks or a new review find is for the owner.
+   */
+  const publishUpdated = async (entry: LiveTask): Promise<Outcome> => {
+    const refused = await publishTask(entry);
+    const { sessionId } = entry.task;
+    if (
+      refused.error !== WORKFLOW_PERMISSION_ERROR ||
+      !sessionId ||
+      entry.stopping
+    ) {
+      return refused;
+    }
+    const reviewOf = (task: TaskRun) =>
+      evidenceFor(task, task.headCommit).review?.sessionId;
+    const accepted = reviewOf(entry.task);
+    entry.patchChanged = false;
+    await save(entry, { state: "validating" });
+    if (!(await updateBase(entry))) return refused;
+    await options.projects.open(entry.task);
+    const publishOnly = entry.mode === "publish";
+    const checked = await work(entry, sessionId, undefined, publishOnly);
+    if (entry.stopping) return checked;
+    if (!publishOnly) {
+      return checked.state === "ready" && publishesItself(entry.task)
+        ? publishTask(entry)
+        : checked;
+    }
+    // The owner's go-ahead covers the change and the findings they saw;
+    // triage's permission covers whatever a review approves.
+    const covered = entry.triagePublish
+      ? checked.state === "ready" && !checked.openFindings
+      : !entry.patchChanged &&
+        (checked.state === "ready"
+          ? !checked.openFindings ||
+            (accepted !== undefined && reviewOf(entry.task) === accepted)
+          : checked.state === "blocked_review" && entry.allowUnreviewed);
+    return covered ? publishTask(entry) : checked;
+  };
+
   const execute = async (entry: LiveTask): Promise<void> => {
     let final: Outcome;
     try {
       // Publishing acts through the publisher, not through a chat.
       if (entry.mode === "publish") {
-        final = await publishTask(entry);
+        final = await publishUpdated(entry);
         return await finish(entry, final);
       }
       if (!options.ownerId()) throw new HttpError(409, "owner_missing");
@@ -1316,6 +1677,20 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         await save(entry, { ...prepared, headCommit: prepared.baseCommit });
       }
       assertNotStopping(entry);
+      const { baseUpdate } = entry.task;
+      if (baseUpdate) {
+        // Cut short while its branch was being moved: did it happen? By the
+        // base, as the commits on it may have been edited since.
+        const moved = await workspaces.contains(
+          entry.task,
+          baseUpdate.baseCommit,
+        );
+        entry.baseMoved ||= moved;
+        await save(entry, {
+          ...(moved ? { baseCommit: baseUpdate.baseCommit } : {}),
+          baseUpdate: undefined,
+        });
+      }
       await options.projects.open(entry.task);
       await save(entry, { state: "implementing" });
 
@@ -1361,17 +1736,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (
         final.state === "ready" &&
         !entry.stopping &&
-        (!entry.task.manualPublishOnly ||
-          automatic ||
-          mayOpenTriagePull(entry.task)) &&
-        options.publisher &&
-        publishTarget(entry.task).permission &&
-        !publishBlocker(entry.task, {
-          automatic: true,
-          allowUnreviewed: false,
-        })
+        publishesItself(entry.task)
       ) {
-        final = await publishTask(entry);
+        final = await publishUpdated(entry);
       }
     } catch (error) {
       final = entry.stopping
@@ -2036,6 +2403,9 @@ function sameCommands(
     : ran.every((command, index) => command === commands[index]);
 }
 
+/** The publisher's code for a branch GitHub refuses over workflow files. */
+const WORKFLOW_PERMISSION_ERROR = "workflow_permission";
+
 /** Shell exit status for a command that is not installed. */
 const COMMAND_NOT_FOUND_EXIT = 127;
 
@@ -2205,9 +2575,14 @@ function validationFixPrompt(
   ].join("\n");
 }
 
+function baseMovedNote(task: TaskRun): string {
+  return `Since your last message the server moved your commits onto the latest ${task.resolvedBaseBranch ?? "base branch"} (${task.baseCommit?.slice(0, 12) ?? "unknown"}), so their IDs and the files around them have changed. Look at the code again before you edit it.`;
+}
+
 function reviewFixPrompt(
   task: TaskRun,
   findings: readonly ReviewFinding[],
+  suggestions: readonly ReviewFinding[],
   validation: readonly string[],
 ): string {
   return [
@@ -2215,15 +2590,42 @@ function reviewFixPrompt(
     "",
     ...findings.map(describeFinding),
     "",
-    ...(validation.length > 0
+    ...requiredChecks(validation),
+    `Fix each one, or if you are sure a finding is wrong, explain why in your summary. Commit the fixes on ${task.branch}, leave no uncommitted or untracked files, and end with a short summary.`,
+    ...(suggestions.length > 0
       ? [
-          "The repository owner's validation commands must keep passing, and they take precedence over a finding that conflicts with them:",
-          ...validation.map((command) => `$ ${command}`),
           "",
+          "The reviewer also made suggestions, which do not block it:",
+          "",
+          ...suggestionLines(suggestions),
         ]
       : []),
-    `Fix each one, or if you are sure a finding is wrong, explain why in your summary. Commit the fixes on ${task.branch}, leave no uncommitted or untracked files, and end with a short summary.`,
   ].join("\n");
+}
+
+/** An approved commit's suggestions, for the chat to act on or decline. */
+function suggestionPrompt(
+  task: TaskRun,
+  suggestions: readonly ReviewFinding[],
+  validation: readonly string[],
+): string {
+  return [
+    "A reviewer on another model approved your commit and made suggestions.",
+    `Commit any change on ${task.branch} and leave no uncommitted or untracked files. A new commit is checked and reviewed again, so change nothing if none is worth it.`,
+    "",
+    ...requiredChecks(validation),
+    ...suggestionLines(suggestions),
+  ].join("\n");
+}
+
+function requiredChecks(validation: readonly string[]): string[] {
+  return validation.length > 0
+    ? [
+        "The repository owner's validation commands must keep passing, and they take precedence over a finding that conflicts with them:",
+        ...validation.map((command) => `$ ${command}`),
+        "",
+      ]
+    : [];
 }
 
 function followUpPrompt(

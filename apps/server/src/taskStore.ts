@@ -11,6 +11,7 @@ import { writeFileAtomic } from "./atomicFile.js";
 import {
   ACTIVE_TASK_STATES,
   RESUMABLE_TASK_STATES,
+  type ReviewFinding,
   type TaskCurrentEvidence,
   type TaskEvidence,
   type TaskState,
@@ -44,6 +45,19 @@ export type {
   TaskState,
   ValidationCommandResult,
 } from "../../../src/shared/assistantTasks.js";
+
+/** The implementer's answer to one suggestion from a review. */
+export interface SuggestionAnswer {
+  /** The review chat that made it. */
+  readonly review: string;
+  readonly finding: ReviewFinding;
+  /** Undefined when it did not say. */
+  readonly fixed?: boolean;
+  readonly note?: string;
+}
+
+/** Suggestion answers a task keeps. */
+export const MAX_SUGGESTION_ANSWERS = 50;
 
 export interface TaskRequest {
   /** `https://` clone URL, without credentials. */
@@ -126,12 +140,22 @@ export interface TaskRun extends TaskRequest {
   readonly state: TaskState;
   /** Set once the workspace is cloned and on the task branch. */
   readonly baseCommit?: string;
+  /**
+   * The base and head the task branch is being moved to, recorded first so a
+   * restart can tell whether the move happened.
+   */
+  readonly baseUpdate?: {
+    readonly baseCommit: string;
+    readonly headCommit: string;
+  };
   /** The branch the clone started from, once known. */
   readonly resolvedBaseBranch?: string;
   /** Implementation turns started, including follow-ups. */
   readonly attempts: number;
   /** Rounds spent fixing failed validation or review findings. */
   readonly fixRounds?: number;
+  /** What the chat did about the reviews' suggestions, oldest first. */
+  readonly suggestionAnswers?: readonly SuggestionAnswer[];
   /** Blocking review findings still open when the task became ready. */
   readonly openFindings?: number;
   /** The implementation chat. */

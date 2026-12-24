@@ -396,6 +396,24 @@ describe("task routes", () => {
       repository: "https://github.com/reefbarman/demo",
       validation: ["npm test"],
     });
+    const quick = (quickValidation: unknown, repository = "demo") =>
+      test.call("PUT", "/api/tasks/repositories", {
+        repository: `https://github.com/reefbarman/${repository}`,
+        quickValidation,
+      });
+    await expect(quick(["npm run lint"])).resolves.toMatchObject({
+      body: {
+        repository: {
+          validation: ["npm test"],
+          quickValidation: ["npm run lint"],
+        },
+      },
+    });
+    await expect(quick(["npm run lint"], "other")).resolves.toMatchObject({
+      status: 409,
+      body: { error: "quick_validation_needs_validation" },
+    });
+    await expect(quick([])).resolves.toMatchObject({ status: 200 });
     // Granting keeps the validation commands, and the reverse.
     await expect(
       test.call("PUT", "/api/tasks/repositories", {
