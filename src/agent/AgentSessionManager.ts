@@ -102,7 +102,10 @@ import {
   createCommandReviewTurnCircuit,
   createRetainedCommandReviewDenials,
 } from "../approvals/commandApprovalReview.js";
-import { backgroundPrTargets } from "../approvals/backgroundPrRead.js";
+import {
+  backgroundPrTargets,
+  backgroundPrViewFields,
+} from "../approvals/backgroundPrRead.js";
 import { isCommandEligibleForReadOnlyExecution } from "../approvals/commandTierClassifier.js";
 import {
   createGuardianDenialCircuit,
@@ -13224,10 +13227,17 @@ export class AgentSessionManager {
       preparedTurn,
     );
 
+    const liveTargets = [...targets].filter((target) =>
+      bgCtx?.backgroundPrReadParent?.(session.id, target),
+    );
     const childMessage =
-      backgroundPrReadParent &&
-      this.getCommandApprovalPolicy(session.id) === "approve-for-me"
-        ? `${executionMessage}\n\nScoped GitHub reads: for ${[...targets].join(", ")} only, execute_command can request normal native approval for gh pr view N --repo OWNER/REPO [--json FIELDS] or gh pr diff N --repo OWNER/REPO. Pass only command and output filters.`
+      liveTargets.length &&
+      bgCtx?.terminalProvider &&
+      (bgCtx.commandExecutionPolicy ??
+        (bgCtx.mode === "ask" ? "read-only" : undefined)) === "read-only" &&
+      (bgCtx.getCommandApprovalMode?.(session.id)?.commandApprovalPolicy ??
+        bgCtx.getCommandApprovalPolicy?.(session.id)) === "approve-for-me"
+        ? `${executionMessage}\n\nScoped GitHub reads: for ${liveTargets.join(", ")} only, execute_command can request normal native approval for gh pr view N --repo OWNER/REPO [--json FIELDS] or gh pr diff N --repo OWNER/REPO. Pass only command and output filters (no timeout or cwd). FIELDS must be a comma-separated subset without duplicates or spaces: ${backgroundPrViewFields}. Ask the coordinator for other fields such as reviews; one unsupported field blocks the entire command.`
         : executionMessage;
     if (request.images?.length) {
       session.addUserMessage(childMessage, { images: request.images });

@@ -4731,9 +4731,22 @@ describe("AgentSessionManager background agents", () => {
         undefined,
         undefined,
         { maxConcurrent: 3 },
-        { host: { config: configHost } },
+        {
+          host: { config: configHost },
+          terminalProviderForSession: () => ({}) as any,
+        },
       );
-      mgr.setToolContext(toolCtx);
+      const approved = taskClass === "review_code";
+      mgr.setToolContext({
+        ...toolCtx,
+        getCommandApprovalPolicy: () => "approve-for-me",
+        getCommandApprovalMode: () => ({
+          commandApprovalPolicy: approved ? "approve-for-me" : "manual",
+          approvalPolicy: "on-request",
+          approvalReviewer: approved ? "auto-review" : "user",
+          executionPreset: approved ? "workspace-write" : "native-manual",
+        }),
+      });
       const parent = await mgr.createSession("code");
       Object.assign(parent, {
         humanInputRevision: 1,
@@ -4772,6 +4785,15 @@ describe("AgentSessionManager background agents", () => {
       );
       const ctx = createToolRuntime.mock.calls.at(-1)![0];
       expect(ctx.commandExecutionPolicy).toBe("read-only");
+      const child = (mgr as any).sessions.get(sessionId);
+      const prompt = child.addUserMessage.mock.calls[0][0];
+      if (approved) {
+        expect(prompt).toContain("Scoped GitHub reads: for org/repo#1 only");
+        expect(prompt).toContain("statusCheckRollup");
+        expect(prompt).toContain("other fields such as reviews");
+      } else {
+        expect(prompt).not.toContain("Scoped GitHub reads:");
+      }
       const check = (id: string, target: string) =>
         ctx.backgroundPrReadParent?.(id, target) === parent.id;
       expect(check(sessionId, "org/repo#1")).toBe(true);

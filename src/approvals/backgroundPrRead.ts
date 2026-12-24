@@ -30,6 +30,8 @@ const VIEW_FIELDS = new Set([
   "url",
 ]);
 
+export const backgroundPrViewFields = [...VIEW_FIELDS].join(",");
+
 function canonicalTarget(
   repository: string,
   number: string,
