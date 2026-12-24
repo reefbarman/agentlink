@@ -1,42 +1,28 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "5f525f9f9ffcf09ef5a89551483c470104275084",
-  "createdAt": "2026-12-24T03:43:17.814Z",
+  "sourceSha": "092067e19385b9ed66d3e794cff045a15cbfec42",
+  "createdAt": "2026-12-24T04:16:42.458Z",
   "units": {
     "vscode": {
-      "published": "1.139.0",
-      "baselineRef": "v1.139.0",
-      "reserved": "1.139.0",
-      "commits": [
-        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-        "24793cfd1474f8e1e55b1230e409be189d133442",
-        "05f8a9a2d6047304a9c54ca7adade68848be8660"
-      ],
+      "published": "1.139.1",
+      "baselineRef": "v1.139.1",
+      "reserved": "1.139.1",
+      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.139.1",
+      "version": "1.139.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.139.1",
+      "tag": "v1.139.2",
       "notes": [
         {
-          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
-          "breaking": false
-        },
-        {
-          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
-          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
-          "breaking": false
-        },
-        {
-          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
-          "subject": "refactor: remove unused private class members",
+          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
         }
       ],
@@ -45,11 +31,12 @@
     "desktop": {
       "published": "0.137.0",
       "baselineRef": "desktop-v0.137.0",
-      "reserved": "0.137.0",
+      "reserved": "0.137.1",
       "commits": [
         "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
         "24793cfd1474f8e1e55b1230e409be189d133442",
-        "05f8a9a2d6047304a9c54ca7adade68848be8660"
+        "05f8a9a2d6047304a9c54ca7adade68848be8660",
+        "134c519796597585183fda78ce0e4643c3e42c71"
       ],
       "changes": [],
       "unknownPaths": [],
@@ -59,9 +46,10 @@
       "version": "0.137.1",
       "effectiveBump": "patch",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "desktop-v0.137.1",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
@@ -76,109 +64,94 @@
         {
           "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
           "subject": "refactor: remove unused private class members",
+          "breaking": false
+        },
+        {
+          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.93.2",
-      "baselineRef": "cli-v0.93.2",
-      "reserved": "0.93.2",
+      "published": "0.93.3",
+      "baselineRef": "cli-v0.93.3",
+      "reserved": "0.93.3",
       "commits": [
-        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-        "24793cfd1474f8e1e55b1230e409be189d133442",
-        "05f8a9a2d6047304a9c54ca7adade68848be8660"
+        "134c519796597585183fda78ce0e4643c3e42c71",
+        "092067e19385b9ed66d3e794cff045a15cbfec42"
       ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.93.3",
+      "version": "0.93.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.93.3",
+      "tag": "cli-v0.93.4",
       "notes": [
         {
-          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
+          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
         },
         {
-          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
-          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
-          "breaking": false
-        },
-        {
-          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
-          "subject": "refactor: remove unused private class members",
+          "sha": "092067e19385b9ed66d3e794cff045a15cbfec42",
+          "subject": "chore(cli): refresh third-party notices",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.74.1",
-      "baselineRef": "sdk-v0.74.1",
-      "reserved": "0.74.1",
-      "commits": ["05f8a9a2d6047304a9c54ca7adade68848be8660"],
+      "published": "0.74.2",
+      "baselineRef": "sdk-v0.74.2",
+      "reserved": "0.74.2",
+      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.74.2",
+      "version": "0.74.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.74.2",
+      "tag": "sdk-v0.74.3",
       "notes": [
         {
-          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
-          "subject": "refactor: remove unused private class members",
+          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.110.0",
-      "baselineRef": "assistant-v0.110.0",
-      "reserved": "0.110.0",
-      "commits": [
-        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-        "24793cfd1474f8e1e55b1230e409be189d133442",
-        "05f8a9a2d6047304a9c54ca7adade68848be8660"
-      ],
+      "published": "0.110.1",
+      "baselineRef": "assistant-v0.110.1",
+      "reserved": "0.110.1",
+      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.110.1",
+      "version": "0.110.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.110.1",
+      "tag": "assistant-v0.110.2",
       "notes": [
         {
-          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
-          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
-          "breaking": false
-        },
-        {
-          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
-          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
-          "breaking": false
-        },
-        {
-          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
-          "subject": "refactor: remove unused private class members",
+          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
         }
       ],

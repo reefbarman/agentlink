@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.139.2
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)
+
 ## 1.139.1
 
 - build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)

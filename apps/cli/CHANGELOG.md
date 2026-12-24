@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.93.4
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)
+- chore(cli): refresh third-party notices
+
 ## 0.93.3
 
 - build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)

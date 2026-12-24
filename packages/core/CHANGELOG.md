@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.74.3 — 2026-12-24
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)
+
 ## 0.74.2 — 2026-12-24
 
 - refactor: remove unused private class members
