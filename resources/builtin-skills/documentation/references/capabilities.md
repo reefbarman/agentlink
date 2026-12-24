@@ -45,7 +45,7 @@ At startup, every minute and before scheduled work, the Assistant checks chat si
 
 Assistant can receive new, filtered feedback from an opted-in VS Code development build. This is off by default. Put a dedicated random token (for example, 32 random bytes encoded as hex) in a private file readable by Assistant. Mount it read-only if using containers. Set `"feedbackToken": { "file": "/run/secrets/feedback-token" }` at the top level of `server.json` using the server-side path, then restart. Use an HTTPS address in `publicOrigins` and [configure forwarding in VS Code](tools.md#report-bugs-and-self-improvement-opportunities-in-development-builds). Never use a pairing code or provider key.
 
-The token can submit reports only. The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks, push notifications or triage. Remove the setting or replace the token and restart to revoke the old credential.
+The token can submit reports only. The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks unless you turn on automatic feedback triage below. Remove the setting or replace the token and restart to revoke the old credential.
 
 ### AgentLink improvement backlog
 
@@ -69,6 +69,15 @@ Automatic follow-ups are off by default. To allow them for one repository, open 
 - Select **Reply on the pull request** as well to have it comment there when a follow-up ends: what it pushed, why no change was needed, or that it needs you. It answers a single inline review comment in its thread, and otherwise posts one comment for the whole follow-up plus a short pointer in each thread. This is off by default. Failure details stay in Inbox.
 - Merging is always yours.
 
+Automatic feedback triage is also off by default. With validation commands and a publishing account set, edit the `reefbarman/agentlink` repository in **GitHub** and select **Triage and fix feedback automatically**. Feedback already in the backlog without a decision is included, oldest first:
+
+- Each report starts one task that checks the claim against the current code. The report is quoted to the models as untrusted evidence, not as your instructions.
+- A fix opens a draft pull request without asking, only when validation passes and a model from another provider approves that exact commit. Otherwise it waits in Inbox for you.
+- When no change is needed, the reason goes to the backlog and Inbox. To have it fixed anyway, say so in the task chat.
+- It runs one task at a time and starts at most five in 24 hours. It waits while three results are open or need you, or while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself.
+- Feature-watch ideas, and anything you have already decided on, are left to you.
+- Turning it off stops new tasks and new pull requests. Merging is always yours.
+
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one existing job and save. In **Jobs**, ask it to include a separate line for each idea in its final answer, for example:
 
 ```text
@@ -77,7 +86,7 @@ AGENTLINK_IDEA: {"title":"Explain failed checks","detail":"Show the failing comm
 
 Start the line with `AGENTLINK_IDEA:` and use only `title` (up to 500 characters), `detail` (2,000) and optionally an HTTPS `url` without credentials (1,000). Use **Run now** and refresh the backlog to check. Only future completed runs of the selected job contribute, up to 50 valid ideas per report. No chat history is imported. Matching titles and feedback summaries share a candidate regardless of case or spacing. Repeated deliveries do not reset decisions or duplicate evidence. Removing the selection stops collection without deleting evidence or stopping the job.
 
-Review the sources, choose a decision and record a reason. **Build** alone does not start work. With coding tasks enabled (`projectsRoot`), write your own objective and choose **Approve coding task**. This starts at most one task for the candidate in `reefbarman/agentlink` on its default branch. Source text is not used as instructions. Publication is manual even if the repository normally publishes automatically. A deleted task or interrupted creation may leave a reserved ID; approval cannot create another task for that candidate.
+Review the sources, choose a decision and record a reason. **Build** alone does not start work. With coding tasks enabled (`projectsRoot`), write your own objective and choose **Approve coding task**. This starts at most one task for the candidate in `reefbarman/agentlink` on its default branch. Source text is not used as instructions. Publication of tasks you approve here is manual even if the repository normally publishes automatically. A deleted task or interrupted creation may leave a reserved ID; approval cannot create another task for that candidate.
 
 ### Assistant installation and updates (release preview)
 

@@ -7,6 +7,7 @@ import type {
 import type { AssistantServerAuth } from "./assistantServer.js";
 import type { CheckpointStatus } from "./auditCheckpoint.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
+import { IMPROVEMENT_REPOSITORY } from "./improvementTriage.js";
 import { modelsByKey } from "./jobRoutes.js";
 import { currentModels, type ModelChoices } from "./liveModels.js";
 import { singleHeader } from "./requestGuard.js";
@@ -21,6 +22,7 @@ import type {
 import {
   parseFollowUpAccounts,
   parseValidationCommands,
+  repositoryKey,
   type RepositorySettingsStore,
 } from "./taskRepositories.js";
 import type { TaskEditors } from "./taskEditors.js";
@@ -56,11 +58,13 @@ import {
  *   standing permission
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
  *   (`{ repository, validation?, connectionId?, followUpAccounts?,
- *   followUpReplies? }`): each repository's
+ *   followUpReplies?, triageFeedback? }`): each repository's
  *   validation commands, and the GitHub connection its tasks publish with
  *   (`null` revokes the permission), the accounts whose pull request
- *   comments may start an automatic follow-up (`null` turns them off), and
- *   whether the Assistant comments there with how each one ended
+ *   comments may start an automatic follow-up (`null` turns them off),
+ *   whether the Assistant comments there with how each one ended, and
+ *   whether forwarded feedback is triaged and fixed without asking (only
+ *   for the improvement backlog's repository)
  *
  * Unsafe methods have already passed the server's Host, Origin and
  * fetch-site checks; mutations re-check the sign-in before they apply.
@@ -76,6 +80,7 @@ const REPOSITORY_FIELDS = new Set([
   "connectionId",
   "followUpAccounts",
   "followUpReplies",
+  "triageFeedback",
 ]);
 const PUBLISH_FIELDS = new Set(["allowUnreviewed"]);
 
@@ -94,6 +99,8 @@ export interface TaskRoutesOptions {
   readonly models: ModelChoices;
   /** Browser editors for task folders, when configured. */
   readonly editors?: TaskEditorRoutes;
+  /** Automatic feedback triage was allowed or stopped. */
+  readonly onTriageChanged?: () => void;
   readonly now?: () => number;
 }
 
@@ -193,7 +200,8 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         body.validation === undefined &&
         body.connectionId === undefined &&
         body.followUpAccounts === undefined &&
-        body.followUpReplies === undefined
+        body.followUpReplies === undefined &&
+        body.triageFeedback === undefined
       ) {
         throw new HttpError(400, "repository_change_required");
       }
@@ -208,6 +216,16 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       const replies = body.followUpReplies;
       if (replies !== undefined && typeof replies !== "boolean") {
         throw new HttpError(400, "follow_up_replies_invalid");
+      }
+      const triage = body.triageFeedback;
+      if (triage !== undefined && typeof triage !== "boolean") {
+        throw new HttpError(400, "triage_feedback_invalid");
+      }
+      if (
+        triage &&
+        repositoryKey(body.repository) !== repositoryKey(IMPROVEMENT_REPOSITORY)
+      ) {
+        throw new HttpError(400, "triage_repository_unsupported");
       }
       let connectionId: string | null | undefined;
       if (body.connectionId !== undefined) {
@@ -242,12 +260,17 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         throw new HttpError(409, "follow_up_replies_need_follow_up");
       }
       if (
-        accounts &&
+        (accounts || triage) &&
         (!(validation ?? saved?.validation)?.length ||
           !(connectionId === undefined ? saved?.publish : connectionId))
       ) {
         // Before anything is saved: the request applies whole or not at all.
-        throw new HttpError(409, "follow_up_needs_publish_and_validation");
+        throw new HttpError(
+          409,
+          accounts
+            ? "follow_up_needs_publish_and_validation"
+            : "triage_needs_publish_and_validation",
+        );
       }
       if (validation !== undefined) {
         saved = await repositories.set(body.repository, validation, now());
@@ -266,6 +289,10 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
           now(),
           replies,
         );
+      }
+      if (triage !== undefined) {
+        saved = await repositories.setTriage(body.repository, triage, now());
+        options.onTriageChanged?.();
       }
       sendJson(response, 200, { repository: saved ?? null });
       return true;

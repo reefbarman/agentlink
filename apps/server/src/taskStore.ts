@@ -1,6 +1,7 @@
 import { HttpError } from "./httpJson.js";
 import { promises as fs } from "node:fs";
 import { parseGitHubRepository } from "./githubApi.js";
+import type { TaskTriage } from "./improvementTriage.js";
 import type { AutomaticFollowUp } from "./pullFollowUp.js";
 import type { PullReply } from "./pullReplies.js";
 import path from "node:path";
@@ -109,6 +110,11 @@ export interface TaskRun extends TaskRequest {
   readonly id: string;
   /** Server-only policy: do not publish without an explicit owner request. */
   readonly manualPublishOnly?: boolean;
+  /**
+   * Started by automatic feedback triage: its first pull request is opened
+   * without the owner while that permission stands.
+   */
+  readonly triage?: TaskTriage;
   /** The task's hidden project: its own host, mounted only for the owner. */
   readonly projectId: string;
   /** `agentlink/<slug>-<id>`. */
@@ -501,6 +507,8 @@ function isStoredTask(value: unknown): value is TaskRun {
     TASK_ID_PATTERN.test(task.id) &&
     (task.manualPublishOnly === undefined ||
       typeof task.manualPublishOnly === "boolean") &&
+    (task.triage === undefined ||
+      typeof (task.triage as TaskTriage | null)?.grantedAt === "number") &&
     typeof task.projectId === "string" &&
     typeof task.repository === "string" &&
     typeof task.objective === "string" &&

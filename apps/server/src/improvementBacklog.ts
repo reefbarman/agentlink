@@ -42,6 +42,10 @@ interface Backlog {
   candidates: Candidate[];
 }
 
+/** The decision recorded when automatic triage takes a candidate. */
+export const TRIAGE_STARTED =
+  "Automatic triage is checking this against the code.";
+
 // Match exact wording across sources, never guess that similar requests are duplicates.
 function key(text: string) {
   return text.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
@@ -213,6 +217,36 @@ export async function openImprovementBacklog(
     }
     return true;
   }
+  /** Give a candidate its one task. `previous` is kept if none was admitted. */
+  async function admit(
+    previous: Candidate,
+    reserved: Candidate,
+    objective: string,
+    create: (taskId: string) => Promise<void>,
+  ) {
+    // Reserve before the runner can enqueue work. A lost response, deletion or
+    // uncertain crash must never give the same candidate a second task.
+    const taskId = newTaskId();
+    await replace({ ...reserved, taskId, objective });
+    try {
+      await create(taskId);
+    } catch (error) {
+      // Only known pre-admission failures are safe to retry.
+      if (
+        error instanceof HttpError &&
+        [
+          "maintenance",
+          "server_closing",
+          "task_limit_reached",
+          "task_exists",
+          "authentication_required",
+        ].includes(error.code)
+      )
+        await replace(previous);
+      throw error;
+    }
+    return taskId;
+  }
   return {
     snapshot: () => state,
     isFull: () => full,
@@ -281,28 +315,53 @@ export async function openImprovementBacklog(
         }
         if (candidate.decisions.at(-1)?.decision !== "build")
           throw new HttpError(409, "improvement_not_accepted");
-        // Reserve before the runner can enqueue work. A lost response, deletion or
-        // uncertain crash must never give the same candidate a second task.
-        const taskId = newTaskId();
-        await replace({ ...candidate, taskId, objective });
-        try {
-          await create(taskId);
-        } catch (error) {
-          // Only known pre-admission failures are safe to retry.
-          if (
-            error instanceof HttpError &&
-            [
-              "maintenance",
-              "server_closing",
-              "task_limit_reached",
-              "task_exists",
-              "authentication_required",
-            ].includes(error.code)
+        return admit(candidate, candidate, objective, create);
+      });
+    },
+    /**
+     * Start automatic triage. Does nothing once the candidate has a task or
+     * the owner has decided on it.
+     */
+    triage(
+      id: string,
+      objective: string,
+      at: number,
+      create: (taskId: string) => Promise<void>,
+    ) {
+      return serial(async () => {
+        const candidate = find(id);
+        if (candidate.taskId || candidate.decisions.length) return undefined;
+        const decision: Decision = {
+          decision: "investigate",
+          reason: TRIAGE_STARTED,
+          at,
+        };
+        return admit(
+          candidate,
+          { ...candidate, decisions: [decision] },
+          objective,
+          create,
+        );
+      });
+    },
+    /** Record how automatic triage ended, once. */
+    settle(taskId: string, decision: Decision) {
+      return serial(async () => {
+        const candidate = state.candidates.find((c) => c.taskId === taskId);
+        // Any earlier copy counts: a later decision by the owner stands.
+        if (
+          !candidate ||
+          candidate.decisions.some(
+            (made) =>
+              made.decision === decision.decision &&
+              made.reason === decision.reason,
           )
-            await replace(candidate);
-          throw error;
-        }
-        return taskId;
+        )
+          return;
+        await replace({
+          ...candidate,
+          decisions: [...candidate.decisions, decision],
+        });
       });
     },
   };

@@ -6,6 +6,11 @@ import type { AssistantServerAuth } from "./assistantServer.js";
 import type { GitHubConnectionStore } from "./githubConnections.js";
 import { HttpError } from "./httpJson.js";
 import {
+  parseTriageVerdict,
+  triageGrantedAt,
+  type TaskTriage,
+} from "./improvementTriage.js";
+import {
   PublisherRequestError,
   type PublisherClient,
 } from "./publisherClient.js";
@@ -205,6 +210,8 @@ export interface TaskRunner {
       readonly here?: boolean;
       /** Server-only ID reserved by the improvement workflow using newTaskId. */
       readonly improvementTaskId?: string;
+      /** Started by automatic feedback triage, under this permission. */
+      readonly triage?: Pick<TaskTriage, "grantedAt">;
     },
   ): Promise<TaskRun>;
   /**
@@ -265,11 +272,12 @@ export interface TaskRunner {
   /**
    * Push a ready task and open (or update) its draft pull request, within
    * its repository's standing permission. `allowUnreviewed` publishes a task
-   * whose review could not happen.
+   * whose review could not happen. `triage` is automatic feedback triage
+   * asking, not the owner: only under its permission, for an approved commit.
    */
   publish(
     taskId: string,
-    options?: { readonly allowUnreviewed?: boolean },
+    options?: { readonly allowUnreviewed?: boolean; readonly triage?: boolean },
   ): Promise<TaskRun>;
   /** Stop it if needed, then remove its clone, chat mount and record. */
   delete(taskId: string): Promise<void>;
@@ -306,6 +314,8 @@ interface LiveTask {
   /** `work`: implement and check. `publish`: only publish it. */
   readonly mode: "work" | "publish";
   readonly allowUnreviewed: boolean;
+  /** `publish` that automatic feedback triage asked for, not the owner. */
+  readonly triagePublish: boolean;
   readonly controller: AbortController;
   readonly auth: AssistantServerAuth;
   stopping: { readonly reason: string; readonly state: TaskState } | undefined;
@@ -409,12 +419,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     task: TaskRun,
     mode: LiveTask["mode"] = "work",
     allowUnreviewed = false,
+    triagePublish = false,
   ): Promise<TaskRun> => {
     const controller = new AbortController();
     const entry: LiveTask = {
       task,
       mode,
       allowUnreviewed,
+      triagePublish,
       controller,
       auth: taskAuth(task.id, options.ownerId() ?? "", controller),
       todos: new Map(),
@@ -748,6 +760,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     let prompt = firstPrompt;
     let followUps = 0;
     let fixRounds = 0;
+    let answer: string | undefined;
     await save(entry, { fixRounds: 0 });
     for (;;) {
       assertNotStopping(entry);
@@ -756,6 +769,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         const outcome = await runTurn(entry, sessionId, prompt, "implement");
         if (outcome.state !== "implementing") return outcome;
         if (outcome.summary) await save(entry, { summary: outcome.summary });
+        answer = outcome.text;
         // The owner wrote in the chat while it worked: that goes first.
         const steering = await takeSteering(entry);
         if (steering !== undefined) {
@@ -770,6 +784,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       });
       const problem = workProblem(entry.task, inspection);
       if (problem) {
+        const verdict =
+          entry.task.triage && problem === "no_commits"
+            ? parseTriageVerdict(answer)
+            : undefined;
+        if (verdict) {
+          await save(entry, { triage: { ...entry.task.triage!, verdict } });
+          return { state: "cancelled", error: "triage_no_change" };
+        }
         if (followUps >= maxFollowUps) {
           return {
             state: "failed",
@@ -941,6 +963,13 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     );
   };
 
+  /** Triage started it, and may still open its first pull request. */
+  const mayOpenTriagePull = (task: TaskRun) =>
+    task.triage !== undefined &&
+    task.pullRequest === undefined &&
+    triageGrantedAt(options.repositories?.get(task.repository)) ===
+      task.triage.grantedAt;
+
   /** The owner lets the Assistant comment on this task's pull request. */
   const mayReply = (task: TaskRun) => {
     const settings = options.repositories?.get(task.repository);
@@ -1102,10 +1131,22 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     });
     // Without the owner: only an approved commit, to the same pull request.
     const automatic = task.automaticFollowUp?.running === true;
-    if (automatic && !mayFollowUp(task)) return stay("follow_up_not_allowed");
+    const triage =
+      !automatic &&
+      task.triage !== undefined &&
+      (entry.mode === "work" || entry.triagePublish);
+    const unattended = automatic || triage;
+    const notAllowed = (current: TaskRun) =>
+      automatic && !mayFollowUp(current)
+        ? "follow_up_not_allowed"
+        : triage && !mayOpenTriagePull(current)
+          ? "triage_not_allowed"
+          : undefined;
+    const refused = notAllowed(task);
+    if (refused) return stay(refused);
     const problem = publishBlocker(task, {
-      automatic,
-      allowUnreviewed: !automatic && entry.allowUnreviewed,
+      automatic: unattended,
+      allowUnreviewed: !unattended && entry.allowUnreviewed,
     });
     if (problem) return stay(problem.code, problem.detail);
     const { permission, connection } = publishTarget(task);
@@ -1123,12 +1164,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     });
     try {
       const messages = await workspaces.commitMessages(entry.task);
-      if (automatic) {
+      if (unattended) {
         // Withdrawn meanwhile: nothing has left yet. Await nothing after this.
-        const withdrawn = !mayFollowUp(entry.task)
-          ? "follow_up_not_allowed"
-          : publishBlocker(entry.task, { automatic, allowUnreviewed: false })
-              ?.code;
+        const withdrawn =
+          notAllowed(entry.task) ??
+          publishBlocker(entry.task, {
+            automatic: true,
+            allowUnreviewed: false,
+          })?.code;
         if (withdrawn) throw new HttpError(409, withdrawn);
       }
       const result = await options.publisher!.publish({
@@ -1312,7 +1355,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (
         final.state === "ready" &&
         !entry.stopping &&
-        (!entry.task.manualPublishOnly || automatic) &&
+        (!entry.task.manualPublishOnly ||
+          automatic ||
+          mayOpenTriagePull(entry.task)) &&
         options.publisher &&
         publishTarget(entry.task).permission &&
         !publishBlocker(entry.task, {
@@ -1696,6 +1741,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         ...(extras.origin && extras.here ? { here: true } : {}),
         id,
         manualPublishOnly: improvementTaskId === undefined ? undefined : true,
+        ...(extras.triage
+          ? { triage: { grantedAt: extras.triage.grantedAt } }
+          : {}),
         projectId: taskProjectId(id),
         branch: taskBranchName(request.objective, id),
         workspace: workspaces.workspaceFor(id, request.repository),
@@ -1805,14 +1853,19 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (live.has(taskId) || starting.has(taskId)) {
         throw new TaskInputError("task_busy", 409);
       }
-      const allowUnreviewed = publishOptions.allowUnreviewed === true;
+      const triage = publishOptions.triage === true;
+      const allowUnreviewed =
+        !triage && publishOptions.allowUnreviewed === true;
+      if (triage && !mayOpenTriagePull(task)) {
+        throw new TaskInputError("triage_not_allowed", 409);
+      }
       const publishable =
         task.state === "ready" ||
         task.state === "published" ||
         (task.state === "blocked_review" && allowUnreviewed);
       if (!publishable) throw new TaskInputError("task_not_ready", 409);
       const problem = publishBlocker(task, {
-        automatic: false,
+        automatic: triage,
         allowUnreviewed,
       });
       if (problem) throw new TaskInputError(problem.code, 409);
@@ -1820,6 +1873,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         { ...task, ...ownerDirected(task) },
         "publish",
         allowUnreviewed,
+        triage,
       );
     },
     async delete(taskId) {
@@ -2036,7 +2090,17 @@ export function taskPrompt(task: TaskRun): string {
     "- Finish with no uncommitted or untracked files: commit what belongs to the change and delete scratch files.",
     "- After you finish, the server runs the repository's validation commands and another model reviews your commit; you may be asked to fix what they find.",
     "- End with a short summary of what changed and how you checked it.",
+    ...triageRule(task),
   ].join("\n");
+}
+
+/** Triage may rightly change nothing, which the other rules do not expect. */
+function triageRule(task: TaskRun): string[] {
+  return task.triage
+    ? [
+        "- If you decide on no change, commit nothing and end with the JSON block the objective describes, instead of a commit and summary.",
+      ]
+    : [];
 }
 
 /** What the task's chat is told when the owner hands the folder back. */
@@ -2100,6 +2164,7 @@ function resumePrompt(task: TaskRun): string {
     task.objective,
     "",
     `As before: commit everything on ${task.branch}, leave no uncommitted or untracked files, and end with a short summary.`,
+    ...triageRule(task),
   ].join("\n");
 }
 
@@ -2154,6 +2219,9 @@ function followUpPrompt(
         `Commit what belongs to the change on ${task.branch} and delete anything that does not, so git status is clean.`,
       ].join("\n");
     case "no_commits":
+      if (task.triage) {
+        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | "investigate" | "defer","reason":"why, in one or two plain sentences"}.`;
+      }
       return `The task is not finished: ${task.branch} has no commits beyond the base. Make the change and commit it on ${task.branch}. If you are sure no change is needed, explain why in one paragraph.`;
   }
 }

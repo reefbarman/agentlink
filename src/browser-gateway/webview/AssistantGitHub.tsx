@@ -53,7 +53,12 @@ export interface RepositorySettings {
   validation: string[];
   publish?: { connectionId: string; grantedAt: number };
   followUp?: { accounts: string[]; grantedAt: number; replies?: boolean };
+  triage?: { grantedAt: number };
 }
+
+/** Forwarded feedback is only about AgentLink, so only it can be triaged. */
+const TRIAGE_REPOSITORY =
+  /^https:\/\/github\.com\/reefbarman\/agentlink(?:\.git)?\/?$/iu;
 
 type PendingSignIn = {
   connectionId: string;
@@ -450,6 +455,7 @@ export function GitHubPanel({
                           ? `Publishes draft PRs as ${connectionName(settings.publish.connectionId)}`
                           : "Not published"}
                         {settings.followUp && " · Fixes its PRs automatically"}
+                        {settings.triage && " · Triages feedback automatically"}
                       </span>
                     </div>
                     <div class="assistant-job-actions">
@@ -976,6 +982,8 @@ function RepositoryForm({
     settings?.followUp?.accounts.join(", ") ?? "",
   );
   const [replies, setReplies] = useState(settings?.followUp?.replies === true);
+  const [triage, setTriage] = useState(settings?.triage !== undefined);
+  const canTriage = TRIAGE_REPOSITORY.test(repository.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The server refuses it without both.
@@ -997,6 +1005,7 @@ function RepositoryForm({
               ? accounts.split(/[\s,]+/u).filter(Boolean)
               : null,
           followUpReplies: followUp && canFollowUp && replies,
+          ...(canTriage ? { triageFeedback: triage && canFollowUp } : {}),
         },
       });
       onSaved();
@@ -1095,6 +1104,24 @@ function RepositoryForm({
               Comments on that pull request, as the publishing account, when a
               fix is pushed, no change was needed or it needs you. Answers an
               inline review comment in its thread.
+            </small>
+          </span>
+        </label>
+      )}
+      {canTriage && (
+        <label class="assistant-project-choice">
+          <input
+            type="checkbox"
+            checked={triage && canFollowUp}
+            disabled={!canFollowUp}
+            onChange={(event) => setTriage(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Triage and fix feedback automatically</strong>
+            <small>
+              {canFollowUp
+                ? "Each feedback report starts a task that checks it against the code. A fix that passes validation and another model's review opens a draft pull request without asking; otherwise the reason is recorded in the backlog. One at a time, up to 5 a day, and it waits while 3 are open. You still merge."
+                : "Needs validation commands and a publishing account."}
             </small>
           </span>
         </label>

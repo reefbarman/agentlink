@@ -380,6 +380,17 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
         body: "The server restarted while it worked. Resume it to continue in the same chat and clone.",
       };
     case "cancelled":
+      if (task.error === "triage_no_change") {
+        return {
+          ...base,
+          kind: "task_blocked",
+          title: `Feedback needs no change: ${name}`,
+          body: joinLines(
+            task.triage?.verdict?.reason,
+            "To have it fixed anyway, say so in the task chat.",
+          ),
+        };
+      }
       return task.error === "approval_expired"
         ? {
             ...base,

@@ -183,6 +183,7 @@ import { HttpError } from "./httpJson.js";
 import { validateFeedbackToken } from "./feedbackIntake.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 import { createImprovementRoutes } from "./improvementRoutes.js";
+import { createImprovementTriage } from "./improvementTriage.js";
 import { createPublisherClient } from "./publisherClient.js";
 import { takeRestoredMarker } from "./backup.js";
 import { createBackupMonitor } from "./backupMonitor.js";
@@ -1315,6 +1316,7 @@ export async function startAssistantService(
     // Bound once the runner exists; no turn can start before then.
     let jobRunner: JobRunner | undefined;
     let taskRunner: TaskRunner | undefined;
+    let feedbackTriage: ReturnType<typeof createImprovementTriage> | undefined;
     // Draining for an upgrade: bound before the server starts listening.
     let maintenance: Maintenance | undefined;
     const workPaused = () => maintenance?.paused() ?? false;
@@ -2480,6 +2482,7 @@ export async function startAssistantService(
               assistantChanged();
               recordTaskInInbox(task);
               void taskChats.taskChanged(task);
+              if (task.triage && !isActiveTask(task)) feedbackTriage?.wake();
             },
           });
           return {
@@ -2514,6 +2517,19 @@ export async function startAssistantService(
         })()
       : undefined;
     taskRunner = tasks?.runner;
+    feedbackTriage =
+      publisher && tasks
+        ? createImprovementTriage({
+            backlog,
+            tasks: taskStore,
+            runner: tasks.runner,
+            repositories: repositorySettings,
+            inbox,
+            audit: taskAudit,
+            paused: workPaused,
+            log,
+          })
+        : undefined;
     const pullWatcher =
       publisher && tasks
         ? createPullWatcher({
@@ -2602,6 +2618,7 @@ export async function startAssistantService(
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
       models: availableModels,
+      onTriageChanged: () => feedbackTriage?.wake(),
       ...(taskEditors && config.editor
         ? { editors: { port: config.editor.port, editors: taskEditors } }
         : {}),
@@ -2821,6 +2838,7 @@ export async function startAssistantService(
               async submit(report, now) {
                 // Persist evidence first. A retry can repair an interrupted Inbox write.
                 const original = await backlog.feedback(report, now);
+                feedbackTriage?.wake();
                 if (await inbox.addFeedback(original, original.at))
                   assistantChanged();
               },
@@ -2854,6 +2872,7 @@ export async function startAssistantService(
       onClose: async () => {
         // Before the routes stop turns: open runs are recorded interrupted.
         if (snapshotSweep) clearInterval(snapshotSweep);
+        await feedbackTriage?.close();
         await pullWatcher?.close();
         await backupMonitor?.close();
         await maintenance?.close();
@@ -3067,6 +3086,7 @@ export async function startAssistantService(
     if (tasks) {
       await tasks.runner.start();
       pullWatcher?.start();
+      feedbackTriage?.start();
       // Earlier tasks' chats stay readable: mount each clone still on disk.
       for (const task of taskStore.list()) {
         if (!(await tasks.workspaces.exists(task))) continue;

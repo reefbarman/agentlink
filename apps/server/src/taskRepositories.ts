@@ -45,6 +45,15 @@ export interface FollowUpPermission {
   readonly replies?: boolean;
 }
 
+/**
+ * Standing permission to start a backlog task for each new feedback report
+ * and publish its approved, validated fix as a draft pull request. Kept only
+ * while the repository can publish and has validation commands.
+ */
+export interface TriagePermission {
+  readonly grantedAt: number;
+}
+
 export interface RepositorySettings {
   /** As given, normalized: `https://host/owner/name` without `.git`. */
   readonly repository: string;
@@ -52,6 +61,7 @@ export interface RepositorySettings {
   readonly validation: readonly string[];
   readonly publish?: PublishPermission;
   readonly followUp?: FollowUpPermission;
+  readonly triage?: TriagePermission;
   readonly updatedAt: number;
 }
 
@@ -83,6 +93,15 @@ export interface RepositorySettingsStore {
     accounts: readonly string[] | undefined,
     now: number,
     replies?: boolean,
+  ): Promise<RepositorySettings | undefined>;
+  /**
+   * Allow or stop automatic feedback triage. Refused without a publish
+   * permission and validation commands.
+   */
+  setTriage(
+    repository: string,
+    allowed: boolean,
+    now: number,
   ): Promise<RepositorySettings | undefined>;
   /** Revoke every permission that uses this connection. */
   revokeConnection(connectionId: string, now: number): Promise<void>;
@@ -184,6 +203,7 @@ export async function openRepositorySettings(options: {
     publish: PublishPermission | undefined,
     now: number,
     followUp = entries.get(key)?.followUp,
+    triage = entries.get(key)?.triage,
   ): Promise<RepositorySettings | undefined> => {
     if (validation.length === 0 && !publish) {
       if (entries.delete(key)) await persist();
@@ -200,6 +220,7 @@ export async function openRepositorySettings(options: {
       ...(publish && validation.length > 0 && followUp?.accounts
         ? { followUp }
         : {}),
+      ...(publish && validation.length > 0 && triage ? { triage } : {}),
       updatedAt: now,
     };
     entries.set(key, entry);
@@ -256,6 +277,29 @@ export async function openRepositorySettings(options: {
         ...((replies ?? current.followUp?.replies) ? { replies: true } : {}),
       });
     },
+    async setTriage(repository, allowed, now) {
+      const key = repositoryKey(repository);
+      const current = entries.get(key);
+      if (!allowed) {
+        if (!current?.triage) return current;
+        const { triage: _triage, ...rest } = current;
+        const entry = { ...rest, updatedAt: now };
+        entries.set(key, entry);
+        await persist();
+        return entry;
+      }
+      if (!current?.publish || current.validation.length === 0) {
+        throw new HttpError(409, "triage_needs_publish_and_validation");
+      }
+      return store(
+        key,
+        current.validation,
+        current.publish,
+        now,
+        current.followUp,
+        current.triage ?? { grantedAt: now },
+      );
+    },
     async revokeConnection(connectionId, now) {
       // Collected first: storing changes the map being read.
       const granted = Array.from(entries.values()).filter(
@@ -303,6 +347,8 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
             typeof entry.followUp.grantedAt === "number" &&
             (entry.followUp.replies === undefined ||
               typeof entry.followUp.replies === "boolean"))) &&
+        (entry.triage === undefined ||
+          typeof entry.triage?.grantedAt === "number") &&
         typeof entry.updatedAt === "number",
     );
   if (!valid) {

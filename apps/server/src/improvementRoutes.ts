@@ -2,13 +2,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AssistantServerAuth } from "./assistantServer.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
 import { decisions, type ImprovementBacklog } from "./improvementBacklog.js";
+import { IMPROVEMENT_REPOSITORY } from "./improvementTriage.js";
 import type { JobStore } from "./jobStore.js";
 import type { TaskAudit } from "./taskAudit.js";
 import type { TaskRunner } from "./taskRunner.js";
 import { parseTaskRequest, type TaskStore } from "./taskStore.js";
 
 const ROOT = "/api/improvements";
-const REPOSITORY = "https://github.com/reefbarman/agentlink";
 
 export function createImprovementRoutes(options: {
   backlog: ImprovementBacklog;
@@ -98,7 +98,7 @@ export function createImprovementRoutes(options: {
         throw new HttpError(400, "invalid_improvement_approval");
       // Evidence is untrusted. Never use it as instructions, a repository or a permission.
       const task = parseTaskRequest({
-        repository: REPOSITORY,
+        repository: IMPROVEMENT_REPOSITORY,
         objective: body.objective,
       });
       const candidateId = match![1]!;

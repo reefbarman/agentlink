@@ -368,14 +368,16 @@ async function setup(
     readonly prepareStore?: (store: TaskStore) => Promise<void>;
     readonly failureDetail?: () => string | undefined;
     readonly approvalTimeoutMs?: number;
-    /** The repository's validation commands. */
-    readonly validation?: readonly string[];
+    /** The repository's validation commands; read each time. */
+    validation?: readonly string[];
     /** False: no model on another provider. */
     readonly reviewer?: boolean;
     /** The repository may publish with connection CONNECTION. */
     readonly permission?: boolean;
     /** Accounts trusted to start automatic follow-ups; read each time. */
     followUp?: readonly string[] | undefined;
+    /** When automatic feedback triage was allowed; read each time. */
+    triage?: number | undefined;
     /** When that was allowed; changed whenever the accounts change. */
     grantedAt?: number;
     /** Automatic follow-ups are answered on the pull request; read each time. */
@@ -463,6 +465,9 @@ async function setup(
               ...(options.permission
                 ? { publish: { connectionId: CONNECTION.id, grantedAt: 0 } }
                 : {}),
+              ...(options.triage === undefined
+                ? {}
+                : { triage: { grantedAt: options.triage } }),
               ...(options.followUp
                 ? {
                     followUp: {
@@ -1634,6 +1639,146 @@ describe("publishing tasks", () => {
       publishedCommit: "c1",
     });
     expect(test.publisher.publish).toHaveBeenCalledOnce();
+  });
+
+  it("opens a triage task's pull request itself, only while that is allowed", async () => {
+    const options: Parameters<typeof setup>[0] = {
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    };
+    const test = await setup(options);
+    const start = () =>
+      test.runner.create(REQUEST, {
+        improvementTaskId: newTaskId(),
+        triage: { grantedAt: 5 },
+      });
+    const allowed = await start();
+    await test.waitForTurns(1);
+    test.endTurn("completed", { text: "Fixed it." });
+    await test.waitFor(allowed.id, "published");
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+
+    // Turned off, or off and on again, while the task was working.
+    for (const [index, triage] of [undefined, 6].entries()) {
+      options.triage = 5;
+      const withdrawn = await start();
+      await test.waitForTurns(index + 2);
+      options.triage = triage;
+      test.endTurn("completed", { text: "Fixed it." });
+      await test.waitFor(withdrawn.id, "ready");
+    }
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+  });
+
+  it("checks a triage push again after preparing it", async () => {
+    const options: Parameters<typeof setup>[0] = {
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    };
+    const test = await setup(options);
+    // Same permission, but the commit never passed the new command.
+    test.workspaces.commitMessages.mockImplementationOnce(async () => {
+      options.validation = ["npm run lint"];
+      return ["fix: steady the clock"];
+    });
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed", { text: "Fixed it." });
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)?.error).toBe("validation_not_passed");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+
+    // Recovery after a restart follows triage's rules, not the owner's.
+    await expect(
+      test.runner.publish(created.id, { triage: true }),
+    ).rejects.toMatchObject({ code: "validation_not_passed" });
+    options.validation = ["npm test"];
+    options.triage = undefined;
+    await expect(
+      test.runner.publish(created.id, { triage: true }),
+    ).rejects.toMatchObject({ code: "triage_not_allowed" });
+    options.triage = 5;
+    test.workspaces.commitMessages.mockImplementationOnce(async () => {
+      options.triage = undefined;
+      return ["fix: steady the clock"];
+    });
+    await test.runner.publish(created.id, { triage: true });
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)?.error).toBe("triage_not_allowed");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+    options.triage = 5;
+    await test.runner.publish(created.id, { triage: true });
+    await test.waitFor(created.id, "published");
+  });
+
+  it("never publishes a triage fix the review did not approve", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    });
+    for (let round = 0; round < 3; round += 1) {
+      test.reviewReplies.push({
+        status: "completed",
+        result: { text: blockingReview("Still wrong") },
+      });
+    }
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    for (let turn = 1; turn <= 3; turn += 1) {
+      await test.waitForTurns(turn);
+      test.endTurn("completed", { text: "Fixed it." });
+    }
+    await test.waitFor(created.id, "ready");
+    await expect(
+      test.runner.publish(created.id, { triage: true }),
+    ).rejects.toMatchObject({ code: "review_open_findings" });
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+  });
+
+  it("ends a triage task that needs no change with its reason", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    });
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    const untouched = {
+      branch: created.branch,
+      head: "base0",
+      clean: true,
+      status: "",
+      commits: [],
+    };
+    test.inspections.push(untouched, untouched);
+    // Asked again in the form triage needs, not for a paragraph.
+    test.endTurn("completed", { text: "No change needed." });
+    await test.waitForTurns(2);
+    expect(JSON.stringify(test.turns[1])).toContain("fenced JSON block");
+    test.endTurn("completed", {
+      text: 'Checked.\n```json\n{"decision":"covered","reason":"Fixed in 1.138.0"}\n```',
+    });
+    await test.waitFor(created.id, "cancelled");
+    expect(test.store.get(created.id)).toMatchObject({
+      error: "triage_no_change",
+      triage: {
+        grantedAt: 5,
+        verdict: { decision: "covered", reason: "Fixed in 1.138.0" },
+      },
+    });
+    expect(test.reviewTurns).toHaveLength(0);
+    expect(test.publisher.publish).not.toHaveBeenCalled();
   });
 
   it("stays ready without a permission, or with open findings", async () => {
