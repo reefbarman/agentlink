@@ -1161,6 +1161,44 @@ describe("task runner", () => {
     });
   });
 
+  it("retires only a task that is over, and never works on it again", async () => {
+    const test = await setup();
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+    });
+    await test.waitForTurns(1);
+    expect(await test.runner.retire(created.id)).toBe(false);
+    await test.runner.stop(created.id);
+
+    // A resume and a reopen at once: only one of them gets the task.
+    const resumed = test.runner.resume(created.id);
+    expect(await test.runner.retire(created.id)).toBe(false);
+    await resumed;
+    await test.waitForTurns(2);
+    await test.runner.stop(created.id);
+
+    // A retry after a failed write records it again.
+    const save = vi
+      .spyOn(test.store, "save")
+      .mockRejectedValueOnce(new Error("disk full"));
+    await expect(test.runner.retire(created.id)).rejects.toThrow("disk full");
+    const retired = test.runner.retire(created.id);
+    await expect(test.runner.resume(created.id)).rejects.toMatchObject({
+      code: "task_busy",
+    });
+    expect(await retired).toBe(true);
+    save.mockClear();
+    expect(await test.runner.retire(created.id)).toBe(true);
+    expect(save).toHaveBeenCalledOnce();
+    for (const again of [
+      test.runner.resume(created.id),
+      test.runner.continueTask(created.id, "Go on"),
+      test.runner.takeOver(created.id),
+    ])
+      await expect(again).rejects.toMatchObject({ code: "task_retired" });
+    expect(test.turns).toHaveLength(2);
+  });
+
   it("is taken over in the editor, refuses to work or publish, then is handed back with the changed files", async () => {
     const test = await setup();
     const created = await test.runner.create(REQUEST);

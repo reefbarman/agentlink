@@ -11,6 +11,7 @@ const ui = vi.hoisted(() => ({
   showInformationMessage: vi.fn(),
   registerCommand: vi.fn(),
   start: vi.fn(),
+  sendable: vi.fn(),
 }));
 vi.mock("vscode", () => ({
   workspace: { isTrusted: true },
@@ -21,7 +22,66 @@ vi.mock("vscode", () => ({
 vi.mock("../util/feedbackForwarder.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../util/feedbackForwarder.js")>()),
   startFeedbackForwarder: ui.start,
+  sendableFeedback: ui.sendable,
 }));
+
+it("shows earlier reports as they will be sent, and sends only the confirmed selection", async () => {
+  const saved = {
+    origin: "http://192.168.50.160:8445",
+    token: "a".repeat(64),
+    lanHttp: true,
+    queueId: "queue",
+  };
+  const context = {
+    storageUri: { fsPath: "/storage" },
+    subscriptions: [],
+    secrets: { onDidChange: vi.fn(), get: async () => JSON.stringify(saved) },
+  } as unknown as ExtensionContext;
+  const catalog = {
+    listProjects: () => [
+      { id: "project-1234", name: "Project", rootPath: "/project" },
+    ],
+  } as unknown as ProjectScopeResolver;
+  const send = vi.fn();
+  ui.start.mockReturnValue({ dispose: vi.fn(), send });
+  const report = (id: string, local: boolean) => ({
+    payload: {
+      id,
+      tool: "read_file",
+      category: "bug",
+      summary: `Impact ${id}`,
+      detail: `Detail ${id}`,
+      suggestion: "Do it",
+    },
+    timestamp: "2026-12-21T07:47:59.882Z",
+    local,
+  });
+  ui.sendable.mockReturnValue([report("one", true), report("two", false)]);
+  await registerFeedbackForwarding(context, catalog);
+  const configure = ui.registerCommand.mock.calls.at(-1)![1];
+  for (const consent of [undefined, "Send reports"]) {
+    ui.showQuickPick
+      .mockResolvedValueOnce("Send earlier reports")
+      .mockImplementationOnce(async (items: unknown[]) => [items[1]]);
+    ui.showWarningMessage.mockResolvedValueOnce(consent);
+    await configure();
+    expect(send).toHaveBeenCalledTimes(consent ? 1 : 0);
+  }
+  expect(ui.sendable).toHaveBeenCalledWith("project-1234");
+  expect(ui.showQuickPick.mock.calls.at(-1)![0]).toMatchObject([
+    { label: "Impact one", description: "read_file · 2026-12-21" },
+    {
+      label: "Impact two",
+      description: "read_file · 2026-12-21 · another project",
+      detail: "Detail two Suggested change: Do it",
+    },
+  ]);
+  expect(ui.showWarningMessage.mock.calls.at(-1)![1].detail).toContain(
+    "1 from other projects",
+  );
+  expect(send).toHaveBeenCalledWith(["two"]);
+  for (const mock of Object.values(ui)) mock.mockReset();
+});
 
 it("only starts after interactive consent, retains the queue for token rotation and stops on disable", async () => {
   const secrets = new Map<string, string>();
@@ -44,65 +104,54 @@ it("only starts after interactive consent, retains the queue for token rotation 
   await registerFeedbackForwarding(context, catalog);
   expect(ui.start).not.toHaveBeenCalled();
   const configure = ui.registerCommand.mock.calls[0]![1];
-  const change = async (origin: string, confirm: boolean) => {
-    ui.showQuickPick
-      .mockResolvedValueOnce("Enable forwarding")
-      .mockResolvedValueOnce("Use trusted certificates");
-    ui.showInputBox
-      .mockResolvedValueOnce(origin)
-      .mockResolvedValueOnce("a".repeat(32));
-    ui.showWarningMessage.mockResolvedValueOnce(
-      confirm ? "Enable forwarding" : undefined,
-    );
-    await configure();
-  };
-  await change("https://example.invalid", false);
+  const origin = "http://192.168.50.160:8445";
+  const accept = "Enable unencrypted LAN forwarding";
+  ui.showInputBox.mockResolvedValueOnce("https://192.168.50.160:8445");
+  await configure();
+  expect(
+    ui.showInputBox.mock.calls[0]![0].validateInput(
+      "https://192.168.50.160:8445",
+    ),
+  ).toContain("not https://");
+  expect(ui.showOpenDialog).not.toHaveBeenCalled();
+  expect(ui.showQuickPick).not.toHaveBeenCalled();
   expect(secrets.size).toBe(0);
-  expect(ui.start).not.toHaveBeenCalled();
-  await change("https://example.invalid", true);
-  expect(ui.start).toHaveBeenCalledWith(
-    expect.objectContaining({
-      projectId: project.id,
-      destination: expect.objectContaining({
-        origin: "https://example.invalid",
-      }),
-    }),
-  );
-  const queue = () => ui.start.mock.calls.at(-1)![0].destination.queueId;
-  const original = queue();
-  await change("https://example.invalid", true);
-  expect(queue()).toBe(original);
-  await change("https://new.invalid", true);
-  expect(queue()).not.toBe(original);
+  const token = "a".repeat(64);
+  ui.showInputBox.mockResolvedValueOnce(origin).mockResolvedValueOnce(token);
+  ui.showWarningMessage.mockResolvedValueOnce(accept);
+  await configure();
+  const key = `feedbackForwarding.v1.${project.id}`;
+  const saved = JSON.parse(secrets.get(key)!);
+  expect(saved).toMatchObject({ origin, token, lanHttp: true });
+  ui.showQuickPick.mockResolvedValueOnce("Update connection");
+  ui.showInputBox
+    .mockResolvedValueOnce(origin)
+    .mockResolvedValueOnce("b".repeat(64));
+  ui.showWarningMessage.mockResolvedValueOnce(accept);
+  await configure();
+  expect(JSON.parse(secrets.get(key)!).queueId).toBe(saved.queueId);
   ui.showQuickPick.mockResolvedValueOnce("Disable forwarding");
   await configure();
-  expect(dispose).toHaveBeenCalledTimes(3);
+  expect(dispose).toHaveBeenCalledTimes(2);
   expect(secrets.size).toBe(0);
-
-  const key = `feedbackForwarding.v1.${project.id}`;
-  const saved = {
-    origin: "https://example.invalid",
-    queueId: original,
-    ca: "test-ca",
-    token: "a".repeat(32),
+  const legacy = {
+    origin: "https://192.168.50.160:8443",
+    token,
+    queueId: saved.queueId,
+    ca: "old",
+    node: { executable: "old" },
   };
-  secrets.set(key, JSON.stringify(saved));
-  project.rootPath = process.cwd();
+  secrets.set(key, JSON.stringify(legacy));
+  ui.start.mockClear();
   await registerFeedbackForwarding(context, catalog);
-  const update = ui.registerCommand.mock.calls.at(-1)![1];
-  for (const choice of [undefined, "Use Node fallback"]) {
-    ui.showQuickPick.mockResolvedValueOnce("Choose Node fallback");
-    ui.showOpenDialog.mockResolvedValueOnce([
-      { scheme: "file", fsPath: process.execPath },
-    ]);
-    ui.showWarningMessage.mockResolvedValueOnce(choice);
-    await update();
-    const stored = JSON.parse(secrets.get(key)!);
-    expect(stored).toMatchObject(saved);
-    if (choice) expect(stored.node.sha256).toMatch(/^[a-f0-9]{64}$/);
-    else expect(stored.node).toBeUndefined();
+  expect(ui.start).not.toHaveBeenCalled();
+  const migrate = ui.registerCommand.mock.calls.at(-1)![1];
+  for (const consent of [undefined, accept]) {
+    ui.showInputBox.mockResolvedValueOnce(origin);
+    ui.showWarningMessage.mockResolvedValueOnce(consent);
+    await migrate();
+    expect(JSON.parse(secrets.get(key)!)).toEqual(consent ? saved : legacy);
   }
-  ui.showQuickPick.mockResolvedValueOnce("Remove Node fallback");
-  await update();
-  expect(JSON.parse(secrets.get(key)!)).toEqual(saved);
+  expect(ui.start).toHaveBeenCalledOnce();
+  expect(ui.showOpenDialog).not.toHaveBeenCalled();
 });

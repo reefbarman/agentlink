@@ -11,6 +11,7 @@ import { ensureBrowserGatewayLocalCertificateAuthority } from "../browser-gatewa
 import {
   feedbackOrigin,
   postFeedback,
+  sendableFeedback,
   startFeedbackForwarder,
 } from "./feedbackForwarder.js";
 import {
@@ -79,6 +80,7 @@ it("saves first, queues only new scoped IDs offline, and retries the same redact
     id: report.id,
     tool: "read_file",
     summary: "A file read was incomplete.",
+    detail: "A file read was incomplete. [removed]",
     category: "bug",
   };
   expect(send.mock.calls[0]?.[1]).toEqual(payload);
@@ -132,6 +134,52 @@ it("does not replay to a new connection or resend a deleted report", async () =>
   worker = startFeedbackForwarder(options);
   await worker.flush();
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("sends only the earlier reports the user picked, from any project, and survives a restart", async () => {
+  const unpicked = appendFeedback(entry);
+  const earlier = appendFeedback(entry);
+  const other = appendFeedback({ ...entry, workspace: "project-other" });
+  appendFeedback({
+    ...entry,
+    feedback: "password: private",
+    observed_impact: "secret: private",
+  });
+  expect(
+    sendableFeedback(projectId).map(({ payload, local }) => [
+      payload.id,
+      local,
+    ]),
+  ).toEqual([
+    [other.id, false],
+    [earlier.id, true],
+    [unpicked.id, true],
+  ]);
+  const send = vi
+    .fn<typeof postFeedback>()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValue(true);
+  const options = {
+    root,
+    projectId,
+    destination,
+    warn: vi.fn(),
+    active: () => true,
+    send,
+  };
+  worker = startFeedbackForwarder(options);
+  await worker.flush();
+  worker.send([earlier.id, other.id, other.id, "../../escape"]);
+  await worker.flush();
+  worker.dispose();
+  worker.send([unpicked.id]);
+  worker = startFeedbackForwarder(options);
+  await worker.flush();
+  const delivered = send.mock.calls.slice(1).map((call) => call[1].id);
+  expect(new Set(delivered)).toEqual(new Set([earlier.id, other.id]));
+  expect(delivered).toHaveLength(2);
+  expect(JSON.stringify(send.mock.calls)).not.toContain("private");
+  expect(fs.readdirSync(path.join(root, destination.queueId))).toEqual([]);
 });
 
 it("continues after a permanent rejection, including saves during delivery", async () => {
@@ -233,7 +281,37 @@ it("only retries the unsupported constraint error via the approved Node, with TL
   }
 }, 30000);
 
-it("requires a bare HTTPS origin", () => {
+it("only permits canonical private IPv4 LAN origins for HTTP and requires consent", async () => {
+  for (const host of [
+    "10.0.0.1",
+    "172.16.1.1",
+    "172.31.0.2",
+    "192.168.50.160",
+  ]) {
+    const origin = `http://${host}:8445`;
+    expect(feedbackOrigin(origin)).toBe(origin);
+  }
+  for (const host of [
+    "10.attacker.test",
+    "192.168.1.1.example.org",
+    "172.32.0.1",
+    "10.1",
+    "127.0.0.1",
+    "169.254.169.254",
+    "8.8.8.8",
+    "10.0.0.2/path",
+  ])
+    expect(feedbackOrigin(`http://${host}`)).toBeUndefined();
+  await expect(
+    postFeedback(
+      { ...destination, origin: "http://10.0.0.1" },
+      { id: randomUUID(), tool: "agentlink", category: "bug", summary: "test" },
+      AbortSignal.timeout(1000),
+    ),
+  ).rejects.toThrow("invalid destination");
+});
+
+it("requires a bare origin", () => {
   for (const input of [
     "http://example.org",
     "https://user:pass@example.org",

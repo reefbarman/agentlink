@@ -59,6 +59,7 @@ import {
   TaskInputError,
   evidenceFor,
   isActiveTask,
+  isOverTask,
   isResumableTask,
   newTaskId,
   taskBranchName,
@@ -256,6 +257,11 @@ export interface TaskRunner {
   stop(taskId: string): Promise<TaskRun>;
   /** Queue a stopped, failed, blocked or interrupted task again. */
   resume(taskId: string): Promise<TaskRun>;
+  /**
+   * Keep a task that is over from ever working again, so its backlog item
+   * can get another. False when it could still produce something.
+   */
+  retire(taskId: string): Promise<boolean>;
   /**
    * The owner takes the folder over in the editor: a working task is
    * stopped (like Stop), and the task is `editing` until handed back.
@@ -1566,6 +1572,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       const release = reserve(taskId);
       try {
         const task = requireTask(taskId);
+        if (task.retired) throw new TaskInputError("task_retired", 409);
         if (task.state === "editing") {
           throw new TaskInputError("task_editing", 409);
         }
@@ -1769,6 +1776,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (live.has(taskId) || starting.has(taskId)) {
         throw new TaskInputError("task_busy", 409);
       }
+      if (task.retired) throw new TaskInputError("task_retired", 409);
       if (task.state === "editing") {
         throw new TaskInputError("task_editing", 409);
       }
@@ -1778,8 +1786,24 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       // No await before this: enqueue marks the task live synchronously.
       return enqueue({ ...task, ...ownerDirected(task) });
     },
+    async retire(taskId) {
+      // First: a deleted task's last turn may still be running.
+      if (live.has(taskId) || starting.has(taskId)) return false;
+      const task = store.get(taskId);
+      if (!task) return true;
+      if (!isOverTask(task)) return false;
+      const release = reserve(taskId);
+      try {
+        // Again if it already is: an earlier write may have failed.
+        await store.save({ ...task, retired: true, updatedAt: now() });
+        return true;
+      } finally {
+        release();
+      }
+    },
     async takeOver(taskId) {
       const task = requireTask(taskId);
+      if (task.retired) throw new TaskInputError("task_retired", 409);
       if (task.state === "editing") return task;
       // A continuation or hand back on its way in is not stopped mid-start.
       if (starting.has(taskId)) throw new TaskInputError("task_busy", 409);

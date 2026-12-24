@@ -135,6 +135,8 @@ export interface AssistantTaskWire {
   readonly objective: string;
   readonly branch: string;
   readonly state: TaskState;
+  /** Its backlog item was reopened: it cannot work again. */
+  readonly retired?: boolean;
   readonly baseBranch?: string;
   readonly resolvedBaseBranch?: string;
   /** Repositories the task reads, read-only. */

@@ -113,6 +113,62 @@ it("retains earlier receipts and still hands new reports to the Inbox when full"
   expect(await limited.feedback(report, 4)).toMatchObject({ at: 1 });
 });
 
+it("fills in what an earlier copy of a report lacked, once, without changing or duplicating it", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  const full = {
+    ...report,
+    summary: "Changed",
+    detail: "What happened",
+    version: "1.2.3",
+  };
+  const expected = {
+    ...report,
+    kind: "feedback",
+    at: 1,
+    detail: "What happened",
+    version: "1.2.3",
+  };
+  const limited = await openImprovementBacklog(
+    file,
+    (await fs.stat(file)).size + 1,
+  );
+  expect(await limited.feedback(full, 2)).not.toHaveProperty("detail");
+  expect(limited.isFull()).toBe(true);
+  expect(await store.feedback(full, 2)).toEqual(expected);
+  await store.feedback({ ...full, detail: "Different", suggestion: "Fix" }, 3);
+  const { candidates } = (await openImprovementBacklog(file)).snapshot();
+  expect(candidates).toHaveLength(1);
+  expect(candidates[0]!.evidence).toEqual([{ ...expected, suggestion: "Fix" }]);
+});
+
+it("only reopens a decided candidate whose task is over", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  const { id } = store.snapshot().candidates[0]!;
+  const settled = vi.fn(() => false);
+  const reopen = () => store.reopen(id, "Still broken", 5, settled);
+  await expect(reopen()).rejects.toMatchObject({
+    code: "improvement_not_decided",
+  });
+  const taskId = await store.triage(id, "First", 2, async () => undefined);
+  await expect(reopen()).rejects.toMatchObject({
+    code: "improvement_task_open",
+  });
+  expect(settled).toHaveBeenCalledWith(taskId);
+  settled.mockReturnValue(true);
+  await reopen();
+  await expect(reopen()).rejects.toMatchObject({
+    code: "improvement_not_decided",
+  });
+  // The task it had can no longer record anything on it.
+  await store.settle(taskId!, { decision: "covered", reason: "Old", at: 6 });
+  expect(store.snapshot().candidates[0]).not.toHaveProperty("taskId");
+  expect(
+    store.snapshot().candidates[0]!.decisions.map((made) => made.decision),
+  ).toEqual(["investigate", "reopen"]);
+});
+
 it("only admits a build once, even for concurrent approvals and a lost response", async () => {
   const store = await openImprovementBacklog(file);
   await store.feedback(report, 1);

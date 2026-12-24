@@ -115,6 +115,8 @@ export interface TaskRun extends TaskRequest {
    * without the owner while that permission stands.
    */
   readonly triage?: TaskTriage;
+  /** Its backlog item was reopened: another task may have it, so it stays over. */
+  readonly retired?: boolean;
   /** The task's hidden project: its own host, mounted only for the owner. */
   readonly projectId: string;
   /** `agentlink/<slug>-<id>`. */
@@ -363,8 +365,21 @@ export function isActiveTask(task: Pick<TaskRun, "state">): boolean {
   return ACTIVE_TASK_STATES.includes(task.state);
 }
 
-export function isResumableTask(task: Pick<TaskRun, "state">): boolean {
-  return RESUMABLE_TASK_STATES.includes(task.state);
+export function isResumableTask(
+  task: Pick<TaskRun, "retired" | "state">,
+): boolean {
+  return !task.retired && RESUMABLE_TASK_STATES.includes(task.state);
+}
+
+/** Ended with nothing published, so its backlog item may get another task. */
+export function isOverTask(
+  task: Pick<TaskRun, "pullRequest" | "retired" | "state">,
+): boolean {
+  return (
+    task.retired === true ||
+    (!task.pullRequest &&
+      (task.state === "cancelled" || task.state === "failed"))
+  );
 }
 
 /**
@@ -507,6 +522,7 @@ function isStoredTask(value: unknown): value is TaskRun {
     TASK_ID_PATTERN.test(task.id) &&
     (task.manualPublishOnly === undefined ||
       typeof task.manualPublishOnly === "boolean") &&
+    (task.retired === undefined || typeof task.retired === "boolean") &&
     (task.triage === undefined ||
       typeof (task.triage as TaskTriage | null)?.grantedAt === "number") &&
     typeof task.projectId === "string" &&

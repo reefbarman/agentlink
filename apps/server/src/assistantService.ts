@@ -2606,6 +2606,7 @@ export async function startAssistantService(
       isOwner: (auth) =>
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
+      onReopened: () => feedbackTriage?.wake(),
     });
     const taskRoutes = createTaskRoutes({
       store: taskStore,

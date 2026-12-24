@@ -1,24 +1,45 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AssistantServerAuth } from "./assistantServer.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
-import { decisions, type ImprovementBacklog } from "./improvementBacklog.js";
+import {
+  decisions,
+  isUndecided,
+  type ImprovementBacklog,
+} from "./improvementBacklog.js";
 import { IMPROVEMENT_REPOSITORY } from "./improvementTriage.js";
 import type { JobStore } from "./jobStore.js";
 import type { TaskAudit } from "./taskAudit.js";
 import type { TaskRunner } from "./taskRunner.js";
-import { parseTaskRequest, type TaskStore } from "./taskStore.js";
+import { isOverTask, parseTaskRequest, type TaskStore } from "./taskStore.js";
 
 const ROOT = "/api/improvements";
+
+/** Trimmed, or undefined unless it is 1 to 1,000 characters. */
+function parseReason(reason: unknown): string | undefined {
+  return typeof reason === "string" && reason.length <= 1000
+    ? reason.trim() || undefined
+    : undefined;
+}
 
 export function createImprovementRoutes(options: {
   backlog: ImprovementBacklog;
   jobs: Pick<JobStore, "list">;
   tasks: Pick<TaskStore, "get">;
-  runner: Pick<TaskRunner, "create"> | undefined;
+  runner: Pick<TaskRunner, "create" | "retire"> | undefined;
   audit: Pick<TaskAudit, "request">;
   isOwner: (auth: AssistantServerAuth) => boolean;
+  /** A candidate went back to being undecided. */
+  onReopened?: () => void;
 }) {
   const { backlog, runner } = options;
+  /**
+   * One that could still publish, or did, has to be deleted before its
+   * candidate gets another. Any other is retired when that happens.
+   */
+  const releasable = (taskId: string) => {
+    const task = options.tasks.get(taskId);
+    return !task || (!!runner && isOverTask(task));
+  };
   const jobs = () => options.jobs.list().map(({ id, name }) => ({ id, name }));
   return async (
     request: IncomingMessage,
@@ -39,18 +60,24 @@ export function createImprovementRoutes(options: {
         tasksEnabled: !!runner,
         full: backlog.isFull(),
         candidates: candidates
-          .map((c) =>
-            c.taskId && !options.tasks.get(c.taskId)
-              ? { ...c, taskMissing: true }
-              : c,
-          )
+          .map((c) => ({
+            ...c,
+            ...(c.taskId && !options.tasks.get(c.taskId)
+              ? { taskMissing: true }
+              : {}),
+            ...(!isUndecided(c) && (!c.taskId || releasable(c.taskId))
+              ? { canReopen: true }
+              : {}),
+          }))
           .reverse(),
       });
       return true;
     }
     const source = path === `${ROOT}/source`;
     const match =
-      /^\/api\/improvements\/([a-f0-9-]{36})\/(decision|approve)$/u.exec(path);
+      /^\/api\/improvements\/([a-f0-9-]{36})\/(decision|approve|reopen)$/u.exec(
+        path,
+      );
     if (!source && !match) throw new HttpError(404, "not_found");
     if (request.method !== (source ? "PUT" : "POST"))
       throw new HttpError(405, "method_not_allowed");
@@ -73,20 +100,22 @@ export function createImprovementRoutes(options: {
       await backlog.select(jobId);
     } else if (match?.[2] === "decision") {
       const decision = decisions.find((d) => d === body.decision);
-      const { reason } = body;
-      if (
-        fields !== 2 ||
-        !decision ||
-        typeof reason !== "string" ||
-        !reason.trim() ||
-        reason.length > 1000
-      )
+      const reason = parseReason(body.reason);
+      if (fields !== 2 || !decision || !reason)
         throw new HttpError(400, "invalid_improvement_decision");
-      await backlog.decide(match[1]!, {
-        decision,
-        reason: reason.trim(),
-        at: Date.now(),
-      });
+      await backlog.decide(match[1]!, { decision, reason, at: Date.now() });
+    } else if (match?.[2] === "reopen") {
+      const reason = parseReason(body.reason);
+      if (fields !== 1 || !reason)
+        throw new HttpError(400, "invalid_improvement_reopen");
+      await backlog.reopen(
+        match[1]!,
+        reason,
+        Date.now(),
+        async (taskId) =>
+          releasable(taskId) && (!runner || (await runner.retire(taskId))),
+      );
+      options.onReopened?.();
     } else {
       if (!runner) throw new HttpError(409, "tasks_disabled");
       if (

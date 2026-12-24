@@ -14,7 +14,8 @@ export const decisions = [
   "covered",
 ] as const;
 type Decision = {
-  decision: (typeof decisions)[number];
+  /** `reopen` is recorded by `reopen`, never chosen as a decision. */
+  decision: (typeof decisions)[number] | "reopen";
   reason: string;
   at: number;
 };
@@ -45,6 +46,17 @@ interface Backlog {
 /** The decision recorded when automatic triage takes a candidate. */
 export const TRIAGE_STARTED =
   "Automatic triage is checking this against the code.";
+
+/** Nothing decided yet, or not since the owner reopened it. */
+export function isUndecided(candidate: Pick<Candidate, "decisions">): boolean {
+  const latest = candidate.decisions.at(-1);
+  return !latest || latest.decision === "reopen";
+}
+
+/** Position of the owner's last reopen, or -1. */
+export function lastReopen(candidate: Pick<Candidate, "decisions">): number {
+  return candidate.decisions.map((made) => made.decision).lastIndexOf("reopen");
+}
 
 // Match exact wording across sources, never guess that similar requests are duplicates.
 function key(text: string) {
@@ -263,11 +275,40 @@ export async function openImprovementBacklog(
     feedback(report: FeedbackReport, at: number) {
       return serial(async () => {
         const id = report.id.toLowerCase();
+        const { detail, suggestion, version } = report;
+        const extra = {
+          ...(detail ? { detail } : {}),
+          ...(suggestion ? { suggestion } : {}),
+          ...(version ? { version } : {}),
+        };
         for (const c of state.candidates) {
           const previous = c.evidence.find(
             (e) => e.kind === "feedback" && e.id === id,
           );
-          if (previous?.kind === "feedback") return previous;
+          if (previous?.kind !== "feedback") continue;
+          // Sent again by a newer client: add what the first copy lacked.
+          // What is already recorded never changes.
+          const filled = { ...extra, ...previous };
+          if (Object.keys(filled).length === Object.keys(previous).length)
+            return previous;
+          const candidate = {
+            ...c,
+            evidence: c.evidence.map((e) => (e === previous ? filled : e)),
+          };
+          const size = Buffer.byteLength(
+            JSON.stringify({
+              ...state,
+              candidates: state.candidates.map((other) =>
+                other === c ? candidate : other,
+              ),
+            }),
+          );
+          if (size > intakeLimit) {
+            full = true;
+            return previous;
+          }
+          await replace(candidate);
+          return filled;
         }
         const item = {
           kind: "feedback" as const,
@@ -275,6 +316,7 @@ export async function openImprovementBacklog(
           tool: report.tool,
           category: report.category,
           summary: report.summary,
+          ...extra,
           at,
         };
         // Even when full, return the report to the independent Inbox writer.
@@ -301,6 +343,32 @@ export async function openImprovementBacklog(
         });
       });
     },
+    /**
+     * Put a decided candidate back in the queue, for the owner only. The
+     * history stays; its task is let go, so a new one can start. `retire`
+     * keeps that task from working again, or says it is not over yet.
+     */
+    reopen(
+      id: string,
+      reason: string,
+      at: number,
+      retire: (taskId: string) => boolean | Promise<boolean>,
+    ) {
+      return serial(async () => {
+        const { taskId, objective: _objective, ...candidate } = find(id);
+        if (isUndecided(candidate))
+          throw new HttpError(409, "improvement_not_decided");
+        if (taskId && !(await retire(taskId)))
+          throw new HttpError(409, "improvement_task_open");
+        await replace({
+          ...candidate,
+          decisions: [
+            ...candidate.decisions,
+            { decision: "reopen", reason, at },
+          ],
+        });
+      });
+    },
     approve(
       id: string,
       objective: string,
@@ -320,7 +388,7 @@ export async function openImprovementBacklog(
     },
     /**
      * Start automatic triage. Does nothing once the candidate has a task or
-     * the owner has decided on it.
+     * the owner has decided on it, unless they reopened it since.
      */
     triage(
       id: string,
@@ -330,7 +398,7 @@ export async function openImprovementBacklog(
     ) {
       return serial(async () => {
         const candidate = find(id);
-        if (candidate.taskId || candidate.decisions.length) return undefined;
+        if (candidate.taskId || !isUndecided(candidate)) return undefined;
         const decision: Decision = {
           decision: "investigate",
           reason: TRIAGE_STARTED,
@@ -338,7 +406,7 @@ export async function openImprovementBacklog(
         };
         return admit(
           candidate,
-          { ...candidate, decisions: [decision] },
+          { ...candidate, decisions: [...candidate.decisions, decision] },
           objective,
           create,
         );
@@ -349,13 +417,16 @@ export async function openImprovementBacklog(
       return serial(async () => {
         const candidate = state.candidates.find((c) => c.taskId === taskId);
         // Any earlier copy counts: a later decision by the owner stands.
+        // Before a reopen, it was another task's.
         if (
           !candidate ||
-          candidate.decisions.some(
-            (made) =>
-              made.decision === decision.decision &&
-              made.reason === decision.reason,
-          )
+          candidate.decisions
+            .slice(lastReopen(candidate) + 1)
+            .some(
+              (made) =>
+                made.decision === decision.decision &&
+                made.reason === decision.reason,
+            )
         )
           return;
         await replace({

@@ -147,6 +147,8 @@ export function createTaskTools(options: TaskToolsOptions): TaskTools {
         return "there is no task with that ID; use list_tasks to find it";
       case "task_not_continuable":
         return "that task is still working (or was stopped): wait for its outcome, or resume it from the Tasks panel";
+      case "task_retired":
+        return "that task's backlog item was reopened, so it cannot work again; start a new task instead";
       case "task_not_started":
         return "that task never got as far as its own chat and clone; start a new task instead";
       case "task_busy":

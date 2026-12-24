@@ -68,6 +68,7 @@ async function setup(
     create: vi.fn(async (request: TaskRequest) =>
       store.create(record(request)),
     ),
+    retire: vi.fn(async () => true),
     stop: vi.fn(async (taskId: string) => store.get(taskId)!),
     resume: vi.fn(async (taskId: string) => store.get(taskId)!),
     takeOver: vi.fn(async (taskId: string): Promise<TaskRun> => ({

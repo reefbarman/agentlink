@@ -1,12 +1,16 @@
 import * as fs from "node:fs";
+import * as http from "node:http";
 import * as https from "node:https";
+import { isIPv4 } from "node:net";
 import * as path from "node:path";
 import { submitWithNode, type FeedbackNode } from "./feedbackNode.js";
 import { feedbackPayload, type FeedbackPayload } from "./feedbackPayload.js";
 import {
   FeedbackLookupError,
   onFeedbackSaved,
+  readAllFeedbackContent,
   readFeedbackContent,
+  type FeedbackFullContent,
 } from "./feedbackStore.js";
 
 export interface FeedbackDestination {
@@ -15,13 +19,20 @@ export interface FeedbackDestination {
   ca?: string;
   queueId: string;
   node?: FeedbackNode;
+  lanHttp?: true;
 }
 
 export function feedbackOrigin(value: string): string | undefined {
   try {
     const url = new URL(value);
     if (
-      url.protocol === "https:" &&
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" &&
+          isIPv4(url.hostname) &&
+          /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(
+            url.hostname,
+          ) &&
+          (value === url.origin || value === `${url.origin}/`))) &&
       !url.username &&
       !url.password &&
       url.pathname === "/" &&
@@ -70,7 +81,15 @@ export function postFeedback(
 ): Promise<boolean | "rejected"> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
-    const request = https.request(
+    const lan = destination.origin.startsWith("http:");
+    if (
+      feedbackOrigin(destination.origin) !== destination.origin ||
+      (lan && (!destination.lanHttp || destination.ca || destination.node))
+    ) {
+      reject(new DeliveryFailure("invalid destination"));
+      return;
+    }
+    const request = (lan ? http : https).request(
       new URL("/api/feedback", destination.origin),
       {
         method: "POST",
@@ -120,6 +139,47 @@ export function postFeedback(
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
+/** Marker content for a report the user picked, whatever project it is from. */
+const CHOSEN = "chosen";
+
+/** What would be sent for a report: the verified original, filtered. */
+function outboundReport(full: FeedbackFullContent, projectId?: string) {
+  const { record, content, content_status } = full;
+  if (
+    content_status !== "complete" ||
+    content.id !== record.id ||
+    (projectId !== undefined && content.workspace !== projectId)
+  )
+    return undefined;
+  // The verified overflow body supersedes the local list preview.
+  return feedbackPayload({
+    ...record,
+    ...content,
+    content_capture: undefined,
+    content_status,
+  });
+}
+
+export interface SendableFeedback {
+  payload: FeedbackPayload;
+  timestamp: string;
+  /** Recorded in the folder that forwards. */
+  local: boolean;
+}
+
+/** Reports that can be sent, newest first, exactly as they would be sent. */
+export function sendableFeedback(projectId: string): SendableFeedback[] {
+  return readAllFeedbackContent()
+    .flatMap((full) => {
+      const { id, timestamp, workspace } = full.record;
+      const payload = uuid.test(id) ? outboundReport(full) : undefined;
+      return payload
+        ? [{ payload, timestamp, local: workspace === projectId }]
+        : [];
+    })
+    .reverse();
+}
+
 /** Only a pending ID is durable here. Re-read and redact the verified local
  * original for each attempt. Deleting the local report cancels pending delivery. */
 export function startFeedbackForwarder(options: {
@@ -153,20 +213,12 @@ export function startFeedbackForwarder(options: {
       const marker = path.join(directory, id);
       let payload: FeedbackPayload | undefined;
       try {
-        const { record, content, content_status } = readFeedbackContent(id);
-        if (
-          content_status === "complete" &&
-          content.workspace === projectId &&
-          content.id === id
-        ) {
-          // The verified overflow body supersedes the local list preview.
-          payload = feedbackPayload({
-            ...record,
-            ...content,
-            content_capture: undefined,
-            content_status,
-          });
-        }
+        const chosen =
+          (await fs.promises.readFile(marker, "utf8")).trim() === CHOSEN;
+        payload = outboundReport(
+          readFeedbackContent(id),
+          chosen ? undefined : projectId,
+        );
       } catch (error) {
         if (!(error instanceof FeedbackLookupError)) throw error;
         if (error.code !== "not_found") continue; // Do not block healthy reports on one unreadable record.
@@ -215,7 +267,7 @@ export function startFeedbackForwarder(options: {
           throw new DeliveryFailure("missing or invalid receipt");
         if (result === "rejected")
           options.warn(
-            "Assistant rejected a feedback report. The original remains local.",
+            "Assistant rejected a feedback report. The original remains local. If Assistant is older than this AgentLink build, update it, then send the report again.",
           );
         warned = false;
       }
@@ -265,6 +317,16 @@ export function startFeedbackForwarder(options: {
   void flush();
   return {
     flush,
+    /** Queue reports the user picked. Assistant keeps one copy per ID. */
+    send(ids: readonly string[]) {
+      if (!active()) return;
+      for (const id of ids) {
+        if (uuid.test(id))
+          fs.writeFileSync(path.join(directory, id), CHOSEN, { mode: 0o600 });
+      }
+      if (pending) addedDuringFlush = true;
+      else void flush();
+    },
     dispose() {
       subscription.dispose();
       clearInterval(timer);

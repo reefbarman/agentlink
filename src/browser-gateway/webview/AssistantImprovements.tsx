@@ -13,6 +13,8 @@ const REASON_LIMIT = 1_000;
 const OBJECTIVE_LIMIT = 2_000;
 
 type Decision = keyof typeof DECISIONS;
+const decisionLabel = (decision: Decision | "reopen") =>
+  decision === "reopen" ? "Reopened" : DECISIONS[decision];
 type Evidence =
   | {
       kind: "feedback";
@@ -20,6 +22,9 @@ type Evidence =
       tool: string;
       category: string;
       summary: string;
+      detail?: string;
+      suggestion?: string;
+      version?: string;
       at: number;
     }
   | {
@@ -35,9 +40,10 @@ type Candidate = {
   id: string;
   title: string;
   evidence: Evidence[];
-  decisions: { decision: Decision; reason: string; at: number }[];
+  decisions: { decision: Decision | "reopen"; reason: string; at: number }[];
   taskId?: string;
   taskMissing?: boolean;
+  canReopen?: boolean;
   objective?: string;
 };
 type Backlog = {
@@ -275,16 +281,18 @@ function CandidateDetail({
   const [decision, setDecision] = useState<Decision | "">("");
   const [reason, setReason] = useState("");
   const [objective, setObjective] = useState("");
+  const [reopenReason, setReopenReason] = useState("");
   // The server appends decisions and checks the last one for approval.
   const history = [...candidate.decisions].reverse();
   const latest = history[0];
   const canRecord = !disabled && decision && validDraft(reason, REASON_LIMIT);
+  const canReopen = !disabled && validDraft(reopenReason, REASON_LIMIT);
   const { taskId, taskMissing } = candidate;
   const showApproval =
     tasksEnabled && latest?.decision === "build" && !taskId && !taskMissing;
   const canApprove =
     !disabled && showApproval && validDraft(objective, OBJECTIVE_LIMIT);
-  const post = (operation: "decision" | "approve", body: unknown) =>
+  const post = (operation: "decision" | "approve" | "reopen", body: unknown) =>
     requestJson(`${API}/${encodeURIComponent(candidate.id)}/${operation}`, {
       method: "POST",
       body,
@@ -295,7 +303,7 @@ function CandidateDetail({
       <summary>
         <strong>{candidate.title}</strong>{" "}
         <span class="assistant-job-meta">
-          {latest ? DECISIONS[latest.decision] : "Needs a decision"}
+          {latest ? decisionLabel(latest.decision) : "Needs a decision"}
           {taskMissing ? " · Task missing" : taskId ? " · Task approved" : ""}
         </span>
       </summary>
@@ -310,7 +318,7 @@ function CandidateDetail({
                 <li key={index}>
                   <span class="assistant-job-meta">
                     {item.kind === "feedback"
-                      ? `Feedback · ${item.tool} · ${item.category}`
+                      ? `Feedback · ${item.tool} · ${item.category}${item.version ? ` · ${item.version}` : ""}`
                       : `Feature watch · Run ${item.runId}`}{" "}
                     · {formatWhen(item.at)}
                   </span>
@@ -318,6 +326,16 @@ function CandidateDetail({
                   <p class="assistant-task-text">
                     {item.kind === "feedback" ? item.summary : item.detail}
                   </p>
+                  {item.kind === "feedback" && item.detail && (
+                    <p class="assistant-task-text">
+                      <strong>What happened:</strong> {item.detail}
+                    </p>
+                  )}
+                  {item.kind === "feedback" && item.suggestion && (
+                    <p class="assistant-task-text">
+                      <strong>Suggested change:</strong> {item.suggestion}
+                    </p>
+                  )}
                   {item.kind === "feature" && item.url && (
                     <p class="assistant-task-text assistant-job-meta">
                       {item.url}
@@ -336,7 +354,7 @@ function CandidateDetail({
             <ol class="assistant-task-events">
               {history.map((entry, index) => (
                 <li key={index}>
-                  <strong>{DECISIONS[entry.decision]}</strong>
+                  <strong>{decisionLabel(entry.decision)}</strong>
                   <span class="assistant-job-meta">{formatWhen(entry.at)}</span>
                   <p class="assistant-task-text">{entry.reason}</p>
                 </li>
@@ -344,6 +362,47 @@ function CandidateDetail({
             </ol>
           )}
         </section>
+        {candidate.canReopen && (
+          <form
+            class="assistant-project-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!canReopen) return;
+              if (
+                await mutate(() =>
+                  post("reopen", { reason: reopenReason.trim() }),
+                )
+              )
+                setReopenReason("");
+            }}
+          >
+            <label>
+              <span>Why reopen this?</span>
+              <textarea
+                rows={2}
+                value={reopenReason}
+                disabled={disabled}
+                required
+                maxLength={REASON_LIMIT}
+                onInput={(event) => setReopenReason(event.currentTarget.value)}
+              />
+              <small>
+                It needs a decision again, and any earlier task is unlinked and
+                cannot be resumed. If automatic feedback triage is on, feedback
+                is checked again with your reason.
+              </small>
+            </label>
+            <div>
+              <button
+                type="submit"
+                class="assistant-panel-action"
+                disabled={!canReopen}
+              >
+                Reopen
+              </button>
+            </div>
+          </form>
+        )}
         <form
           class="assistant-project-form"
           onSubmit={async (event) => {

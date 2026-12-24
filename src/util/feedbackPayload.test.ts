@@ -40,11 +40,11 @@ function preview(
 }
 
 describe("feedbackPayload", () => {
-  it("projects exactly the four outbound fields and keeps only safe feedback and impact", () => {
+  it("projects only the outbound fields, never raw tool data, causes or identity", () => {
     const source = record({
       observed_impact: "  The user retried\n the request.  ",
       suspected_cause: "Private hypothesis",
-      suggested_change: "Private plan",
+      suggested_change: "Keep the queue across reloads.",
       workaround: "Private workaround",
       observed_recurrence: "Private count",
       improvement_signal: "Private measurement",
@@ -59,8 +59,167 @@ describe("feedbackPayload", () => {
       tool: "read_file",
       category: "bug",
       summary: `${FEEDBACK}\nThe user retried the request.`,
+      suggestion: "Keep the queue across reloads.",
+      version: "1.0.0",
     });
     expect(source.tool_params).toBe("private parameters");
+  });
+
+  it("removes private-looking words from the detail and keeps the rest", () => {
+    const payload = feedbackPayload(
+      record({
+        extension_version: "1.135.0+dev.1797839532843.e27fb7fc",
+        feedback:
+          "Editing files in another repository (/Users/someone/work/Acme Assets, outside the workspace) with `apply_diff` reformatted `src/main.ts` by +1225/-371. The .md result had no approved_proposal_file, so I used save_without_formatting=true and --no-commit/-n. See https://acme.example/x or mail me@acme.example.",
+        observed_impact: "Four extra tool calls.",
+        suggested_change:
+          "Default to save_without_formatting outside ~/work/Client Folder.\nAlso handle Markdown.",
+      }),
+    );
+    expect(payload).toMatchObject({
+      summary: "Four extra tool calls.",
+      detail:
+        "Editing files in another repository [removed] outside the workspace) with apply_diff reformatted [removed] by +1225/-371. The [removed] result had no approved_proposal_file, so I used save_without_formatting=true and --no-commit/-n. See [removed] or mail [removed]",
+      suggestion:
+        "Default to save_without_formatting outside [removed] Also handle Markdown.",
+      version: "1.135.0+dev.1797839532843.e27fb7fc",
+    });
+  });
+
+  it.each([
+    "password: correct horse. battery staple",
+    "Client secret is hunter two",
+    "It printed ```private output``` there",
+    "<tool_result>private output",
+    '{"account":"private"} was returned',
+    "Stack trace: private frames",
+    "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "    private indented output",
+    "It happened in ACME ASSETS today",
+  ])("ends the detail where %j starts", (sensitive) => {
+    expect(
+      feedbackPayload(
+        record({
+          workspace: "/Users/user/Acme Assets",
+          feedback: `Reading a.ts failed.\n${sensitive}\nprivate continuation`,
+          observed_impact: "Safe impact.",
+        }),
+      )?.detail,
+    ).toBe("Reading [removed] failed. [removed]");
+  });
+
+  it.each([
+    "/Users/Example/Private Client Files/foo",
+    "C:\\Users\\Example\\Private Client\\foo",
+    "\\\\server\\share\\Private Client\\foo",
+    "~/Private Client Files/foo",
+    "private.example",
+    "192.168.1.50",
+    "%68%74%74%70",
+    "glpat-abc123",
+    "AbCdeF147fOoE58bAr1sT837",
+    "1e33de59-f831-7df7-abda-0c1f69d8a537",
+    "9a8ba72c",
+    "account=private",
+    "reefbarman/private",
+  ])("never sends %j in the detail or suggestion", (value) => {
+    const text = `It broke on ${value}`;
+    const payload = feedbackPayload(
+      record({
+        session_id: "9a8ba72c",
+        feedback: text,
+        suggested_change: text,
+        observed_impact: "Safe impact.",
+      }),
+    );
+    // A session ID ends the text at its sentence, so nothing is left to send.
+    const expected = value === "9a8ba72c" ? undefined : "It broke on [removed]";
+    expect(payload?.detail).toBe(expected);
+    expect(payload?.suggestion).toBe(expected);
+  });
+
+  it.each([
+    ["Retry on db-prod:5432 now", "Retry on [removed] now"],
+    ["Retry with PIN=123456 on it", undefined],
+    ["Retry with --user alice now", undefined],
+    ["Retry redis-cli -a Hunter42 now", "Retry redis-cli -a [removed] now"],
+    ["Retry redis-cli -a hunter now", "Retry redis-cli -a [removed] now"],
+    ["Retry tool --key-id Abc42 now", "Retry tool --key-id [removed] now"],
+    ["Retry mysql -pHunter42 now", "Retry mysql [removed] now"],
+    [
+      'Retry --output="/Users/alice/Client Acme Payroll" instead',
+      "Retry [removed] instead",
+    ],
+    ["Retry --output=/Users/alice/Client Acme Payroll", "Retry [removed]"],
+    ['Open "docs/Client Acme Payroll" instead', "Open [removed] instead"],
+    ["Open `Client Acme/Payroll notes` instead", "Open [removed] instead"],
+    ["Use --no-commit to skip it", "Use --no-commit to skip it"],
+    [
+      "It didn't work, the user's edit went",
+      "It didn't work, the user's edit went",
+    ],
+  ])("sends %j as %j", (suggested_change, suggestion) => {
+    expect(
+      feedbackPayload(
+        record({ suggested_change, observed_impact: "Safe impact." }),
+      )?.suggestion,
+    ).toBe(suggestion);
+  });
+
+  it.each([
+    "Retry redis-cli -a Hunter42 now",
+    "Retry redis-cli -a hunter now",
+    'Retry redis-cli -a "correct Hunter42 staple" now',
+    'Retry redis-cli -a "correct Hunter42 staple',
+    'Retry with name="correct Hunter42 staple" now',
+    "Retry mysql -pHunter42 now",
+    "Retry tool --key-id Hunter42 now",
+    "Retry with --auth hunter now",
+    "Retry with PIN is Hunter42",
+  ])("never sends the value in %j from any field", (text) => {
+    const payload = feedbackPayload(
+      record({
+        feedback: `It broke.\n${text}`,
+        observed_impact: `Safe impact.\n${text}`,
+        suggested_change: text,
+      }),
+    );
+    expect(payload?.summary).toBe("It broke.\nSafe impact.");
+    expect(JSON.stringify(payload)).not.toMatch(/hunter|staple/i);
+  });
+
+  it("filters long unbroken text without slowing down", () => {
+    const started = performance.now();
+    for (const text of [
+      `${".".repeat(120_000)}x`,
+      `${'"'.repeat(120_000)}x`,
+      `x${"'a ".repeat(40_000)}`,
+    ]) {
+      feedbackPayload(
+        record({ suggested_change: text, observed_impact: "Safe impact." }),
+      );
+    }
+    // Quadratic work on these takes minutes.
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("caps the detail and suggestion, and leaves out an odd version", () => {
+    const text = "Please retry src/x again. ".repeat(400);
+    const payload = feedbackPayload(
+      record({
+        feedback: text,
+        suggested_change: text,
+        observed_impact: "Safe impact.",
+        extension_version: "dev /Users/someone",
+      }),
+    )!;
+    expect(payload.detail!.length).toBeLessThanOrEqual(4_000);
+    expect(payload.detail!.length).toBeGreaterThan(3_900);
+    expect(payload.suggestion!.length).toBeLessThanOrEqual(2_000);
+    expect(payload.version).toBeUndefined();
+    expect(
+      feedbackPayload(record({ extension_version: `${"1".repeat(100)}.0.0` })),
+    ).not.toHaveProperty("version");
   });
 
   it.each(["bug", "improvement", "feature_request"] as const)(

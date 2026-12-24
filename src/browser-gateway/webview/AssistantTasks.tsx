@@ -830,7 +830,7 @@ function TaskDetailView({
             <i class="codicon codicon-debug-stop" aria-hidden="true" /> Stop
           </button>
         )}
-        {RESUMABLE.includes(task.state) && (
+        {!task.retired && RESUMABLE.includes(task.state) && (
           <button
             type="button"
             disabled={busy}

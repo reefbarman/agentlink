@@ -228,6 +228,13 @@ describe("feedback intake data", () => {
       { ...report, summary: null },
       { ...report, summary: " \t\n" },
       { ...report, summary: "😺".repeat(251) },
+      { ...report, detail: "" },
+      { ...report, detail: "a".repeat(4_001) },
+      { ...report, suggestion: 1 },
+      { ...report, suggestion: "a".repeat(2_001) },
+      { ...report, version: "1.0" },
+      { ...report, version: "1.0.0 and more" },
+      { ...report, version: `${"1".repeat(100)}.0.0` },
     ];
     const responses = await Promise.all(invalid.map((body) => submit(body)));
     expect(responses.map(({ status }) => status)).toEqual(
@@ -238,9 +245,9 @@ describe("feedback intake data", () => {
       submit(report, { authorization, "content-type": "text/plain" }),
     ).resolves.toMatchObject({ status: 415 });
     await expect(
-      submit({ ...report, summary: "a".repeat(4096) }),
+      submit({ ...report, summary: "a".repeat(48 * 1024) }),
     ).resolves.toMatchObject({ status: 413 });
-    await expect(rawSubmit(port, "a".repeat(4097))).resolves.toBe(413);
+    await expect(rawSubmit(port, "a".repeat(48 * 1024 + 1))).resolves.toBe(413);
     expect(inbox.list()).toEqual([]);
 
     for (const category of [
@@ -255,6 +262,13 @@ describe("feedback intake data", () => {
         tool: "a".repeat(64),
         category,
         summary: "😺".repeat(250),
+        ...(category === "bug"
+          ? {
+              detail: "😺".repeat(2_000),
+              suggestion: "😺".repeat(1_000),
+              version: "1.135.0+dev.1797839532843.e27fb7fc",
+            }
+          : {}),
       });
       expect(result).toMatchObject({ status: 200, body: { id } });
       expect(result.headers["set-cookie"]).toBeUndefined();
@@ -395,20 +409,53 @@ it("makes feedback visible to the owner in the Inbox and backlog without grantin
   await request(FEEDBACK_PATH, {
     method: "POST",
     headers: { authorization },
-    body: { ...report, summary: "changed retry" },
+    body: {
+      ...report,
+      summary: "changed retry",
+      detail: "What happened",
+      suggestion: "Do this",
+      version: "1.2.3",
+    },
   });
   const backlog = await request("/api/improvements", { headers: { cookie } });
   expect(backlog.body).toMatchObject({
     candidates: [
       {
         title: summary,
-        evidence: [{ kind: "feedback", id: report.id, summary }],
+        evidence: [
+          {
+            kind: "feedback",
+            id: report.id,
+            summary,
+            detail: "What happened",
+            suggestion: "Do this",
+            version: "1.2.3",
+          },
+        ],
         decisions: [],
       },
     ],
   });
+  expect(
+    (backlog.body as { candidates: [{ evidence: unknown[] }] }).candidates[0]
+      .evidence,
+  ).toHaveLength(1);
   const [{ id }] = (backlog.body as { candidates: [{ id: string }] })
     .candidates;
+  const reopen = (reason: unknown, headers: Record<string, string>) =>
+    request(`/api/improvements/${id}/reopen`, {
+      method: "POST",
+      headers: { origin, ...headers },
+      body: { reason },
+    });
+  await expect(
+    reopen("Still broken", { authorization }),
+  ).resolves.toMatchObject({ status: 401 });
+  await expect(reopen(" ", { cookie })).resolves.toMatchObject({ status: 400 });
+  await expect(reopen("Still broken", { cookie })).resolves.toMatchObject({
+    status: 409,
+    body: { error: "improvement_not_decided" },
+  });
   const approve = `/api/improvements/${id}/approve`;
   const body = { approved: true, objective: "Owner instructions" };
   await expect(
@@ -489,6 +536,27 @@ it("makes feedback visible to the owner in the Inbox and backlog without grantin
   expect(
     (await request("/api/tasks", { headers: { cookie } })).body,
   ).toMatchObject({ tasks: [] });
+
+  // Its task is gone, so the owner can put it back in the queue.
+  const candidate = async () =>
+    (
+      (await request("/api/improvements", { headers: { cookie } })).body as {
+        candidates: [Record<string, unknown>];
+      }
+    ).candidates[0];
+  expect(await candidate()).toMatchObject({ taskId, canReopen: true });
+  await expect(reopen(" Still broken ", { cookie })).resolves.toMatchObject({
+    status: 200,
+  });
+  const reopened = await candidate();
+  expect(reopened).toMatchObject({
+    decisions: [
+      { decision: "build" },
+      { decision: "reopen", reason: "Still broken" },
+    ],
+  });
+  for (const key of ["taskId", "objective", "canReopen"])
+    expect(reopened).not.toHaveProperty(key);
 });
 
 it("matches the client credential length and character rules", () => {

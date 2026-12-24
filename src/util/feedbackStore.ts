@@ -855,6 +855,25 @@ export function readFeedbackContent(id: string): FeedbackFullContent {
   return resolveFullContent(matches[0]!);
 }
 
+/**
+ * The verified content of every active report, from one read of the log.
+ * Reports `readFeedbackContent` would refuse are left out.
+ */
+export function readAllFeedbackContent(): FeedbackFullContent[] {
+  const records = readFeedback();
+  const copies = new Map<string, number>();
+  for (const { id } of records) copies.set(id, (copies.get(id) ?? 0) + 1);
+  return records.flatMap((record) => {
+    if (copies.get(record.id) !== 1) return [];
+    try {
+      return [resolveFullContent(record)];
+    } catch (error) {
+      if (error instanceof FeedbackLookupError) return [];
+      throw error;
+    }
+  });
+}
+
 function canonicalLegacyEntry(entry: FeedbackEntry): string {
   return JSON.stringify({
     timestamp: entry.timestamp,

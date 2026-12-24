@@ -236,6 +236,55 @@ describe("Assistant improvements in Tasks", () => {
     }
   });
 
+  it("shows the full report as text and reopens a settled decision with a reason", async () => {
+    let reopened = false;
+    const covered = { decision: "covered", reason: "Fixed already", at: 2 };
+    const calls = stubFetch({
+      [`GET ${API}`]: () => ({
+        ...backlog(),
+        candidates: [
+          {
+            ...candidate,
+            evidence: [
+              {
+                ...candidate.evidence[0],
+                detail: "<b>It broke</b>",
+                suggestion: "Try this",
+                version: "1.135.0",
+              },
+            ],
+            decisions: reopened
+              ? [covered, { decision: "reopen", reason: "Still broken", at: 3 }]
+              : [covered],
+            ...(reopened ? {} : { taskId: "t1", canReopen: true }),
+          },
+        ],
+      }),
+      [`POST ${CANDIDATE_API}/reopen`]: () => {
+        reopened = true;
+        return {};
+      },
+    });
+    await showBacklog();
+    await showCandidate();
+    expect(screen.getByText(/<b>It broke<\/b>/)).toBeTruthy();
+    expect(screen.getByText(/Try this/)).toBeTruthy();
+    expect(screen.getByText(/improvement · 1\.135\.0/)).toBeTruthy();
+    expect(button("Reopen").disabled).toBe(true);
+    fireEvent.input(screen.getByLabelText(/Why reopen this/), {
+      target: { value: " Still broken " },
+    });
+    fireEvent.click(button("Reopen"));
+    await screen.findByText("Still broken");
+    expect(calls.at(-2)).toEqual({
+      route: `POST ${CANDIDATE_API}/reopen`,
+      body: { reason: "Still broken" },
+    });
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+    expect(screen.queryByText("Open task")).toBeNull();
+    expect(screen.getAllByText(/Reopened/)).toHaveLength(2);
+  });
+
   it("requires a successful refresh after saving when the follow-up read fails", async () => {
     let decisions = [DECISION];
     let fail = false;

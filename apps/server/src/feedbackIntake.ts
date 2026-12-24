@@ -6,7 +6,10 @@ import { singleHeader } from "./requestGuard.js";
 
 export const FEEDBACK_PATH = "/api/feedback";
 // Fits even if every code unit in the allowed strings is escaped as \uXXXX.
-const MAX_BODY_BYTES = 4 * 1024;
+const MAX_BODY_BYTES = 48 * 1024;
+/** Optional text fields and their limits, in UTF-16 units. */
+const OPTIONAL_TEXT = { detail: 4_000, suggestion: 2_000 } as const;
+const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.+-]{1,60})?$/u;
 
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -20,6 +23,12 @@ export interface FeedbackReport {
     | "feature_request"
     | "uncategorized";
   readonly summary: string;
+  /** What happened, with private-looking parts removed by the sender. */
+  readonly detail?: string;
+  /** The reporter's suggested change, filtered the same way. */
+  readonly suggestion?: string;
+  /** AgentLink version the report was made with. */
+  readonly version?: string;
 }
 
 export interface FeedbackIntake {
@@ -100,16 +109,20 @@ async function readFeedbackReport(
   } catch {
     throw new HttpError(400, "invalid_json");
   }
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    Object.keys(value).length !== 4
-  ) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new HttpError(400, "invalid_feedback");
   }
-  const { id, tool, category, summary } = value as Record<string, unknown>;
+  const { id, tool, category, summary, detail, suggestion, version, ...rest } =
+    value as Record<string, unknown>;
+  const optionalText = (text: unknown, limit: number): text is string =>
+    typeof text === "string" && text.length <= limit && !!text.trim();
   if (
+    Object.keys(rest).length > 0 ||
+    (detail !== undefined && !optionalText(detail, OPTIONAL_TEXT.detail)) ||
+    (suggestion !== undefined &&
+      !optionalText(suggestion, OPTIONAL_TEXT.suggestion)) ||
+    (version !== undefined &&
+      (typeof version !== "string" || !VERSION.test(version))) ||
     typeof id !== "string" ||
     id.length !== 36 ||
     !UUID_V4.test(id) ||
@@ -127,5 +140,13 @@ async function readFeedbackReport(
   ) {
     throw new HttpError(400, "invalid_feedback");
   }
-  return { id, tool, category, summary };
+  return {
+    id,
+    tool,
+    category,
+    summary,
+    ...(detail === undefined ? {} : { detail }),
+    ...(suggestion === undefined ? {} : { suggestion }),
+    ...(version === undefined ? {} : { version }),
+  };
 }
