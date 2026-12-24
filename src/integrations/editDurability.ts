@@ -536,8 +536,14 @@ async function verifyCommittedEdit(
     };
   }
 
-  const approvedProposalFile = classification.formatOnSaveReport
-    ?.format_on_save_exceeds_proposal
+  // Recovery shouldn't depend on the 10x warning or a timed-out review diff.
+  const saved = classification.formatOnSaveReport?.format_on_save_changed_lines;
+  const reviewed = classification.formatOnSaveReport?.reviewed_changed_lines;
+  const keepProposal =
+    saved &&
+    (!reviewed ||
+      saved.added + saved.removed > reviewed.added + reviewed.removed);
+  const approvedProposalFile = keepProposal
     ? await saveApprovedProposal(request.absolutePath, request.approvedContent)
     : undefined;
   return {

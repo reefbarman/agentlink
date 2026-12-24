@@ -1630,7 +1630,11 @@ describe("createVscodeEditReviewProvider", () => {
     }
   });
 
-  it("keeps the editor save path for exact edits to non-UTF-8 files", async () => {
+  const exactCases = [
+    { saveWithoutFormatting: true },
+    { outsideWorkspace: true },
+  ];
+  it.each(exactCases)("saves non-UTF-8 exactly: %o", async (options) => {
     const { filePath, cleanup } = makeAutoTempFile("old");
     let content = "old";
     let dirty = false;
@@ -1663,7 +1667,7 @@ describe("createVscodeEditReviewProvider", () => {
 
     try {
       const result = await createVscodeEditReviewProvider().reviewAndApply(
-        autoParams(filePath, { saveWithoutFormatting: true }),
+        autoParams(filePath, options),
       );
       expect(result).toMatchObject({ status: "accepted", finalContent: "new" });
       expect(applyEdit).toHaveBeenCalledOnce();
