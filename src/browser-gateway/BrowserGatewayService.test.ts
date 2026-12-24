@@ -810,7 +810,6 @@ describe("BrowserGatewayService", () => {
           : ("safe" as const),
     );
     service.setCommandApprovalPolicyGetters(
-      () => "safe",
       getConfiguredCommandApprovalPolicy as never,
     );
     service.setChatWorkspaceProvider(
@@ -1842,7 +1841,6 @@ describe("BrowserGatewayService", () => {
       const hub = new InMemoryAgentUiEventHub();
       const sessionManager = makeSessionManagerStub();
       let theme = themeSnapshotStub;
-      let effectivePolicy: "safe" | "approve-for-me" = "safe";
       let configuredPolicy: "safe" | "sensitive" = "safe";
       sessionManager.getSessionApprovalMode.mockReturnValue({
         commandApprovalPolicy: "approve-for-me",
@@ -1877,10 +1875,7 @@ describe("BrowserGatewayService", () => {
           foregroundCoalesceMs: 150,
         },
       );
-      service.setCommandApprovalPolicyGetters(
-        () => effectivePolicy,
-        () => configuredPolicy,
-      );
+      service.setCommandApprovalPolicyGetters(() => configuredPolicy);
       service.setHasActiveClientsProbe(() => true);
       service.subscribeToSurfaceChanges((listener) => {
         surfaceListener = listener;
@@ -1889,7 +1884,6 @@ describe("BrowserGatewayService", () => {
       const onDidChange = vi.fn();
       const subscription = service.onDidChange(onDidChange);
 
-      effectivePolicy = "approve-for-me";
       configuredPolicy = "sensitive";
       surfaceListener?.("mcp");
       vi.advanceTimersByTime(150);

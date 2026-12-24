@@ -11,7 +11,6 @@ describe("wireBrowserGatewayApprovalPolicies", () => {
     const service = {
       setCommandApprovalPolicyGetters: vi.fn(
         (
-          _effective: () => string,
           configured: (
             projectScope?: SessionProjectScope,
           ) => "safe" | "sensitive",
@@ -24,7 +23,6 @@ describe("wireBrowserGatewayApprovalPolicies", () => {
       () => "sensitive" as const,
     );
     const provider = {
-      getBrowserCommandApprovalPolicy: vi.fn(() => "safe" as const),
       getConfiguredCommandApprovalPolicy,
     };
     const distinctiveScope: SessionProjectScope = {

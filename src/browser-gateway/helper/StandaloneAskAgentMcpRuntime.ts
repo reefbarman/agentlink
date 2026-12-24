@@ -177,7 +177,6 @@ export class StandaloneAskAgentMcpRuntime {
     }
   >();
   private readonly preparations = new Map<string, Promise<void>>();
-  private readonly sessionGenerations = new Map<string, number>();
   private disposed = false;
   private reauthenticating = false;
 

@@ -1392,16 +1392,6 @@ export class ApprovalManager {
     return value.replace(/\\/g, "/");
   }
 
-  private toDirectoryPrefix(pattern: string): string | undefined {
-    if (!pattern || pattern.endsWith("/")) {
-      return undefined;
-    }
-    if (this.hasGlobSyntax(pattern)) {
-      return undefined;
-    }
-    return `${pattern}/`;
-  }
-
   private toDirectoryGlob(pattern: string): string | undefined {
     if (!pattern || pattern.endsWith("/")) {
       return undefined;

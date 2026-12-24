@@ -3,13 +3,9 @@ import type { ChatViewProvider } from "../agent/ChatViewProvider.js";
 
 export function wireBrowserGatewayApprovalPolicies(
   service: Pick<BrowserGatewayService, "setCommandApprovalPolicyGetters">,
-  provider: Pick<
-    ChatViewProvider,
-    "getBrowserCommandApprovalPolicy" | "getConfiguredCommandApprovalPolicy"
-  >,
+  provider: Pick<ChatViewProvider, "getConfiguredCommandApprovalPolicy">,
 ): void {
-  service.setCommandApprovalPolicyGetters(
-    () => provider.getBrowserCommandApprovalPolicy(),
-    (projectScope) => provider.getConfiguredCommandApprovalPolicy(projectScope),
+  service.setCommandApprovalPolicyGetters((projectScope) =>
+    provider.getConfiguredCommandApprovalPolicy(projectScope),
   );
 }

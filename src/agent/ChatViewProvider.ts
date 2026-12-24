@@ -1606,7 +1606,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly globalState: vscode.Memento,
+    globalState: vscode.Memento,
     projectCustomizationRegistry?: ProjectCustomizationRegistry,
     extensionVersion = "unknown",
     private readonly mcpSkillState?: vscode.Memento,
@@ -1895,10 +1895,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       "off" | "safe" | "sensitive"
     >("commandAutoApproveTier", "safe");
     return commandApprovalPolicyFromLegacyTier(tier ?? "safe");
-  }
-
-  getBrowserCommandApprovalPolicy(): CommandApprovalPolicy {
-    return this.getBrowserSessionApprovalMode().commandApprovalPolicy;
   }
 
   getBrowserSessionApprovalMode(
@@ -3181,12 +3177,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     return this.sessionManager?.getForegroundSession()
       ? vscode.workspace.getConfiguration("agentlink")
       : undefined;
-  }
-
-  private getCurrentProjectConfiguration():
-    | vscode.WorkspaceConfiguration
-    | undefined {
-    return this.getProjectConfiguration();
   }
 
   private getCurrentProjectMcpHub(

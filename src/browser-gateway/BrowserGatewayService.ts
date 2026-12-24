@@ -300,7 +300,6 @@ export class BrowserGatewayService implements vscode.Disposable {
   private getChatWorkspaceSnapshot: () =>
     | ChatWorkspaceViewSnapshot
     | undefined = () => undefined;
-  private getCommandApprovalPolicy: () => CommandApprovalPolicy = () => "safe";
   private getConfiguredCommandApprovalPolicy: (
     projectScope?: Parameters<
       ChatViewProvider["getConfiguredCommandApprovalPolicy"]
@@ -454,16 +453,12 @@ export class BrowserGatewayService implements vscode.Disposable {
   }
 
   setCommandApprovalPolicyGetters(
-    getEffective: () => ReturnType<
-      ChatViewProvider["getBrowserCommandApprovalPolicy"]
-    >,
     getConfigured: (
       projectScope?: Parameters<
         ChatViewProvider["getConfiguredCommandApprovalPolicy"]
       >[0],
     ) => ReturnType<ChatViewProvider["getConfiguredCommandApprovalPolicy"]>,
   ): void {
-    this.getCommandApprovalPolicy = getEffective;
     this.getConfiguredCommandApprovalPolicy = getConfigured;
   }
 

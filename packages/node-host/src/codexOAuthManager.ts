@@ -797,20 +797,6 @@ export class CodexOAuthManager {
     return this.state.accounts[0];
   }
 
-  private async updateAccountRecord(
-    updated: CodexOAuthAccountRecord,
-    notify = false,
-  ): Promise<void> {
-    await this.withFreshStateWrite({
-      notify,
-      mutate: () => {
-        const idx = this.state.accounts.findIndex((a) => a.id === updated.id);
-        if (idx === -1) return;
-        this.state.accounts[idx] = updated;
-      },
-    });
-  }
-
   private async removeAccountInternal(
     accountId: string,
     notify = true,

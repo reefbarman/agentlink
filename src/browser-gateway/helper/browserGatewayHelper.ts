@@ -4424,10 +4424,6 @@ export class BrowserGatewayHelper {
     return null;
   }
 
-  private getAskAgentModelCredential(now = Date.now()) {
-    return this.getAskAgentModelExecutionContext(now)?.credential;
-  }
-
   private clearAskAgentModelCredential(): void {
     const context = this.getAskAgentModelExecutionContext();
     if (!context) return;

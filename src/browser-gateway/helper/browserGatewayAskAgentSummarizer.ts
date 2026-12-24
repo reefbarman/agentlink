@@ -269,9 +269,7 @@ function toSummarizerMessage(params: {
 export class BrowserGatewayAskAgentModelSummarizer implements BrowserGatewayAskAgentSummarizer {
   private readonly modelClient: BrowserGatewayAskAgentModelClient;
 
-  constructor(
-    private readonly options: BrowserGatewayAskAgentModelSummarizerOptions,
-  ) {
+  constructor(options: BrowserGatewayAskAgentModelSummarizerOptions) {
     this.modelClient = new BrowserGatewayAskAgentModelClient({
       sessionId: options.sessionId,
       createClient: options.createClient,

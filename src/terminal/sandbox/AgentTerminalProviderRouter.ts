@@ -1457,11 +1457,6 @@ export class AgentTerminalProviderRouter implements TerminalProvider {
     return matches.length === 1 ? matches[0] : undefined;
   }
 
-  private currentProvider(): TerminalProvider | undefined {
-    this.assertActive();
-    return this.activeProvider;
-  }
-
   private unavailableError(
     reason:
       | "untrusted"

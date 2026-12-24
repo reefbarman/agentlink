@@ -965,7 +965,6 @@ export class AgentSessionManager {
   >();
   private config: AgentConfig;
   private cwd: string;
-  private apiKey?: string;
   private toolCtx?: ToolDispatchContext;
   private activeRequestToolContexts = new Map<
     string,
@@ -1370,7 +1369,7 @@ export class AgentSessionManager {
   constructor(
     config: AgentConfig,
     cwd: string,
-    apiKey?: string,
+    _apiKey?: string,
     devMode?: boolean,
     store?: SessionStore,
     log?: (msg: string) => void,
@@ -1387,7 +1386,6 @@ export class AgentSessionManager {
   ) {
     this.config = config;
     this.cwd = cwd;
-    this.apiKey = apiKey;
     this.devMode = devMode ?? false;
     this.log = log;
     const defaultHost = createDefaultAgentSessionManagerHost({
@@ -1743,14 +1741,6 @@ export class AgentSessionManager {
       this.checkpointManager
       ? this.checkpointManager
       : this.checkpointManagers.get(session.projectScope.projectId);
-  }
-
-  private async getInitializedCheckpointManagerForSession(
-    session: AgentSession,
-  ): Promise<CheckpointManagerLike | null> {
-    const manager = this.getCheckpointManagerForSession(session);
-    if (typeof manager.initialize !== "function") return manager;
-    return (await manager.initialize()) === false ? null : manager;
   }
 
   private getAvailableWorkspaceProjects(): Array<

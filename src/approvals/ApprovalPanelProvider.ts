@@ -258,9 +258,6 @@ export class ApprovalPanelProvider implements vscode.Disposable {
   // Alert
   private alertDisposable: vscode.Disposable | undefined;
 
-  // Track whether the Preact app has signalled it's ready
-  private webviewReady = false;
-
   /**
    * Gives the root coordinator first refusal before an approval enters the
    * human-facing queue. Coordinator resolutions are exact and one-shot.
@@ -1025,7 +1022,6 @@ export class ApprovalPanelProvider implements vscode.Disposable {
   }): boolean {
     // Handle webviewReady handshake
     if (message.type === "webviewReady") {
-      this.webviewReady = true;
       // If there's a pending approval, send it now
       const webview = this.panel?.webview;
       if (webview && this.currentEntry) {
@@ -1351,14 +1347,12 @@ export class ApprovalPanelProvider implements vscode.Disposable {
 
     this.panel?.dispose();
     this.panel = undefined;
-    this.webviewReady = false;
   }
 
   // ── Webview lifecycle ───────────────────────────────────────────────────
 
   private ensureWebview(): vscode.Webview {
     if (!this.panel) {
-      this.webviewReady = false;
       this.panel = vscode.window.createWebviewPanel(
         "agentLink.approval",
         "Approval Required",
@@ -1375,7 +1369,6 @@ export class ApprovalPanelProvider implements vscode.Disposable {
       );
       this.panel.onDidDispose(() => {
         this.panel = undefined;
-        this.webviewReady = false;
         this.rejectAll();
       });
       this.panel.webview.onDidReceiveMessage((msg) => this.handleMessage(msg));
