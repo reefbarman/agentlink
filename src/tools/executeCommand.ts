@@ -49,7 +49,10 @@ import {
   type CommandRulePolicyEvaluation,
 } from "../approvals/commandRulePolicy.js";
 import type { ApprovalManager } from "../approvals/ApprovalManager.js";
-import { parseBackgroundPrRead } from "../approvals/backgroundPrRead.js";
+import {
+  backgroundPrViewFields,
+  parseBackgroundPrRead,
+} from "../approvals/backgroundPrRead.js";
 import type {
   ApprovalPanelProvider,
   NetworkApprovalResponse,
@@ -2605,17 +2608,7 @@ async function executeCommandWithAudit(
       providers.commandExecutionPolicy === "read-only" &&
       approvalMode.commandApprovalPolicy === "approve-for-me" &&
       isCommandPathInsideWorkspace(cwd, workspaceRoots) &&
-      Object.keys(params).every((key) =>
-        [
-          "command",
-          "reason",
-          "output_head",
-          "output_tail",
-          "output_offset",
-          "output_grep",
-          "output_grep_context",
-        ].includes(key),
-      )
+      Object.keys(params).every((key) => BACKGROUND_PR_PARAMS.has(key))
     ) {
       const read = parseBackgroundPrRead(params.command);
       const parentId = read && readParent(sessionId, read.target);
@@ -2816,6 +2809,11 @@ async function executeCommandWithAudit(
           params.command,
           rejectionReason,
           providers.availableToolNames,
+          readParent &&
+            approvalMode.commandApprovalPolicy === "approve-for-me" &&
+            isCommandPathInsideWorkspace(cwd, workspaceRoots)
+            ? backgroundPrRecovery(params, sessionId, readParent)
+            : undefined,
         );
       }
       if (routeContext.commandApprovalPolicySnapshot !== "approve-for-me") {
@@ -5203,10 +5201,52 @@ function readOnlyNetworkRejectionRecovery(
   return `This read-only session cannot run network commands such as gh, curl, wget, or git fetch/ls-remote. Do not retry through another network transport. ${escalation} Name the exact remote data you need (for example PR head/base SHAs, the diff, or CI status), then continue with local evidence only.`;
 }
 
+const BACKGROUND_PR_PARAMS = new Set([
+  "command",
+  "reason",
+  "output_head",
+  "output_tail",
+  "output_offset",
+  "output_grep",
+  "output_grep_context",
+]);
+
+function backgroundPrRecovery(
+  params: { command: string },
+  sessionId: string,
+  readParent: NonNullable<ExecuteCommandProviders["backgroundPrReadParent"]>,
+): string | undefined {
+  // Diagnose a rejected field list only. Never dispatch a modified request.
+  const read = parseBackgroundPrRead(params.command);
+  const candidate =
+    read ??
+    parseBackgroundPrRead(
+      params.command.replace(
+        /([ \t])--json[ \t]+[A-Za-z0-9_,]+(?=[ \t]|$)/,
+        "$1--json number",
+      ),
+    );
+  if (!candidate || !readParent(sessionId, candidate.target)) return undefined;
+  const extra = Object.keys(params).filter(
+    (key) => !BACKGROUND_PR_PARAMS.has(key),
+  );
+  if (read && !extra.length) return undefined;
+  return [
+    extra.length ? `Remove unsupported parameters: ${extra.join(", ")}.` : "",
+    !read
+      ? `Invalid --json list. Use distinct comma-separated fields from: ${backgroundPrViewFields}.`
+      : "",
+    "Retry the scoped PR read through execute_command with only command and output filters for normal native approval. Ask the coordinator for unsupported data; do not use another transport.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function readOnlyRejectedCommandResult(
   command: string,
   reason: string,
   availableToolNames?: ReadonlySet<string>,
+  scopedRecovery?: string,
 ): ToolResult {
   const alternative =
     command.includes("rg ") && !command.includes("--no-config")
@@ -5214,7 +5254,7 @@ function readOnlyRejectedCommandResult(
       : command.includes("git diff")
         ? "Use git diff --no-ext-diff --no-textconv for workspace inspection."
         : undefined;
-  const networkRead = isNetworkReadCommand(command);
+  const networkRead = !scopedRecovery && isNetworkReadCommand(command);
   return {
     content: [
       {
@@ -5226,9 +5266,11 @@ function readOnlyRejectedCommandResult(
           reason,
           ...(alternative ? { recognized_alternative: alternative } : {}),
           guardian_review_available: false,
-          recovery: networkRead
-            ? `${readOnlyNetworkRejectionRecovery(availableToolNames)} ${READ_ONLY_REJECTION_RECOVERY}`
-            : READ_ONLY_REJECTION_RECOVERY,
+          recovery:
+            scopedRecovery ??
+            (networkRead
+              ? `${readOnlyNetworkRejectionRecovery(availableToolNames)} ${READ_ONLY_REJECTION_RECOVERY}`
+              : READ_ONLY_REJECTION_RECOVERY),
           ...(networkRead ? { coordinator_evidence_needed: true } : {}),
           command_sent: false,
           process_launched: false,

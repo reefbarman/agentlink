@@ -4785,6 +4785,19 @@ describe("AgentSessionManager background agents", () => {
       );
       const ctx = createToolRuntime.mock.calls.at(-1)![0];
       expect(ctx.commandExecutionPolicy).toBe("read-only");
+      if (!approved) {
+        mgr.setCommandApprovalPolicy(parent.id, "manual");
+        await expect(
+          mgr.spawnBackground(
+            {
+              task: "Read PR",
+              message: "Check org/repo#1 using `gh pr view 1 --repo org/repo`.",
+              permissionProfile: "review-only",
+            },
+            parent.id,
+          ),
+        ).rejects.toMatchObject({ result: { code: "capability_unavailable" } });
+      }
       const child = (mgr as any).sessions.get(sessionId);
       const prompt = child.addUserMessage.mock.calls[0][0];
       if (approved) {

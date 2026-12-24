@@ -11229,14 +11229,18 @@ export class AgentSessionManager {
   // Background agents
   // ---------------------------------------------------------------------------
 
+  private backgroundApprovalMode(parentSessionId: string): SessionApprovalMode {
+    return this.getSessionApprovalMode(
+      parentSessionId,
+      this.toolCtx?.getCommandApprovalPolicy?.(parentSessionId) ?? "safe",
+    );
+  }
+
   private inheritBackgroundApprovalMode(
     parentSessionId: string,
     childSessionId: string,
   ): void {
-    const parentMode = this.getSessionApprovalMode(
-      parentSessionId,
-      this.toolCtx?.getCommandApprovalPolicy?.(parentSessionId) ?? "safe",
-    );
+    const parentMode = this.backgroundApprovalMode(parentSessionId);
     this.sessionApprovalModes.set(
       childSessionId,
       Object.freeze({ ...parentMode }),
@@ -13055,7 +13059,12 @@ export class AgentSessionManager {
       projectScope: inheritedScope,
       resolvedMode: route.resolvedMode,
       toolProfile: effectiveToolProfile,
-      scopedGithubPrReads: targets.size > 0,
+      scopedGithubPrReads:
+        targets.size > 0 &&
+        !!parent &&
+        !!this.terminalProviderForSession &&
+        this.backgroundApprovalMode(parent.id).commandApprovalPolicy ===
+          "approve-for-me",
       mcpHub: parentRequestContext?.mcpHub ?? this.toolCtx.mcpHub,
     });
 
