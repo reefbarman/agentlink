@@ -1146,6 +1146,7 @@ export class StandaloneAskAgentMcpRuntime {
       };
       const server = {
         id: serverName,
+        oauthForceDcr: config.oauthForceDcr,
         transport:
           config.type === "sse"
             ? ("sse" as const)
