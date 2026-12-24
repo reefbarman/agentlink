@@ -1,31 +1,20 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "092067e19385b9ed66d3e794cff045a15cbfec42",
-  "createdAt": "2026-12-24T04:16:42.458Z",
+  "sourceSha": "161e6653f41962e64ca02158b780869eab145fd0",
+  "createdAt": "2026-12-24T04:47:55.648Z",
   "units": {
     "vscode": {
-      "published": "1.139.1",
-      "baselineRef": "v1.139.1",
-      "reserved": "1.139.1",
-      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
+      "published": "1.139.2",
+      "baselineRef": "v1.139.2",
+      "reserved": "1.139.2",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "1.139.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.139.2",
-      "notes": [
-        {
-          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "desktop": {
@@ -36,7 +25,8 @@
         "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
         "24793cfd1474f8e1e55b1230e409be189d133442",
         "05f8a9a2d6047304a9c54ca7adade68848be8660",
-        "134c519796597585183fda78ce0e4643c3e42c71"
+        "134c519796597585183fda78ce0e4643c3e42c71",
+        "74b45fa666dfb245bdf9a595beb5453e81bf4f44"
       ],
       "changes": [],
       "unknownPaths": [],
@@ -70,6 +60,11 @@
           "sha": "134c519796597585183fda78ce0e4643c3e42c71",
           "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
           "breaking": false
+        },
+        {
+          "sha": "74b45fa666dfb245bdf9a595beb5453e81bf4f44",
+          "subject": "chore(release): v1.139.2, desktop-v0.137.1, cli-v0.93.4, sdk-v0.74.3, assistant-v0.110.2",
+          "breaking": false
         }
       ],
       "changeNotes": []
@@ -77,10 +72,11 @@
     "cli": {
       "published": "0.93.3",
       "baselineRef": "cli-v0.93.3",
-      "reserved": "0.93.3",
+      "reserved": "0.93.4",
       "commits": [
         "134c519796597585183fda78ce0e4643c3e42c71",
-        "092067e19385b9ed66d3e794cff045a15cbfec42"
+        "092067e19385b9ed66d3e794cff045a15cbfec42",
+        "74b45fa666dfb245bdf9a595beb5453e81bf4f44"
       ],
       "changes": [],
       "unknownPaths": [],
@@ -90,9 +86,10 @@
       "version": "0.93.4",
       "effectiveBump": "patch",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "cli-v0.93.4",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "134c519796597585183fda78ce0e4643c3e42c71",
@@ -103,59 +100,59 @@
           "sha": "092067e19385b9ed66d3e794cff045a15cbfec42",
           "subject": "chore(cli): refresh third-party notices",
           "breaking": false
+        },
+        {
+          "sha": "74b45fa666dfb245bdf9a595beb5453e81bf4f44",
+          "subject": "chore(release): v1.139.2, desktop-v0.137.1, cli-v0.93.4, sdk-v0.74.3, assistant-v0.110.2",
+          "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.74.2",
-      "baselineRef": "sdk-v0.74.2",
-      "reserved": "0.74.2",
-      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
+      "published": "0.74.3",
+      "baselineRef": "sdk-v0.74.3",
+      "reserved": "0.74.3",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.74.3",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.74.3",
-      "notes": [
-        {
-          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.110.1",
-      "baselineRef": "assistant-v0.110.1",
-      "reserved": "0.110.1",
-      "commits": ["134c519796597585183fda78ce0e4643c3e42c71"],
-      "changes": [],
+      "published": "0.110.2",
+      "baselineRef": "assistant-v0.110.2",
+      "reserved": "0.110.2",
+      "commits": ["161e6653f41962e64ca02158b780869eab145fd0"],
+      "changes": [".release/changes/factory-latest-base.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.110.2",
-      "effectiveBump": "patch",
+      "version": "0.111.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.110.2",
+      "tag": "assistant-v0.111.0",
       "notes": [
         {
-          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
+          "sha": "161e6653f41962e64ca02158b780869eab145fd0",
+          "subject": "feat(assistant): update task branches, speed up fix rounds and act on suggestions",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/factory-latest-base.md",
+          "breaking": false,
+          "note": "- Coding tasks reach a pull request faster and no longer get stuck when the main branch moves on. Before the full checks, a task that has not been pushed yet is moved onto the latest base branch. Before, GitHub could refuse to accept a finished, approved task because a workflow file had changed on the main branch after the task started. A repository can now have quick checks (`quickValidation`) that run before each review, with the full checks run once at the end. The reviewer is also asked to list every blocking problem in its first review. The implementing model now sees the reviewer's suggestions as well as its blocking findings. It fixes the ones worth doing, and the pull request says which were fixed and why the others were not. Before, suggestions were only copied into the pull request. Update the publisher together with the server."
+        }
+      ]
     }
   }
 }
