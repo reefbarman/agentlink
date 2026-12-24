@@ -348,6 +348,26 @@ export interface TypeSafeActionFirstPassEvent {
   durationMs: number;
 }
 
+/**
+ * One full Guardian review of an MCP call or network destination, timed from
+ * after any TypeSafe first pass. Never records the server, tool, arguments,
+ * host, command, human input, or rationale.
+ */
+export interface ActionGuardianReviewEvent {
+  type: "action_guardian_review";
+  sessionId: string;
+  reviewKind: "mcp" | "network";
+  /** Guardian model ID, omitted when it is not a bounded identifier. */
+  model?: string;
+  status: "reviewed" | "unavailable" | "timed_out" | "cancelled" | "invalid";
+  /** Present only when the Guardian made a decision. */
+  outcome?: "allow" | "deny";
+  /** What the first pass did beforehand, or "not_run" when it is off. */
+  firstPass: "not_run" | TypeSafeActionFirstPassEvent["outcome"];
+  /** The Guardian's own time, including its retries but not the first pass. */
+  durationMs: number;
+}
+
 export type SessionOutcomeEvent =
   | TurnCompletedEvent
   | TaskCompletedEvent
@@ -355,7 +375,8 @@ export type SessionOutcomeEvent =
   | ApprovalInterruptionEvent
   | ReviewPublicationAttemptEvent
   | GuardianShadowComparisonEvent
-  | TypeSafeActionFirstPassEvent;
+  | TypeSafeActionFirstPassEvent
+  | ActionGuardianReviewEvent;
 
 export interface SessionOutcomeRecord {
   version: 1;

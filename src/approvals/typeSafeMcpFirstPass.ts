@@ -5,6 +5,7 @@ import {
   type TypeSafeActionFirstPassOptions,
   type TypeSafeActionFirstPassQuestion,
 } from "./typeSafeActionFirstPass.js";
+import type { FirstPassOutcomeListener } from "./guardianReviewTiming.js";
 
 import type { GuardianReviewResult } from "./guardianReview.js";
 import type { McpActionApprovalReviewInput } from "./actionApprovalReview.js";
@@ -35,8 +36,9 @@ export function createTypeSafeMcpFirstPass(
   options: TypeSafeMcpFirstPassOptions,
 ): (
   input: McpActionApprovalReviewInput,
+  onOutcome?: FirstPassOutcomeListener,
 ) => Promise<GuardianReviewResult | undefined> {
-  return async (input) => {
+  return async (input, onOutcome) => {
     const { context, withheldToolEntries, humanEvidence, skipReason } =
       resolveFirstPassHumanEvidence(input);
 
@@ -45,6 +47,7 @@ export function createTypeSafeMcpFirstPass(
       sessionId: input.sessionId,
       skipReason,
       signal: input.signal,
+      onOutcome,
       policy: SYSTEM_PROMPT,
       questions: QUESTION_PROMPTS,
       state: {

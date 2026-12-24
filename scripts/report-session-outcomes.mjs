@@ -62,6 +62,17 @@ const TYPESAFE_FIRST_PASS_OUTCOMES = new Set([
   "skipped",
   "failed",
 ]);
+const GUARDIAN_REVIEW_FIRST_PASSES = new Set([
+  "not_run",
+  ...TYPESAFE_FIRST_PASS_OUTCOMES,
+]);
+const GUARDIAN_REVIEW_STATUSES = new Set([
+  "reviewed",
+  "unavailable",
+  "timed_out",
+  "cancelled",
+  "invalid",
+]);
 const TYPESAFE_FIRST_PASS_REASONS = new Set([
   "non_public_destination",
   "no_human_evidence",
@@ -227,6 +238,8 @@ export function readSessionOutcomes(inputPath, filters = {}) {
       mergeGuardianShadowComparison(report, record);
     } else if (record.type === "typesafe_action_first_pass") {
       mergeTypeSafeActionFirstPass(report, record);
+    } else if (record.type === "action_guardian_review") {
+      mergeActionGuardianReview(report, record);
     } else report.unknownEvents += 1;
   }
   finalizeReport(report);
@@ -356,6 +369,10 @@ function createEmptyReport() {
     },
     /** Keyed by "<review kind> <model>". */
     typeSafeActionFirstPass: {},
+    /** Keyed by "<review kind> <model>". */
+    actionGuardianReview: {},
+    /** Keyed by review kind, across models. */
+    firstPassTime: {},
     byVersion: {},
     indicators: {},
   };
@@ -393,9 +410,71 @@ function mergeTypeSafeActionFirstPass(report, record) {
   if (record.outcome !== "skipped" && Number.isFinite(record.durationMs)) {
     group.durationsMs.push(record.durationMs);
   }
+  const time = firstPassTimeFor(report, kind);
+  time.firstPassReviews += 1;
+  if (record.outcome === "approved") time.approved += 1;
+  if (Number.isFinite(record.durationMs)) time.firstPassMs += record.durationMs;
   if (typeof record.sessionId === "string") {
     report.sessions.add(record.sessionId);
   }
+}
+
+function mergeActionGuardianReview(report, record) {
+  const kind = TYPESAFE_FIRST_PASS_KINDS.has(record.reviewKind)
+    ? record.reviewKind
+    : "unreported";
+  const model = comparisonDimension(record.model);
+  const group = (report.actionGuardianReview[`${kind} ${model}`] ??= {
+    count: 0,
+    byStatus: {},
+    byFirstPass: {},
+    durationsMs: [],
+  });
+  group.count += 1;
+  incrementBoundedCategory(
+    group.byStatus,
+    record.status,
+    GUARDIAN_REVIEW_STATUSES,
+  );
+  incrementBoundedCategory(
+    group.byFirstPass,
+    record.firstPass,
+    GUARDIAN_REVIEW_FIRST_PASSES,
+  );
+  // Only a decision shows how long a Guardian review takes. An unavailable
+  // model can return at once, and a cancelled review stops part way.
+  if (record.status === "reviewed" && Number.isFinite(record.durationMs)) {
+    group.durationsMs.push(record.durationMs);
+    const time = firstPassTimeFor(report, kind);
+    time.guardianReviews += 1;
+    time.guardianMs += record.durationMs;
+  }
+  if (typeof record.sessionId === "string") {
+    report.sessions.add(record.sessionId);
+  }
+}
+
+function firstPassTimeFor(report, kind) {
+  return (report.firstPassTime[kind] ??= {
+    firstPassReviews: 0,
+    approved: 0,
+    firstPassMs: 0,
+    guardianReviews: 0,
+    guardianMs: 0,
+  });
+}
+
+/**
+ * Each approval avoids one Guardian review, assumed to take the measured
+ * average. Every first pass, approved or not, adds its own time.
+ */
+function finalizeFirstPassTime(time) {
+  time.guardianMeanMs =
+    time.guardianReviews > 0 ? time.guardianMs / time.guardianReviews : null;
+  time.estimatedSavedMs =
+    time.guardianMeanMs === null
+      ? null
+      : time.approved * time.guardianMeanMs - time.firstPassMs;
 }
 
 const SMALL_REVIEW_SCOPE_BYTES = 4_000;
@@ -1379,6 +1458,7 @@ export function finalizeReport(report) {
   report.sessions = undefined;
   finalizeEfficiency(report.cacheEfficiency);
   finalizeComposeEfficiency(report);
+  Object.values(report.firstPassTime).forEach(finalizeFirstPassTime);
   finalizeEfficiency(report.completionEfficiency.efficiency);
   for (const bucket of Object.values(report.byVersion)) {
     finalizeEfficiency(bucket.cacheEfficiency);
@@ -1769,6 +1849,61 @@ function printSummary(report, inputPath, top) {
           ? `${formatOptionalSeconds(percentile(group.durationsMs, 0.5))} / ${formatOptionalSeconds(percentile(group.durationsMs, 0.95))}`
           : "n/a",
       ]),
+    );
+  }
+
+  const guardianGroups = Object.entries(report.actionGuardianReview);
+  if (guardianGroups.length > 0) {
+    console.log("");
+    console.log("Guardian reviews for MCP and network approvals");
+    printTable(
+      [
+        "review / model",
+        "reviews",
+        "status",
+        "first pass beforehand",
+        "p50 / p95 (reviewed only)",
+      ],
+      guardianGroups.map(([key, group]) => [
+        key,
+        group.count,
+        formatCounts(group.byStatus),
+        formatCounts(group.byFirstPass),
+        group.durationsMs.length > 0
+          ? `${formatOptionalSeconds(percentile(group.durationsMs, 0.5))} / ${formatOptionalSeconds(percentile(group.durationsMs, 0.95))}`
+          : "n/a",
+      ]),
+    );
+  }
+
+  const firstPassTimes = Object.entries(report.firstPassTime).filter(
+    ([, time]) => time.firstPassReviews > 0,
+  );
+  if (firstPassTimes.length > 0) {
+    console.log("");
+    console.log("Time saved or added by the TypeSafe first pass (estimate)");
+    printTable(
+      [
+        "review",
+        "approved / first passes",
+        "Guardian average (samples)",
+        "first-pass time",
+        "net",
+      ],
+      firstPassTimes.map(([kind, time]) => [
+        kind,
+        `${time.approved} / ${time.firstPassReviews}`,
+        time.guardianMeanMs === null
+          ? "n/a (0)"
+          : `${formatOptionalSeconds(time.guardianMeanMs)} (${time.guardianReviews})`,
+        formatOptionalSeconds(time.firstPassMs),
+        time.estimatedSavedMs === null
+          ? "n/a"
+          : `${formatOptionalSeconds(Math.abs(time.estimatedSavedMs))} ${time.estimatedSavedMs < 0 ? "added" : "saved"}`,
+      ]),
+    );
+    console.log(
+      "  net = approvals x average Guardian review - all first-pass time. Treat small samples as a rough guide.",
     );
   }
 

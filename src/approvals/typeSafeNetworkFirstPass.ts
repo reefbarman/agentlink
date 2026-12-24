@@ -9,6 +9,7 @@ import {
   type TypeSafeActionFirstPassOptions,
   type TypeSafeActionFirstPassQuestion,
 } from "./typeSafeActionFirstPass.js";
+import type { FirstPassOutcomeListener } from "./guardianReviewTiming.js";
 
 export interface TypeSafeNetworkFirstPassOptions extends TypeSafeActionFirstPassOptions {}
 
@@ -36,8 +37,9 @@ export function createTypeSafeNetworkFirstPass(
   options: TypeSafeNetworkFirstPassOptions,
 ): (
   input: NetworkApprovalReviewInput,
+  onOutcome?: FirstPassOutcomeListener,
 ) => Promise<NetworkApprovalReviewResult | undefined> {
-  return async (input) => {
+  return async (input, onOutcome) => {
     const { request } = input;
     const { context, withheldToolEntries, humanEvidence, skipReason } =
       resolveFirstPassHumanEvidence(input);
@@ -50,6 +52,7 @@ export function createTypeSafeNetworkFirstPass(
           ? "non_public_destination"
           : skipReason,
       signal: input.signal,
+      onOutcome,
       policy: SYSTEM_PROMPT,
       questions: QUESTION_PROMPTS,
       state: {

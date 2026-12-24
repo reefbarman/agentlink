@@ -7,6 +7,7 @@ import type {
   CommandReviewContextEntry,
   ExtendedHumanAuthority,
 } from "./commandApprovalReview.js";
+import type { FirstPassOutcomeListener } from "./guardianReviewTiming.js";
 import {
   DEFAULT_TYPESAFE_GUARDIAN_MODEL,
   normalizeTypeSafeFirstPassThreshold,
@@ -42,6 +43,8 @@ export interface TypeSafeActionFirstPassRequest {
   /** The caller already ruled this action out, so nothing is sent. */
   skipReason?: TypeSafeActionFirstPassSkipReason;
   signal?: AbortSignal;
+  /** Diagnostics only: tells the Guardian's timing what this review did. */
+  onOutcome?: FirstPassOutcomeListener;
   state: unknown;
   policy: string;
   questions: Record<string, TypeSafeActionFirstPassQuestion>;
@@ -165,6 +168,7 @@ export async function runTypeSafeActionFirstPass(
   }
 
   try {
+    input.onOutcome?.(result.outcome);
     const requestedModel = boundedModelId(model);
     options.record?.({
       type: "typesafe_action_first_pass",

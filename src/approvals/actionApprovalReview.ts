@@ -18,6 +18,11 @@ import {
   type GuardianReviewContextResolver,
   type GuardianReviewResult,
 } from "./guardianReview.js";
+import {
+  createGuardianReviewTiming,
+  type FirstPassOutcomeListener,
+  type GuardianReviewRecorder,
+} from "./guardianReviewTiming.js";
 import { isMemoryProtectedPath } from "./protectedPaths.js";
 
 export const DEFAULT_ACTION_REVIEW_TIMEOUT_MS =
@@ -275,7 +280,10 @@ export interface ActionApprovalReviewerFactoryOptions {
   timeoutMs?: number;
   mcpFirstPass?: (
     input: McpActionApprovalReviewInput,
+    onOutcome?: FirstPassOutcomeListener,
   ) => Promise<GuardianReviewResult | undefined>;
+  /** Diagnostics only: times full Guardian reviews of MCP calls. */
+  recordMcpGuardianReview?: GuardianReviewRecorder;
 }
 
 export type ActionApprovalRevalidationResult =
@@ -425,9 +433,17 @@ export function createActionApprovalReviewer(
         };
       }
 
+      const timing = createGuardianReviewTiming({
+        reviewKind: "mcp",
+        sessionId: input.sessionId,
+        record: options.recordMcpGuardianReview,
+      });
       if (input.kind === "mcp" && options.mcpFirstPass) {
         try {
-          const firstPass = await options.mcpFirstPass(input);
+          const firstPass = await options.mcpFirstPass(
+            input,
+            timing.onFirstPassOutcome,
+          );
           if (
             !input.signal?.aborted &&
             firstPass?.status === "reviewed" &&
@@ -446,6 +462,7 @@ export function createActionApprovalReviewer(
         }
       }
 
+      if (input.kind === "mcp") timing.start();
       const result = await runGuardianReview({
         sessionId: input.sessionId,
         signal: input.signal,
@@ -466,7 +483,7 @@ export function createActionApprovalReviewer(
         disposition: "reviewed",
         binding: prepared.binding,
         source: "guardian",
-        result,
+        result: timing.finish(result),
       };
     },
   };

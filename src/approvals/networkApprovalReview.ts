@@ -15,6 +15,11 @@ import {
   limitGuardianRationale,
   runGuardianReviewAttempts,
 } from "./guardianReview.js";
+import {
+  createGuardianReviewTiming,
+  type FirstPassOutcomeListener,
+  type GuardianReviewRecorder,
+} from "./guardianReviewTiming.js";
 
 import type { ManagedNetworkRequest } from "@agentlink/protocol/terminal-security";
 import type { ModelProvider } from "../agent/providers/types.js";
@@ -77,7 +82,10 @@ export interface NetworkApprovalReviewerFactoryOptions {
   attemptTimeoutMs?: number;
   firstPass?: (
     input: NetworkApprovalReviewInput,
+    onOutcome?: FirstPassOutcomeListener,
   ) => Promise<NetworkApprovalReviewResult | undefined>;
+  /** Diagnostics only: times full Guardian reviews. */
+  recordGuardianReview?: GuardianReviewRecorder;
 }
 
 export function parseNetworkApprovalReviewResponse(
@@ -144,6 +152,11 @@ export function createNetworkApprovalReviewer(
       const signal = input.signal
         ? AbortSignal.any([input.signal, timeoutController.signal])
         : timeoutController.signal;
+      const timing = createGuardianReviewTiming({
+        reviewKind: "network",
+        sessionId: input.request.sessionId,
+        record: options.recordGuardianReview,
+      });
       let model = "";
       let source: "first-pass" | "guardian" | undefined;
       try {
@@ -151,7 +164,10 @@ export function createNetworkApprovalReviewer(
           source = "first-pass";
           try {
             const firstPass = await awaitWithAbort(
-              options.firstPass({ ...input, signal }),
+              options.firstPass(
+                { ...input, signal },
+                timing.onFirstPassOutcome,
+              ),
               signal,
             );
             if (
@@ -167,6 +183,7 @@ export function createNetworkApprovalReviewer(
           }
         }
         source = "guardian";
+        timing.start();
         const context = await awaitWithAbort(
           Promise.resolve(
             options.resolveContext(input.request.sessionId, signal),
@@ -175,7 +192,10 @@ export function createNetworkApprovalReviewer(
         );
         model = context?.sessionModel ?? "";
         if (!context || !isRoutable(context.provider, context.sessionModel)) {
-          return { ...unavailableReviewResult(model), source: "guardian" };
+          return timing.finish<NetworkApprovalReviewResult>({
+            ...unavailableReviewResult(model),
+            source: "guardian",
+          });
         }
         let retryingInvalidResponse = false;
         const decision = await runGuardianReviewAttempts({
@@ -213,12 +233,16 @@ export function createNetworkApprovalReviewer(
           },
           shouldRetry: (result) => result.status === "invalid",
         });
-        return { ...decision, model: context.sessionModel, source: "guardian" };
+        return timing.finish<NetworkApprovalReviewResult>({
+          ...decision,
+          model: context.sessionModel,
+          source: "guardian",
+        });
       } catch (error) {
         const timedOut =
           timeoutController.signal.aborted ||
           isGuardianAttemptTimeoutError(error);
-        return {
+        return timing.finish<NetworkApprovalReviewResult>({
           outcome: "deny",
           risk: "high",
           userAuthorization: "unknown",
@@ -234,7 +258,7 @@ export function createNetworkApprovalReviewer(
             : timedOut
               ? "timed_out"
               : "unavailable",
-        };
+        });
       } finally {
         clearTimeout(timer);
       }

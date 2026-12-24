@@ -135,7 +135,7 @@ describe("MCP action review", () => {
     });
     const input = mcpInput();
     const outcome = await reviewer.review(input);
-    expect(mcpFirstPass).toHaveBeenCalledWith(input);
+    expect(mcpFirstPass).toHaveBeenCalledWith(input, expect.any(Function));
     expect(complete).not.toHaveBeenCalled();
     const approval = createOneShotActionApproval(outcome)!;
     expect(

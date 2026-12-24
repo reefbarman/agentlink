@@ -506,6 +506,80 @@ test("groups TypeSafe MCP and network first-pass reviews by kind and model", () 
   assert.match(result.stdout, /mcp jev-1\.16\.0 .*0\.4s \/ 0\.4s/);
 });
 
+test("shows Guardian review times beside the first pass and estimates its net time", () => {
+  const inputPath = path.join(makeTempDirectory(), "events.jsonl");
+  const jev = (reviewKind, outcome, durationMs) =>
+    event({
+      type: "typesafe_action_first_pass",
+      sessionId: "s1",
+      reviewKind,
+      requestedModel: "jev-1.16.0",
+      outcome,
+      durationMs,
+    });
+  const guardian = (overrides) =>
+    event({
+      type: "action_guardian_review",
+      sessionId: "s1",
+      reviewKind: "mcp",
+      model: "guardian-model",
+      status: "reviewed",
+      outcome: "allow",
+      firstPass: "not_confident",
+      durationMs: 2_000,
+      ...overrides,
+    });
+  writeEvents(inputPath, [
+    jev("mcp", "approved", 300),
+    jev("mcp", "approved", 300),
+    jev("mcp", "not_confident", 400),
+    guardian(),
+    guardian({ firstPass: "not_run", durationMs: 4_000 }),
+    // Neither status shows how long a decision takes.
+    guardian({ status: "unavailable", durationMs: 0 }),
+    guardian({ status: "raw text", firstPass: "raw text", durationMs: 9_000 }),
+    jev("network", "not_confident", 250),
+    guardian({ reviewKind: "network", durationMs: 3_000 }),
+  ]);
+
+  const report = readSessionOutcomes(inputPath);
+  assert.equal(report.unknownEvents, 0);
+  assert.deepEqual(report.actionGuardianReview["mcp guardian-model"], {
+    count: 4,
+    byStatus: { reviewed: 2, unavailable: 1, unreported: 1 },
+    byFirstPass: { not_confident: 2, not_run: 1, unreported: 1 },
+    durationsMs: [2_000, 4_000],
+  });
+  assert.deepEqual(report.firstPassTime.mcp, {
+    firstPassReviews: 3,
+    approved: 2,
+    firstPassMs: 1_000,
+    guardianReviews: 2,
+    guardianMs: 6_000,
+    guardianMeanMs: 3_000,
+    estimatedSavedMs: 5_000,
+  });
+  assert.equal(report.firstPassTime.network.estimatedSavedMs, -250);
+
+  const run = () => {
+    const result = spawnSync(
+      process.execPath,
+      [SCRIPT_PATH, "--input", inputPath],
+      { encoding: "utf-8" },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const output = run();
+  assert.match(output, /mcp guardian-model .*2s \/ 4s/);
+  assert.match(output, /mcp +2 \/ 3 +3s \(2\) +1s +5s saved/);
+  assert.match(output, /network +0 \/ 1 +3s \(1\) +0\.25s +0\.25s added/);
+
+  // Without a Guardian sample there is nothing to compare against.
+  writeEvents(inputPath, [jev("mcp", "approved", 300)]);
+  assert.match(run(), /mcp +1 \/ 1 +n\/a \(0\) +0\.3s +n\/a/);
+});
+
 test("labels missing TypeSafe diagnostic fields as unreported", () => {
   const directory = makeTempDirectory();
   const inputPath = path.join(directory, "events.jsonl");

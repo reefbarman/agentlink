@@ -149,6 +149,7 @@ describe("network approval reviewer", () => {
         userObjective: input.userObjective,
         signal: expect.any(AbortSignal),
       }),
+      expect.any(Function),
     );
     expect(resolveContext).not.toHaveBeenCalled();
     expect(result).toMatchObject({

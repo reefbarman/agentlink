@@ -33,11 +33,8 @@ import {
   type ReviewPublicationHost,
 } from "./approvals/reviewPublicationPolicy.js";
 import { BUILT_IN_MODES } from "./agent/modes.js";
-import { createNetworkApprovalReviewer } from "./approvals/networkApprovalReview.js";
-import { createActionApprovalReviewer } from "./approvals/actionApprovalReview.js";
+import { createMcpNetworkReviewers } from "./approvals/mcpNetworkReviewers.js";
 import type { TypeSafeActionFirstPassOptions } from "./approvals/typeSafeActionFirstPass.js";
-import { createTypeSafeMcpFirstPass } from "./approvals/typeSafeMcpFirstPass.js";
-import { createTypeSafeNetworkFirstPass } from "./approvals/typeSafeNetworkFirstPass.js";
 import { registerTypeSafeGuardianCommands } from "./approvals/typeSafeGuardianCommands.js";
 import {
   createShadowingCommandApprovalReviewer,
@@ -3312,7 +3309,6 @@ export async function activate(
     log,
   });
   const typeSafeActionFirstPassOptions: TypeSafeActionFirstPassOptions = {
-    record: (event) => sessionOutcomeTelemetry?.record(event),
     getConfig: () => {
       const config = vscode.workspace.getConfiguration("agentlink");
       return {
@@ -3340,14 +3336,12 @@ export async function activate(
       Promise.resolve(context.secrets.get(TYPESAFE_GUARDIAN_API_KEY_SECRET)),
     fetch: agentLinkFetch,
   };
-  const networkApprovalReviewer = createNetworkApprovalReviewer({
-    resolveContext: resolveApprovalReviewerContext,
-    firstPass: createTypeSafeNetworkFirstPass(typeSafeActionFirstPassOptions),
-  });
-  const actionApprovalReviewer = createActionApprovalReviewer({
-    resolveContext: resolveApprovalReviewerContext,
-    mcpFirstPass: createTypeSafeMcpFirstPass(typeSafeActionFirstPassOptions),
-  });
+  const { networkApprovalReviewer, actionApprovalReviewer } =
+    createMcpNetworkReviewers({
+      resolveContext: resolveApprovalReviewerContext,
+      firstPass: typeSafeActionFirstPassOptions,
+      record: (event) => sessionOutcomeTelemetry?.record(event),
+    });
 
   agentSessionManager.setSessionOutcomeTelemetry(
     sessionOutcomeTelemetry ?? undefined,

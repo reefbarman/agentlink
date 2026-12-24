@@ -44,6 +44,7 @@ import { collectNativeWebToolResult } from "@agentlink/core/native-web-tools";
 import type { MemoryToolProvider } from "../core/capabilities/memory.js";
 import { ApprovalPanelProvider } from "../approvals/ApprovalPanelProvider.js";
 import { createActionApprovalReviewer } from "../approvals/actionApprovalReview.js";
+import { createMcpNetworkReviewers } from "../approvals/mcpNetworkReviewers.js";
 import { createTypeSafeMcpFirstPass } from "../approvals/typeSafeMcpFirstPass.js";
 import {
   buildCommandReviewContextWithMetadata,
@@ -9822,6 +9823,7 @@ describe("dispatchToolCall", () => {
               expect.objectContaining({ directUserInstruction: true }),
             ]),
           }),
+          expect.any(Function),
         );
         expect(callTool).toHaveBeenCalledWith("linear__list_issues", args, {
           signal: undefined,
@@ -9912,7 +9914,7 @@ describe("dispatchToolCall", () => {
           text: '{"outcome":"allow"}',
         }));
         const record = vi.fn();
-        ctx.actionApprovalReviewer = createActionApprovalReviewer({
+        ctx.actionApprovalReviewer = createMcpNetworkReviewers({
           resolveContext: () => ({
             sessionModel: "guardian-model",
             provider: {
@@ -9921,13 +9923,13 @@ describe("dispatchToolCall", () => {
               complete,
             } as any,
           }),
-          mcpFirstPass: createTypeSafeMcpFirstPass({
+          firstPass: {
             getConfig: () => ({ enabled: true }),
             getApiKey: async () => "test-key",
             fetch,
-            record,
-          }),
-        });
+          },
+          record,
+        }).actionApprovalReviewer;
 
         const result = await dispatchToolCall(
           "call_mcp_tool",
@@ -9941,10 +9943,24 @@ describe("dispatchToolCall", () => {
         expect(sent).not.toContain("evidenceOmitted");
         expect(sent).not.toContain(SECRET_LOOKING_TOOL_INPUT);
         expect(sent).not.toContain(SECRET_LOOKING_TOOL_OUTPUT);
-        expect(record).toHaveBeenCalledOnce();
-        expect(record.mock.calls[0]?.[0]).toMatchObject({
-          outcome: source === "first-pass" ? "approved" : "not_confident",
-        });
+        expect(record.mock.calls.map(([event]) => event)).toMatchObject(
+          source === "first-pass"
+            ? [{ type: "typesafe_action_first_pass", outcome: "approved" }]
+            : [
+                {
+                  type: "typesafe_action_first_pass",
+                  outcome: "not_confident",
+                },
+                {
+                  type: "action_guardian_review",
+                  sessionId: "test-session",
+                  reviewKind: "mcp",
+                  model: "guardian-model",
+                  outcome: "allow",
+                  firstPass: "not_confident",
+                },
+              ],
+        );
         // The Guardian still reviews its own, smaller context.
         expect(complete).toHaveBeenCalledTimes(source === "guardian" ? 1 : 0);
         if (source === "guardian") {
@@ -9959,6 +9975,43 @@ describe("dispatchToolCall", () => {
         ).toMatchObject({ basis: source, decision: "allow" });
         expect(callTool).toHaveBeenCalledOnce();
         expect(onApprovalRequest).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(["server policy", "allowed tool", "saved approval"])(
+      "consults neither reviewer when a %s already allows the call",
+      async (grant) => {
+        const { ctx, callTool, onApprovalRequest } = setup();
+        const record = vi.fn();
+        const fetch = vi.fn();
+        const resolveContext = vi.fn(() => undefined);
+        ctx.actionApprovalReviewer = createMcpNetworkReviewers({
+          resolveContext,
+          firstPass: {
+            getConfig: () => ({ enabled: true }),
+            getApiKey: async () => "test-key",
+            fetch,
+          },
+          record,
+        }).actionApprovalReviewer;
+        if (grant === "saved approval") {
+          ctx.approvalManager.isMcpApproved = () => true;
+        } else {
+          ctx.mcpHub!.getServerConfig = () =>
+            (grant === "server policy"
+              ? { toolPolicy: "allow" }
+              : { allowedTools: ["list_issues"] }) as any;
+        }
+        await dispatchToolCall(
+          "call_mcp_tool",
+          { server: "linear", tool: "list_issues", input: { query: "bug" } },
+          ctx,
+        );
+        expect(callTool).toHaveBeenCalledOnce();
+        expect(onApprovalRequest).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(resolveContext).not.toHaveBeenCalled();
+        expect(record).not.toHaveBeenCalled();
       },
     );
 
