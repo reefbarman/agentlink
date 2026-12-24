@@ -55,6 +55,28 @@ const GUARDIAN_SHADOW_DECISION_BASES = new Set([
   "incomplete_evidence",
   "other",
 ]);
+const TYPESAFE_FIRST_PASS_KINDS = new Set(["mcp", "network"]);
+const TYPESAFE_FIRST_PASS_OUTCOMES = new Set([
+  "approved",
+  "not_confident",
+  "skipped",
+  "failed",
+]);
+const TYPESAFE_FIRST_PASS_REASONS = new Set([
+  "non_public_destination",
+  "no_human_evidence",
+  "human_evidence_omitted",
+  "no_api_key",
+  "input_too_large",
+  "sensitive_input",
+  "cancelled",
+  "api_key_error",
+  "invalid_input",
+  "network_error",
+  "timeout",
+  "http_error",
+  "invalid_response",
+]);
 const GUARDIAN_AUTHORIZATION_LEVELS = new Set([
   "unknown",
   "low",
@@ -203,6 +225,8 @@ export function readSessionOutcomes(inputPath, filters = {}) {
         (report.reviewPublication.scopeEvidence[scope] ?? 0) + 1;
     } else if (record.type === "guardian_shadow_comparison") {
       mergeGuardianShadowComparison(report, record);
+    } else if (record.type === "typesafe_action_first_pass") {
+      mergeTypeSafeActionFirstPass(report, record);
     } else report.unknownEvents += 1;
   }
   finalizeReport(report);
@@ -330,9 +354,48 @@ function createEmptyReport() {
       allowDeny: createGuardianShadowDisagreement(),
       denyAllow: createGuardianShadowDisagreement(),
     },
+    /** Keyed by "<review kind> <model>". */
+    typeSafeActionFirstPass: {},
     byVersion: {},
     indicators: {},
   };
+}
+
+function mergeTypeSafeActionFirstPass(report, record) {
+  const kind = TYPESAFE_FIRST_PASS_KINDS.has(record.reviewKind)
+    ? record.reviewKind
+    : "unreported";
+  // Prefer the model TypeSafe says answered over the one that was requested.
+  const model = comparisonDimension(
+    record.reportedModel ?? record.requestedModel,
+  );
+  const group = (report.typeSafeActionFirstPass[`${kind} ${model}`] ??= {
+    count: 0,
+    byOutcome: {},
+    skippedReasons: {},
+    failedReasons: {},
+    durationsMs: [],
+  });
+  group.count += 1;
+  incrementBoundedCategory(
+    group.byOutcome,
+    record.outcome,
+    TYPESAFE_FIRST_PASS_OUTCOMES,
+  );
+  if (record.outcome === "skipped" || record.outcome === "failed") {
+    incrementBoundedCategory(
+      record.outcome === "skipped" ? group.skippedReasons : group.failedReasons,
+      record.reason,
+      TYPESAFE_FIRST_PASS_REASONS,
+    );
+  }
+  // Skipped reviews usually send nothing, so they would hide the real wait.
+  if (record.outcome !== "skipped" && Number.isFinite(record.durationMs)) {
+    group.durationsMs.push(record.durationMs);
+  }
+  if (typeof record.sessionId === "string") {
+    report.sessions.add(record.sessionId);
+  }
 }
 
 const SMALL_REVIEW_SCOPE_BYTES = 4_000;
@@ -1680,6 +1743,32 @@ function printSummary(report, inputPath, top) {
     );
     console.log(
       "Counts are not a prompt rate: retries and untagged destination/profile gates are not joined to attempts.",
+    );
+  }
+
+  const firstPassGroups = Object.entries(report.typeSafeActionFirstPass);
+  if (firstPassGroups.length > 0) {
+    console.log("");
+    console.log("TypeSafe first pass for MCP and network approvals");
+    printTable(
+      [
+        "review / model",
+        "reviews",
+        "outcomes",
+        "skipped because",
+        "failed because",
+        "p50 / p95 (excluding skipped)",
+      ],
+      firstPassGroups.map(([key, group]) => [
+        key,
+        group.count,
+        formatCounts(group.byOutcome),
+        formatCounts(group.skippedReasons) || "-",
+        formatCounts(group.failedReasons) || "-",
+        group.durationsMs.length > 0
+          ? `${formatOptionalSeconds(percentile(group.durationsMs, 0.5))} / ${formatOptionalSeconds(percentile(group.durationsMs, 0.95))}`
+          : "n/a",
+      ]),
     );
   }
 

@@ -35,6 +35,7 @@ import {
 import { BUILT_IN_MODES } from "./agent/modes.js";
 import { createNetworkApprovalReviewer } from "./approvals/networkApprovalReview.js";
 import { createActionApprovalReviewer } from "./approvals/actionApprovalReview.js";
+import type { TypeSafeActionFirstPassOptions } from "./approvals/typeSafeActionFirstPass.js";
 import { createTypeSafeMcpFirstPass } from "./approvals/typeSafeMcpFirstPass.js";
 import { createTypeSafeNetworkFirstPass } from "./approvals/typeSafeNetworkFirstPass.js";
 import { registerTypeSafeGuardianCommands } from "./approvals/typeSafeGuardianCommands.js";
@@ -3310,7 +3311,8 @@ export async function activate(
       ),
     log,
   });
-  const typeSafeActionFirstPassOptions = {
+  const typeSafeActionFirstPassOptions: TypeSafeActionFirstPassOptions = {
+    record: (event) => sessionOutcomeTelemetry?.record(event),
     getConfig: () => {
       const config = vscode.workspace.getConfiguration("agentlink");
       return {

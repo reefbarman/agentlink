@@ -453,6 +453,59 @@ test("aggregates turns, tasks, and background lifecycles into indicators", () =>
   assert.equal(indicators.autoContinuesPerTurn, 0.5);
 });
 
+test("groups TypeSafe MCP and network first-pass reviews by kind and model", () => {
+  const inputPath = path.join(makeTempDirectory(), "events.jsonl");
+  const review = (overrides) =>
+    event({
+      type: "typesafe_action_first_pass",
+      sessionId: "s1",
+      reviewKind: "mcp",
+      requestedModel: "jev-latest",
+      durationMs: 400,
+      ...overrides,
+    });
+  writeEvents(inputPath, [
+    review({ outcome: "approved", reportedModel: "jev-1.16.0" }),
+    review({ outcome: "not_confident", reportedModel: "jev-1.16.0" }),
+    review({
+      reviewKind: "network",
+      outcome: "skipped",
+      reason: "no_human_evidence",
+      durationMs: 0,
+    }),
+    review({ reviewKind: "network", outcome: "failed", reason: "raw text" }),
+  ]);
+
+  const report = readSessionOutcomes(inputPath);
+  assert.equal(report.unknownEvents, 0);
+  assert.equal(report.sessionCount, 1);
+  assert.deepEqual(report.typeSafeActionFirstPass, {
+    "mcp jev-1.16.0": {
+      count: 2,
+      byOutcome: { approved: 1, not_confident: 1 },
+      skippedReasons: {},
+      failedReasons: {},
+      durationsMs: [400, 400],
+    },
+    "network jev-latest": {
+      count: 2,
+      byOutcome: { skipped: 1, failed: 1 },
+      skippedReasons: { no_human_evidence: 1 },
+      failedReasons: { unreported: 1 },
+      durationsMs: [400],
+    },
+  });
+
+  const result = spawnSync(
+    process.execPath,
+    [SCRIPT_PATH, "--input", inputPath],
+    { encoding: "utf-8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /TypeSafe first pass for MCP and network/);
+  assert.match(result.stdout, /mcp jev-1\.16\.0 .*0\.4s \/ 0\.4s/);
+});
+
 test("labels missing TypeSafe diagnostic fields as unreported", () => {
   const directory = makeTempDirectory();
   const inputPath = path.join(directory, "events.jsonl");

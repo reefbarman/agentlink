@@ -4,8 +4,7 @@ import type {
   NetworkApprovalReviewResult,
 } from "./networkApprovalReview.js";
 import {
-  isTypeSafeProbability,
-  requestTypeSafeActionFirstPass,
+  runTypeSafeActionFirstPass,
   type TypeSafeActionFirstPassOptions,
   type TypeSafeActionFirstPassQuestion,
 } from "./typeSafeActionFirstPass.js";
@@ -49,15 +48,20 @@ export function createTypeSafeNetworkFirstPass(
 ) => Promise<NetworkApprovalReviewResult | undefined> {
   return async (input) => {
     const { request } = input;
-    if (request.destinationClass !== "public") return undefined;
-
     const context = input.context ?? [];
     const humanEvidence = directHumanEvidence(context);
-    if (humanEvidence.length === 0 || hasOmittedHumanEvidence(context)) {
-      return undefined;
-    }
 
-    const response = await requestTypeSafeActionFirstPass(options, {
+    const approval = await runTypeSafeActionFirstPass(options, {
+      reviewKind: "network",
+      sessionId: request.sessionId,
+      skipReason:
+        request.destinationClass !== "public"
+          ? "non_public_destination"
+          : humanEvidence.length === 0
+            ? "no_human_evidence"
+            : hasOmittedHumanEvidence(context)
+              ? "human_evidence_omitted"
+              : undefined,
       signal: input.signal,
       policy: SYSTEM_PROMPT,
       questions: QUESTION_PROMPTS,
@@ -81,21 +85,7 @@ export function createTypeSafeNetworkFirstPass(
         },
       },
     });
-    if (!response) return undefined;
-
-    const scores = Object.keys(QUESTIONS).map((key) => {
-      const answer = response.answers[key];
-      return isRecord(answer) &&
-        answer.type === "noul" &&
-        isTypeSafeProbability(answer.noul)
-        ? answer.noul
-        : undefined;
-    });
-    if (!scores.every((score): score is number => typeof score === "number")) {
-      return undefined;
-    }
-    if (scores.some((score) => score < response.threshold)) return undefined;
-    if (input.signal?.aborted) return undefined;
+    if (!approval) return undefined;
 
     return {
       outcome: "allow",
@@ -104,7 +94,7 @@ export function createTypeSafeNetworkFirstPass(
       rationale:
         "TypeSafe network first pass found this exact public connection task-authorized, relevant, low risk, and bounded.",
       status: "reviewed",
-      model: `typesafe/${response.model}`,
+      model: `typesafe/${approval.model}`,
     };
   };
 }
@@ -123,8 +113,4 @@ function hasOmittedHumanEvidence(
       return true;
     }
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

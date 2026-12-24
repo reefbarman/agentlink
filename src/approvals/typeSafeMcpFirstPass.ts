@@ -1,6 +1,5 @@
 import {
-  isTypeSafeProbability,
-  requestTypeSafeActionFirstPass,
+  runTypeSafeActionFirstPass,
   type TypeSafeActionFirstPassOptions,
   type TypeSafeActionFirstPassQuestion,
 } from "./typeSafeActionFirstPass.js";
@@ -46,24 +45,27 @@ export function createTypeSafeMcpFirstPass(
           entry.content.trim().length > 0,
       )
       .map((entry) => entry.content);
-    if (humanEvidence.length === 0) return undefined;
-    if (
-      context.some((entry) => {
-        if (!entry.humanDecisionEvidence) return false;
-        try {
-          const evidence = JSON.parse(entry.content) as Record<string, unknown>;
-          return Boolean(
-            evidence.evidenceOmitted || evidence.humanInstructionTruncated,
-          );
-        } catch {
-          return true;
-        }
-      })
-    ) {
-      return undefined;
-    }
+    const humanEvidenceOmitted = context.some((entry) => {
+      if (!entry.humanDecisionEvidence) return false;
+      try {
+        const evidence = JSON.parse(entry.content) as Record<string, unknown>;
+        return Boolean(
+          evidence.evidenceOmitted || evidence.humanInstructionTruncated,
+        );
+      } catch {
+        return true;
+      }
+    });
 
-    const response = await requestTypeSafeActionFirstPass(options, {
+    const approval = await runTypeSafeActionFirstPass(options, {
+      reviewKind: "mcp",
+      sessionId: input.sessionId,
+      skipReason:
+        humanEvidence.length === 0
+          ? "no_human_evidence"
+          : humanEvidenceOmitted
+            ? "human_evidence_omitted"
+            : undefined,
       signal: input.signal,
       policy: SYSTEM_PROMPT,
       questions: QUESTION_PROMPTS,
@@ -80,26 +82,7 @@ export function createTypeSafeMcpFirstPass(
         },
       },
     });
-    if (!response) return undefined;
-
-    const values = Object.keys(QUESTIONS).map((key) => {
-      const answer = response.answers[key];
-      return isRecord(answer) &&
-        answer.type === "noul" &&
-        isTypeSafeProbability(answer.noul)
-        ? answer.noul
-        : undefined;
-    });
-    if (values.some((value) => value === undefined)) return undefined;
-    const [authorized, objective, safeAction, bounded] = values as number[];
-    if (
-      [authorized, objective, safeAction, bounded].some(
-        (value) => value < response.threshold,
-      )
-    ) {
-      return undefined;
-    }
-    if (input.signal?.aborted) return undefined;
+    if (!approval) return undefined;
     return {
       outcome: "allow",
       risk: "low",
@@ -107,11 +90,7 @@ export function createTypeSafeMcpFirstPass(
       rationale:
         "TypeSafe MCP first pass found the exact action explicitly authorized, relevant, safe, and bounded.",
       status: "reviewed",
-      model: `typesafe/${response.model}`,
+      model: `typesafe/${approval.model}`,
     };
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

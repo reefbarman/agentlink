@@ -1,3 +1,8 @@
+import type {
+  TypeSafeActionFirstPassEvent,
+  TypeSafeActionFirstPassFailureReason,
+  TypeSafeActionFirstPassSkipReason,
+} from "../telemetry/SessionOutcomeTelemetry.js";
 import {
   DEFAULT_TYPESAFE_GUARDIAN_MODEL,
   normalizeTypeSafeFirstPassThreshold,
@@ -18,6 +23,8 @@ export interface TypeSafeActionFirstPassOptions {
   };
   getApiKey(): Promise<string | undefined>;
   fetch?: typeof globalThis.fetch;
+  /** Diagnostics only: called once per enabled review, never affects approval. */
+  record?(event: TypeSafeActionFirstPassEvent): void;
 }
 
 export interface TypeSafeActionFirstPassQuestion {
@@ -26,31 +33,80 @@ export interface TypeSafeActionFirstPassQuestion {
 }
 
 export interface TypeSafeActionFirstPassRequest {
+  reviewKind: TypeSafeActionFirstPassEvent["reviewKind"];
+  sessionId: string;
+  /** The caller already ruled this action out, so nothing is sent. */
+  skipReason?: TypeSafeActionFirstPassSkipReason;
   signal?: AbortSignal;
   state: unknown;
   policy: string;
   questions: Record<string, TypeSafeActionFirstPassQuestion>;
 }
 
-export interface TypeSafeActionFirstPassResponse {
-  config: ReturnType<TypeSafeActionFirstPassOptions["getConfig"]>;
-  threshold: number;
-  model: string;
-  answers: Record<string, unknown>;
-}
+type FirstPassConfig = ReturnType<TypeSafeActionFirstPassOptions["getConfig"]>;
 
-export async function requestTypeSafeActionFirstPass(
+type FirstPassResult = { reportedModel?: string } & (
+  | { outcome: "approved" | "not_confident" }
+  | { outcome: "skipped"; reason: TypeSafeActionFirstPassSkipReason }
+  | {
+      outcome: "failed";
+      reason: TypeSafeActionFirstPassFailureReason;
+      httpStatus?: number;
+    }
+);
+
+/**
+ * Returns the model that confidently approved the action. Every other result
+ * is undefined and must defer to the full Guardian review.
+ */
+export async function runTypeSafeActionFirstPass(
   options: TypeSafeActionFirstPassOptions,
   input: TypeSafeActionFirstPassRequest,
-): Promise<TypeSafeActionFirstPassResponse | undefined> {
-  let config: ReturnType<typeof options.getConfig>;
+): Promise<{ model: string } | undefined> {
+  let config: FirstPassConfig;
   try {
     config = options.getConfig();
   } catch {
     return undefined;
   }
-  if (!config.enabled || input.signal?.aborted) return undefined;
+  if (!config.enabled) return undefined;
 
+  const startedAt = Date.now();
+  const model = config.model?.trim() || DEFAULT_TYPESAFE_GUARDIAN_MODEL;
+  let result: FirstPassResult;
+  if (input.skipReason) {
+    result = { outcome: "skipped", reason: input.skipReason };
+  } else if (input.signal?.aborted) {
+    result = { outcome: "skipped", reason: "cancelled" };
+  } else {
+    result = await requestFirstPass(options, input, config, model);
+    if (result.outcome === "approved" && input.signal?.aborted) {
+      result = { outcome: "skipped", reason: "cancelled" };
+    }
+  }
+
+  try {
+    const requestedModel = boundedModelId(model);
+    options.record?.({
+      type: "typesafe_action_first_pass",
+      sessionId: input.sessionId,
+      reviewKind: input.reviewKind,
+      ...(requestedModel ? { requestedModel } : {}),
+      ...result,
+      durationMs: Date.now() - startedAt,
+    });
+  } catch {
+    // Diagnostics cannot alter approval.
+  }
+  return result.outcome === "approved" ? { model } : undefined;
+}
+
+async function requestFirstPass(
+  options: TypeSafeActionFirstPassOptions,
+  input: TypeSafeActionFirstPassRequest,
+  config: FirstPassConfig,
+  model: string,
+): Promise<FirstPassResult> {
   const timeoutMs = normalizeTimeout(config.timeoutMs);
   const controller = new AbortController();
   const signal = input.signal
@@ -59,40 +115,50 @@ export async function requestTypeSafeActionFirstPass(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abortListener: (() => void) | undefined;
   let settled = false;
-  const deadline = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
+  const cancelled: FirstPassResult = {
+    outcome: "skipped",
+    reason: "cancelled",
+  };
+  let stopped: FirstPassResult = cancelled;
+  const deadline = new Promise<FirstPassResult>((resolve) => {
+    const stop = (result: FirstPassResult) => {
+      if (settled) return;
       settled = true;
-      resolve(undefined);
-    }, timeoutMs);
+      stopped = result;
+      controller.abort();
+      resolve(result);
+    };
+    timer = setTimeout(
+      () => stop({ outcome: "failed", reason: "timeout" }),
+      timeoutMs,
+    );
     if (input.signal) {
-      abortListener = () => {
-        controller.abort();
-        settled = true;
-        resolve(undefined);
-      };
+      abortListener = () => stop(cancelled);
       input.signal.addEventListener("abort", abortListener, { once: true });
     }
   });
 
-  const work = (async (): Promise<
-    TypeSafeActionFirstPassResponse | undefined
-  > => {
+  const work = (async (): Promise<FirstPassResult> => {
+    let failure: TypeSafeActionFirstPassFailureReason = "api_key_error";
     try {
       const key = await options.getApiKey();
-      if (settled || signal.aborted || !key?.trim()) return undefined;
+      if (settled || signal.aborted) return stopped;
+      if (!key?.trim()) return { outcome: "skipped", reason: "no_api_key" };
 
+      failure = "invalid_input";
       const serialized = JSON.stringify(input.state);
-      if (
-        serialized === undefined ||
-        new TextEncoder().encode(serialized).byteLength > MAX_INPUT_BYTES
-      ) {
-        return undefined;
+      if (serialized === undefined) {
+        return { outcome: "failed", reason: failure };
+      }
+      if (new TextEncoder().encode(serialized).byteLength > MAX_INPUT_BYTES) {
+        return { outcome: "skipped", reason: "input_too_large" };
       }
       const safe = redactTree(input.state);
-      if (safe.redacted) return undefined;
+      if (safe.redacted) {
+        return { outcome: "skipped", reason: "sensitive_input" };
+      }
 
-      const model = config.model?.trim() || DEFAULT_TYPESAFE_GUARDIAN_MODEL;
+      failure = "network_error";
       const response = await (options.fetch ?? globalThis.fetch)(ENDPOINT, {
         method: "POST",
         headers: {
@@ -117,31 +183,58 @@ export async function requestTypeSafeActionFirstPass(
         }),
         signal,
       });
-      if (settled || signal.aborted || !response.ok) return undefined;
+      if (settled || signal.aborted) return stopped;
+      if (!response.ok) {
+        return {
+          outcome: "failed",
+          reason: "http_error",
+          httpStatus: response.status,
+        };
+      }
       if (
         !response.headers
           .get("content-type")
           ?.toLowerCase()
           .includes("application/json")
       ) {
-        return undefined;
+        return { outcome: "failed", reason: "invalid_response" };
       }
       const body = await readBoundedBody(response);
-      if (settled || signal.aborted || body === undefined) return undefined;
+      if (settled || signal.aborted) return stopped;
+      failure = "invalid_response";
+      if (body === undefined) return { outcome: "failed", reason: failure };
       const parsed: unknown = JSON.parse(body);
+      const reportedModel = isRecord(parsed)
+        ? boundedModelId(parsed.model)
+        : undefined;
+      const reported = reportedModel ? { reportedModel } : {};
       const answers =
-        isRecord(parsed) && isRecord(parsed.answers)
-          ? parsed.answers
+        isRecord(parsed) && isRecord(parsed.answers) ? parsed.answers : {};
+      const scores = Object.keys(input.questions).map((id) => {
+        const answer = answers[id];
+        return isRecord(answer) &&
+          answer.type === "noul" &&
+          isTypeSafeProbability(answer.noul)
+          ? answer.noul
           : undefined;
-      if (!answers) return undefined;
+      });
+      if (
+        scores.length === 0 ||
+        !scores.every((score): score is number => score !== undefined)
+      ) {
+        return { outcome: "failed", reason: failure, ...reported };
+      }
+      const threshold = normalizeTypeSafeFirstPassThreshold(config.threshold);
       return {
-        config,
-        threshold: normalizeTypeSafeFirstPassThreshold(config.threshold),
-        model,
-        answers,
+        outcome: scores.every((score) => score >= threshold)
+          ? "approved"
+          : "not_confident",
+        ...reported,
       };
     } catch {
-      return undefined;
+      return settled || signal.aborted
+        ? stopped
+        : { outcome: "failed", reason: failure };
     }
   })();
 
@@ -156,7 +249,14 @@ export async function requestTypeSafeActionFirstPass(
   }
 }
 
-export function isTypeSafeProbability(value: unknown): value is number {
+/** Model IDs can come from settings or the service, so bound them before recording. */
+function boundedModelId(value: unknown): string | undefined {
+  return typeof value === "string" && /^[\w./-]{1,128}$/.test(value)
+    ? value
+    : undefined;
+}
+
+function isTypeSafeProbability(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value) &&

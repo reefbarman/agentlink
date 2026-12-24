@@ -309,13 +309,53 @@ export interface GuardianShadowComparisonEvent {
   comparison?: GuardianComparisonMetadata;
 }
 
+export type TypeSafeActionFirstPassSkipReason =
+  | "non_public_destination"
+  | "no_human_evidence"
+  | "human_evidence_omitted"
+  | "no_api_key"
+  | "input_too_large"
+  | "sensitive_input"
+  | "cancelled";
+
+export type TypeSafeActionFirstPassFailureReason =
+  | "api_key_error"
+  | "invalid_input"
+  | "network_error"
+  | "timeout"
+  | "http_error"
+  | "invalid_response";
+
+/**
+ * One enabled TypeSafe first-pass review of an MCP call or network destination.
+ * Never records the server, tool, arguments, host, command, or human input.
+ */
+export interface TypeSafeActionFirstPassEvent {
+  type: "typesafe_action_first_pass";
+  sessionId: string;
+  reviewKind: "mcp" | "network";
+  /** Configured model ID, omitted when it is not a bounded identifier. */
+  requestedModel?: string;
+  /** Model ID named in the response, when TypeSafe answered with one. */
+  reportedModel?: string;
+  outcome: "approved" | "not_confident" | "skipped" | "failed";
+  /** Present for skipped and failed reviews. */
+  reason?:
+    | TypeSafeActionFirstPassSkipReason
+    | TypeSafeActionFirstPassFailureReason;
+  httpStatus?: number;
+  /** Time this review added before the Guardian could start. */
+  durationMs: number;
+}
+
 export type SessionOutcomeEvent =
   | TurnCompletedEvent
   | TaskCompletedEvent
   | BackgroundLifecycleEvent
   | ApprovalInterruptionEvent
   | ReviewPublicationAttemptEvent
-  | GuardianShadowComparisonEvent;
+  | GuardianShadowComparisonEvent
+  | TypeSafeActionFirstPassEvent;
 
 export interface SessionOutcomeRecord {
   version: 1;
