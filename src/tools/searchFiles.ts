@@ -30,7 +30,10 @@ import type { ApprovalManager } from "../approvals/ApprovalManager.js";
 import type { ApprovalPanelProvider } from "../approvals/ApprovalPanelProvider.js";
 import { isAgentInstructionReadPath } from "../approvals/protectedPaths.js";
 import { approveOutsideWorkspaceAccess } from "./pathAccessUI.js";
-import { isAgentlinkTmpArtifact } from "../util/agentlinkTmpArtifacts.js";
+import {
+  assertNotMissingAgentlinkTmpArtifact,
+  isAgentlinkTmpArtifact,
+} from "../util/agentlinkTmpArtifacts.js";
 import {
   isStructuredConfigPath,
   redactStructuredSecrets,
@@ -104,6 +107,7 @@ function createLegacySearchFilesProviders(
         ) {
           return { approved: true };
         }
+        assertNotMissingAgentlinkTmpArtifact(request.absolutePath);
         return approveOutsideWorkspaceAccess(
           request.absolutePath,
           approvalManager,

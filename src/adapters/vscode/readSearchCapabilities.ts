@@ -52,7 +52,10 @@ import {
 } from "../../indexer/codeRetrievalIdentity.js";
 import { createCodeIndexFingerprint } from "../../indexer/retrievalFingerprint.js";
 import { projectStructuralRelations } from "../../indexer/structuralRelationProjection.js";
-import { isAgentlinkTmpArtifact } from "../../util/agentlinkTmpArtifacts.js";
+import {
+  assertNotMissingAgentlinkTmpArtifact,
+  isAgentlinkTmpArtifact,
+} from "../../util/agentlinkTmpArtifacts.js";
 import { resolveAndOpenDocument } from "../../tools/languageFeatures.js";
 import { semanticSearch } from "../../services/semanticSearch.js";
 import { LanceDbRetrievalRepository } from "../../storage/retrieval/LanceDbRetrievalRepository.js";
@@ -394,6 +397,7 @@ export function createVscodePathAccessProvider(
         return { approved: true };
       }
 
+      assertNotMissingAgentlinkTmpArtifact(request.absolutePath);
       return approveOutsideWorkspaceAccess(
         request.absolutePath,
         approvalManager,

@@ -5548,6 +5548,34 @@ describe("dispatchToolCall", () => {
     );
   });
 
+  it("reports a missing AgentLink artifact path in non-interactive reads", async () => {
+    const runtime = createAgentToolRuntime({
+      ...mockCtx,
+      approvalManager: {
+        isPathTrusted: vi.fn(() => false),
+      } as any,
+    });
+    const missingPath = "/missing/T/agentlink-output-abc123/output.txt";
+
+    const result = await runtime.executeTool({
+      name: "read_file",
+      input: { path: missingPath },
+      context: {
+        sessionId: "background-session",
+        interactionPolicy: "deny",
+      },
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      data: {
+        error: expect.stringContaining(`File not found: ${missingPath}`),
+        path: missingPath,
+      },
+    });
+    expect(result.data).not.toHaveProperty("reason");
+  });
+
   it("denies non-interactive loading of an unadvertised outside-workspace skill", async () => {
     const runtime = createAgentToolRuntime({
       ...mockCtx,

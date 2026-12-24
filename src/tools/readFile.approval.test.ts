@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 
@@ -189,6 +190,55 @@ describe("handleReadFile outside-workspace approval ordering", () => {
     );
 
     expect(approveOutsideWorkspaceAccessMock).not.toHaveBeenCalled();
+  });
+
+  it("suggests the real artifact for a mistyped output path without prompting", async () => {
+    const artifactDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "agentlink-output-"),
+    );
+    try {
+      const realPath = path.join(artifactDir, "output.txt");
+      fs.writeFileSync(realPath, "stashed output");
+      const mistypedPath = path.join(
+        "/private/var/folders/_1/mistyped0000gn/T",
+        path.basename(artifactDir),
+        "output.txt",
+      );
+      resolveAndValidatePathMock.mockImplementation((absolutePath: string) => ({
+        absolutePath,
+        inWorkspace: false,
+      }));
+      readFileMock.mockResolvedValue("stashed output");
+      statMock.mockResolvedValue({ size: 14, mtime: new Date(0) });
+      const read = (auto_follow_suggestion: boolean) =>
+        handleReadFile(
+          {
+            path: mistypedPath,
+            include_symbols: false,
+            auto_follow_suggestion,
+          },
+          { isPathTrusted: vi.fn(() => false) } as unknown as ApprovalManager,
+          {} as ApprovalPanelProvider,
+          sessionId,
+        );
+
+      await expect(read(false)).resolves.toMatchObject({
+        isError: true,
+        data: {
+          error: `File not found: ${mistypedPath}. Did you mean ${realPath}?`,
+          path: mistypedPath,
+          suggestions: [realPath],
+        },
+      });
+      expect(readFileMock).not.toHaveBeenCalled();
+
+      await expect(read(true)).resolves.toMatchObject({
+        data: { resolved_path: realPath, content: "1 | stashed output" },
+      });
+      expect(approveOutsideWorkspaceAccessMock).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(artifactDir, { recursive: true, force: true });
+    }
   });
 
   it.runIf(process.platform === "darwin")(

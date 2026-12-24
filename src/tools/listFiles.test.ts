@@ -208,6 +208,31 @@ describe("handleListFiles", () => {
     });
   });
 
+  it("reports a missing AgentLink artifact path without prompting", async () => {
+    const missingPath = "/missing/T/agentlink-output-abc123";
+    resolveAndValidatePathMock.mockReturnValue({
+      absolutePath: missingPath,
+      inWorkspace: false,
+    });
+    const { handleListFiles } = await import("./listFiles.js");
+
+    const result = await handleListFiles(
+      { path: missingPath },
+      { isPathTrusted: vi.fn(() => false) } as unknown as ApprovalManager,
+      approvalPanel,
+      sessionId,
+    );
+
+    expect(approveOutsideWorkspaceAccessMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      isError: true,
+      data: {
+        error: expect.stringContaining(`File not found: ${missingPath}`),
+        path: missingPath,
+      },
+    });
+  });
+
   it("rejects retired query before resolving or listing a path", async () => {
     const { handleListFiles } = await import("./listFiles.js");
 

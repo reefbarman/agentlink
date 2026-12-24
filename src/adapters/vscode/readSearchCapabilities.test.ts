@@ -27,11 +27,6 @@ import { handleGetContext } from "../../tools/context/getContext.js";
 import { handleSearchFiles } from "../../tools/searchFiles.js";
 import { prepareCodeFilePublication } from "../../indexer/retrievalPublicationTranslation.js";
 
-vi.mock("../../util/agentlinkTmpArtifacts.js", () => ({
-  isAgentlinkTmpArtifact: (filePath: string) =>
-    filePath.includes("agentlink-output"),
-}));
-
 const approveOutsideWorkspaceAccess = vi.hoisted(() => vi.fn());
 vi.mock("../../tools/pathAccessUI.js", () => ({
   approveOutsideWorkspaceAccess,
@@ -761,15 +756,40 @@ describe("createVscodePathAccessProvider", () => {
       {} as never,
     );
 
+    const artifactPath = path.join(
+      os.tmpdir(),
+      "agentlink-output-123",
+      "output.txt",
+    );
     await expect(
       provider.ensureAccess({
-        absolutePath: "/tmp/agentlink-output-123/output.txt",
-        inputPath: "/tmp/agentlink-output-123/output.txt",
+        absolutePath: artifactPath,
+        inputPath: artifactPath,
         inWorkspace: false,
         sessionId: "session-3",
         kind: "read",
       }),
     ).resolves.toEqual({ approved: true });
+
+    expect(approveOutsideWorkspaceAccess).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing AgentLink artifact path without UI approval", async () => {
+    const provider = createVscodePathAccessProvider(
+      { isPathTrusted: vi.fn(() => false) } as never,
+      {} as never,
+    );
+    const missingPath = "/missing/T/agentlink-output-123/output.txt";
+
+    await expect(
+      provider.ensureAccess({
+        absolutePath: missingPath,
+        inputPath: missingPath,
+        inWorkspace: false,
+        sessionId: "session-4",
+        kind: "read",
+      }),
+    ).rejects.toThrow(`File not found: ${missingPath}`);
 
     expect(approveOutsideWorkspaceAccess).not.toHaveBeenCalled();
   });

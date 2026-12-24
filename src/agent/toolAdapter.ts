@@ -296,7 +296,10 @@ import {
   withWorkspaceRoots,
 } from "../util/paths.js";
 import { isAgentInstructionReadPath } from "../approvals/protectedPaths.js";
-import { isAgentlinkTmpArtifact } from "../util/agentlinkTmpArtifacts.js";
+import {
+  findMissingAgentlinkTmpArtifact,
+  isAgentlinkTmpArtifact,
+} from "../util/agentlinkTmpArtifacts.js";
 
 import { createComposeExecutionScope } from "./compose/composeScope.js";
 import type { ComposeParams } from "./compose/composeRuntime.js";
@@ -2967,6 +2970,14 @@ function enforceNonInteractiveReadPathPolicy(
     approvalManager.isPathTrusted(sessionId, absolutePath)
   ) {
     return undefined;
+  }
+
+  const missing = findMissingAgentlinkTmpArtifact(absolutePath);
+  if (missing) {
+    return errorResult(missing.message, {
+      path: inputPath,
+      ...(missing.suggestion && { suggestions: [missing.suggestion] }),
+    });
   }
 
   return errorResult(

@@ -17,9 +17,7 @@ vi.mock("../util/paths.js", () => ({
   getRelativePath: vi.fn((filePath: string) => filePath),
 }));
 vi.mock("./pathAccessUI.js", () => ({ approveOutsideWorkspaceAccess }));
-vi.mock("../util/agentlinkTmpArtifacts.js", () => ({
-  isAgentlinkTmpArtifact: vi.fn(() => false),
-}));
+
 vi.mock("vscode", async () => ({
   ...(await import("../__mocks__/vscode.js")),
   Uri: { file: (fsPath: string) => ({ fsPath }) },
@@ -110,6 +108,25 @@ describe("resolveAndOpenDocument", () => {
       expect(approveOutsideWorkspaceAccess).not.toHaveBeenCalled();
     },
   );
+
+  it("reports a missing AgentLink artifact path without prompting", async () => {
+    const missingPath = "/missing/T/agentlink-output-abc123/output.txt";
+    resolveAndValidatePath.mockReturnValue({
+      absolutePath: missingPath,
+      inWorkspace: false,
+    });
+
+    await expect(
+      resolveAndOpenDocument(
+        missingPath,
+        { isPathTrusted: vi.fn(() => false) } as never,
+        {} as never,
+        "session-1",
+      ),
+    ).rejects.toThrow(`File not found: ${missingPath}`);
+    expect(approveOutsideWorkspaceAccess).not.toHaveBeenCalled();
+    expect(openTextDocument).not.toHaveBeenCalled();
+  });
 
   it("still requests approval for arbitrary outside-workspace files", async () => {
     const filePath = "/Users/tester/.agentlink/memory.md";

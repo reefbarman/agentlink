@@ -488,6 +488,31 @@ describe("handleSearchFiles ripgrep args", () => {
     expect(execRipgrepSearch).not.toHaveBeenCalled();
   });
 
+  it("reports a missing AgentLink artifact path without prompting", async () => {
+    const missingPath = "/missing/T/agentlink-output-abc123/output.txt";
+    resolveAndValidatePath.mockReturnValue({
+      absolutePath: missingPath,
+      inWorkspace: false,
+    });
+
+    const result = await handleSearchFiles(
+      { path: missingPath, regex: "error" },
+      { isPathTrusted: () => false } as never,
+      {} as never,
+      "session-missing-artifact",
+    );
+
+    expect(approveOutsideWorkspaceAccess).not.toHaveBeenCalled();
+    expect(execRipgrepSearch).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      isError: true,
+      data: {
+        error: expect.stringContaining(`File not found: ${missingPath}`),
+        path: missingPath,
+      },
+    });
+  });
+
   it("routes query mode to indexed search with a default limit of 10", async () => {
     const filePath = path.resolve("src/tools/searchFiles.ts");
     resolveAndValidatePath.mockReturnValue({

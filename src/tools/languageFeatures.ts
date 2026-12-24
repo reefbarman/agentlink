@@ -8,7 +8,10 @@ import type { PathAccessProvider } from "../core/capabilities/readSearch.js";
 import type { ToolResult } from "@agentlink/protocol/tool-result";
 import { approveOutsideWorkspaceAccess } from "./pathAccessUI.js";
 import { isAgentInstructionReadPath } from "../approvals/protectedPaths.js";
-import { isAgentlinkTmpArtifact } from "../util/agentlinkTmpArtifacts.js";
+import {
+  assertNotMissingAgentlinkTmpArtifact,
+  isAgentlinkTmpArtifact,
+} from "../util/agentlinkTmpArtifacts.js";
 
 // --- Types ---
 
@@ -43,6 +46,7 @@ export async function resolveAndOpenDocument(
       !isAgentInstructionReadPath(absolutePath) &&
       !approvalManager.isPathTrusted(sessionId, absolutePath))
   ) {
+    if (!pathAccessProvider) assertNotMissingAgentlinkTmpArtifact(absolutePath);
     const { approved, reason } = pathAccessProvider
       ? await pathAccessProvider.ensureAccess({
           absolutePath,

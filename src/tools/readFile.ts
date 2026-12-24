@@ -23,7 +23,11 @@ import {
 } from "./pathAccessUI.js";
 import { SYMBOL_KIND_NAMES } from "./languageFeatures.js";
 import { Semaphore } from "../util/Semaphore.js";
-import { isAgentlinkTmpArtifact } from "../util/agentlinkTmpArtifacts.js";
+import {
+  assertNotMissingAgentlinkTmpArtifact,
+  isAgentlinkTmpArtifact,
+  MissingAgentlinkTmpArtifactError,
+} from "../util/agentlinkTmpArtifacts.js";
 
 import type { ToolResult } from "@agentlink/protocol/tool-result";
 import { errorResult } from "@agentlink/protocol/tool-result";
@@ -426,6 +430,13 @@ export async function buildReadFileError(
   if (!(err instanceof Error)) {
     return { error: String(err), path: inputPath };
   }
+  if (err instanceof MissingAgentlinkTmpArtifactError) {
+    return {
+      error: err.message,
+      path: inputPath,
+      ...(err.suggestion && { suggestions: [err.suggestion] }),
+    };
+  }
 
   const code = (err as NodeJS.ErrnoException).code;
   switch (code) {
@@ -640,6 +651,7 @@ async function handleReadFileImpl(
       !isAdvertisedSkillAssociatedFile(filePath, advertisedSkills) &&
       !approvalManager.isPathTrusted(sessionId, filePath)
     ) {
+      assertNotMissingAgentlinkTmpArtifact(filePath);
       const { approved, reason } = await approveOutsideWorkspaceAccess(
         filePath,
         approvalManager,

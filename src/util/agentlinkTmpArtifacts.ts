@@ -4,6 +4,13 @@ import * as path from "path";
 
 export const AGENTLINK_RESULT_RUN_PREFIX = "agentlink-results-";
 
+/** Directory-name prefixes AgentLink passes to mkdtemp under os.tmpdir(). */
+const TMPDIR_ARTIFACT_DIR_PREFIXES = [
+  AGENTLINK_RESULT_RUN_PREFIX,
+  "agentlink-output-",
+  "agentlink-proposals-",
+] as const;
+
 function trimTrailingSeparators(value: string): string {
   return value.replace(/[/\\]+$/, "");
 }
@@ -61,9 +68,9 @@ function addParentVariants(
 export const AGENTLINK_TMP_ARTIFACT_PREFIXES: readonly string[] = (() => {
   const out = new Set<string>();
   addParentVariants(out, "/tmp", "agentlink-results/");
-  addParentVariants(out, os.tmpdir(), AGENTLINK_RESULT_RUN_PREFIX);
-  addParentVariants(out, os.tmpdir(), "agentlink-output-");
-  addParentVariants(out, os.tmpdir(), "agentlink-proposals-");
+  for (const prefix of TMPDIR_ARTIFACT_DIR_PREFIXES) {
+    addParentVariants(out, os.tmpdir(), prefix);
+  }
   return [...out];
 })();
 
@@ -75,4 +82,68 @@ export function isAgentlinkTmpArtifact(filePath: string): boolean {
       (prefix.endsWith(path.sep) &&
         normalizedPath === trimTrailingSeparators(prefix)),
   );
+}
+
+/**
+ * A path that names an AgentLink temp artifact but does not exist, usually
+ * because the model miscopied the random temp folder name.
+ */
+export class MissingAgentlinkTmpArtifactError extends Error {
+  readonly code = "ENOENT";
+
+  constructor(
+    readonly path: string,
+    /** The same artifact in the real temp folder, when it exists there. */
+    readonly suggestion?: string,
+  ) {
+    super(
+      `File not found: ${path}. ` +
+        (suggestion
+          ? `Did you mean ${suggestion}?`
+          : "It looks like an AgentLink temporary output path, but no matching output exists. Recheck the path or rerun the tool that produced it."),
+    );
+    this.name = "MissingAgentlinkTmpArtifactError";
+  }
+}
+
+/** Only a definite "not there" counts; an unreadable path may still exist. */
+function isDefinitelyMissing(filePath: string): boolean {
+  try {
+    fs.lstatSync(filePath);
+    return false;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
+
+/**
+ * Detect a nonexistent path shaped like an AgentLink temp artifact, so callers
+ * can report it as missing instead of asking the user to approve it.
+ *
+ * This grants no access: callers must return the error, not read the path. A
+ * suggested path still goes through the normal access checks when requested.
+ */
+export function findMissingAgentlinkTmpArtifact(
+  filePath: string,
+): MissingAgentlinkTmpArtifactError | undefined {
+  const segments = filePath.split(path.sep);
+  const artifactIndex = segments.findIndex((segment) =>
+    TMPDIR_ARTIFACT_DIR_PREFIXES.some(
+      (prefix) => segment.length > prefix.length && segment.startsWith(prefix),
+    ),
+  );
+  if (artifactIndex === -1 || !isDefinitelyMissing(filePath)) return undefined;
+
+  const candidate = path.join(os.tmpdir(), ...segments.slice(artifactIndex));
+  return new MissingAgentlinkTmpArtifactError(
+    filePath,
+    fs.existsSync(candidate) ? candidate : undefined,
+  );
+}
+
+/** Throw the not-found error above; call before requesting read approval. */
+export function assertNotMissingAgentlinkTmpArtifact(filePath: string): void {
+  const missing = findMissingAgentlinkTmpArtifact(filePath);
+  if (missing) throw missing;
 }
