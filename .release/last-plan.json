@@ -1,89 +1,96 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
-  "createdAt": "2026-12-24T11:06:45.290Z",
+  "sourceSha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
+  "createdAt": "2026-12-24T11:44:22.089Z",
   "units": {
     "vscode": {
-      "published": "1.140.0",
-      "baselineRef": "v1.140.0",
-      "reserved": "1.140.0",
-      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
-      "changes": [".release/changes/mistyped-output-path.md"],
+      "published": "1.140.1",
+      "baselineRef": "v1.140.1",
+      "reserved": "1.140.1",
+      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.140.1",
+      "version": "1.140.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.140.1",
+      "tag": "v1.140.2",
       "notes": [
         {
-          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
-          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
+          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
+          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/mistyped-output-path.md",
-          "breaking": false,
-          "note": "- AgentLink no longer asks you to approve a mistyped path to one of its own temporary output files. When an agent miscopied the random temp folder name, you got an outside-workspace approval for a file that did not exist. The agent now gets a \"file not found\" error straight away, with the correct path when the output exists."
-        }
-      ]
+      "changeNotes": []
     },
     "desktop": {
-      "published": "0.138.0",
-      "baselineRef": "desktop-v0.138.0",
-      "reserved": "0.138.0",
-      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
-      "changes": [".release/changes/mistyped-output-path.md"],
+      "published": "0.138.1",
+      "baselineRef": "desktop-v0.138.1",
+      "reserved": "0.138.1",
+      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.138.1",
+      "version": "0.138.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.138.1",
+      "tag": "desktop-v0.138.2",
       "notes": [
         {
-          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
-          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
+          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
+          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/mistyped-output-path.md",
-          "breaking": false,
-          "note": "- AgentLink no longer asks you to approve a mistyped path to one of its own temporary output files. When an agent miscopied the random temp folder name, you got an outside-workspace approval for a file that did not exist. The agent now gets a \"file not found\" error straight away, with the correct path when the output exists."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
       "published": "0.93.4",
       "baselineRef": "cli-v0.93.4",
       "reserved": "0.93.4",
-      "commits": ["d4ec4d12c70e80681251f8f4bef15ad02ec88253"],
-      "changes": [],
+      "commits": [
+        "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+        "630cd63bac51184e9dade94240c6269709d529f1"
+      ],
+      "changes": [".release/changes/cli-mcp-sign-in-crash.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
+      "bump": "patch",
+      "status": "release",
+      "version": "0.93.5",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.93.5",
       "notes": [
         {
           "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
           "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
           "breaking": false
+        },
+        {
+          "sha": "630cd63bac51184e9dade94240c6269709d529f1",
+          "subject": "fix(cli): keep running when an MCP sign-in ends while the browser opens",
+          "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/cli-mcp-sign-in-crash.md",
+          "breaking": false,
+          "note": "- Cancelling an MCP server sign-in while the browser is still opening no longer crashes the CLI. The same crash could happen when the sign-in timed out or the CLI shut down at that moment. The sign-in now fails with its normal error straight away."
+        }
+      ]
     },
     "sdk": {
       "published": "0.74.3",
@@ -100,29 +107,35 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.112.1",
-      "baselineRef": "assistant-v0.112.1",
-      "reserved": "0.112.1",
-      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
-      "changes": [],
+      "published": "0.112.2",
+      "baselineRef": "assistant-v0.112.2",
+      "reserved": "0.112.2",
+      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
+      "changes": [".release/changes/feedback-open-pr-limit.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.112.2",
+      "version": "0.112.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.112.2",
+      "tag": "assistant-v0.112.3",
       "notes": [
         {
-          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
-          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
+          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
+          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/feedback-open-pr-limit.md",
+          "breaking": false,
+          "note": "- Automatic feedback triage no longer stops while three of its pull requests are open, so it keeps working through reports you have not merged yet. It still runs one task at a time and starts at most five a day. The limits for code review findings are unchanged."
+        }
+      ]
     }
   }
 }

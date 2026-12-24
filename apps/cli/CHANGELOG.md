@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.93.5
+
+- Cancelling an MCP server sign-in while the browser is still opening no longer crashes the CLI. The same crash could happen when the sign-in timed out or the CLI shut down at that moment. The sign-in now fails with its normal error straight away.
+
 ## 0.93.4
 
 - build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)
