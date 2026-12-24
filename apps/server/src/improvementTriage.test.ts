@@ -8,7 +8,6 @@ import {
   createImprovementTriage,
   findingObjective,
   MAX_DAILY_TRIAGE,
-  MAX_WAITING_TRIAGE,
   parseTriageVerdict,
   triageObjective,
 } from "./improvementTriage.js";
@@ -170,23 +169,32 @@ it("does nothing without the permission, its gates, or while paused", async () =
   expect(test.backlog.snapshot().candidates[0]!.taskId).toBeUndefined();
 });
 
-it("waits while enough pull requests are open and stops at the daily limit", async () => {
+it("carries on while its pull requests are open, up to the daily limit", async () => {
   const test = await setup();
   for (let index = 1; index <= 9; index++)
     await test.backlog.feedback(feedback(index), index);
-  for (let index = 1; index <= MAX_WAITING_TRIAGE; index++) {
+  for (let index = 1; index <= MAX_DAILY_TRIAGE; index++) {
     await test.triage.check();
+    expect(test.runner.create).toHaveBeenCalledTimes(index);
     test.end(pull(index));
   }
   await test.triage.check();
-  expect(test.runner.create).toHaveBeenCalledTimes(MAX_WAITING_TRIAGE);
-  for (const id of test.tasks.keys()) test.closed.add(id);
-  for (let index = 0; index < 4; index++) {
+  expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_TRIAGE);
+  // The next day, with every pull request still open.
+  test.advance(DAY + 1);
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_TRIAGE + 1);
+});
+
+it("does not make room for more today when tasks are deleted", async () => {
+  const test = await setup();
+  for (let index = 1; index <= MAX_DAILY_TRIAGE + 1; index++)
+    await test.backlog.feedback(feedback(index), index);
+  for (let index = 1; index <= MAX_DAILY_TRIAGE; index++) {
     await test.triage.check();
     test.end({ state: "failed" });
   }
   expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_TRIAGE);
-  // Deleting the tasks does not make room for more today.
   test.tasks.clear();
   await test.triage.check();
   expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_TRIAGE);
@@ -452,11 +460,11 @@ it("keeps findings and feedback to their own permission and limits", async () =>
     grantedAt: 5,
   });
   test.tasks.set(finding, { ...test.tasks.get(finding)!, ...pull(71) });
-  for (let index = 1; index <= MAX_WAITING_TRIAGE; index++) {
+  for (let index = 1; index <= 4; index++) {
     test.end(pull(index));
     await test.triage.check();
   }
-  expect(test.runner.create).toHaveBeenCalledTimes(1 + MAX_WAITING_TRIAGE);
+  expect(test.runner.create).toHaveBeenCalledTimes(1 + 4);
 
   // Feedback waiting for the owner leaves room for a finding.
   test.closed.add(finding);

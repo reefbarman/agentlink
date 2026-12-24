@@ -1129,7 +1129,7 @@ function RepositoryForm({
             <strong>Triage and fix feedback automatically</strong>
             <small>
               {canFollowUp
-                ? "Each feedback report starts a task that checks it against the code. A fix that passes validation and another model's review opens a draft pull request without asking; otherwise the reason is recorded in the backlog. One at a time, up to 5 a day, and it waits while 3 are open. You still merge."
+                ? "Each feedback report starts a task that checks it against the code. A fix that passes validation and another model's review opens a draft pull request without asking; otherwise the reason is recorded in the backlog. One at a time, up to 5 a day, however many pull requests are open. You still merge."
                 : "Needs validation commands and a publishing account."}
             </small>
           </span>

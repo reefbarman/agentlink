@@ -74,7 +74,7 @@ Automatic feedback triage is also off by default. With validation commands and a
 - Each report starts one task that checks the claim against the current code. The report is quoted to the models as untrusted evidence, not as your instructions.
 - A fix opens a draft pull request without asking, only when validation passes and a model from another provider approves that exact commit. Otherwise it waits in Inbox for you.
 - When no change is needed, the reason goes to the backlog and Inbox. To have it fixed anyway, say so in the task chat, or reopen it in the backlog with a reason to have it checked again.
-- It runs one task at a time and starts at most five in 24 hours. It waits while three results are open or need you, or while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself.
+- It runs one task at a time and starts at most five in 24 hours. Open pull requests do not hold it up, so several can be waiting for you, and merging one can cause conflicts in another. It waits while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself.
 - Feature-watch ideas, and anything you have already decided on, are left to you.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 

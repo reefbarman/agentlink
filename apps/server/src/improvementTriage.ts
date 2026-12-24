@@ -38,13 +38,15 @@ import {
 /** The only repository the improvement backlog works on. */
 export const IMPROVEMENT_REPOSITORY = "https://github.com/reefbarman/agentlink";
 
-/** Triage pull requests (or changes) waiting for the owner at once. */
-export const MAX_WAITING_TRIAGE = 3;
-/** Triage tasks started in any 24 hours. */
+/**
+ * Triage tasks started in any 24 hours. Their open pull requests are not
+ * limited: the owner not getting to them must not stop triage.
+ */
 export const MAX_DAILY_TRIAGE = 5;
-/** The same two limits for code review findings, counted on their own. */
-export const MAX_WAITING_FINDINGS = 1;
+/** The same for code review findings, counted on their own. */
 export const MAX_DAILY_FINDINGS = 1;
+/** Finding pull requests (or changes) waiting for the owner at once. */
+export const MAX_WAITING_FINDINGS = 1;
 const DAY = 24 * 60 * 60_000;
 const INTERVAL = 5 * 60_000;
 /** Turns after which a task cut short is left to the owner. */
@@ -274,7 +276,8 @@ interface Stream {
   ) => { finding?: BuildableFinding; objective: string } | undefined;
   /** The decision recorded when a candidate is taken. */
   readonly started: string;
-  readonly maxWaiting: number;
+  /** Results waiting for the owner at once; no limit when left out. */
+  readonly maxWaiting?: number;
   readonly maxDaily: number;
 }
 
@@ -287,7 +290,6 @@ const FEEDBACK: Stream = {
     return objective ? { objective } : undefined;
   },
   started: TRIAGE_STARTED,
-  maxWaiting: MAX_WAITING_TRIAGE,
   maxDaily: MAX_DAILY_TRIAGE,
 };
 
@@ -423,7 +425,7 @@ export function createImprovementTriage(options: {
       ).length;
     // Deleting a task is the owner's decision on it, so it stops waiting.
     if (
-      triaged.filter(waiting).length >= stream.maxWaiting ||
+      triaged.filter(waiting).length >= (stream.maxWaiting ?? Infinity) ||
       startedToday >= stream.maxDaily
     )
       return false;
