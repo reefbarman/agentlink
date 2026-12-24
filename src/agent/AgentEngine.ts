@@ -39,6 +39,7 @@ import {
   isProviderUsageLimit,
   hasAgentRetryableErrorFlag,
   isAgentAuthError,
+  isMalformedToolCallError,
   type AgentRetryCategory,
 } from "../shared/agentErrors.js";
 import type {
@@ -160,6 +161,8 @@ const MAX_STREAM_RETRIES = 5;
  * stream, then surface the error instead of spending up to an hour retrying.
  */
 const MAX_NO_PROGRESS_RETRIES = 1;
+/** Each retry regenerates the whole response, so only cover a one-off slip. */
+const MAX_MALFORMED_TOOL_CALL_RETRIES = 1;
 const MAX_RETRY_DELAY_MS = 8_000;
 const MAX_TRANSIENT_RETRY_DELAY_MS = 16_000;
 const TRANSIENT_RETRY_CATEGORIES: ReadonlySet<AgentRetryCategory> = new Set([
@@ -1308,6 +1311,7 @@ export class AgentEngine {
       let requestRetryCount = 0;
       let streamRetryCount = 0;
       let noProgressTimeoutCount = 0;
+      let malformedToolCallCount = 0;
       let responsesRetriesInPhase = 0;
       let responsesRetriesUsed = 0;
       let responsesDispatches = 0;
@@ -2441,6 +2445,15 @@ export class AgentEngine {
               throw Object.assign(streamErr, { recoveryHandled: true });
             }
           }
+          const malformedToolCall = isMalformedToolCallError(streamErr);
+          if (malformedToolCall) {
+            malformedToolCallCount += 1;
+            if (malformedToolCallCount > MAX_MALFORMED_TOOL_CALL_RETRIES) {
+              throw Object.assign(streamErr as Error, {
+                recoveryHandled: true,
+              });
+            }
+          }
 
           // Switch only at a clean request boundary. Re-entering the loop keeps
           // committed tool results and budgets, without replaying partial output.
@@ -2581,11 +2594,13 @@ export class AgentEngine {
           const currentRetryCount = isStreamFailure
             ? streamRetryCount
             : requestRetryCount;
-          const maxRetries = isStreamFailure
-            ? MAX_STREAM_RETRIES
-            : TRANSIENT_RETRY_CATEGORIES.has(retry.category)
-              ? MAX_TRANSIENT_REQUEST_RETRIES
-              : MAX_REQUEST_RETRIES;
+          const maxRetries = malformedToolCall
+            ? currentRetryCount + MAX_MALFORMED_TOOL_CALL_RETRIES
+            : isStreamFailure
+              ? MAX_STREAM_RETRIES
+              : TRANSIENT_RETRY_CATEGORIES.has(retry.category)
+                ? MAX_TRANSIENT_REQUEST_RETRIES
+                : MAX_REQUEST_RETRIES;
           if (retry.retryable && currentRetryCount < maxRetries) {
             const retryAttempt = currentRetryCount + 1;
             if (isStreamFailure) {
@@ -2654,6 +2669,7 @@ export class AgentEngine {
         requestRetryCount = 0;
         streamRetryCount = 0;
         noProgressTimeoutCount = 0;
+        malformedToolCallCount = 0;
         responsesRetriesInPhase = 0;
         responsesRetriesUsed = 0;
         responsesDispatches = 0;

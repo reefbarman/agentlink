@@ -755,6 +755,27 @@ describe("parseOpenAiCompatibleStreamEvents", () => {
     } satisfies Partial<OpenAiCompatibleRequestError>);
   });
 
+  it.each([
+    { reason: "malformed_tool_call", retryable: true },
+    { reason: "something_else", retryable: false },
+  ])(
+    "marks an api_error with reason $reason retryable=$retryable",
+    async ({ reason, retryable }) => {
+      await expect(
+        collect([
+          {
+            error: {
+              message: "invalid JSON arguments",
+              code: "api_error",
+              type: "api_error",
+              reason,
+            },
+          } as OpenAiCompatibleChatChunk,
+        ]),
+      ).rejects.toMatchObject({ providerReason: reason, retryable });
+    },
+  );
+
   it("rejects empty streams as structured retryable stream failures", async () => {
     await expect(collect([])).rejects.toMatchObject({
       name: "OpenAiCompatibleStreamError",

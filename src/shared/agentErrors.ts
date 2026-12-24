@@ -3,6 +3,7 @@ import {
   type AgentErrorActions,
 } from "@agentlink/protocol/agent-error-presentation";
 import { isNonReplayableResponsesError } from "@agentlink/core/codex";
+import { MALFORMED_TOOL_CALL_REASON } from "@agentlink/core/openai-compatible";
 
 export {
   summarizeHtmlErrorText,
@@ -29,6 +30,14 @@ export function isProviderUsageLimit(err: unknown): boolean {
     .replace(/[_-]/g, " ");
   return /\b(?:rate limit(?:ed|ing|s)?|usage limit|insufficient (?:quota|credits?)|quota (?:exceeded|exhausted|reached)|exceeded (?:your )?(?:current )?quota|credit balance is too low|billing hard limit|resource exhausted|too many requests)\b/i.test(
     message,
+  );
+}
+
+/** The provider reported a tool call with invalid JSON arguments; it never ran. */
+export function isMalformedToolCallError(err: unknown): boolean {
+  return getErrorChain(err).some(
+    (value) =>
+      getObjectProperty(value, "providerReason") === MALFORMED_TOOL_CALL_REASON,
   );
 }
 

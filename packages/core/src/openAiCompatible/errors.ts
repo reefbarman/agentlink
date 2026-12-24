@@ -1,11 +1,18 @@
 const DEFAULT_MAX_ERROR_BODY_BYTES = 16_384;
 const DEFAULT_MAX_ERROR_MESSAGE_BYTES = 4_096;
 
+/**
+ * Meridian's in-band label for a tool call whose arguments were not valid JSON.
+ * The call never ran, so requesting the response again is safe.
+ */
+export const MALFORMED_TOOL_CALL_REASON = "malformed_tool_call";
+
 export interface OpenAiCompatibleErrorDetails {
   message: string;
   status?: number;
   providerCode?: string;
   providerType?: string;
+  providerReason?: string;
   retryAfterMs?: number;
   retryable: boolean;
   shouldRetry?: boolean;
@@ -18,6 +25,7 @@ export class OpenAiCompatibleRequestError extends Error {
   readonly status?: number;
   readonly providerCode?: string;
   readonly providerType?: string;
+  readonly providerReason?: string;
   readonly retryAfterMs?: number;
   readonly retryable: boolean;
   readonly shouldRetry?: boolean;
@@ -31,6 +39,7 @@ export class OpenAiCompatibleRequestError extends Error {
     this.status = details.status;
     this.providerCode = details.providerCode;
     this.providerType = details.providerType;
+    this.providerReason = details.providerReason;
     this.retryAfterMs = details.retryAfterMs;
     this.retryable = details.retryable;
     this.shouldRetry = details.shouldRetry;
@@ -114,7 +123,10 @@ export function createOpenAiCompatibleInBandError(
     ),
     providerCode: extracted.code,
     providerType: extracted.type,
-    retryable: isRetryableProviderCode(extracted.code),
+    providerReason: extracted.reason,
+    retryable:
+      isRetryableProviderCode(extracted.code) ||
+      extracted.reason === MALFORMED_TOOL_CALL_REASON,
     authentication: isAuthenticationProviderError(
       extracted.code,
       extracted.type,
@@ -244,6 +256,7 @@ function extractProviderError(value: unknown): {
   message?: string;
   code?: string;
   type?: string;
+  reason?: string;
 } {
   const root = isRecord(value) && isRecord(value.error) ? value.error : value;
   if (!isRecord(root)) return {};
@@ -254,6 +267,7 @@ function extractProviderError(value: unknown): {
         ? String(root.code)
         : undefined,
     type: typeof root.type === "string" ? root.type : undefined,
+    reason: typeof root.reason === "string" ? root.reason : undefined,
   };
 }
 

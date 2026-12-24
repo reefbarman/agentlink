@@ -35,6 +35,7 @@ import type {
   SkillAuthoritySnapshot,
 } from "../core/tools/types.js";
 import type { CoreModelContentBlock } from "../core/modelRuntime.js";
+import { createOpenAiCompatibleInBandError } from "@agentlink/core/openai-compatible";
 import { createOpenAiCompatibleHttpError } from "../core/model/providers/openaiCompatible/errors.js";
 import { CORE_NATIVE_WEB_MAX_PAUSE_TURNS } from "../core/nativeWebTools.js";
 import {
@@ -8464,6 +8465,81 @@ describe("AgentEngine", () => {
         ).toEqual([]);
         expect(session.currentTool).toBeUndefined();
         expect(session.getLastAssistantText()).toBe("Recovered without a tool");
+      } finally {
+        timerSpy.mockRestore();
+      }
+    });
+
+    it.each([
+      { name: "recovers from", failures: 1 },
+      { name: "stops after one retry of", failures: 2 },
+    ])("$name a malformed tool call", async ({ failures }) => {
+      let attempts = 0;
+      const provider = makeMockProvider();
+      provider.stream = async function* () {
+        attempts += 1;
+        if (attempts <= failures) {
+          yield { type: "text_delta", text: "Writing " };
+          yield {
+            type: "tool_start",
+            toolCallId: `malformed-${attempts}`,
+            toolName: "write_file",
+          };
+          yield {
+            type: "tool_input_delta",
+            toolCallId: `malformed-${attempts}`,
+            partialJson: '{"path":"src/a.ts","content":"',
+          };
+          throw createOpenAiCompatibleInBandError({
+            error: {
+              type: "api_error",
+              code: "api_error",
+              reason: "malformed_tool_call",
+              message:
+                "Claude produced a tool call with invalid JSON arguments.",
+            },
+          });
+        }
+        yield* makeProviderStream({ text: "Writing it again" });
+      };
+      const timerSpy = vi
+        .spyOn(globalThis, "setTimeout")
+        .mockImplementation((fn: TimerHandler) => {
+          if (typeof fn === "function") fn();
+          return 0 as unknown as ReturnType<typeof setTimeout>;
+        });
+
+      try {
+        const session = await makeSession();
+        session.addUserMessage("write the file");
+        const engine = new AgentEngine(makeRegistry(provider));
+
+        const events = await collectEvents(engine.run(session));
+        const visibleText = events
+          .filter((event) => event.type === "text_delta")
+          .map((event) => event.text)
+          .join("");
+        const errors = events.filter((event) => event.type === "error");
+
+        expect(attempts).toBe(2);
+        expect(events.filter((event) => event.type === "tool_start")).toEqual(
+          [],
+        );
+        expect(
+          events.filter((event) => event.type === "warning"),
+        ).toMatchObject([{ retryAttempt: 1, retryMaxAttempts: 1 }]);
+        if (failures === 1) {
+          expect(errors).toEqual([]);
+          expect(visibleText).toBe("Writing it again");
+        } else {
+          expect(errors).toMatchObject([
+            {
+              error: "Claude produced a tool call with invalid JSON arguments.",
+              retryable: true,
+            },
+          ]);
+          expect(visibleText).toBe("Writing ");
+        }
       } finally {
         timerSpy.mockRestore();
       }
