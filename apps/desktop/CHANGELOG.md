@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.138.0
+
+- feat(assistant): build code review findings within limits of their own
+
 ## 0.137.1
 
 - Pressing Stop just as an Ask Agent approval appears no longer causes an unhandled error in the background helper.
