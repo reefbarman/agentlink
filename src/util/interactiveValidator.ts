@@ -432,10 +432,17 @@ function checkSingleCommand(command: string): InteractiveViolation | null {
 
     if (
       gitSubCmd === "revert" &&
+      !gitArgs.includes("--abort") &&
+      !gitArgs.includes("--quit") &&
       opensGitEditorWithoutNoEdit(gitArgs) &&
       !(
-        (gitArgs.includes("--no-commit") || gitArgs.includes("-n")) &&
-        !gitArgs.includes("--commit")
+        gitArgs.some(
+          // Only pass flag-only short options before n: m and S consume values.
+          (arg) => arg === "--no-commit" || /^-[esxn]*n/.test(arg),
+        ) &&
+        !gitArgs.includes("--commit") &&
+        !gitArgs.includes("--continue") &&
+        !gitArgs.includes("--skip")
       )
     ) {
       return {
