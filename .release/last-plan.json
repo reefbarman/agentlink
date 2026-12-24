@@ -1,35 +1,69 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "61b484f02bc6ca6a1e42b94612b29550dfd9e2a0",
-  "createdAt": "2026-12-24T10:51:10.483Z",
+  "sourceSha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
+  "createdAt": "2026-12-24T11:06:45.290Z",
   "units": {
     "vscode": {
       "published": "1.140.0",
       "baselineRef": "v1.140.0",
       "reserved": "1.140.0",
-      "commits": [],
-      "changes": [],
+      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
+      "changes": [".release/changes/mistyped-output-path.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "1.140.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "v1.140.1",
+      "notes": [
+        {
+          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
+          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mistyped-output-path.md",
+          "breaking": false,
+          "note": "- AgentLink no longer asks you to approve a mistyped path to one of its own temporary output files. When an agent miscopied the random temp folder name, you got an outside-workspace approval for a file that did not exist. The agent now gets a \"file not found\" error straight away, with the correct path when the output exists."
+        }
+      ]
     },
     "desktop": {
       "published": "0.138.0",
       "baselineRef": "desktop-v0.138.0",
       "reserved": "0.138.0",
-      "commits": [],
-      "changes": [],
+      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
+      "changes": [".release/changes/mistyped-output-path.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "0.138.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.138.1",
+      "notes": [
+        {
+          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
+          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mistyped-output-path.md",
+          "breaking": false,
+          "note": "- AgentLink no longer asks you to approve a mistyped path to one of its own temporary output files. When an agent miscopied the random temp folder name, you got an outside-workspace approval for a file that did not exist. The agent now gets a \"file not found\" error straight away, with the correct path when the output exists."
+        }
+      ]
     },
     "cli": {
       "published": "0.93.4",
@@ -66,43 +100,29 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.112.0",
-      "baselineRef": "assistant-v0.112.0",
-      "reserved": "0.112.0",
-      "commits": [
-        "45f60abc74cb9e821a4ce6c0cbeed1b3bb50e2d0",
-        "61b484f02bc6ca6a1e42b94612b29550dfd9e2a0"
-      ],
-      "changes": [".release/changes/job-closing-reports.md"],
+      "published": "0.112.1",
+      "baselineRef": "assistant-v0.112.1",
+      "reserved": "0.112.1",
+      "commits": ["b3f511bc5260a29543000dc6b49815ff42ad08a7"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.112.1",
+      "version": "0.112.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.112.1",
+      "tag": "assistant-v0.112.2",
       "notes": [
         {
-          "sha": "45f60abc74cb9e821a4ce6c0cbeed1b3bb50e2d0",
-          "subject": "fix(assistant): keep the report a job closes its turn with",
-          "breaking": false
-        },
-        {
-          "sha": "61b484f02bc6ca6a1e42b94612b29550dfd9e2a0",
-          "subject": "fix(assistant): read answers a coding task closes its turn with",
+          "sha": "b3f511bc5260a29543000dc6b49815ff42ad08a7",
+          "subject": "fix(tools): report mistyped output paths instead of asking for approval",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/job-closing-reports.md",
-          "breaking": false,
-          "note": "- Scheduled jobs no longer lose a report the model gives when it closes its turn. If it had already written anything, such as \"I'll check the news\", only that earlier text was kept, so run summaries were cut short, ideas and code review findings never reached the improvement backlog, a briefing's count of items without a source was wrong, and a watch could tell you about a change it had judged not relevant.\n\n  Coding tasks read closing answers too. A review whose findings came that way was asked for again and could then block the task as unreadable, and answers to a reviewer's suggestions, a feedback conclusion or the task's own summary could be missed."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }
