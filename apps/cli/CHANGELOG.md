@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.93.3
+
+- build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)
+- build(deps): bump tar from 7.5.22 to 8.1.8 (#49)
+- refactor: remove unused private class members
+
 ## 0.93.2
 
 - fix(agent): retry a malformed Meridian tool call once

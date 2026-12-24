@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.137.1
+
+- build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)
+- build(deps): bump tar from 7.5.22 to 8.1.8 (#49)
+- refactor: remove unused private class members
+
 ## 0.137.0
 
 - The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused.

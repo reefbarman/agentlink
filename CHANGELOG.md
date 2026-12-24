@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.139.1
+
+- build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)
+- build(deps): bump tar from 7.5.22 to 8.1.8 (#49)
+- refactor: remove unused private class members
+
 ## 1.139.0
 
 - Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports.

@@ -1,212 +1,188 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "ef1290006566d069342f54df938f592fd2ef7a6c",
-  "createdAt": "2026-12-24T03:01:45.287Z",
+  "sourceSha": "5f525f9f9ffcf09ef5a89551483c470104275084",
+  "createdAt": "2026-12-24T03:43:17.814Z",
   "units": {
     "vscode": {
-      "published": "1.138.1",
-      "baselineRef": "v1.138.1",
-      "reserved": "1.138.1",
+      "published": "1.139.0",
+      "baselineRef": "v1.139.0",
+      "reserved": "1.139.0",
       "commits": [
-        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-        "b514003701a244787d5cdaff1c1ffd18f0886b39",
-        "ef1290006566d069342f54df938f592fd2ef7a6c"
+        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+        "24793cfd1474f8e1e55b1230e409be189d133442",
+        "05f8a9a2d6047304a9c54ca7adade68848be8660"
       ],
-      "changes": [
-        ".release/changes/feedback-full-reports.md",
-        ".release/changes/git-revert-no-commit.md",
-        ".release/changes/guardian-mcp-network-timing.md"
-      ],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.139.0",
-      "effectiveBump": "minor",
+      "version": "1.139.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.139.0",
+      "tag": "v1.139.1",
       "notes": [
         {
-          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-          "subject": "feat(server): triage and fix forwarded feedback automatically",
+          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
           "breaking": false
         },
         {
-          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
+          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
+          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
           "breaking": false
         },
         {
-          "sha": "b514003701a244787d5cdaff1c1ffd18f0886b39",
-          "subject": "fix(tools): allow git revert without committing (#53)",
-          "breaking": false
-        },
-        {
-          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
-          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
+          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
+          "subject": "refactor: remove unused private class members",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/feedback-full-reports.md",
-          "breaking": false,
-          "note": "- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports."
-        },
-        {
-          "file": ".release/changes/git-revert-no-commit.md",
-          "breaking": false,
-          "note": "- The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused."
-        },
-        {
-          "file": ".release/changes/guardian-mcp-network-timing.md",
-          "breaking": false,
-          "note": "- Local telemetry now records how long the Guardian takes to review each MCP call and network connection, and whether the optional TypeSafe Jev first pass ran beforehand. Previously only Jev's time was recorded, so you could not tell whether it saved time or just added a delay. Run `npm run telemetry:sessions` in the AgentLink repository to see both, with an estimate of the time saved or added. Request contents are never recorded, and approval decisions are unchanged."
-        }
-      ]
+      "changeNotes": []
     },
     "desktop": {
-      "published": "0.136.0",
-      "baselineRef": "desktop-v0.136.0",
-      "reserved": "0.136.0",
+      "published": "0.137.0",
+      "baselineRef": "desktop-v0.137.0",
+      "reserved": "0.137.0",
       "commits": [
-        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-        "b514003701a244787d5cdaff1c1ffd18f0886b39",
-        "ef1290006566d069342f54df938f592fd2ef7a6c"
+        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+        "24793cfd1474f8e1e55b1230e409be189d133442",
+        "05f8a9a2d6047304a9c54ca7adade68848be8660"
       ],
-      "changes": [
-        ".release/changes/git-revert-no-commit.md",
-        ".release/changes/guardian-mcp-network-timing.md"
-      ],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.137.0",
-      "effectiveBump": "minor",
+      "version": "0.137.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.137.0",
+      "tag": "desktop-v0.137.1",
       "notes": [
         {
-          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-          "subject": "feat(server): triage and fix forwarded feedback automatically",
+          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
           "breaking": false
         },
         {
-          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
+          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
+          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
           "breaking": false
         },
         {
-          "sha": "b514003701a244787d5cdaff1c1ffd18f0886b39",
-          "subject": "fix(tools): allow git revert without committing (#53)",
-          "breaking": false
-        },
-        {
-          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
-          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
+          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
+          "subject": "refactor: remove unused private class members",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/git-revert-no-commit.md",
-          "breaking": false,
-          "note": "- The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused."
-        },
-        {
-          "file": ".release/changes/guardian-mcp-network-timing.md",
-          "breaking": false,
-          "note": "- Local telemetry now records how long the Guardian takes to review each MCP call and network connection, and whether the optional TypeSafe Jev first pass ran beforehand. Previously only Jev's time was recorded, so you could not tell whether it saved time or just added a delay. Run `npm run telemetry:sessions` in the AgentLink repository to see both, with an estimate of the time saved or added. Request contents are never recorded, and approval decisions are unchanged."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
       "published": "0.93.2",
       "baselineRef": "cli-v0.93.2",
       "reserved": "0.93.2",
-      "commits": [],
+      "commits": [
+        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+        "24793cfd1474f8e1e55b1230e409be189d133442",
+        "05f8a9a2d6047304a9c54ca7adade68848be8660"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.93.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.93.3",
+      "notes": [
+        {
+          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
+          "breaking": false
+        },
+        {
+          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
+          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
+          "breaking": false
+        },
+        {
+          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
+          "subject": "refactor: remove unused private class members",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.74.1",
       "baselineRef": "sdk-v0.74.1",
       "reserved": "0.74.1",
-      "commits": [],
+      "commits": ["05f8a9a2d6047304a9c54ca7adade68848be8660"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.109.1",
-      "baselineRef": "assistant-v0.109.1",
-      "reserved": "0.109.1",
-      "commits": [
-        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-        "ef1290006566d069342f54df938f592fd2ef7a6c"
-      ],
-      "changes": [
-        ".release/changes/feedback-full-reports.md",
-        ".release/changes/assistant-feedback-triage.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.110.0",
-      "effectiveBump": "minor",
+      "version": "0.74.2",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.110.0",
+      "tag": "sdk-v0.74.2",
       "notes": [
         {
-          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
-          "subject": "feat(server): triage and fix forwarded feedback automatically",
-          "breaking": false
-        },
-        {
-          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
-          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
-          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
+          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
+          "subject": "refactor: remove unused private class members",
           "breaking": false
         }
       ],
-      "changeNotes": [
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.110.0",
+      "baselineRef": "assistant-v0.110.0",
+      "reserved": "0.110.0",
+      "commits": [
+        "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+        "24793cfd1474f8e1e55b1230e409be189d133442",
+        "05f8a9a2d6047304a9c54ca7adade68848be8660"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.110.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.110.1",
+      "notes": [
         {
-          "file": ".release/changes/feedback-full-reports.md",
-          "breaking": false,
-          "note": "- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports."
+          "sha": "9992d7c428c25afafab896ba9e3dc621f7bcd10c",
+          "subject": "build(deps-dev): bump jsdom from 30.1.3 to 31.3.0 (#48)",
+          "breaking": false
         },
         {
-          "file": ".release/changes/assistant-feedback-triage.md",
-          "breaking": false,
-          "note": "- Assistant can now triage and fix forwarded AgentLink feedback on its own. Turn on **Triage and fix feedback automatically** in the repository's GitHub settings: each report starts a task that checks it against the code, then opens a draft pull request once validation and another model's review pass, or records why no change is needed. It runs one task at a time, starts at most five a day, and waits while three pull requests are open. Off by default, and merging is still yours. Before, you had to record a decision, write an objective and publish each one yourself."
+          "sha": "24793cfd1474f8e1e55b1230e409be189d133442",
+          "subject": "build(deps): bump tar from 7.5.22 to 8.1.8 (#49)",
+          "breaking": false
+        },
+        {
+          "sha": "05f8a9a2d6047304a9c54ca7adade68848be8660",
+          "subject": "refactor: remove unused private class members",
+          "breaking": false
         }
-      ]
+      ],
+      "changeNotes": []
     }
   }
 }
