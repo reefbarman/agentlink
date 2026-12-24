@@ -277,7 +277,7 @@ export class AskAgentController {
     if (signal.aborted) {
       return Promise.reject(new Error("ask_agent_approval_cancelled"));
     }
-    return new Promise<DecisionMessage>((resolve, reject) => {
+    const decision = new Promise<DecisionMessage>((resolve, reject) => {
       const rejectApproval = (error: Error) => {
         signal.removeEventListener("abort", abort);
         reject(error);
@@ -298,6 +298,11 @@ export class AskAgentController {
         reject: rejectApproval,
       };
     });
+    // Callers publish the approval card before they await the decision. A Stop
+    // in that gap must not count as an unhandled rejection; the caller still
+    // sees the rejection when it awaits.
+    decision.catch(() => undefined);
+    return decision;
   }
 
   /**

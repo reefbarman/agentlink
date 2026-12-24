@@ -883,6 +883,45 @@ describe("session runners", { timeout: 30_000 }, () => {
 });
 
 describe("the runner protocol", () => {
+  it("offers a message again when it reaches the runner before the turn does", async () => {
+    const offered: unknown[] = [];
+    let delivered!: () => void;
+    const accepted = new Promise<void>((resolve) => {
+      delivered = resolve;
+    });
+    const host = createRemoteWorkspaceHost({
+      client: {
+        call: async <T>(path: string, body: Record<string, unknown>) => {
+          if (path !== "/turns/interject") return [] as T;
+          offered.push(body.interjections);
+          // The turn is not registered yet the first time.
+          if (offered.length === 1) return { queued: false } as T;
+          delivered();
+          return { queued: true } as T;
+        },
+        async *stream(path) {
+          if (path !== "/turns/run") return;
+          await accepted;
+          yield { type: "result", result: { status: "completed" } };
+        },
+        health: async () => ({}),
+      },
+      start: async () => undefined,
+      stop: async () => undefined,
+      approvalMode: () => "ask",
+      interjectionPollMs: 5,
+    });
+    cleanup.push(() => host.close());
+    const queue = [{ id: "i1", text: "also do this" }];
+    await expect(
+      host.runTurn("s1", "go", { takeInterjections: () => queue.splice(0) }),
+    ).resolves.toMatchObject({ status: "completed" });
+    expect(offered).toEqual([
+      [{ id: "i1", text: "also do this" }],
+      [{ id: "i1", text: "also do this" }],
+    ]);
+  });
+
   it("passes interjections to the running turn, reports background agents and keeps error codes", async () => {
     let interjected: readonly { id: string; text: string }[] = [];
     let release!: () => void;
@@ -956,12 +995,10 @@ describe("the runner protocol", () => {
     });
     await vi.waitFor(() => expect(release).toBeDefined());
     // The poll's request has reached the runner: the turn can take them.
-    await vi.waitFor(
-      () =>
-        expect(queued).toHaveBeenCalledWith("s1", [
-          { id: "i1", text: "also do this" },
-        ]),
-      { timeout: 10_000 },
+    await vi.waitFor(() =>
+      expect(queued).toHaveBeenCalledWith("s1", [
+        { id: "i1", text: "also do this" },
+      ]),
     );
     release();
     await expect(turn).resolves.toMatchObject({ status: "completed" });

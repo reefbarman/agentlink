@@ -304,16 +304,34 @@ export function createRemoteWorkspaceHost(
       };
       if (signal?.aborted) onAbort();
       signal?.addEventListener("abort", onAbort, { once: true });
+      // The runner refuses messages until it has registered the turn, and a
+      // poll can overtake the request that starts it: keep what it refused
+      // and offer it again at the next poll. One request at a time, so
+      // messages stay in order.
+      let undelivered: readonly AgentTurnInterjection[] = [];
+      let delivering = false;
       const poll = takeInterjections
         ? setInterval(() => {
-            const taken = takeInterjections();
-            if (taken.length === 0) return;
+            if (delivering) return;
+            const batch = [...undelivered, ...takeInterjections()];
+            undelivered = [];
+            if (batch.length === 0) return;
+            delivering = true;
             void client
-              .call("/turns/interject", { sessionId, interjections: taken })
+              .call<{ readonly queued?: boolean }>("/turns/interject", {
+                sessionId,
+                interjections: batch,
+              })
+              .then((reply) => {
+                if (reply.queued === false) undelivered = batch;
+              })
               .catch((error: unknown) => {
                 log(
                   `Could not pass a message to the runner: ${describe(error)}`,
                 );
+              })
+              .finally(() => {
+                delivering = false;
               });
           }, options.interjectionPollMs ?? DEFAULT_INTERJECTION_POLL_MS)
         : undefined;

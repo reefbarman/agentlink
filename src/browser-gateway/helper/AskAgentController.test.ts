@@ -181,6 +181,31 @@ describe("AskAgentController", () => {
     await expect(next).rejects.toThrow("ask_agent_approval_cancelled");
   });
 
+  it("reports a Stop that lands before the caller awaits the decision", async () => {
+    const controller = createController([]);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const abort = new AbortController();
+      const decision = controller.requestApproval(
+        {
+          kind: "write",
+          id: "approval-1",
+          filePath: "Generate image?",
+          writeOperation: "modify",
+        },
+        abort.signal,
+      );
+      abort.abort();
+      // The caller is still publishing the approval card.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+      await expect(decision).rejects.toThrow("ask_agent_approval_cancelled");
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   it("owns runtime approval pause, resume, and abort cleanup", async () => {
     const publications: AskAgentControllerPublication[] = [];
     const controller = createController(publications);
