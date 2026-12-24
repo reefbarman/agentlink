@@ -272,6 +272,11 @@ export function parseSuggestionAnswers(
   }));
 }
 
+/** Whether a message ends with the answers the server asked for. */
+export function hasAnswers(text: string | undefined): boolean {
+  return answerBlock(text ?? "") !== undefined;
+}
+
 /** A message without the answers the server asked for. */
 export function withoutAnswers(text: string): string {
   return text.slice(0, answerBlock(text)?.start).trim();

@@ -61,26 +61,52 @@ export function finalStatusFromToolResult(
 
 /**
  * Everything a finished turn told the owner. The turn's own text leaves out
- * the `set_task_status` summary when anything was streamed before it, yet
- * that is where the model puts its final reply. The summary comes last, on
- * lines of its own, and earlier lines it repeats are dropped.
+ * the `set_task_status` summary (`closing`) when anything was streamed before
+ * it, yet that is where the model puts its final reply. The summary comes
+ * last, on lines of its own, and earlier lines it repeats are dropped.
  */
 export function turnReply(
   text: string | undefined,
-  finalStatus: Pick<FinalMessageMarker, "summary"> | undefined,
+  closingSummary: string | undefined,
 ): string | undefined {
-  const closing = finalStatus?.summary?.trim();
+  const closing = closingSummary?.trim();
   if (!closing) return text;
   let earlier = (text ?? "").trim();
   // Text from separate model calls is joined without a line break.
   if (earlier.endsWith(closing)) earlier = earlier.slice(0, -closing.length);
   const repeated = new Set(closing.split("\n").map((line) => line.trim()));
   earlier = earlier
-    .split("\n")
-    .filter((line) => !line.trim() || !repeated.has(line.trim()))
-    .join("\n")
+    .split(/(```[\s\S]*?```)/u)
+    .map((part, index) =>
+      // A code block goes or stays whole: it may share lines with another.
+      index % 2 === 1
+        ? closing.includes(part)
+          ? ""
+          : part
+        : part
+            .split("\n")
+            .filter((line) => !line.trim() || !repeated.has(line.trim()))
+            .join("\n"),
+    )
+    .join("")
     .trim();
   return earlier ? `${earlier}\n\n${closing}` : closing;
+}
+
+const MAX_SUMMARY_LENGTH = 2_000;
+
+/** Shortened to fit; what came before a `closing` part goes first. */
+export function summarize(text: string, closingSummary = ""): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_SUMMARY_LENGTH) return trimmed;
+  const closing = closingSummary.trim();
+  const room = MAX_SUMMARY_LENGTH - closing.length - 3;
+  if (closing && closing !== trimmed) {
+    return room > 0
+      ? `${trimmed.slice(0, room)}…\n\n${closing}`
+      : summarize(closing);
+  }
+  return `${trimmed.slice(0, MAX_SUMMARY_LENGTH - 1)}…`;
 }
 
 /** Any item, at any depth, not yet completed. */

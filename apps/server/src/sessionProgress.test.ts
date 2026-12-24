@@ -75,8 +75,7 @@ describe("session progress", () => {
 
   it("adds the closing summary to what was streamed, once", () => {
     const reply = (text: string | undefined, summary?: string) =>
-      turnReply(text, summary ? { summary } : {});
-    expect(turnReply("Streamed", undefined)).toBe("Streamed");
+      turnReply(text, summary);
     expect(reply("Streamed")).toBe("Streamed");
     expect(reply(undefined)).toBeUndefined();
     expect(reply(undefined, "Report")).toBe("Report");
@@ -93,6 +92,14 @@ describe("session progress", () => {
     );
     expect(reply("- a\n- b", "Report\n- a\n- b\n- c")).toBe(
       "Report\n- a\n- b\n- c",
+    );
+    // Code blocks share lines (their fences), so each goes or stays whole.
+    const block = (body: string) => `\`\`\`json\n${body}\n\`\`\``;
+    expect(reply(`Ran:\n${block("1")}\nDone.`, `Done.\n${block("2")}`)).toBe(
+      `Ran:\n${block("1")}\n\nDone.\n${block("2")}`,
+    );
+    expect(reply(`Ran:\n${block("1")}\nOK.`, `Done.\n${block("1")}`)).toBe(
+      `Ran:\n\nOK.\n\nDone.\n${block("1")}`,
     );
   });
 

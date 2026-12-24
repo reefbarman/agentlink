@@ -22,7 +22,7 @@ import {
   type JobStore,
 } from "./jobStore.js";
 import type { SessionEventHub } from "./SessionEventHub.js";
-import { TurnProgress, turnReply } from "./sessionProgress.js";
+import { TurnProgress, summarize, turnReply } from "./sessionProgress.js";
 import type { AssistantSessionOperations } from "./workspaceRoutes.js";
 
 /**
@@ -47,7 +47,6 @@ const DEFAULT_APPROVAL_TIMEOUT_MS = 12 * 60 * 60 * 1_000;
 const MAX_TIMER_MS = 60 * 60 * 1_000;
 /** A scheduled run starting later than this after its time is a catch-up. */
 const LATE_RUN_MS = 60_000;
-const MAX_SUMMARY_LENGTH = 2_000;
 
 export interface JobRunnerOptions {
   readonly store: JobStore;
@@ -583,7 +582,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
           switch (event.status) {
             case "completed": {
               const closing = progress.finalStatus?.summary;
-              const text = turnReply(result?.text, progress.finalStatus);
+              const text = turnReply(result?.text, closing);
               entry.finish({
                 status: "completed",
                 ...(text ? { summary: summarize(text, closing), text } : {}),
@@ -963,20 +962,6 @@ function runTitle(job: JobDefinition, at: number): string {
     hourCycle: "h23",
   }).format(at);
   return `${job.name} · ${when}`;
-}
-
-/** Shortened to fit; what came before a `closing` part goes first. */
-function summarize(text: string, closing = ""): string {
-  const trimmed = text.trim();
-  const room = MAX_SUMMARY_LENGTH - closing.length - 3;
-  if (closing && trimmed.length > MAX_SUMMARY_LENGTH) {
-    return room > 0
-      ? `${trimmed.slice(0, room)}…\n\n${closing}`
-      : summarize(closing);
-  }
-  return trimmed.length > MAX_SUMMARY_LENGTH
-    ? `${trimmed.slice(0, MAX_SUMMARY_LENGTH - 1)}…`
-    : trimmed;
 }
 
 function errorCode(error: unknown): string {

@@ -39,6 +39,8 @@ import {
   AUTO_CONTINUE_PROMPT,
   TurnProgress,
   shouldAutoContinue,
+  summarize,
+  turnReply,
 } from "./sessionProgress.js";
 import {
   publishProblem,
@@ -54,6 +56,7 @@ import {
   reviewPrompt,
   suggestionLines,
   taskLayout,
+  hasAnswers,
   withoutAnswers,
 } from "./taskReview.js";
 import {
@@ -128,7 +131,6 @@ const DEFAULT_MAX_FIX_ROUNDS = 2;
 const DEFAULT_APPROVAL_TIMEOUT_MS = 12 * 60 * 60 * 1_000;
 /** Refusals of a reviewer's tool requests before it is stopped. */
 const MAX_REVIEW_DENIALS = 10;
-const MAX_SUMMARY_LENGTH = 2_000;
 const MAX_FEEDBACK_OUTPUT = 3_000;
 /**
  * The host's per-turn step limit: a checkpoint for a task, not a failure.
@@ -314,8 +316,14 @@ type TurnResult = Extract<
 interface Outcome {
   readonly state: TaskState;
   readonly summary?: string;
-  /** The chat's whole final message. */
+  /** What the chat wrote during the turn. */
   readonly text?: string;
+  /**
+   * The summary it closed the turn with (`set_task_status`), if it did. An
+   * answer in a form the server reads may be in either, so it is looked for
+   * in each on its own, here first.
+   */
+  readonly closing?: string;
   readonly error?: string;
   readonly errorDetail?: string;
   readonly openFindings?: number;
@@ -649,14 +657,17 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           return;
         }
         switch (event.status) {
-          case "completed":
+          case "completed": {
+            const closing = progress.finalStatus?.summary;
+            const reply = turnReply(result?.text, closing);
             entry.endTurn?.({
               state: "implementing",
-              ...(result?.text
-                ? { summary: summarize(result.text), text: result.text }
-                : {}),
+              ...(reply ? { summary: summarize(reply, closing) } : {}),
+              ...(result?.text ? { text: result.text } : {}),
+              ...(closing ? { closing } : {}),
             });
             return;
+          }
           case "suspended":
             if (role === "review") {
               void refuse();
@@ -765,11 +776,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       "review",
     );
     if (outcome.state !== "implementing") return unavailable(outcome);
-    let parsed = parseReview(outcome.text);
+    let parsed = parseReview(outcome.closing) ?? parseReview(outcome.text);
     if (!parsed) {
       outcome = await runTurn(entry, sessionId, REVIEW_RETRY_PROMPT, "review");
       if (outcome.state !== "implementing") return unavailable(outcome);
-      parsed = parseReview(outcome.text);
+      parsed = parseReview(outcome.closing) ?? parseReview(outcome.text);
     }
     if (!parsed) {
       return {
@@ -804,7 +815,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     let prompt = firstPrompt;
     let followUps = 0;
     let fixRounds = 0;
-    let answer: string | undefined;
+    let answer: Outcome | undefined;
     /** Suggestions the chat was asked about, and what it said. */
     let asked:
       | {
@@ -858,19 +869,22 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         }
         if (asked && !asked.answers) {
           asked.answers = parseSuggestionAnswers(
-            outcome.text,
+            [outcome.closing, outcome.text].find(hasAnswers),
             asked.review,
             asked.suggestions,
           );
         }
         // An answer about suggestions does not say what the task did.
-        const summary =
-          asked && outcome.text
-            ? summarize(withoutAnswers(outcome.text))
-            : outcome.summary;
+        const closing = withoutAnswers(outcome.closing ?? "");
+        const summary = asked
+          ? summarize(
+              turnReply(withoutAnswers(outcome.text ?? ""), closing) ?? "",
+              closing,
+            )
+          : outcome.summary;
         if (summary && !suggestionsOnly) await save(entry, { summary });
         suggestionsOnly = false;
-        answer = outcome.text;
+        answer = outcome;
         // The owner wrote in the chat while it worked: that goes first.
         const steering = await takeSteering(entry);
         if (steering !== undefined) {
@@ -891,7 +905,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (problem) {
         const verdict =
           entry.task.triage && problem === "no_commits"
-            ? parseTriageVerdict(answer)
+            ? (parseTriageVerdict(answer?.closing) ??
+              parseTriageVerdict(answer?.text))
             : undefined;
         if (verdict) {
           await save(entry, { triage: { ...entry.task.triage!, verdict } });
@@ -2688,13 +2703,6 @@ function classifyFailure(result: TurnResult | undefined): Outcome {
     return { state: "blocked_quota", error: error.code };
   }
   return { state: "failed", error: error?.code ?? "turn_failed" };
-}
-
-function summarize(text: string): string {
-  const trimmed = text.trim();
-  return trimmed.length > MAX_SUMMARY_LENGTH
-    ? `${trimmed.slice(0, MAX_SUMMARY_LENGTH - 1)}…`
-    : trimmed;
 }
 
 function errorCode(error: unknown): string {

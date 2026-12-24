@@ -95,8 +95,27 @@ function createFakeOperations(events: SessionEventHub) {
     key: string,
     sessionId: string,
     status: TurnStatus,
-    result: Record<string, unknown> = {},
+    /** `closing`: it ends the turn with `set_task_status` and this summary. */
+    { closing: summary, ...result }: Record<string, unknown> = {},
   ) => {
+    if (summary) {
+      events.publish(key, {
+        kind: "turn",
+        event: {
+          schemaVersion: 1,
+          sessionId,
+          turnId: "turn",
+          sequence: 1,
+          emittedAt: Date.now(),
+          type: "tool.completed",
+          toolCallId: "status",
+          toolName: "set_task_status",
+          displayContent: {
+            finalStatus: { status: "completed", source: "tool", summary },
+          },
+        } as unknown as EmbeddedAgentTurnEvent,
+      });
+    }
     events.publish(key, {
       kind: "turn",
       event: {
@@ -953,6 +972,74 @@ describe("task runner", () => {
       test.reviewTurns[0]!.sessionId,
       { interactionId: "i1", interactionRevision: "rev1", decision: "deny" },
     );
+  });
+
+  it("reads answers from the closing summary or the text before it", async () => {
+    const test = await setup();
+    const created = await test.runner.create(REQUEST);
+    test.reviewReplies.push(
+      // The findings close the turn, after other text.
+      {
+        status: "completed",
+        result: {
+          text: "I'll read the diff first.",
+          closing: blockingReview("The clock still drifts"),
+        },
+      },
+      // The findings come first, then a closing summary with its own block.
+      {
+        status: "completed",
+        result: {
+          text: blockingReview("It drifts at noon too"),
+          closing: "Reviewed.\n```\ngit diff\n```",
+        },
+      },
+    );
+    test.inspections.push(
+      ...["c1", "c2", "c3"].map((head) => ({
+        branch: created.branch,
+        head,
+        clean: true,
+        status: "",
+        commits: [head],
+      })),
+    );
+    const answers = (note: string) =>
+      `\`\`\`json\n{"suggestions":[{"number":1,"fixed":true,"note":"${note}"}]}\n\`\`\``;
+    await test.waitForTurns(1);
+    test.endTurn("completed", {
+      text: "I'll fix the clock.",
+      closing: "Fixed the clock.",
+    });
+    await test.waitForTurns(2);
+    expect(test.store.get(created.id)?.summary).toBe(
+      "I'll fix the clock.\n\nFixed the clock.",
+    );
+    expect(test.turns[1]!.text).toContain("The clock still drifts");
+    test.endTurn("completed", {
+      text: "On it.",
+      closing: `Fixed the drift.\n${answers("Named it")}`,
+    });
+    await test.waitForTurns(3);
+    // The server asked for the answers: they are not part of the summary.
+    expect(test.store.get(created.id)?.summary).toBe(
+      "On it.\n\nFixed the drift.",
+    );
+    expect(test.turns[2]!.text).toContain("It drifts at noon too");
+    test.endTurn("completed", {
+      text: `Fixed noon.\n${answers("Named it again")}`,
+      closing: "All done.",
+    });
+    await test.waitFor(created.id, "ready");
+    expect(test.store.get(created.id)).toMatchObject({
+      summary: "Fixed noon.\n\nAll done.",
+      suggestionAnswers: [
+        { fixed: true, note: "Named it" },
+        { fixed: true, note: "Named it again" },
+      ],
+    });
+    // No review had to be asked for twice.
+    expect(test.reviewTurns).toHaveLength(3);
   });
 
   it("asks once more for unreadable findings, then is blocked", async () => {
@@ -1885,7 +1972,9 @@ describe("publishing tasks", () => {
     await test.waitForTurns(2);
     expect(JSON.stringify(test.turns[1])).toContain("fenced JSON block");
     test.endTurn("completed", {
-      text: 'Checked.\n```json\n{"decision":"covered","reason":"Fixed in 1.138.0"}\n```',
+      text: "I'll check the release notes.",
+      closing:
+        'Checked.\n```json\n{"decision":"covered","reason":"Fixed in 1.138.0"}\n```',
     });
     await test.waitFor(created.id, "cancelled");
     expect(test.store.get(created.id)).toMatchObject({
