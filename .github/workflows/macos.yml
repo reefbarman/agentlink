@@ -3,12 +3,20 @@ name: macOS
 # Separate from CI because the release coordinator waits for all of CI: when
 # GitHub has no Mac runner free, this job must not block releases. The desktop
 # and CLI release workflows run the tests on macOS again before publishing.
+#
+# Manual runs only for now (December 2026). GitHub is short of Mac runners, so
+# jobs queue for a long time and are often cancelled before they start, which
+# looks like a failure: https://github.com/actions/runner-images/issues/15291
+# Development happens on a Mac, where `npm run preflight` already runs the
+# tests before each push, so CI concentrates on the other platforms. To turn
+# this back on, restore the triggers below.
 
 on:
-  pull_request:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
+  # pull_request:
+  # push:
+  #   branches:
+  #     - main
 
 permissions:
   contents: read
@@ -20,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job, so each push needs one Mac runner. Lint is platform-neutral and
+  # One job, so each run needs one Mac runner. Lint is platform-neutral and
   # stays in CI. TMPDIR matches desktop-release.yml.
   verify-macos:
     runs-on: macos-15

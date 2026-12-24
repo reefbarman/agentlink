@@ -27,7 +27,7 @@ After CI passes on a push to `main`, `.github/workflows/release-coordinator.yml`
    - A higher manifest version that is still unpublished (a local reservation) is reused rather than skipped.
 4. Write the plan to the job summary and the `release-plan` artifact.
 
-The macOS tests and CLI build run in their own workflow, `.github/workflows/macos.yml`, which the coordinator does not wait for, so a missing Mac runner there cannot hold up the other units. `desktop-release.yml` and `cli-release.yml` run the tests on macOS again before publishing. The VS Code release does not, so check the `macOS` workflow after changing platform-specific code.
+The macOS tests and CLI build are in their own workflow, `.github/workflows/macos.yml`, which currently runs only when started by hand because GitHub is short of Mac runners. The coordinator does not wait for it. `desktop-release.yml` and `cli-release.yml` still run the tests on macOS before publishing, so those releases still need a Mac runner. The VS Code release does not test on macOS, so run `npm run preflight` on a Mac, or start the `macOS` workflow, after changing platform-specific code.
 
 A unit is held when it needs a maintainer decision: a breaking change in a 1.x unit without a major intent, a manifest version below the published one, a first release without an intent, or a leftover tag. Any hold fails the run's `held-units` job, so GitHub reports it, while the other units still release.
 
