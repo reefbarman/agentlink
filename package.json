@@ -701,7 +701,7 @@
         "agentlink.guardian.typeSafeShadow.model": {
           "scope": "machine",
           "type": "string",
-          "default": "jev-1.14.0",
+          "default": "jev-1.16.0",
           "description": "TypeSafe model used for optional Guardian shadow evaluations. Prefer a pinned version ID over an alias such as jev-latest so results stay comparable across releases."
         },
         "agentlink.guardian.typeSafeShadow.timeoutMs": {
