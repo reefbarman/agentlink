@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  # The macOS build is in cli-macos.yml, so it cannot hold up releases.
+  # The macOS tests and CLI build are in macos.yml, so they cannot hold up
+  # releases.
   cli-package:
     strategy:
       matrix:
@@ -120,26 +121,6 @@ jobs:
             -f apps/server/deploy/container/Dockerfile apps/server
       - name: Smoke-test the container deployment
         run: apps/server/deploy/container/smoke-test.sh
-
-  # The full test suite on macOS, so macOS-only failures show up here rather
-  # than first in the desktop and CLI release jobs. Lint is platform-neutral
-  # and stays in `verify`. TMPDIR matches desktop-release.yml.
-  verify-macos:
-    runs-on: macos-15
-    env:
-      TMPDIR: /private/tmp/
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - run: npm ci
-      - run: npm test
 
   verify:
     runs-on: ubuntu-latest

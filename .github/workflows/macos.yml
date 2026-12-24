@@ -1,9 +1,8 @@
-name: CLI macOS
+name: macOS
 
 # Separate from CI because the release coordinator waits for all of CI: when
-# GitHub has no Mac runner free, this job must not block releases that do not
-# include the CLI. cli-release.yml builds and tests the macOS CLI again before
-# it publishes one.
+# GitHub has no Mac runner free, this job must not block releases. The desktop
+# and CLI release workflows run the tests on macOS again before publishing.
 
 on:
   pull_request:
@@ -14,12 +13,20 @@ on:
 permissions:
   contents: read
 
+# Mac runners are scarce, so only the newest commit on a branch or pull
+# request keeps its place in the queue.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  cli-package:
-    name: cli-package (darwin-arm64, macos-15)
+  # One job, so each push needs one Mac runner. Lint is platform-neutral and
+  # stays in CI. TMPDIR matches desktop-release.yml.
+  verify-macos:
     runs-on: macos-15
     env:
       AGENTLINK_CLI_TARGET: darwin-arm64
+      TMPDIR: /private/tmp/
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,6 +36,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm test
       - name: Build standalone CLI preview
         env:
           AGENTLINK_MAC_SIGNING: unsigned
