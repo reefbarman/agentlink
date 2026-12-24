@@ -1,77 +1,80 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
-  "createdAt": "2026-12-24T00:59:37.320Z",
+  "sourceSha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+  "createdAt": "2026-12-24T01:34:44.707Z",
   "units": {
     "vscode": {
-      "published": "1.137.1",
-      "baselineRef": "v1.137.1",
-      "reserved": "1.137.1",
+      "published": "1.138.0",
+      "baselineRef": "v1.138.0",
+      "reserved": "1.138.0",
       "commits": [
-        "9e12887d90b2b84502a47a89c7ed32344210be8f",
-        "b029266c1979aec8ad6d875640803d09f758c63e",
-        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
+        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+        "94daf34651283fb451dc4fe6933ff83c794527be",
+        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
       ],
       "changes": [
-        ".release/changes/jev-first-pass-telemetry.md",
-        ".release/changes/jev-1-16-default.md",
-        ".release/changes/guardian-long-rationale.md"
+        ".release/changes/retry-malformed-tool-call.md",
+        ".release/changes/jev-withhold-tool-text-mcp-network.md",
+        ".release/changes/jev-extended-history-mcp-network.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.138.0",
-      "effectiveBump": "minor",
+      "version": "1.138.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.138.0",
+      "tag": "v1.138.1",
       "notes": [
         {
-          "sha": "9e12887d90b2b84502a47a89c7ed32344210be8f",
-          "subject": "fix(approvals): keep Guardian decisions with long explanations",
+          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
           "breaking": false
         },
         {
-          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
-          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
+          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
           "breaking": false
         },
         {
-          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
-          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
+          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+          "subject": "fix(agent): retry a malformed Meridian tool call once",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/jev-first-pass-telemetry.md",
+          "file": ".release/changes/retry-malformed-tool-call.md",
           "breaking": false,
-          "note": "- Local telemetry now shows what the optional TypeSafe Jev first pass did with each MCP and network approval: approved, not confident, skipped or failed, with the model, a fixed reason and the time taken. Previously, only its approvals left a trace, so you could not tell whether Jev had been tried before the Guardian took over. Run `npm run telemetry:sessions` in the AgentLink repository to see the summary. Request contents are never recorded, and approval decisions are unchanged."
+          "note": "- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with \"Reached maximum number of turns (1)\" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors."
         },
         {
-          "file": ".release/changes/jev-1-16-default.md",
+          "file": ".release/changes/jev-withhold-tool-text-mcp-network.md",
           "breaking": false,
-          "note": "- The optional TypeSafe Jev reviewer now defaults to `jev-1.16.0` instead of `jev-1.14.0`, which TypeSafe plans to retire. In our replay of 118 labelled commands, it approved more routine commands without waiting for the Guardian, and none that should have been blocked. If you set `agentlink.guardian.typeSafeShadow.model` yourself, your choice is unchanged."
+          "note": "- The optional TypeSafe Jev first pass no longer receives earlier tool calls and tool output when it reviews MCP calls and network connections, matching its command reviews. Previously, secret-looking text in recent tool output meant Jev was skipped and you waited for the full Guardian. Jev is told that this context was withheld, and is still skipped when your own messages or the exact request look like they contain a secret. The Guardian's evidence, the confidence threshold and the fallback are unchanged."
         },
         {
-          "file": ".release/changes/guardian-long-rationale.md",
+          "file": ".release/changes/jev-extended-history-mcp-network.md",
           "breaking": false,
-          "note": "- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with \"Command reviewer returned an invalid response\", even when it had approved the command."
+          "note": "- The optional TypeSafe Jev first pass now sees as much of your earlier instructions and answers when it reviews MCP calls and network connections as it does for commands. Previously, one long question and answer (over 2,000 characters) was left out of its evidence, so Jev was skipped and you waited for the full Guardian. The Guardian's own evidence, the confidence threshold and the fallback are unchanged, and Jev is still skipped when any of your input is missing."
         }
       ]
     },
     "desktop": {
       "published": "0.135.1",
       "baselineRef": "desktop-v0.135.1",
-      "reserved": "0.135.1",
+      "reserved": "0.136.0",
       "commits": [
         "9e12887d90b2b84502a47a89c7ed32344210be8f",
         "b029266c1979aec8ad6d875640803d09f758c63e",
-        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
+        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
+        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+        "94daf34651283fb451dc4fe6933ff83c794527be",
+        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
       ],
-      "changes": [".release/changes/guardian-long-rationale.md"],
+      "changes": [".release/changes/retry-malformed-tool-call.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
@@ -79,9 +82,10 @@
       "version": "0.136.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "desktop-v0.136.0",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "9e12887d90b2b84502a47a89c7ed32344210be8f",
@@ -97,36 +101,51 @@
           "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
           "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
           "breaking": false
+        },
+        {
+          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
+          "breaking": false
+        },
+        {
+          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
+          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
+          "breaking": false
+        },
+        {
+          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+          "subject": "fix(agent): retry a malformed Meridian tool call once",
+          "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/guardian-long-rationale.md",
+          "file": ".release/changes/retry-malformed-tool-call.md",
           "breaking": false,
-          "note": "- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with \"Command reviewer returned an invalid response\", even when it had approved the command."
+          "note": "- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with \"Reached maximum number of turns (1)\" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors."
         }
       ]
     },
     "cli": {
-      "published": "0.93.0",
-      "baselineRef": "cli-v0.93.0",
-      "reserved": "0.93.0",
-      "commits": ["b029266c1979aec8ad6d875640803d09f758c63e"],
+      "published": "0.93.1",
+      "baselineRef": "cli-v0.93.1",
+      "reserved": "0.93.1",
+      "commits": ["9b283e73b2e6f726a87058b7b4e269d3c1334c42"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.93.1",
+      "version": "0.93.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.93.1",
+      "tag": "cli-v0.93.2",
       "notes": [
         {
-          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
-          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+          "subject": "fix(agent): retry a malformed Meridian tool call once",
           "breaking": false
         }
       ],
@@ -136,44 +155,67 @@
       "published": "0.74.0",
       "baselineRef": "sdk-v0.74.0",
       "reserved": "0.74.0",
-      "commits": [],
-      "changes": [],
+      "commits": ["9b283e73b2e6f726a87058b7b4e269d3c1334c42"],
+      "changes": [".release/changes/malformed-tool-call-sdk-error.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "0.74.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.74.1",
+      "notes": [
+        {
+          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+          "subject": "fix(agent): retry a malformed Meridian tool call once",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/malformed-tool-call-sdk-error.md",
+          "breaking": false,
+          "note": "- OpenAI-compatible request errors now carry the provider's `reason` as `providerReason`, and a `malformed_tool_call` reason (sent by Meridian when Claude writes a tool call with invalid JSON arguments) is marked `retryable`. Previously it looked like any other permanent provider error. The SDK still does not repeat a request by itself once output has started."
+        }
+      ]
     },
     "assistant": {
-      "published": "0.108.0",
-      "baselineRef": "assistant-v0.108.0",
-      "reserved": "0.108.0",
+      "published": "0.109.0",
+      "baselineRef": "assistant-v0.109.0",
+      "reserved": "0.109.0",
       "commits": [
-        "b029266c1979aec8ad6d875640803d09f758c63e",
-        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
+        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+        "94daf34651283fb451dc4fe6933ff83c794527be",
+        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
       ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.109.0",
-      "effectiveBump": "minor",
+      "version": "0.109.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.109.0",
+      "tag": "assistant-v0.109.1",
       "notes": [
         {
-          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
-          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
+          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
           "breaking": false
         },
         {
-          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
-          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
+          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
+          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
+          "breaking": false
+        },
+        {
+          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
+          "subject": "fix(agent): retry a malformed Meridian tool call once",
           "breaking": false
         }
       ],

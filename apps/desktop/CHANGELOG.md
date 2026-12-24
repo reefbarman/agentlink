@@ -4,6 +4,7 @@
 
 ## 0.136.0
 
+- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with "Reached maximum number of turns (1)" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors.
 - Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with "Command reviewer returned an invalid response", even when it had approved the command.
 
 ## 0.135.1

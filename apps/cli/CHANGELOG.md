@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.93.2
+
+- fix(agent): retry a malformed Meridian tool call once
+
 ## 0.93.1
 
 - fix(approvals): default the TypeSafe reviewer to Jev 1.16

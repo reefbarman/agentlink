@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.138.1
+
+- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with "Reached maximum number of turns (1)" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors.
+- The optional TypeSafe Jev first pass no longer receives earlier tool calls and tool output when it reviews MCP calls and network connections, matching its command reviews. Previously, secret-looking text in recent tool output meant Jev was skipped and you waited for the full Guardian. Jev is told that this context was withheld, and is still skipped when your own messages or the exact request look like they contain a secret. The Guardian's evidence, the confidence threshold and the fallback are unchanged.
+- The optional TypeSafe Jev first pass now sees as much of your earlier instructions and answers when it reviews MCP calls and network connections as it does for commands. Previously, one long question and answer (over 2,000 characters) was left out of its evidence, so Jev was skipped and you waited for the full Guardian. The Guardian's own evidence, the confidence threshold and the fallback are unchanged, and Jev is still skipped when any of your input is missing.
+
 ## 1.138.0
 
 - Local telemetry now shows what the optional TypeSafe Jev first pass did with each MCP and network approval: approved, not confident, skipped or failed, with the model, a fixed reason and the time taken. Previously, only its approvals left a trace, so you could not tell whether Jev had been tried before the Guardian took over. Run `npm run telemetry:sessions` in the AgentLink repository to see the summary. Request contents are never recorded, and approval decisions are unchanged.

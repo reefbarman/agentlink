@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.109.1
+
+- fix(approvals): give Jev the full human history for MCP and network reviews
+- fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews
+- fix(agent): retry a malformed Meridian tool call once
+
 ## 0.109.0
 
 - fix(approvals): default the TypeSafe reviewer to Jev 1.16

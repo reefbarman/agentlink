@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.74.1 — 2026-12-24
+
+- OpenAI-compatible request errors now carry the provider's `reason` as `providerReason`, and a `malformed_tool_call` reason (sent by Meridian when Claude writes a tool call with invalid JSON arguments) is marked `retryable`. Previously it looked like any other permanent provider error. The SDK still does not repeat a request by itself once output has started.
+
 ## 0.74.0 — 2026-12-21
 
 - Node hosts can opt into workspace chat search and bounded transcript excerpts over a host-authorized history source. Search results can be paged beyond the first five sessions without storing a history index on disk.
