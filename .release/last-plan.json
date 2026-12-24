@@ -1,225 +1,212 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-  "createdAt": "2026-12-24T01:34:44.707Z",
+  "sourceSha": "ef1290006566d069342f54df938f592fd2ef7a6c",
+  "createdAt": "2026-12-24T03:01:45.287Z",
   "units": {
     "vscode": {
-      "published": "1.138.0",
-      "baselineRef": "v1.138.0",
-      "reserved": "1.138.0",
+      "published": "1.138.1",
+      "baselineRef": "v1.138.1",
+      "reserved": "1.138.1",
       "commits": [
-        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-        "94daf34651283fb451dc4fe6933ff83c794527be",
-        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
+        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+        "b514003701a244787d5cdaff1c1ffd18f0886b39",
+        "ef1290006566d069342f54df938f592fd2ef7a6c"
       ],
       "changes": [
-        ".release/changes/retry-malformed-tool-call.md",
-        ".release/changes/jev-withhold-tool-text-mcp-network.md",
-        ".release/changes/jev-extended-history-mcp-network.md"
+        ".release/changes/feedback-full-reports.md",
+        ".release/changes/git-revert-no-commit.md",
+        ".release/changes/guardian-mcp-network-timing.md"
       ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "1.138.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.138.1",
-      "notes": [
-        {
-          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
-          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-          "subject": "fix(agent): retry a malformed Meridian tool call once",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/retry-malformed-tool-call.md",
-          "breaking": false,
-          "note": "- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with \"Reached maximum number of turns (1)\" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors."
-        },
-        {
-          "file": ".release/changes/jev-withhold-tool-text-mcp-network.md",
-          "breaking": false,
-          "note": "- The optional TypeSafe Jev first pass no longer receives earlier tool calls and tool output when it reviews MCP calls and network connections, matching its command reviews. Previously, secret-looking text in recent tool output meant Jev was skipped and you waited for the full Guardian. Jev is told that this context was withheld, and is still skipped when your own messages or the exact request look like they contain a secret. The Guardian's evidence, the confidence threshold and the fallback are unchanged."
-        },
-        {
-          "file": ".release/changes/jev-extended-history-mcp-network.md",
-          "breaking": false,
-          "note": "- The optional TypeSafe Jev first pass now sees as much of your earlier instructions and answers when it reviews MCP calls and network connections as it does for commands. Previously, one long question and answer (over 2,000 characters) was left out of its evidence, so Jev was skipped and you waited for the full Guardian. The Guardian's own evidence, the confidence threshold and the fallback are unchanged, and Jev is still skipped when any of your input is missing."
-        }
-      ]
-    },
-    "desktop": {
-      "published": "0.135.1",
-      "baselineRef": "desktop-v0.135.1",
-      "reserved": "0.136.0",
-      "commits": [
-        "9e12887d90b2b84502a47a89c7ed32344210be8f",
-        "b029266c1979aec8ad6d875640803d09f758c63e",
-        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
-        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-        "94daf34651283fb451dc4fe6933ff83c794527be",
-        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
-      ],
-      "changes": [".release/changes/retry-malformed-tool-call.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.136.0",
+      "version": "1.139.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.136.0",
-      "pendingBump": "minor",
+      "tag": "v1.139.0",
       "notes": [
         {
-          "sha": "9e12887d90b2b84502a47a89c7ed32344210be8f",
-          "subject": "fix(approvals): keep Guardian decisions with long explanations",
+          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+          "subject": "feat(server): triage and fix forwarded feedback automatically",
           "breaking": false
         },
         {
-          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
-          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
           "breaking": false
         },
         {
-          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
-          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
+          "sha": "b514003701a244787d5cdaff1c1ffd18f0886b39",
+          "subject": "fix(tools): allow git revert without committing (#53)",
           "breaking": false
         },
         {
-          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
-          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-          "subject": "fix(agent): retry a malformed Meridian tool call once",
+          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
+          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/retry-malformed-tool-call.md",
+          "file": ".release/changes/feedback-full-reports.md",
           "breaking": false,
-          "note": "- When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with \"Reached maximum number of turns (1)\" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors."
+          "note": "- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports."
+        },
+        {
+          "file": ".release/changes/git-revert-no-commit.md",
+          "breaking": false,
+          "note": "- The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused."
+        },
+        {
+          "file": ".release/changes/guardian-mcp-network-timing.md",
+          "breaking": false,
+          "note": "- Local telemetry now records how long the Guardian takes to review each MCP call and network connection, and whether the optional TypeSafe Jev first pass ran beforehand. Previously only Jev's time was recorded, so you could not tell whether it saved time or just added a delay. Run `npm run telemetry:sessions` in the AgentLink repository to see both, with an estimate of the time saved or added. Request contents are never recorded, and approval decisions are unchanged."
+        }
+      ]
+    },
+    "desktop": {
+      "published": "0.136.0",
+      "baselineRef": "desktop-v0.136.0",
+      "reserved": "0.136.0",
+      "commits": [
+        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+        "b514003701a244787d5cdaff1c1ffd18f0886b39",
+        "ef1290006566d069342f54df938f592fd2ef7a6c"
+      ],
+      "changes": [
+        ".release/changes/git-revert-no-commit.md",
+        ".release/changes/guardian-mcp-network-timing.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.137.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.137.0",
+      "notes": [
+        {
+          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+          "subject": "feat(server): triage and fix forwarded feedback automatically",
+          "breaking": false
+        },
+        {
+          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
+          "breaking": false
+        },
+        {
+          "sha": "b514003701a244787d5cdaff1c1ffd18f0886b39",
+          "subject": "fix(tools): allow git revert without committing (#53)",
+          "breaking": false
+        },
+        {
+          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
+          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/git-revert-no-commit.md",
+          "breaking": false,
+          "note": "- The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused."
+        },
+        {
+          "file": ".release/changes/guardian-mcp-network-timing.md",
+          "breaking": false,
+          "note": "- Local telemetry now records how long the Guardian takes to review each MCP call and network connection, and whether the optional TypeSafe Jev first pass ran beforehand. Previously only Jev's time was recorded, so you could not tell whether it saved time or just added a delay. Run `npm run telemetry:sessions` in the AgentLink repository to see both, with an estimate of the time saved or added. Request contents are never recorded, and approval decisions are unchanged."
         }
       ]
     },
     "cli": {
-      "published": "0.93.1",
-      "baselineRef": "cli-v0.93.1",
-      "reserved": "0.93.1",
-      "commits": ["9b283e73b2e6f726a87058b7b4e269d3c1334c42"],
+      "published": "0.93.2",
+      "baselineRef": "cli-v0.93.2",
+      "reserved": "0.93.2",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.93.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.93.2",
-      "notes": [
-        {
-          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-          "subject": "fix(agent): retry a malformed Meridian tool call once",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.74.0",
-      "baselineRef": "sdk-v0.74.0",
-      "reserved": "0.74.0",
-      "commits": ["9b283e73b2e6f726a87058b7b4e269d3c1334c42"],
-      "changes": [".release/changes/malformed-tool-call-sdk-error.md"],
+      "published": "0.74.1",
+      "baselineRef": "sdk-v0.74.1",
+      "reserved": "0.74.1",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.109.1",
+      "baselineRef": "assistant-v0.109.1",
+      "reserved": "0.109.1",
+      "commits": [
+        "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+        "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+        "ef1290006566d069342f54df938f592fd2ef7a6c"
+      ],
+      "changes": [
+        ".release/changes/feedback-full-reports.md",
+        ".release/changes/assistant-feedback-triage.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
       "status": "release",
-      "version": "0.74.1",
-      "effectiveBump": "patch",
+      "version": "0.110.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.74.1",
+      "tag": "assistant-v0.110.0",
       "notes": [
         {
-          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-          "subject": "fix(agent): retry a malformed Meridian tool call once",
+          "sha": "8d2766fa6fa2c02b28a19a8dc635e4eabe57c64d",
+          "subject": "feat(server): triage and fix forwarded feedback automatically",
+          "breaking": false
+        },
+        {
+          "sha": "1355a445b8e0d89fc1d973ca6ff6fd4ddda830bd",
+          "subject": "feat(telemetry): record Guardian time for MCP and network reviews",
+          "breaking": false
+        },
+        {
+          "sha": "ef1290006566d069342f54df938f592fd2ef7a6c",
+          "subject": "feat(feedback): send full filtered reports and reopen triage decisions",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/malformed-tool-call-sdk-error.md",
+          "file": ".release/changes/feedback-full-reports.md",
           "breaking": false,
-          "note": "- OpenAI-compatible request errors now carry the provider's `reason` as `providerReason`, and a `malformed_tool_call` reason (sent by Meridian when Claude writes a tool call with invalid JSON arguments) is marked `retryable`. Previously it looked like any other permanent provider error. The SDK still does not repeat a request by itself once output has started."
+          "note": "- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports."
+        },
+        {
+          "file": ".release/changes/assistant-feedback-triage.md",
+          "breaking": false,
+          "note": "- Assistant can now triage and fix forwarded AgentLink feedback on its own. Turn on **Triage and fix feedback automatically** in the repository's GitHub settings: each report starts a task that checks it against the code, then opens a draft pull request once validation and another model's review pass, or records why no change is needed. It runs one task at a time, starts at most five a day, and waits while three pull requests are open. Off by default, and merging is still yours. Before, you had to record a decision, write an objective and publish each one yourself."
         }
       ]
-    },
-    "assistant": {
-      "published": "0.109.0",
-      "baselineRef": "assistant-v0.109.0",
-      "reserved": "0.109.0",
-      "commits": [
-        "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-        "94daf34651283fb451dc4fe6933ff83c794527be",
-        "9b283e73b2e6f726a87058b7b4e269d3c1334c42"
-      ],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.109.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.109.1",
-      "notes": [
-        {
-          "sha": "c5a0916a005c986d61c0a4fb7355a3c759738ba2",
-          "subject": "fix(approvals): give Jev the full human history for MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "94daf34651283fb451dc4fe6933ff83c794527be",
-          "subject": "fix(approvals): stop sending earlier tool text to Jev in MCP and network reviews",
-          "breaking": false
-        },
-        {
-          "sha": "9b283e73b2e6f726a87058b7b4e269d3c1334c42",
-          "subject": "fix(agent): retry a malformed Meridian tool call once",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
     }
   }
 }

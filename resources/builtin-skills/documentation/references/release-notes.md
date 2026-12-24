@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.139.0
+
+- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports.
+- The command tool now allows `git revert --no-commit` and `git revert -n`, including grouped short flags, which were wrongly refused as potentially opening an editor even though they do not create a commit. Revert recovery commands `--abort` and `--quit` are also no longer wrongly refused.
+- Local telemetry now records how long the Guardian takes to review each MCP call and network connection, and whether the optional TypeSafe Jev first pass ran beforehand. Previously only Jev's time was recorded, so you could not tell whether it saved time or just added a delay. Run `npm run telemetry:sessions` in the AgentLink repository to see both, with an estimate of the time saved or added. Request contents are never recorded, and approval decisions are unchanged.
+
 ## 1.138.1
 
 - When Claude through Meridian writes a tool call with invalid arguments, AgentLink now retries the response once automatically. The broken call never runs. Previously the turn stopped with "Reached maximum number of turns (1)" and you had to click **Retry**, and background agents failed. If the retry fails too, the error now says what went wrong. This needs a Meridian version that labels these errors.

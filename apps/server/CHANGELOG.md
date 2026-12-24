@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.110.0
+
+- Feedback sent from a development build to Assistant now includes what happened, the suggested change and the AgentLink version. File paths, addresses and other private-looking words are replaced with `[removed]`, and raw tool inputs and results stay on your machine. Before, one file name in a report was enough to drop its whole description, so automatic triage often saw only the impact line. **Configure Assistant Feedback Forwarding** can also send earlier reports you pick, including ones from other projects, without creating duplicates. In Assistant's improvement backlog you can reopen a decision with a reason, and automatic triage then checks that feedback again. Forwarding now uses a plain HTTP address on your local network instead of HTTPS certificates. Update Assistant before AgentLink: older servers reject the longer reports.
+- Assistant can now triage and fix forwarded AgentLink feedback on its own. Turn on **Triage and fix feedback automatically** in the repository's GitHub settings: each report starts a task that checks it against the code, then opens a draft pull request once validation and another model's review pass, or records why no change is needed. It runs one task at a time, starts at most five a day, and waits while three pull requests are open. Off by default, and merging is still yours. Before, you had to record a decision, write an objective and publish each one yourself.
+
 ## 0.109.1
 
 - fix(approvals): give Jev the full human history for MCP and network reviews
