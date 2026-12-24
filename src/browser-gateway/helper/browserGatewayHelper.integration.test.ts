@@ -171,7 +171,7 @@ async function readJsonlLog(
 async function waitForExpectation(
   assertion: () => void | Promise<void>,
 ): Promise<void> {
-  const deadline = Date.now() + 2_000;
+  const deadline = Date.now() + 10_000;
   let lastError: unknown;
   while (Date.now() < deadline) {
     try {
@@ -4393,7 +4393,8 @@ describe("BrowserGatewayHelper proxy routing", () => {
       askAgentModelClient,
       askAgentSummarizer,
       askAgentMemoryStore,
-      askAgentMemorySummaryDebounceMs: 75,
+      // Both turns must finish inside one window, also on a slow machine.
+      askAgentMemorySummaryDebounceMs: 1_500,
       askAgentPreferencesStore,
       askAgentHistoryStore,
     });

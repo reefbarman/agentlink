@@ -26,8 +26,7 @@ fail() {
   exit 1
 }
 
-sudo apt-get update -qq
-sudo apt-get install -y -qq --no-install-recommends xvfb xauth dbus-x11 apparmor curl >/dev/null
+bash "$(dirname "$0")/ci-apt-install.sh" xvfb xauth dbus-x11 apparmor curl
 # The case the profile exists for: Ubuntu 23.10+'s default restriction.
 sudo sysctl -q -w "$sysctl_key=1"
 

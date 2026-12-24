@@ -105,13 +105,33 @@ export function createTestCertificate(): { cert: string; key: string } {
   return { cert: forge.pki.certificateToPem(certificate), key: privateKey };
 }
 
+// Ports the operating system never hands out by itself (Linux starts at 32768,
+// macOS at 49152). A port from `listen(0)` can be given to another test's
+// server or connection between releasing it and using it. Each vitest worker
+// draws from its own slice, starting at a random place because a later file in
+// the same worker may follow one whose sockets are still closing.
+const PORT_BASE = 20_000;
+const PORTS_PER_WORKER = 200;
+const PORT_SLICES = 60;
+const portSlice =
+  PORT_BASE +
+  (Number(process.env.VITEST_POOL_ID ?? 0) % PORT_SLICES) * PORTS_PER_WORKER;
+let nextPort = Math.floor(Math.random() * PORTS_PER_WORKER);
+
+/** A port nothing listens on, for a server that needs to know it up front. */
 export async function freePort(): Promise<number> {
-  const server = net.createServer();
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  if (!address || typeof address !== "object") throw new Error("no port");
-  return address.port;
+  for (let attempt = 0; attempt < PORTS_PER_WORKER; attempt += 1) {
+    const port = portSlice + (nextPort++ % PORTS_PER_WORKER);
+    const server = net.createServer();
+    const free = await new Promise<boolean>((resolve) => {
+      server.once("error", () => resolve(false));
+      server.listen(port, "127.0.0.1", () => resolve(true));
+    });
+    if (!free) continue;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    return port;
+  }
+  throw new Error("no port");
 }
 
 export interface TestResponse {

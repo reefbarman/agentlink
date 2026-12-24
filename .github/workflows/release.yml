@@ -53,8 +53,7 @@ jobs:
 
       - name: Install shells used by terminal tests
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zsh
+          bash scripts/ci-apt-install.sh zsh
           /bin/bash --version | head -1
           /bin/zsh --version
 
@@ -133,8 +132,7 @@ jobs:
       - name: Build apply-seccomp
         if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc libseccomp-dev
+          bash scripts/ci-apt-install.sh gcc libseccomp-dev
           node scripts/build-apply-seccomp.mjs --target "${{ matrix.target }}"
 
       - name: Build target bundle

@@ -35,10 +35,12 @@ describe("withRetrievalStoreLock", () => {
         async () => {
           contenderRan = true;
         },
-        { staleMs: 120, timeoutMs: 180, maxWaitMs: 500 },
+        // Heartbeats come every 100 ms; leave room for a slow machine to miss
+        // a few, and never let the hard cap decide this test.
+        { staleMs: 120, timeoutMs: 1_000, maxWaitMs: 20_000 },
       );
 
-      await pause(300);
+      await pause(1_300);
       expect(contenderRan).toBe(false);
       releaseOwner();
       await owner;

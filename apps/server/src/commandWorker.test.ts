@@ -4,7 +4,7 @@ import { promises as fs } from "node:fs";
 import net, { type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   COMMAND_WORKER_ENVIRONMENT,
@@ -313,27 +313,34 @@ describe("command worker", () => {
 
   it("kills the process when the server connection drops", async () => {
     const test = await fixture();
-    const marker = path.join(test.root, "home", "survived");
     // Speak the protocol directly so the connection can be cut mid-run.
     const socket = net.connect({ host: "127.0.0.1", port: test.worker.port });
     await new Promise((resolve) => socket.once("connect", resolve));
-    const started = new Promise((resolve) =>
-      socket.on("data", (chunk) => {
-        if (chunk.toString().includes('"started"')) resolve(undefined);
-      }),
+    const printedPid = new Promise<number>((resolve) =>
+      readFrames(
+        socket,
+        (frame) => {
+          if (frame.type === "output") {
+            resolve(Number(Buffer.from(String(frame.data), "base64")));
+          }
+        },
+        () => undefined,
+      ),
     );
     socket.write(
       `${JSON.stringify({
         type: "launch",
         protocol: 1,
         token: TOKEN,
-        request: test.request(`sleep 1; touch ${marker}`),
+        // Far longer than the wait below, so only a kill can end it in time.
+        request: test.request("echo $$; sleep 60"),
       })}\n`,
     );
-    await started;
+    const pid = await printedPid;
+    expect(pid).toBeGreaterThan(0);
+    expect(() => process.kill(pid, 0)).not.toThrow();
     socket.destroy();
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    await expect(fs.access(marker)).rejects.toThrow();
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"));
   });
 
   it("refuses connections from its own machine unless told otherwise", async () => {

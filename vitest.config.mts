@@ -23,7 +23,11 @@ export default defineConfig({
     setupFiles: [
       path.resolve(import.meta.dirname, "src/testing/isolatedHome.ts"),
       path.resolve(import.meta.dirname, "src/testing/skipFsync.ts"),
+      path.resolve(import.meta.dirname, "src/testing/patientWaits.ts"),
       path.resolve(import.meta.dirname, "src/testing/vitestSetup.ts"),
     ],
+    // Vitest's 5s default is too short for a loaded CI runner.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

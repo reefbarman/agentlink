@@ -71,9 +71,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: Install apply-seccomp build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc libseccomp-dev
+        run: bash scripts/ci-apt-install.sh gcc libseccomp-dev
       - run: npm ci
       - run: node scripts/build-apply-seccomp.mjs --target ${{ matrix.target }}
       - name: Package AppImage and deb
@@ -136,8 +134,7 @@ jobs:
 
       - name: Install shells used by terminal tests
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zsh
+          bash scripts/ci-apt-install.sh zsh
           /bin/bash --version | head -1
           /bin/zsh --version
 
@@ -150,7 +147,7 @@ jobs:
 
       - name: Build apply-seccomp
         run: |
-          sudo apt-get install -y --no-install-recommends gcc libseccomp-dev
+          bash scripts/ci-apt-install.sh gcc libseccomp-dev
           node scripts/build-apply-seccomp.mjs --target linux-x64
 
       - name: Package and verify a Linux VSIX

@@ -202,15 +202,19 @@ describe("egress gateway", () => {
       "HTTP/1.1 502 Bad gateway: registry.example.org could not be resolved",
     );
 
-    // A port nothing listens on: grab one and release it.
-    const closed = net.createServer();
-    await new Promise<void>((resolve) =>
-      closed.listen(0, "127.0.0.1", resolve),
-    );
-    const deadPort = (closed.address() as net.AddressInfo).port;
-    await new Promise((resolve) => closed.close(resolve));
+    // Refuse without a real port: another test could reuse a released one.
     const refusing = await gateway(["registry.example.org"], undefined, {
-      connect: () => net.connect({ host: "127.0.0.1", port: deadPort }),
+      connect: () => {
+        const socket = new net.Socket();
+        setImmediate(() =>
+          socket.destroy(
+            Object.assign(new Error("connect ECONNREFUSED"), {
+              code: "ECONNREFUSED",
+            }),
+          ),
+        );
+        return socket;
+      },
     });
     expect(
       (await connect(refusing.port, "registry.example.org:443")).status,

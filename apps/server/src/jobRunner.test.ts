@@ -513,8 +513,11 @@ describe("job runner", () => {
       title: expect.stringMatching(/^Morning brief · /u),
     });
     expect(harness.store.get(job.id)!.nextRunAt).toBe(START + 30 * MINUTE);
-    // The run's own principal stops working once it has finished.
-    expect((await turn!.auth.revalidate()).valid).toBe(false);
+    // The run's own principal stops working once it has finished, just after
+    // the record says so.
+    await vi.waitFor(async () =>
+      expect((await turn!.auth.revalidate()).valid).toBe(false),
+    );
     expect(harness.changes.map((run) => run.status)).toEqual(
       expect.arrayContaining(["queued", "running", "completed"]),
     );

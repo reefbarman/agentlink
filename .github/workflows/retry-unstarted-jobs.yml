@@ -1,0 +1,41 @@
+name: Retry Unstarted Jobs
+
+# Releases need a Mac runner, and GitHub is short of them: a job that waits
+# about 15 minutes without one is cancelled and fails the release although
+# nothing ran (https://github.com/actions/runner-images/issues/15291). This
+# re-runs only such jobs, up to the limit in scripts/retry-unstarted-jobs.mjs.
+# Jobs that started and failed are left alone.
+
+on:
+  workflow_run:
+    workflows: [Release Coordinator]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.repository == 'reefbarman/agentlink' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Re-run jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/retry-unstarted-jobs.mjs "$RUN_ID"

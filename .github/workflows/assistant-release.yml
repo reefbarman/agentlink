@@ -53,8 +53,7 @@ jobs:
           cache: npm
       - name: Install shells used by terminal tests
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zsh
+          bash scripts/ci-apt-install.sh zsh
           /bin/bash --version | head -1
           /bin/zsh --version
       - run: npm ci
@@ -279,7 +278,13 @@ jobs:
               "$tag-arm64@$arm64"
             # imagetools create does not reliably record the pushed index
             # digest in --metadata-file, so read it back from the registry.
-            digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')
+            # A tag pushed a moment ago can still read as "not found".
+            digest=""
+            for attempt in 1 2 3 4 5 6; do
+              if digest=$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}'); then break; fi
+              echo "could not read $tag back yet (attempt $attempt)" >&2
+              sleep $((attempt * 5))
+            done
             if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "invalid manifest digest for $tag: '$digest'" >&2
               exit 1
