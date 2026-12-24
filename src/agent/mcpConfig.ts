@@ -884,6 +884,7 @@ function applySecretMutation(
 /** Hand-edited mcp.json fields with no manager control. */
 const MANAGER_PRESERVED_FIELDS = [
   "cwd",
+  "oauthForceDcr",
   "protocol",
   "promptPolicy",
   "allowedPrompts",
