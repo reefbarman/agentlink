@@ -255,8 +255,13 @@ export class CliMcpOAuthRuntime {
       );
 
       try {
-        await this.options.openExternal(request.authorizationUrl);
-        return await callback;
+        // Wait for both at once: the sign-in can fail while the browser is
+        // still opening, and an unhandled rejection would end the process.
+        const [result] = await Promise.all([
+          callback,
+          this.options.openExternal(request.authorizationUrl),
+        ]);
+        return result;
       } catch (error) {
         const pending = this.pending.get(callbackId);
         if (pending) {

@@ -177,6 +177,65 @@ describe("CliMcpOAuthRuntime", () => {
       await expect(runtime.close()).resolves.toBeUndefined();
     }
   });
+
+  it.each([
+    ["is cancelled", "cli_mcp_oauth_authorization_cancelled"],
+    ["times out", "mcp_oauth_callback_timeout"],
+    ["is closed", "cli_mcp_oauth_closed"],
+  ])(
+    "reports a sign-in that %s while the browser is still opening",
+    async (ending, message) => {
+      let providerOptions: CreateNodeHostMcpOAuthProviderOptions | undefined;
+      let finishOpening: (() => void) | undefined;
+      const openExternal = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishOpening = resolve;
+          }),
+      );
+      const runtime = await CliMcpOAuthRuntime.create({
+        openExternal,
+        confirmAuthorization: async () => true,
+        isSafeDestination: async () => true,
+        createCredentialRepository: async () =>
+          new InMemoryMcpCredentialRepository(),
+        createOAuthProvider: (options) => {
+          providerOptions = options;
+          return {} as never;
+        },
+      });
+      const unhandled: unknown[] = [];
+      const onUnhandled = (error: unknown) => unhandled.push(error);
+      process.on("unhandledRejection", onUnhandled);
+      try {
+        await runtime.resolveOAuthProvider(remoteRequest);
+        if (!providerOptions) throw new Error("Missing provider options");
+        const controller = new AbortController();
+        const failures: unknown[] = [];
+        void providerOptions
+          .authorize({
+            ...authorizationRequest(providerOptions),
+            signal: controller.signal,
+            ...(ending === "times out" ? { timeoutMs: 1 } : {}),
+          })
+          .catch((error: unknown) => failures.push(error));
+        await vi.waitFor(() => expect(openExternal).toHaveBeenCalledOnce());
+        if (ending === "is cancelled") controller.abort();
+        if (ending === "is closed") await runtime.close();
+
+        await vi.waitFor(() =>
+          expect([...failures, ...unhandled]).not.toHaveLength(0),
+        );
+        // An unhandled rejection here would end the CLI process.
+        expect(unhandled).toEqual([]);
+        expect(failures).toEqual([expect.objectContaining({ message })]);
+      } finally {
+        finishOpening?.();
+        await runtime.close();
+        process.off("unhandledRejection", onUnhandled);
+      }
+    },
+  );
 });
 
 describe("createCliMcpPinnedFetch", () => {
