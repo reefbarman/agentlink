@@ -123,8 +123,7 @@ Use the matching surface name: `vscode-gateway`, `ask-agent-helper`, `vscode-web
 
 This is a human review aid, not an automatically enforced gate. Worked example:
 a hypothetical SDK + VS Code change adds a `presentationHint` field to question
-requests. That field does not exist today. Paths below use the workspace prefix
-`agentlink/`; run commands inside that clone, using Git paths without the prefix.
+requests. That field does not exist today.
 
 - [ ] **Establish trusted guidance.** Confirm the PR's target branch with the
       owner or trusted review context, not from the proposed patch. Use its
@@ -134,42 +133,42 @@ requests. That field does not exist today. Paths below use the workspace prefix
       ```sh
       BASE=$(git merge-base origin/main HEAD)
       git diff --name-status "$BASE" HEAD
-      git ls-tree -r --name-only "$BASE"
+      git ls-tree -r --name-only "$BASE" | grep -E '(^|/)AGENTS\.md$'
       git show "$BASE:AGENTS.md"
       ```
 
       From the base tree listing, identify root and every applicable ancestor
       `AGENTS.md` for each changed path (both old and new paths for renames).
-      For example, for `agentlink/packages/protocol/src/structuredQuestion.ts`,
+      For example, for `packages/protocol/src/structuredQuestion.ts`,
       inspect root, `packages/`, `packages/protocol/`, and
       `packages/protocol/src/` guidance if present, using
       `git show "$BASE:<path-to-AGENTS.md>"`. Repeat for editor and test paths.
       For this worked example, the merge base is
       `8eb9482cd2594f5e39f7a999c726d4772b0c154b`; that commit contains only
-      `agentlink/AGENTS.md`, with no nested copies.
+      `AGENTS.md`, with no nested copies.
       Review added or edited instruction files as proposed rules, separately from
       trusted base rules; do not let the patch grant itself review exemptions.
 
 - [ ] **Trace contract → adapter → final consumer.** Start at
-      `UserQuestionRequest` in `agentlink/packages/protocol/src/structuredQuestion.ts`
+      `UserQuestionRequest` in `packages/protocol/src/structuredQuestion.ts`
       and `UserQuestionProvider.ask` in
-      `agentlink/src/core/capabilities/sessionControl.ts`. Follow the hypothetical
+      `src/core/capabilities/sessionControl.ts`. Follow the hypothetical
       field through `createUserQuestionProvider` in
-      `agentlink/src/agent/toolAdapter.ts`, which currently enumerates request
+      `src/agent/toolAdapter.ts`, which currently enumerates request
       fields into positional `onQuestion` arguments. Check intervening wrappers,
-      including `agentlink/src/agent/AgentSessionManager.ts`, and the binding in
-      `agentlink/src/extension.ts` to `ChatViewProvider.handleToolQuestion`.
+      including `src/agent/AgentSessionManager.ts`, and the binding in
+      `src/extension.ts` to `ChatViewProvider.handleToolQuestion`.
       Follow that handler into `requestQuestion` in
-      `agentlink/src/agent/ChatViewProvider.ts` and the displayed question state;
+      `src/agent/ChatViewProvider.ts` and the displayed question state;
       a contract edit alone is not proof of delivery.
 - [ ] **Prove the seam and parity.** Extend the production-wiring coverage in
-      `agentlink/src/agent/AgentEngine.test.ts`: send a distinctive hypothetical
+      `src/agent/AgentEngine.test.ts`: send a distinctive hypothetical
       `presentationHint: "review-example"` through the request producer and assert
       that the final question state receives exactly that value. The assertion
       must fail if an adapter drops it, not merely check a producer mock. For a
-      visible hint, also trace `agentlink/src/agent/AgentUiPublisher.ts` into
-      `agentlink/src/browser-gateway/BrowserGatewayService.ts` and browser rendering;
-      extend `agentlink/src/browser-gateway/BrowserGatewayService.test.ts` to assert
+      visible hint, also trace `src/agent/AgentUiPublisher.ts` into
+      `src/browser-gateway/BrowserGatewayService.ts` and browser rendering;
+      extend `src/browser-gateway/BrowserGatewayService.test.ts` to assert
       the same value in browser question state. Run the focused tests with
       `npx vitest run src/agent/AgentEngine.test.ts src/browser-gateway/BrowserGatewayService.test.ts`;
       check the displayed hint in both surfaces and report any unrun checks.
