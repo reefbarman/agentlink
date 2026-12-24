@@ -16,7 +16,10 @@ import type { McpActionApprovalReviewInput } from "./actionApprovalReview.js";
 import type { ExtendedHumanAuthority } from "./commandApprovalReview.js";
 import { createNetworkApprovalReviewer } from "./networkApprovalReview.js";
 import type { NetworkApprovalReviewInput } from "./networkApprovalReview.js";
-import type { TypeSafeActionFirstPassOptions } from "./typeSafeActionFirstPass.js";
+import {
+  FIRST_PASS_WITHHELD_CONTEXT_POLICY,
+  type TypeSafeActionFirstPassOptions,
+} from "./typeSafeActionFirstPass.js";
 import { createTypeSafeMcpFirstPass } from "./typeSafeMcpFirstPass.js";
 import { createTypeSafeNetworkFirstPass } from "./typeSafeNetworkFirstPass.js";
 
@@ -190,6 +193,96 @@ describe("TypeSafe action first-pass human history", () => {
       { outcome: "skipped", reason },
     ]);
     expect(actions).toEqual([]);
+  });
+
+  describe("secret-looking text", () => {
+    const secret = "api_key=not-a-real-key";
+    const toolEntries = [
+      { role: "tool" as const, content: `Tool call search: ${secret}` },
+      { role: "tool" as const, content: `Tool result: ${secret}` },
+    ];
+    const reviewBoth = async (
+      evidence: Partial<McpActionApprovalReviewInput> &
+        Partial<NetworkApprovalReviewInput>,
+      request: { mcp?: object; network?: object } = {},
+    ) => {
+      const fetch = vi.fn(
+        async (_url: string | URL | Request, _init?: RequestInit) =>
+          answer(0.99),
+      );
+      const { events, mcp, network } = setup({ fetch });
+      await mcp({ ...mcpInput, ...evidence, ...request.mcp });
+      await network({
+        ...networkInput,
+        ...evidence,
+        request: { ...networkInput.request, ...request.network },
+      });
+      return {
+        events,
+        bodies: fetch.mock.calls.map(([, init]) =>
+          JSON.parse(String(init?.body)),
+        ),
+      };
+    };
+
+    it("withholds earlier tool activity and tells Jev so", async () => {
+      const assistant = { role: "assistant" as const, content: "Looking" };
+      const { events, bodies } = await reviewBoth({
+        context: [...context, assistant, ...toolEntries],
+      });
+      expect(events).toMatchObject([
+        { reviewKind: "mcp", outcome: "approved" },
+        { reviewKind: "network", outcome: "approved" },
+      ]);
+      expect(bodies).toHaveLength(2);
+      for (const body of bodies) {
+        expect(JSON.stringify(body)).not.toContain(secret);
+        expect(body.state.action.context).toEqual([...context, assistant]);
+        expect(body.state.action.withheldToolEntries).toBe(2);
+        for (const question of Object.values<any>(body.questions)) {
+          expect(question.instructions.policy).toContain(
+            FIRST_PASS_WITHHELD_CONTEXT_POLICY,
+          );
+        }
+      }
+    });
+
+    it.each([
+      [
+        "an instruction",
+        {
+          context: [...context, { ...context[0]!, content: `use ${secret}` }],
+        },
+        {},
+      ],
+      [
+        "a recorded answer",
+        {
+          context: [
+            ...context,
+            {
+              role: "tool" as const,
+              humanDecisionEvidence: true,
+              content: JSON.stringify({ humanAnswer: secret }),
+            },
+          ],
+        },
+        {},
+      ],
+      ["the objective", { userObjective: secret }, {}],
+      [
+        "the exact request",
+        {},
+        { mcp: { input: { query: secret } }, network: { command: secret } },
+      ],
+    ])("still skips when %s contains it", async (_name, evidence, request) => {
+      const { events, bodies } = await reviewBoth(evidence, request);
+      expect(events).toMatchObject([
+        { outcome: "skipped", reason: "sensitive_input" },
+        { outcome: "skipped", reason: "sensitive_input" },
+      ]);
+      expect(bodies).toEqual([]);
+    });
   });
 
   it("leaves the Guardian request and approval binding unchanged", async () => {

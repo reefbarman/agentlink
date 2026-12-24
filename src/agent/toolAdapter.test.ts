@@ -52,6 +52,8 @@ import {
 } from "../approvals/commandApprovalReview.js";
 import {
   LONG_ANSWER_NOTE,
+  SECRET_LOOKING_TOOL_INPUT,
+  SECRET_LOOKING_TOOL_OUTPUT,
   longQuestionAnswerMessages,
 } from "../testing/longQuestionAnswer.js";
 import {
@@ -9875,7 +9877,7 @@ describe("dispatchToolCall", () => {
       { name: "approves", noul: 0.99, source: "first-pass" },
       { name: "is unsure about", noul: 0.5, source: "guardian" },
     ])(
-      "gives Jev a long answer the Guardian context omits when Jev $name the call",
+      "gives Jev the full human history without earlier tool text when Jev $name the call",
       async ({ noul, source }) => {
         const { ctx, callTool, onApprovalRequest } = setup();
         const messages = longQuestionAnswerMessages(
@@ -9937,6 +9939,8 @@ describe("dispatchToolCall", () => {
         const sent = String(fetch.mock.calls[0]?.[1]?.body);
         expect(sent).toContain(LONG_ANSWER_NOTE);
         expect(sent).not.toContain("evidenceOmitted");
+        expect(sent).not.toContain(SECRET_LOOKING_TOOL_INPUT);
+        expect(sent).not.toContain(SECRET_LOOKING_TOOL_OUTPUT);
         expect(record).toHaveBeenCalledOnce();
         expect(record.mock.calls[0]?.[0]).toMatchObject({
           outcome: source === "first-pass" ? "approved" : "not_confident",
@@ -9947,6 +9951,8 @@ describe("dispatchToolCall", () => {
           const guardianInput = JSON.stringify(complete.mock.calls[0]?.[0]);
           expect(guardianInput).toContain("evidenceOmitted");
           expect(guardianInput).not.toContain(LONG_ANSWER_NOTE);
+          expect(guardianInput).toContain(SECRET_LOOKING_TOOL_INPUT);
+          expect(guardianInput).toContain(SECRET_LOOKING_TOOL_OUTPUT);
         }
         expect(
           result.uiMeta?.authorizationAudit?.decisions.at(-1),

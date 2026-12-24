@@ -47,9 +47,18 @@ export interface TypeSafeActionFirstPassRequest {
   questions: Record<string, TypeSafeActionFirstPassQuestion>;
 }
 
+/** Tells Jev what `resolveFirstPassHumanEvidence` leaves out of the context. */
+export const FIRST_PASS_WITHHELD_CONTEXT_POLICY =
+  "The host withheld earlier tool calls and tool output from context; withheldToolEntries counts them. This is normal and is not itself a risk. Never infer their content, or human consent, from their absence. If authorization, purpose, safety, or data flow cannot be judged without them, for example because the action may send private data that a tool returned, answer below the allow threshold.";
+
 export interface FirstPassHumanEvidence {
-  /** Review context to send, with the larger human history when supplied. */
+  /**
+   * Review context to send, with the larger human history when supplied and
+   * without earlier tool calls or output.
+   */
   context: readonly CommandReviewContextEntry[];
+  /** How many tool calls and results were left out of `context`. */
+  withheldToolEntries: number;
   /** Literal direct human instructions, oldest first. */
   humanEvidence: string[];
   skipReason?: "no_human_evidence" | "human_evidence_omitted";
@@ -57,14 +66,20 @@ export interface FirstPassHumanEvidence {
 
 /**
  * Jev accepts more context than the Guardian, so it reads the larger human
- * history when the host supplied one. Anything still left out skips the review.
+ * history when the host supplied one. Any human input still left out skips the
+ * review. Earlier tool activity is withheld, as in command reviews: it grants
+ * no authority and often contains secret-looking text.
  */
 export function resolveFirstPassHumanEvidence(input: {
   context?: readonly CommandReviewContextEntry[];
   extendedHumanAuthority?: ExtendedHumanAuthority;
 }): FirstPassHumanEvidence {
   const extended = input.extendedHumanAuthority;
-  const context = extended?.context ?? input.context ?? [];
+  const available = extended?.context ?? input.context ?? [];
+  // Recorded human answers also have the tool role, so keep those.
+  const context = available.filter(
+    (entry) => entry.role !== "tool" || entry.humanDecisionEvidence === true,
+  );
   const humanEvidence = context
     .filter(
       (entry) =>
@@ -84,6 +99,7 @@ export function resolveFirstPassHumanEvidence(input: {
     context.some(isOmittedHumanDecision);
   return {
     context,
+    withheldToolEntries: available.length - context.length,
     humanEvidence,
     skipReason:
       humanEvidence.length === 0

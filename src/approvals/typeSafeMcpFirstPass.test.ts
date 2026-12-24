@@ -101,7 +101,8 @@ describe("TypeSafe MCP first-pass reviewer", () => {
     expect(request.state.action.definition).toEqual(input.definition);
     expect(request.state.action.serverName).toBe(input.serverName);
     expect(request.state.action.toolName).toBe(input.toolName);
-    expect(request.state.action.context).toEqual(input.context);
+    expect(request.state.action.context).toEqual(input.context!.slice(0, 2));
+    expect(request.state.action.withheldToolEntries).toBe(1);
     expect(request.state.action.humanEvidence).toEqual([
       "Check the status of issue 42",
     ]);

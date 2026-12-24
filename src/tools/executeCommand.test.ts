@@ -7103,8 +7103,12 @@ describe("handleExecuteCommand", () => {
         await import("../approvals/commandApprovalReview.js");
       const { createTypeSafeNetworkFirstPass } =
         await import("../approvals/typeSafeNetworkFirstPass.js");
-      const { LONG_ANSWER_NOTE, longQuestionAnswerMessages } =
-        await import("../testing/longQuestionAnswer.js");
+      const {
+        LONG_ANSWER_NOTE,
+        SECRET_LOOKING_TOOL_INPUT,
+        SECRET_LOOKING_TOOL_OUTPUT,
+        longQuestionAnswerMessages,
+      } = await import("../testing/longQuestionAnswer.js");
       const reviewContext = buildCommandReviewContextWithMetadata(
         longQuestionAnswerMessages(
           "session-managed-network",
@@ -7213,6 +7217,13 @@ describe("handleExecuteCommand", () => {
         const sent = String(jevFetch.mock.calls[0]?.[1]?.body);
         expect(sent).toContain(LONG_ANSWER_NOTE);
         expect(sent).not.toContain("evidenceOmitted");
+        for (const toolText of [
+          SECRET_LOOKING_TOOL_INPUT,
+          SECRET_LOOKING_TOOL_OUTPUT,
+        ]) {
+          expect(JSON.stringify(reviewContext.context)).toContain(toolText);
+          expect(sent).not.toContain(toolText);
+        }
       }
       if (scenario === "manual") {
         expect(prepareExecution).toHaveBeenCalledWith(
