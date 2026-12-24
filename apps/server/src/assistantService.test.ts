@@ -1121,9 +1121,23 @@ describe("assistant service chat-created jobs", () => {
         method: "PUT",
         path: "/api/improvements/source",
         cookie,
-        body: { jobId: jobs[0]!.id },
+        body: { jobIds: [jobs[0]!.id], reviewJobId: null },
       }),
     ).resolves.toMatchObject({ status: 200 });
+    for (const body of [
+      { jobIds: ["missing"], reviewJobId: null },
+      { jobIds: [], reviewJobId: "missing" },
+      { jobIds: [], other: true },
+      {},
+    ])
+      await expect(
+        request({
+          method: "PUT",
+          path: "/api/improvements/source",
+          cookie,
+          body,
+        }),
+      ).resolves.toMatchObject({ status: 400 });
     expect(await runOnce(2)).toBe(first);
     expect((await backlog()).body).toMatchObject({
       candidates: [

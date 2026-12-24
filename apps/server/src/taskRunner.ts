@@ -10,6 +10,7 @@ import {
   triageGrantedAt,
   type TaskTriage,
 } from "./improvementTriage.js";
+import { findingScopeProblem } from "./findingScope.js";
 import {
   PublisherRequestError,
   type PublisherClient,
@@ -216,8 +217,8 @@ export interface TaskRunner {
       readonly here?: boolean;
       /** Server-only ID reserved by the improvement workflow using newTaskId. */
       readonly improvementTaskId?: string;
-      /** Started by automatic feedback triage, under this permission. */
-      readonly triage?: Pick<TaskTriage, "grantedAt">;
+      /** Started without the owner, under this permission. */
+      readonly triage?: Pick<TaskTriage, "grantedAt" | "finding">;
     },
   ): Promise<TaskRun>;
   /**
@@ -1277,7 +1278,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   const mayOpenTriagePull = (task: TaskRun) =>
     task.triage !== undefined &&
     task.pullRequest === undefined &&
-    triageGrantedAt(options.repositories?.get(task.repository)) ===
+    triageGrantedAt(options.repositories?.get(task.repository), task.triage) ===
       task.triage.grantedAt;
 
   /** The owner lets the Assistant comment on this task's pull request. */
@@ -1459,6 +1460,19 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       allowUnreviewed: !unattended && entry.allowUnreviewed,
     });
     if (problem) return stay(problem.code, problem.detail);
+    if (unattended && task.triage?.finding) {
+      // Its type is only a model's claim: measure what the commit changes.
+      let outside: string | undefined;
+      try {
+        outside = findingScopeProblem(
+          task.triage.finding,
+          await workspaces.changes(task),
+        );
+      } catch (error) {
+        return stay(errorCode(error), describe(error));
+      }
+      if (outside) return stay("finding_out_of_scope", outside);
+    }
     const { permission, connection } = publishTarget(task);
     const commit = task.headCommit!;
     const intent: TaskEffectIntent = {
@@ -2116,7 +2130,14 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         id,
         manualPublishOnly: improvementTaskId === undefined ? undefined : true,
         ...(extras.triage
-          ? { triage: { grantedAt: extras.triage.grantedAt } }
+          ? {
+              triage: {
+                grantedAt: extras.triage.grantedAt,
+                ...(extras.triage.finding
+                  ? { finding: extras.triage.finding }
+                  : {}),
+              },
+            }
           : {}),
         projectId: taskProjectId(id),
         branch: taskBranchName(request.objective, id),

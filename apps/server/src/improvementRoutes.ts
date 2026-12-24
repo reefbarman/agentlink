@@ -53,9 +53,10 @@ export function createImprovementRoutes(options: {
     if (path === ROOT) {
       if (request.method !== "GET")
         throw new HttpError(405, "method_not_allowed");
-      const { jobId, candidates } = backlog.snapshot();
+      const { jobIds, reviewJobId, candidates } = backlog.snapshot();
       sendJson(response, 200, {
-        jobId,
+        jobIds,
+        reviewJobId,
         jobs: jobs(),
         tasksEnabled: !!runner,
         full: backlog.isFull(),
@@ -89,15 +90,23 @@ export function createImprovementRoutes(options: {
     await requireOwner();
     const fields = Object.keys(body).length;
     if (source) {
-      const { jobId } = body;
+      const { jobIds, reviewJobId } = body;
+      const known = jobs();
+      const isJob = (id: unknown): id is string =>
+        known.some((job) => job.id === id);
       if (
-        fields !== 1 ||
-        (jobId !== null &&
-          (typeof jobId !== "string" ||
-            !jobs().some((job) => job.id === jobId)))
+        fields === 0 ||
+        Object.keys(body).some(
+          (key) => key !== "jobIds" && key !== "reviewJobId",
+        ) ||
+        (jobIds !== undefined &&
+          (!Array.isArray(jobIds) || !jobIds.every(isJob))) ||
+        (reviewJobId !== undefined &&
+          reviewJobId !== null &&
+          !isJob(reviewJobId))
       )
         throw new HttpError(400, "invalid_improvement_source");
-      await backlog.select(jobId);
+      await backlog.select({ jobIds, reviewJobId });
     } else if (match?.[2] === "decision") {
       const decision = decisions.find((d) => d === body.decision);
       const reason = parseReason(body.reason);

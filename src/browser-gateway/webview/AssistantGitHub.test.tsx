@@ -490,45 +490,58 @@ describe("GitHubPanel", () => {
     expect(
       calls.find((call) => call.method === "PUT")?.body,
     ).not.toHaveProperty("triageFeedback");
+    expect(
+      calls.find((call) => call.method === "PUT")?.body,
+    ).not.toHaveProperty("buildFindings");
   });
 
-  it("offers feedback triage for AgentLink's repository", async () => {
-    const calls = stubFetch({
-      "GET /api/github": () =>
-        configured([
-          {
-            connection: CONNECTION,
-            status: {
-              status: "connected",
-              kind: "app",
-              login: "octocat",
-              signedIn: true,
+  it.each([
+    [
+      /Triage and fix feedback/u,
+      { triageFeedback: true, buildFindings: false },
+    ],
+    [
+      /Build code review findings/u,
+      { triageFeedback: false, buildFindings: true },
+    ],
+  ])(
+    "offers %s for AgentLink's repository, off by default",
+    async (name, saved) => {
+      const calls = stubFetch({
+        "GET /api/github": () =>
+          configured([
+            {
+              connection: CONNECTION,
+              status: {
+                status: "connected",
+                kind: "app",
+                login: "octocat",
+                signedIn: true,
+              },
             },
-          },
-        ]),
-      "GET /api/tasks/repositories": () => ({
-        repositories: [
-          {
-            repository: "https://github.com/reefbarman/agentlink",
-            validation: ["npm test"],
-            publish: { connectionId: "conn-1", grantedAt: 1 },
-          },
-        ],
-      }),
-      "PUT /api/tasks/repositories": (body) => ({ repository: body }),
-    });
-    render(<GitHubPanel onClose={() => undefined} />);
-    fireEvent.click(await screen.findByRole("button", { name: /Edit$/u }));
-    const toggle = screen.getByRole("checkbox", {
-      name: /Triage and fix feedback/u,
-    }) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
-        triageFeedback: true,
-      }),
-    );
-  });
+          ]),
+        "GET /api/tasks/repositories": () => ({
+          repositories: [
+            {
+              repository: "https://github.com/reefbarman/agentlink",
+              validation: ["npm test"],
+              publish: { connectionId: "conn-1", grantedAt: 1 },
+            },
+          ],
+        }),
+        "PUT /api/tasks/repositories": (body) => ({ repository: body }),
+      });
+      render(<GitHubPanel onClose={() => undefined} />);
+      fireEvent.click(await screen.findByRole("button", { name: /Edit$/u }));
+      const toggle = screen.getByRole("checkbox", { name }) as HTMLInputElement;
+      expect(toggle.checked).toBe(false);
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject(
+          saved,
+        ),
+      );
+    },
+  );
 });

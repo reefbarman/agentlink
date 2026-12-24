@@ -35,6 +35,16 @@ type Evidence =
       detail: string;
       url?: string;
       at: number;
+    }
+  | {
+      kind: "finding";
+      type: "test" | "refactor" | "bug" | "performance";
+      jobId: string;
+      runId: string;
+      title: string;
+      detail: string;
+      files: string[];
+      at: number;
     };
 type Candidate = {
   id: string;
@@ -49,7 +59,8 @@ type Candidate = {
 type Backlog = {
   candidates: Candidate[];
   jobs: { id: string; name: string }[];
-  jobId?: string;
+  jobIds: string[];
+  reviewJobId?: string;
   tasksEnabled: boolean;
   full?: boolean;
 };
@@ -136,8 +147,8 @@ export function ImprovementsPanel({
       }
     >
       <p class="assistant-panel-description">
-        Review feedback and feature ideas. Recording a decision does not start
-        or publish a coding task.
+        Review feedback, feature ideas and code review findings. Recording a
+        decision does not start or publish a coding task.
       </p>
       {error && (
         <p class="assistant-project-error" role="alert">
@@ -151,8 +162,8 @@ export function ImprovementsPanel({
       )}
       {backlog && (
         <>
-          <FeatureWatchSource
-            key={backlog.jobId ?? ""}
+          <JobSources
+            key={[backlog.reviewJobId, ...backlog.jobIds].join()}
             backlog={backlog}
             disabled={disabled}
             mutate={run}
@@ -160,7 +171,7 @@ export function ImprovementsPanel({
           {backlog.full && (
             <p role="alert">
               The backlog reached its storage limit. New evidence may be
-              missing. Check Inbox for feedback and Jobs for feature reports.
+              missing. Check Inbox for feedback and Jobs for other reports.
             </p>
           )}
           {!backlog.tasksEnabled && (
@@ -192,7 +203,7 @@ export function ImprovementsPanel({
   );
 }
 
-function FeatureWatchSource({
+function JobSources({
   backlog,
   disabled,
   mutate,
@@ -201,9 +212,22 @@ function FeatureWatchSource({
   disabled: boolean;
   mutate: Mutate;
 }) {
-  const current = backlog.jobId ?? "";
-  const [jobId, setJobId] = useState(current);
-  const canSave = !disabled && jobId !== current;
+  const [jobIds, setJobIds] = useState(backlog.jobIds);
+  const [reviewJobId, setReviewJobId] = useState(backlog.reviewJobId ?? "");
+  // A deleted job can no longer report, and saving drops it.
+  const exists = (id: string) => backlog.jobs.some((job) => job.id === id);
+  const ideas = jobIds.filter(exists);
+  const review = exists(reviewJobId) ? reviewJobId : null;
+  // Only what changed here: another tab may have saved the other choice.
+  const next = {
+    ...([...ideas].sort().join() === [...backlog.jobIds].sort().join()
+      ? {}
+      : { jobIds: ideas }),
+    ...(review === (backlog.reviewJobId ?? null)
+      ? {}
+      : { reviewJobId: review }),
+  };
+  const canSave = !disabled && Object.keys(next).length > 0;
   return (
     <form
       class="assistant-project-form"
@@ -211,27 +235,51 @@ function FeatureWatchSource({
         event.preventDefault();
         if (canSave) {
           void mutate(() =>
-            requestJson(`${API}/source`, {
-              method: "PUT",
-              body: { jobId: jobId || null },
-            }),
+            requestJson(`${API}/source`, { method: "PUT", body: next }),
           );
         }
       }}
     >
+      <fieldset>
+        <legend>Jobs that suggest ideas</legend>
+        {backlog.jobs.length === 0 && (
+          <p class="assistant-project-hint">No jobs yet. Add one in Jobs.</p>
+        )}
+        {backlog.jobs.map((job) => (
+          <label class="assistant-project-choice" key={job.id}>
+            <input
+              type="checkbox"
+              checked={jobIds.includes(job.id)}
+              disabled={disabled}
+              onChange={(event) =>
+                setJobIds(
+                  event.currentTarget.checked
+                    ? [...jobIds, job.id]
+                    : jobIds.filter((id) => id !== job.id),
+                )
+              }
+            />
+            <span>{job.name}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p class="assistant-project-hint">
+        Ideas always wait for your decision. Include lines like this in the job
+        output:{" "}
+        <code class="assistant-task-text">
+          {'AGENTLINK_IDEA: {"title":"...","detail":"...","url":"https://..."}'}
+        </code>
+        . Use up to 500 characters for the title and 2,000 for the detail. The
+        optional URL must be HTTPS and at most 1,000 characters.
+      </p>
       <label>
-        <span>Feature-watch job</span>
+        <span>Code review job</span>
         <select
-          value={jobId}
+          value={exists(reviewJobId) ? reviewJobId : ""}
           disabled={disabled}
-          onChange={(event) => setJobId(event.currentTarget.value)}
+          onChange={(event) => setReviewJobId(event.currentTarget.value)}
         >
           <option value="">No job</option>
-          {current && !backlog.jobs.some((job) => job.id === current) && (
-            <option value={current}>
-              Previously selected job (unavailable)
-            </option>
-          )}
           {backlog.jobs.map((job) => (
             <option key={job.id} value={job.id}>
               {job.name}
@@ -239,15 +287,15 @@ function FeatureWatchSource({
           ))}
         </select>
         <small>
-          Include lines like this in the job output:{" "}
+          Only this job can add code review findings, with lines like{" "}
           <code class="assistant-task-text">
             {
-              'AGENTLINK_IDEA: {"title":"...","detail":"...","url":"https://..."}'
+              'AGENTLINK_FINDING: {"type":"test","title":"...","detail":"...","files":["src/..."]}'
             }
           </code>
-          . Use up to 500 characters for the title and 2,000 for the detail. The
-          optional URL must be HTTPS and at most 1,000 characters. Use Run now
-          in Jobs to run it manually, then refresh this backlog.
+          . The type is test, refactor, bug or performance. Findings for tests
+          and small refactors are built without asking only if you allow it for
+          the repository in GitHub.
         </small>
       </label>
       <div>
@@ -256,7 +304,7 @@ function FeatureWatchSource({
           class="assistant-panel-action"
           disabled={!canSave}
         >
-          Save job source
+          Save jobs
         </button>
       </div>
     </form>
@@ -319,10 +367,12 @@ function CandidateDetail({
                   <span class="assistant-job-meta">
                     {item.kind === "feedback"
                       ? `Feedback · ${item.tool} · ${item.category}${item.version ? ` · ${item.version}` : ""}`
-                      : `Feature watch · Run ${item.runId}`}{" "}
+                      : item.kind === "finding"
+                        ? `Code review · ${item.type} · Run ${item.runId}`
+                        : `Feature watch · Run ${item.runId}`}{" "}
                     · {formatWhen(item.at)}
                   </span>
-                  {item.kind === "feature" && <strong>{item.title}</strong>}
+                  {item.kind !== "feedback" && <strong>{item.title}</strong>}
                   <p class="assistant-task-text">
                     {item.kind === "feedback" ? item.summary : item.detail}
                   </p>
@@ -334,6 +384,11 @@ function CandidateDetail({
                   {item.kind === "feedback" && item.suggestion && (
                     <p class="assistant-task-text">
                       <strong>Suggested change:</strong> {item.suggestion}
+                    </p>
+                  )}
+                  {item.kind === "finding" && (
+                    <p class="assistant-task-text assistant-job-meta">
+                      {item.files.join(", ")}
                     </p>
                   )}
                   {item.kind === "feature" && item.url && (
@@ -388,8 +443,8 @@ function CandidateDetail({
               />
               <small>
                 It needs a decision again, and any earlier task is unlinked and
-                cannot be resumed. If automatic feedback triage is on, feedback
-                is checked again with your reason.
+                cannot be resumed. If automatic work is on for this kind of
+                item, it is checked again with your reason.
               </small>
             </label>
             <div>

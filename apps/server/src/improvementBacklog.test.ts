@@ -33,7 +33,7 @@ const text = [
 it("merges exact cross-source matches and retains original evidence and decisions across replay and restart", async () => {
   const store = await openImprovementBacklog(file);
   await store.report("watch", "old", text, 1);
-  await store.select("watch");
+  await store.select({ jobIds: ["watch"] });
   await store.report("unselected", "no", text, 1);
   expect(store.snapshot().candidates).toEqual([]);
   await Promise.all([
@@ -84,7 +84,7 @@ it("merges exact cross-source matches and retains original evidence and decision
     text.replace("Codex example", "New evidence"),
     9,
   );
-  await restarted.select(null);
+  await restarted.select({ jobIds: [] });
   await restarted.report(
     "watch",
     "disabled",
@@ -98,7 +98,7 @@ it("merges exact cross-source matches and retains original evidence and decision
 it("retains earlier receipts and still hands new reports to the Inbox when full", async () => {
   const store = await openImprovementBacklog(file);
   await store.feedback(report, 1);
-  await store.select("watch");
+  await store.select({ jobIds: ["watch"] });
   const limited = await openImprovementBacklog(
     file,
     (await fs.stat(file)).size + 1,
@@ -151,7 +151,12 @@ it("only reopens a decided candidate whose task is over", async () => {
   await expect(reopen()).rejects.toMatchObject({
     code: "improvement_not_decided",
   });
-  const taskId = await store.triage(id, "First", 2, async () => undefined);
+  const taskId = await store.triage(
+    id,
+    () => "First",
+    2,
+    async () => undefined,
+  );
   await expect(reopen()).rejects.toMatchObject({
     code: "improvement_task_open",
   });
@@ -216,4 +221,85 @@ it("permits a retry on pre-admission refusal but keeps the reservation after unc
     create.mock.calls[1]![0],
   );
   expect(create).toHaveBeenCalledTimes(2);
+});
+
+const finding = (value: object) =>
+  `AGENTLINK_FINDING: ${JSON.stringify({
+    type: "test",
+    title: "Restart is untested",
+    detail: "No test restarts the store.",
+    files: ["src/store.ts"],
+    ...value,
+  })}`;
+
+it("collects ideas from several jobs, and findings only from the code review job", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.select({
+    jobIds: ["watch", "forum", "watch"],
+    reviewJobId: "review",
+  });
+  await store.report("watch", "w", text, 1);
+  await store.report("forum", "f", `${text}\n${finding({})}`, 2);
+  await store.report("other", "o", finding({}), 3);
+  await store.report(
+    "review",
+    "r",
+    [
+      finding({}),
+      finding({ type: "refactor", title: "Simplify the store" }),
+      'AGENTLINK_IDEA: {"title":"A feature","detail":"From the review"}',
+      finding({ type: "feature", title: "No such type" }),
+      finding({ title: "No files", files: [] }),
+      finding({ title: "Outside", files: ["src/../../etc/passwd"] }),
+      finding({ title: "Absolute", files: ["/etc/passwd"] }),
+      finding({ title: "Extra field", approved: true }),
+    ].join("\n"),
+    4,
+  );
+  await store.report("review", "again", finding({}), 5);
+  const { jobIds, reviewJobId, candidates } = (
+    await openImprovementBacklog(file)
+  ).snapshot();
+  expect({ jobIds, reviewJobId }).toEqual({
+    jobIds: ["watch", "forum"],
+    reviewJobId: "review",
+  });
+  expect(
+    candidates.map(({ title, evidence }) => [
+      title,
+      evidence.map((item) =>
+        item.kind === "feedback" ? item.kind : `${item.kind}:${item.jobId}`,
+      ),
+    ]),
+  ).toEqual([
+    ["Follow   active WORK", ["feature:watch", "feature:forum"]],
+    ["Review offline", ["feature:watch", "feature:forum"]],
+    ["Restart is untested", ["finding:review"]],
+    ["Simplify the store", ["finding:review"]],
+    ["A feature", ["feature:review"]],
+  ]);
+});
+
+it("keeps the job chosen before there could be several", async () => {
+  await fs.writeFile(
+    file,
+    JSON.stringify({ schemaVersion: 1, jobId: "watch", candidates: [] }),
+  );
+  const store = await openImprovementBacklog(file);
+  expect(store.snapshot()).toEqual({
+    schemaVersion: 1,
+    jobIds: ["watch"],
+    candidates: [],
+  });
+  expect(store.collectsFrom("watch")).toBe(true);
+  expect(store.collectsFrom("other")).toBe(false);
+  // Each choice changes on its own.
+  await store.select({ reviewJobId: "review" });
+  await store.select({ jobIds: ["other"] });
+  expect(store.snapshot()).toMatchObject({
+    jobIds: ["other"],
+    reviewJobId: "review",
+  });
+  await store.select({ reviewJobId: null });
+  expect(store.snapshot()).not.toHaveProperty("reviewJobId");
 });

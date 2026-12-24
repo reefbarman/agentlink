@@ -2,6 +2,7 @@ import { HttpError } from "./httpJson.js";
 import { promises as fs } from "node:fs";
 import { parseGitHubRepository } from "./githubApi.js";
 import type { TaskTriage } from "./improvementTriage.js";
+import { isBuildableFinding } from "./findingScope.js";
 import type { AutomaticFollowUp } from "./pullFollowUp.js";
 import type { PullReply } from "./pullReplies.js";
 import path from "node:path";
@@ -125,8 +126,8 @@ export interface TaskRun extends TaskRequest {
   /** Server-only policy: do not publish without an explicit owner request. */
   readonly manualPublishOnly?: boolean;
   /**
-   * Started by automatic feedback triage: its first pull request is opened
-   * without the owner while that permission stands.
+   * Started without the owner, for feedback or a code review finding: its
+   * first pull request is opened by itself while that permission stands.
    */
   readonly triage?: TaskTriage;
   /** Its backlog item was reopened: another task may have it, so it stays over. */
@@ -548,7 +549,9 @@ function isStoredTask(value: unknown): value is TaskRun {
       typeof task.manualPublishOnly === "boolean") &&
     (task.retired === undefined || typeof task.retired === "boolean") &&
     (task.triage === undefined ||
-      typeof (task.triage as TaskTriage | null)?.grantedAt === "number") &&
+      (typeof (task.triage as TaskTriage | null)?.grantedAt === "number" &&
+        ((task.triage as TaskTriage).finding === undefined ||
+          isBuildableFinding((task.triage as TaskTriage).finding)))) &&
     typeof task.projectId === "string" &&
     typeof task.repository === "string" &&
     typeof task.objective === "string" &&

@@ -28,7 +28,26 @@ type Feature = {
   detail: string;
   url?: string;
 };
-type Evidence = Feature | (FeedbackReport & { kind: "feedback"; at: number });
+
+/** What a code review finding asks for. New features are ideas instead. */
+const FINDING_TYPES = ["test", "refactor", "bug", "performance"] as const;
+type FindingType = (typeof FINDING_TYPES)[number];
+/** Only ever from the job the owner chose for code review. */
+type Finding = {
+  kind: "finding";
+  type: FindingType;
+  jobId: string;
+  runId: string;
+  at: number;
+  title: string;
+  detail: string;
+  /** Paths in the repository. */
+  files: string[];
+};
+type Evidence =
+  | Feature
+  | Finding
+  | (FeedbackReport & { kind: "feedback"; at: number });
 interface Candidate {
   id: string;
   title: string;
@@ -39,13 +58,22 @@ interface Candidate {
 }
 interface Backlog {
   schemaVersion: 1;
-  jobId?: string;
+  /** Jobs whose reports may add ideas. */
+  jobIds: string[];
+  /** The code review job: its reports may add findings, and ideas. */
+  reviewJobId?: string;
   candidates: Candidate[];
 }
+
+const MAX_IDEA_JOBS = 20;
+const MAX_FINDING_FILES = 10;
 
 /** The decision recorded when automatic triage takes a candidate. */
 export const TRIAGE_STARTED =
   "Automatic triage is checking this against the code.";
+/** The same, for a code review finding. */
+export const FINDING_STARTED =
+  "Automatic work on this code review finding has started.";
 
 /** Nothing decided yet, or not since the owner reopened it. */
 export function isUndecided(candidate: Pick<Candidate, "decisions">): boolean {
@@ -63,26 +91,51 @@ function key(text: string) {
   return text.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
 }
 
+/** Repository paths: relative, with no way out of the clone. */
+function isFileList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= MAX_FINDING_FILES &&
+    value.every(
+      (file) =>
+        typeof file === "string" &&
+        file.length <= 300 &&
+        /^[^/\\\s][^\\\r\n]*$/u.test(file) &&
+        !file.split("/").includes(".."),
+    )
+  );
+}
+
+const IDEA = "AGENTLINK_IDEA:";
+const FINDING = "AGENTLINK_FINDING:";
+
 /** Only explicit single-line records, not prose or arbitrary chat history. */
 function suggestions(
   text: string,
   jobId: string,
   runId: string,
   at: number,
-): Feature[] {
-  const items: Feature[] = [];
+  review: boolean,
+): (Feature | Finding)[] {
+  const items: (Feature | Finding)[] = [];
   for (const line of text.split("\n")) {
-    if (!line.startsWith("AGENTLINK_IDEA:") || line.length > 8192) continue;
+    const prefix = line.startsWith(IDEA)
+      ? IDEA
+      : review && line.startsWith(FINDING)
+        ? FINDING
+        : undefined;
+    if (!prefix || line.length > 8192) continue;
+    const fields =
+      prefix === IDEA
+        ? ["title", "detail", "url"]
+        : ["type", "title", "detail", "files"];
     try {
-      const raw = JSON.parse(line.slice("AGENTLINK_IDEA:".length)) as Record<
+      const raw = JSON.parse(line.slice(prefix.length)) as Record<
         string,
         unknown
       >;
-      if (
-        !raw ||
-        Object.keys(raw).some((k) => !["title", "detail", "url"].includes(k))
-      )
-        continue;
+      if (!raw || Object.keys(raw).some((k) => !fields.includes(k))) continue;
       const { title, detail, url } = raw;
       if (
         typeof title !== "string" ||
@@ -93,6 +146,23 @@ function suggestions(
         detail.length > 2000
       )
         continue;
+      if (prefix === FINDING) {
+        const type = FINDING_TYPES.find((known) => known === raw.type);
+        const { files } = raw;
+        if (!type || !isFileList(files)) continue;
+        items.push({
+          kind: "finding",
+          type,
+          jobId,
+          runId,
+          at,
+          title,
+          detail,
+          files,
+        });
+        if (items.length === 50) break;
+        continue;
+      }
       if (url !== undefined) {
         if (typeof url !== "string" || url.length > 1000) continue;
         const parsed = new URL(url);
@@ -123,13 +193,21 @@ async function read(file: string): Promise<Backlog> {
       if (error.code === "ENOENT") return undefined;
       throw error;
     });
-  if (raw === undefined) return { schemaVersion: 1, candidates: [] };
-  const data = JSON.parse(raw) as Backlog;
+  if (raw === undefined)
+    return { schemaVersion: 1, jobIds: [], candidates: [] };
+  // `jobId` was the only source before there could be several.
+  const { jobId, ...stored } = JSON.parse(raw) as Backlog & { jobId?: string };
+  const data: Backlog = {
+    ...stored,
+    jobIds: stored.jobIds ?? (jobId === undefined ? [] : [jobId]),
+  };
   // Never silently reset approval receipts or accept a partial task reservation.
   if (
-    data?.schemaVersion !== 1 ||
+    data.schemaVersion !== 1 ||
     !Array.isArray(data.candidates) ||
-    (data.jobId !== undefined && typeof data.jobId !== "string") ||
+    !Array.isArray(data.jobIds) ||
+    data.jobIds.some((id) => typeof id !== "string") ||
+    (data.reviewJobId !== undefined && typeof data.reviewJobId !== "string") ||
     data.candidates.some(
       (c) =>
         !c ||
@@ -192,7 +270,7 @@ export async function openImprovementBacklog(
     let added = 0;
     for (const item of items) {
       const title = (
-        item.kind === "feature" ? item.title : item.summary
+        item.kind === "feedback" ? item.summary : item.title
       ).trim();
       const k = key(title);
       const candidate = candidates.get(k) ?? {
@@ -202,13 +280,15 @@ export async function openImprovementBacklog(
         evidence: [],
       };
       if (
-        item.kind === "feature" &&
+        item.kind !== "feedback" &&
         candidate.evidence.some(
           (e) =>
-            e.kind === "feature" &&
+            e.kind !== "feedback" &&
             e.jobId === item.jobId &&
             e.detail === item.detail &&
-            e.url === item.url,
+            (e.kind === "feature"
+              ? item.kind === "feature" && e.url === item.url
+              : item.kind === "finding" && e.type === item.type),
         )
       )
         continue;
@@ -263,15 +343,29 @@ export async function openImprovementBacklog(
     snapshot: () => state,
     isFull: () => full,
     flush: () => pending,
-    select(jobId: string | null) {
-      return serial(() =>
-        save({
+    /**
+     * Choose the jobs whose reports count from now on. What is left out
+     * stays as it is; a `null` review job stops findings.
+     */
+    select(sources: {
+      readonly jobIds?: readonly string[] | undefined;
+      readonly reviewJobId?: string | null | undefined;
+    }) {
+      return serial(async () => {
+        const { jobIds = state.jobIds, reviewJobId = state.reviewJobId } =
+          sources;
+        if (jobIds.length > MAX_IDEA_JOBS)
+          throw new HttpError(400, "too_many_improvement_sources");
+        await save({
           schemaVersion: 1,
+          jobIds: [...new Set(jobIds)],
+          ...(reviewJobId ? { reviewJobId } : {}),
           candidates: state.candidates,
-          ...(jobId ? { jobId } : {}),
-        }),
-      );
+        });
+      });
     },
+    collectsFrom: (jobId: string) =>
+      state.reviewJobId === jobId || state.jobIds.includes(jobId),
     feedback(report: FeedbackReport, at: number) {
       return serial(async () => {
         const id = report.id.toLowerCase();
@@ -326,8 +420,9 @@ export async function openImprovementBacklog(
     },
     report(jobId: string, runId: string, text: string, at: number) {
       return serial(async () => {
-        if (state.jobId !== jobId) return;
-        if (!(await ingest(suggestions(text, jobId, runId, at)))) {
+        const review = state.reviewJobId === jobId;
+        if (!review && !state.jobIds.includes(jobId)) return;
+        if (!(await ingest(suggestions(text, jobId, runId, at, review)))) {
           throw new HttpError(507, "improvement_backlog_full");
         }
       });
@@ -387,21 +482,26 @@ export async function openImprovementBacklog(
       });
     },
     /**
-     * Start automatic triage. Does nothing once the candidate has a task or
-     * the owner has decided on it, unless they reopened it since.
+     * Start automatic work on a candidate. Does nothing once it has a task or
+     * the owner has decided on it, unless they reopened it since. `started`
+     * is the decision's reason, which the daily limits count. `plan` sees
+     * the candidate as it is then: no objective leaves it alone.
      */
     triage(
       id: string,
-      objective: string,
+      plan: (candidate: Candidate) => string | undefined,
       at: number,
       create: (taskId: string) => Promise<void>,
+      started = TRIAGE_STARTED,
     ) {
       return serial(async () => {
         const candidate = find(id);
         if (candidate.taskId || !isUndecided(candidate)) return undefined;
+        const objective = plan(candidate);
+        if (!objective) return undefined;
         const decision: Decision = {
           decision: "investigate",
-          reason: TRIAGE_STARTED,
+          reason: started,
           at,
         };
         return admit(

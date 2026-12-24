@@ -78,17 +78,33 @@ Automatic feedback triage is also off by default. With validation commands and a
 - Feature-watch ideas, and anything you have already decided on, are left to you.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 
-Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one existing job and save. In **Jobs**, ask it to include a separate line for each idea in its final answer, for example:
+Building code review findings is a separate setting, also off by default. Choose a **Code review job** in the improvement backlog (below), then edit `reefbarman/agentlink` in **GitHub** and select **Build code review findings automatically**. It needs validation commands and a publishing account:
+
+- Only findings that ask for tests or a small refactor are built. Feature ideas, bugs and performance findings wait for your decision.
+- The task checks the finding against the current code first. If it does not hold, the reason goes to the backlog and Inbox.
+- A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change stays small: at most 10 files and 500 lines, only test files for a test finding, and only source code for a refactor. Anything larger waits in Inbox for you to publish or drop.
+- It starts at most one task in 24 hours, and none while one result is open or needs you. These limits are separate from feedback triage, and feedback goes first.
+- Turning it off stops new tasks and new pull requests. Merging is always yours.
+
+Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:
 
 ```text
 AGENTLINK_IDEA: {"title":"Explain failed checks","detail":"Show the failing command on the task card.","url":"https://example.org/notes"}
 ```
 
-Start the line with `AGENTLINK_IDEA:` and use only `title` (up to 500 characters), `detail` (2,000) and optionally an HTTPS `url` without credentials (1,000). Use **Run now** and refresh the backlog to check. Only future completed runs of the selected job contribute, up to 50 valid ideas per report. No chat history is imported. Matching titles and feedback summaries share a candidate regardless of case or spacing. Repeated deliveries do not reset decisions or duplicate evidence. Removing the selection stops collection without deleting evidence or stopping the job.
+Start the line with `AGENTLINK_IDEA:` and use only `title` (up to 500 characters), `detail` (2,000) and optionally an HTTPS `url` without credentials (1,000). Use **Run now** and refresh the backlog to check. Only future completed runs of the selected jobs contribute, up to 50 valid ideas per report. No chat history is imported. Matching titles and feedback summaries share a candidate regardless of case or spacing. Repeated deliveries do not reset decisions or duplicate evidence. Removing the selection stops collection without deleting evidence or stopping the job.
+
+To collect findings about the code, choose one **Code review job** as well. Only that job can add them, with a separate line for each:
+
+```text
+AGENTLINK_FINDING: {"type":"test","title":"Restart during a review is untested","detail":"No test restarts the runner while a review runs.","files":["apps/server/src/taskRunner.ts"]}
+```
+
+`type` is `test`, `refactor`, `bug` or `performance`, and `files` lists 1 to 10 paths in the repository. All four fields are required. The same job can also report `AGENTLINK_IDEA:` lines for new features.
 
 Review the sources, choose a decision and record a reason. **Build** alone does not start work. With coding tasks enabled (`projectsRoot`), write your own objective and choose **Approve coding task**. This starts at most one task for the candidate in `reefbarman/agentlink` on its default branch. Source text is not used as instructions. Publication of tasks you approve here is manual even if the repository normally publishes automatically. A deleted task or interrupted creation may leave a reserved ID; approval cannot create another task for that candidate until you reopen it.
 
-If you disagree with a decision, open the item, say why and choose **Reopen**. It needs a decision again and its history stays. Any earlier task is kept to read, but cannot be resumed. With automatic feedback triage on, feedback is checked again with your reason. **Reopen** appears once any earlier task is deleted, or was cancelled or failed without opening a pull request.
+If you disagree with a decision, open the item, say why and choose **Reopen**. It needs a decision again and its history stays. Any earlier task is kept to read, but cannot be resumed. If automatic work is on for that kind of item, it is checked again with your reason. **Reopen** appears once any earlier task is deleted, or was cancelled or failed without opening a pull request.
 
 ### Assistant installation and updates (release preview)
 

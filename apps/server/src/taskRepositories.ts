@@ -54,6 +54,16 @@ export interface TriagePermission {
   readonly grantedAt: number;
 }
 
+/**
+ * Standing permission to start a backlog task for a code review finding that
+ * asks for tests or a small refactor, and publish its approved, validated
+ * change as a draft pull request. Kept only while the repository can publish
+ * and has validation commands.
+ */
+export interface FindingsPermission {
+  readonly grantedAt: number;
+}
+
 export interface RepositorySettings {
   /** As given, normalized: `https://host/owner/name` without `.git`. */
   readonly repository: string;
@@ -68,6 +78,7 @@ export interface RepositorySettings {
   readonly publish?: PublishPermission;
   readonly followUp?: FollowUpPermission;
   readonly triage?: TriagePermission;
+  readonly findings?: FindingsPermission;
   readonly updatedAt: number;
 }
 
@@ -111,6 +122,12 @@ export interface RepositorySettingsStore {
    * permission and validation commands.
    */
   setTriage(
+    repository: string,
+    allowed: boolean,
+    now: number,
+  ): Promise<RepositorySettings | undefined>;
+  /** The same, for building code review findings. */
+  setFindings(
     repository: string,
     allowed: boolean,
     now: number,
@@ -208,16 +225,23 @@ export async function openRepositorySettings(options: {
     writes = next.catch(() => undefined);
     return next;
   };
-  /** Store an entry, or remove it when it holds nothing. */
+  /**
+   * Apply a change to an entry, or remove it when it then holds nothing.
+   * A key given as undefined is cleared; one left out stays as it was.
+   */
   const store = async (
     key: string,
-    validation: readonly string[],
-    publish: PublishPermission | undefined,
     now: number,
-    followUp = entries.get(key)?.followUp,
-    triage = entries.get(key)?.triage,
-    quickValidation = entries.get(key)?.quickValidation,
+    change: Partial<Omit<RepositorySettings, "repository" | "updatedAt">>,
   ): Promise<RepositorySettings | undefined> => {
+    const {
+      validation = [],
+      quickValidation,
+      publish,
+      followUp,
+      triage,
+      findings,
+    } = { ...entries.get(key), ...change };
     if (validation.length === 0 && !publish) {
       if (entries.delete(key)) await persist();
       return undefined;
@@ -225,6 +249,8 @@ export async function openRepositorySettings(options: {
     if (!entries.has(key) && entries.size >= MAX_REPOSITORIES) {
       throw new HttpError(409, "repository_limit_reached");
     }
+    // Losing either gate ends these permissions; restoring it asks again.
+    const unattended = publish !== undefined && validation.length > 0;
     const entry: RepositorySettings = {
       repository: key,
       validation,
@@ -232,16 +258,35 @@ export async function openRepositorySettings(options: {
         ? { quickValidation }
         : {}),
       ...(publish ? { publish } : {}),
-      // Losing either gate ends the permission; restoring it asks again.
-      ...(publish && validation.length > 0 && followUp?.accounts
-        ? { followUp }
-        : {}),
-      ...(publish && validation.length > 0 && triage ? { triage } : {}),
+      ...(unattended && followUp?.accounts ? { followUp } : {}),
+      ...(unattended && triage ? { triage } : {}),
+      ...(unattended && findings ? { findings } : {}),
       updatedAt: now,
     };
     entries.set(key, entry);
     await persist();
     return entry;
+  };
+  /** Allow or stop starting backlog tasks without asking. */
+  const setAutomatic = async (
+    permission: "triage" | "findings",
+    repository: string,
+    allowed: boolean,
+    now: number,
+  ) => {
+    const key = repositoryKey(repository);
+    const current = entries.get(key);
+    if (!allowed) {
+      return current?.[permission]
+        ? store(key, now, { [permission]: undefined })
+        : current;
+    }
+    if (!current?.publish || current.validation.length === 0) {
+      throw new HttpError(409, `${permission}_needs_publish_and_validation`);
+    }
+    return store(key, now, {
+      [permission]: current[permission] ?? { grantedAt: now },
+    });
   };
   return {
     list: () => [...entries.values()],
@@ -253,9 +298,8 @@ export async function openRepositorySettings(options: {
       }
     },
     async set(repository, validation, now) {
-      const key = repositoryKey(repository);
       const commands = parseValidationCommands(validation);
-      return store(key, commands, entries.get(key)?.publish, now);
+      return store(repositoryKey(repository), now, { validation: commands });
     },
     async setQuickValidation(repository, commands, now) {
       const key = repositoryKey(repository);
@@ -265,15 +309,7 @@ export async function openRepositorySettings(options: {
         if (parsed.length === 0) return current;
         throw new HttpError(409, "quick_validation_needs_validation");
       }
-      return store(
-        key,
-        current.validation,
-        current.publish,
-        now,
-        current.followUp,
-        current.triage,
-        parsed,
-      );
+      return store(key, now, { quickValidation: parsed });
     },
     async setPublish(repository, connectionId, now) {
       const key = repositoryKey(repository);
@@ -284,63 +320,42 @@ export async function openRepositorySettings(options: {
           : current?.publish?.connectionId === connectionId
             ? current.publish
             : { connectionId, grantedAt: now };
-      return store(key, current?.validation ?? [], publish, now);
+      return store(key, now, { publish });
     },
     async setFollowUp(repository, accounts, now, replies) {
       const key = repositoryKey(repository);
       const current = entries.get(key);
       if (accounts === undefined) {
         if (!current?.followUp) return current;
-        const { followUp: _followUp, ...rest } = current;
-        const entry = { ...rest, updatedAt: now };
-        entries.set(key, entry);
-        await persist();
-        return entry;
+        return store(key, now, { followUp: undefined });
       }
       const parsed = parseFollowUpAccounts(accounts);
       if (!current?.publish || current.validation.length === 0) {
         throw new HttpError(409, "follow_up_needs_publish_and_validation");
       }
-      return store(key, current.validation, current.publish, now, {
-        accounts: parsed,
-        // Trusting someone else is a new grant: nothing they said before.
-        grantedAt:
-          current.followUp && sameAccounts(current.followUp.accounts, parsed)
-            ? current.followUp.grantedAt
-            : now,
-        ...((replies ?? current.followUp?.replies) ? { replies: true } : {}),
+      return store(key, now, {
+        followUp: {
+          accounts: parsed,
+          // Trusting someone else is a new grant: nothing they said before.
+          grantedAt:
+            current.followUp && sameAccounts(current.followUp.accounts, parsed)
+              ? current.followUp.grantedAt
+              : now,
+          ...((replies ?? current.followUp?.replies) ? { replies: true } : {}),
+        },
       });
     },
-    async setTriage(repository, allowed, now) {
-      const key = repositoryKey(repository);
-      const current = entries.get(key);
-      if (!allowed) {
-        if (!current?.triage) return current;
-        const { triage: _triage, ...rest } = current;
-        const entry = { ...rest, updatedAt: now };
-        entries.set(key, entry);
-        await persist();
-        return entry;
-      }
-      if (!current?.publish || current.validation.length === 0) {
-        throw new HttpError(409, "triage_needs_publish_and_validation");
-      }
-      return store(
-        key,
-        current.validation,
-        current.publish,
-        now,
-        current.followUp,
-        current.triage ?? { grantedAt: now },
-      );
-    },
+    setTriage: (repository, allowed, now) =>
+      setAutomatic("triage", repository, allowed, now),
+    setFindings: (repository, allowed, now) =>
+      setAutomatic("findings", repository, allowed, now),
     async revokeConnection(connectionId, now) {
       // Collected first: storing changes the map being read.
       const granted = Array.from(entries.values()).filter(
         (entry) => entry.publish?.connectionId === connectionId,
       );
       for (const entry of granted) {
-        await store(entry.repository, entry.validation, undefined, now);
+        await store(entry.repository, now, { publish: undefined });
       }
     },
   };
@@ -388,6 +403,8 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
               typeof entry.followUp.replies === "boolean"))) &&
         (entry.triage === undefined ||
           typeof entry.triage?.grantedAt === "number") &&
+        (entry.findings === undefined ||
+          typeof entry.findings?.grantedAt === "number") &&
         typeof entry.updatedAt === "number",
     );
   if (!valid) {

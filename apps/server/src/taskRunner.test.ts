@@ -1,3 +1,4 @@
+import { retriesFollowUp } from "./pullFollowUp.js";
 import { createGitHubApi } from "./githubApi.js";
 import { inboxEntryForTask, openInboxStore } from "./inboxStore.js";
 import { createPullWatcher } from "./pullWatcher.js";
@@ -353,6 +354,9 @@ function createFakeWorkspaces() {
       patch: "-a\n+b\n",
       truncated: false,
     })),
+    changes: vi.fn<TaskWorkspaces["changes"]>(async () => [
+      { path: "src/clock.test.ts", lines: 2 },
+    ]),
   } satisfies TaskWorkspaces;
   return { workspaces, inspections, existing, validations, changed };
 }
@@ -387,6 +391,8 @@ async function setup(
     followUp?: readonly string[] | undefined;
     /** When automatic feedback triage was allowed; read each time. */
     triage?: number | undefined;
+    /** The same for code review findings. */
+    findings?: number | undefined;
     /** When that was allowed; changed whenever the accounts change. */
     grantedAt?: number;
     /** Automatic follow-ups are answered on the pull request; read each time. */
@@ -480,6 +486,9 @@ async function setup(
               ...(options.triage === undefined
                 ? {}
                 : { triage: { grantedAt: options.triage } }),
+              ...(options.findings === undefined
+                ? {}
+                : { findings: { grantedAt: options.findings } }),
               ...(options.followUp
                 ? {
                     followUp: {
@@ -1726,6 +1735,58 @@ describe("publishing tasks", () => {
       await test.waitFor(withdrawn.id, "ready");
     }
     expect(test.publisher.publish).toHaveBeenCalledOnce();
+  });
+
+  it("opens a finding's pull request itself only within its scope and permission", async () => {
+    const options: Parameters<typeof setup>[0] = {
+      permission: true,
+      validation: ["npm test"],
+      findings: 5,
+    };
+    const test = await setup(options);
+    let turns = 0;
+    const run = async (state: TaskRun["state"]) => {
+      const { id } = await test.runner.create(REQUEST, {
+        improvementTaskId: newTaskId(),
+        triage: { grantedAt: 5, finding: "test" },
+      });
+      await test.waitForTurns(++turns);
+      test.endTurn("completed", { text: "Added it." });
+      await test.waitFor(id, state);
+      return test.store.get(id)!;
+    };
+    await run("published");
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+
+    test.workspaces.changes.mockResolvedValueOnce([
+      { path: "src/clock.ts", lines: 2 },
+    ]);
+    const outside = await run("ready");
+    expect(outside).toMatchObject({
+      error: "finding_out_of_scope",
+      errorDetail: expect.stringContaining("src/clock.ts"),
+    });
+    // In a follow-up, it goes to the owner instead of another attempt.
+    expect(
+      retriesFollowUp({
+        ...outside,
+        automaticFollowUp: { attempts: 1, handled: [], running: true },
+      }),
+    ).toBe(false);
+    test.workspaces.changes.mockRejectedValueOnce(
+      new TaskWorkspaceError("diff_failed"),
+    );
+    expect(await run("ready")).toMatchObject({ error: "diff_failed" });
+
+    // The feedback permission does not cover it.
+    options.findings = undefined;
+    options.triage = 5;
+    await run("ready");
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
+
+    // The owner may still publish what went further.
+    await test.runner.publish(outside.id);
+    await test.waitFor(outside.id, "published");
   });
 
   it("checks a triage push again after preparing it", async () => {

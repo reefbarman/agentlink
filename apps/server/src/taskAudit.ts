@@ -71,7 +71,7 @@ export type TaskAuditActor =
       readonly projectId: string;
       readonly sessionId: string;
     }
-  /** Automatic feedback triage, under the owner's standing permission. */
+  /** Automatic triage or a code review finding, under a standing permission. */
   | { readonly kind: "triage" }
   /** The owner writing in, or stopping, the task's own chat. */
   | { readonly kind: "task_chat"; readonly sessionId: string };

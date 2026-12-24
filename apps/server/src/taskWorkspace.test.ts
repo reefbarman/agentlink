@@ -81,6 +81,35 @@ afterAll(async () => {
 
 // Real git processes: slow when the whole suite runs in parallel.
 describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
+  it("lists every changed path with its lines, both sides of a rename", async () => {
+    const { workspaces, taskFor, run } = await setup();
+    const task = taskFor("changes");
+    const { baseCommit } = await workspaces.prepare(task);
+    const at = (name: string) => path.join(task.workspace, name);
+    // The clone's own attributes must not hide a change.
+    await fs.writeFile(at(".gitattributes"), "*.ts -diff\n");
+    await fs.writeFile(at("odd name\t\u00e9.txt"), "1\n2\n");
+    await fs.writeFile(at("hidden.ts"), "1\n");
+    await fs.symlink("/etc/hosts", at("link.test.js"));
+    run(task.workspace, "mv", "README.md", "moved.md");
+    run(task.workspace, "add", "-A");
+    run(task.workspace, "commit", "-q", "-m", "change");
+    const headCommit = run(task.workspace, "rev-parse", "HEAD");
+    const changes = await workspaces.changes({
+      ...task,
+      baseCommit,
+      headCommit,
+    });
+    expect([...changes].sort((a, b) => (a.path < b.path ? -1 : 1))).toEqual([
+      { path: ".gitattributes", lines: 1 },
+      { path: "README.md", lines: 1 },
+      { path: "hidden.ts" },
+      { path: "link.test.js" },
+      { path: "moved.md", lines: 1 },
+      { path: "odd name\t\u00e9.txt", lines: 2 },
+    ]);
+  });
+
   const setup = async () => {
     const dir = await fs.realpath(
       await fs.mkdtemp(path.join(os.tmpdir(), "task-workspace-")),

@@ -536,61 +536,65 @@ describe("task routes", () => {
     expect(off.body).not.toHaveProperty("repository.followUp");
   });
 
-  it("allows feedback triage only for AgentLink, with publishing and validation", async () => {
-    const test = await setup();
-    const connection = await test.connections.create(
-      "app",
-      { commitName: "Tristan", commitEmail: "tristan@example.com" },
-      1,
-    );
-    const put = (
-      body: Record<string, unknown>,
-      repository = "https://github.com/reefbarman/agentlink",
-    ) => test.call("PUT", "/api/tasks/repositories", { repository, ...body });
-    const gates = { validation: ["npm test"], connectionId: connection.id };
-    await expect(
-      put({ validation: ["npm test"], triageFeedback: true }),
-    ).resolves.toMatchObject({
-      status: 409,
-      body: { error: "triage_needs_publish_and_validation" },
-    });
-    await expect(
-      put({ ...gates, triageFeedback: "yes" }),
-    ).resolves.toMatchObject({
-      status: 400,
-      body: { error: "triage_feedback_invalid" },
-    });
-    await expect(
-      put(
-        { ...gates, triageFeedback: true },
-        "https://github.com/reefbarman/demo",
-      ),
-    ).resolves.toMatchObject({
-      status: 400,
-      body: { error: "triage_repository_unsupported" },
-    });
-    await expect(
-      test.call("GET", "/api/tasks/repositories"),
-    ).resolves.toMatchObject({ body: { repositories: [] } });
+  it.each([
+    ["triage", "triageFeedback", "triage_feedback_invalid"],
+    ["findings", "buildFindings", "build_findings_invalid"],
+  ])(
+    "allows %s only for AgentLink, with publishing and validation",
+    async (permission, field, invalid) => {
+      const test = await setup();
+      const connection = await test.connections.create(
+        "app",
+        { commitName: "Tristan", commitEmail: "tristan@example.com" },
+        1,
+      );
+      const put = (
+        body: Record<string, unknown>,
+        repository = "https://github.com/reefbarman/agentlink",
+      ) => test.call("PUT", "/api/tasks/repositories", { repository, ...body });
+      const gates = { validation: ["npm test"], connectionId: connection.id };
+      await expect(
+        put({ validation: ["npm test"], [field]: true }),
+      ).resolves.toMatchObject({
+        status: 409,
+        body: { error: `${permission}_needs_publish_and_validation` },
+      });
+      await expect(put({ ...gates, [field]: "yes" })).resolves.toMatchObject({
+        status: 400,
+        body: { error: invalid },
+      });
+      await expect(
+        put({ ...gates, [field]: true }, "https://github.com/reefbarman/demo"),
+      ).resolves.toMatchObject({
+        status: 400,
+        body: { error: `${permission}_repository_unsupported` },
+      });
+      await expect(
+        test.call("GET", "/api/tasks/repositories"),
+      ).resolves.toMatchObject({ body: { repositories: [] } });
 
-    const on = { repository: { triage: { grantedAt: expect.any(Number) } } };
-    await expect(
-      put({ ...gates, triageFeedback: true }),
-    ).resolves.toMatchObject({ status: 200, body: on });
-    // Unrelated changes keep it; losing a gate ends it for good.
-    await expect(put({ followUpAccounts: [] })).resolves.toMatchObject({
-      body: on,
-    });
-    await put({ validation: [] });
-    const restored = await put({ validation: ["npm test"] });
-    expect(restored.body).not.toHaveProperty("repository.triage");
-    await put({ triageFeedback: true, followUpAccounts: [] });
-    const off = await put({ triageFeedback: false });
-    expect(off.body).not.toHaveProperty("repository.triage");
-    expect(off).toMatchObject({
-      body: { repository: { followUp: { accounts: [] } } },
-    });
-  });
+      const on = {
+        repository: { [permission]: { grantedAt: expect.any(Number) } },
+      };
+      await expect(put({ ...gates, [field]: true })).resolves.toMatchObject({
+        status: 200,
+        body: on,
+      });
+      // Unrelated changes keep it; losing a gate ends it for good.
+      await expect(put({ followUpAccounts: [] })).resolves.toMatchObject({
+        body: on,
+      });
+      await put({ validation: [] });
+      const restored = await put({ validation: ["npm test"] });
+      expect(restored.body).not.toHaveProperty(`repository.${permission}`);
+      await put({ [field]: true, followUpAccounts: [] });
+      const off = await put({ [field]: false });
+      expect(off.body).not.toHaveProperty(`repository.${permission}`);
+      expect(off).toMatchObject({
+        body: { repository: { followUp: { accounts: [] } } },
+      });
+    },
+  );
 
   it("publishes through the runner, only with known options", async () => {
     const test = await setup();

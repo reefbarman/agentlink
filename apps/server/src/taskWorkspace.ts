@@ -1,3 +1,4 @@
+import type { ChangedFile } from "./findingScope.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -186,6 +187,11 @@ export interface TaskWorkspaces {
   validate(task: TaskRun, commands: readonly string[]): Promise<ValidationRun>;
   /** The messages of `baseCommit..headCommit`, oldest first. */
   commitMessages(task: TaskRun): Promise<readonly string[]>;
+  /**
+   * Every path `baseCommit..headCommit` touches, with its changed lines. A
+   * rename counts as both of its paths.
+   */
+  changes(task: TaskRun): Promise<readonly ChangedFile[]>;
   /** `baseCommit..HEAD`, for the reviewer. */
   diff(task: TaskRun): Promise<TaskDiff>;
   /** Delete the task's folder. */
@@ -762,6 +768,59 @@ export function createTaskWorkspaces(options: {
       const messages = log.output.split("\0").map((message) => message.trim());
       if (messages.at(-1) === "") messages.pop();
       return messages;
+    },
+    async changes(task) {
+      taskFolder(task);
+      if (!task.baseCommit || !task.headCommit) {
+        throw new TaskWorkspaceError("base_unknown");
+      }
+      let numstat;
+      try {
+        numstat = await git({
+          args: [
+            "diff",
+            // Modes first, then line counts.
+            "--raw",
+            "--numstat",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            // What the repository or its config hides still counts.
+            "--ignore-submodules=none",
+            `${task.baseCommit}..${task.headCommit}`,
+            "--",
+          ],
+          cwd: task.workspace,
+          purpose: "task-workspace",
+          maxOutputBytes: MAX_DIFF_BYTES,
+          keep: "head",
+          streams: "stdout",
+        });
+      } catch (error) {
+        if (error instanceof GitLaunchError) {
+          throw new TaskWorkspaceError("git_unavailable", error.message);
+        }
+        throw error;
+      }
+      if (numstat.exitCode !== 0 || numstat.truncated) {
+        throw new TaskWorkspaceError("diff_failed");
+      }
+      const entries = numstat.output.split("\0").filter(Boolean);
+      /** Links and submodules: one line that is not text. */
+      const special = new Set<string>();
+      while (entries[0]?.startsWith(":")) {
+        const [modes, path] = entries.splice(0, 2);
+        if (/^:(?:\d+ )?1[26]0000 /u.test(modes!)) special.add(path!);
+      }
+      return entries.map((entry) => {
+        const [, added, removed, path] =
+          /^(\d+|-)\t(\d+|-)\t([\s\S]+)$/u.exec(entry) ?? [];
+        if (!path) throw new TaskWorkspaceError("diff_failed");
+        return added === "-" || special.has(path)
+          ? { path }
+          : { path, lines: Number(added) + Number(removed) };
+      });
     },
     async diff(task) {
       taskFolder(task);

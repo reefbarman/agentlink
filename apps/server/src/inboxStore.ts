@@ -384,10 +384,10 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
         return {
           ...base,
           kind: "task_blocked",
-          title: `Feedback needs no change: ${name}`,
+          title: `${task.triage?.finding ? "Finding" : "Feedback"} needs no change: ${name}`,
           body: joinLines(
             task.triage?.verdict?.reason,
-            "To have it fixed anyway, say so in the task chat.",
+            `To have it ${task.triage?.finding ? "done" : "fixed"} anyway, say so in the task chat.`,
           ),
         };
       }
@@ -513,6 +513,12 @@ function taskEvidenceLine(task: TaskRun): string | undefined {
 
 /** Why a ready task is waiting for the owner instead of published. */
 function notPublishedReason(task: TaskRun): string {
+  if (task.error === "finding_out_of_scope") {
+    return withDetail(
+      "This code review change is not published by itself. Publish it from Tasks if you want it.",
+      task.errorDetail,
+    );
+  }
   if (task.error) {
     return withDetail(`Publishing failed (${task.error}).`, task.errorDetail);
   }

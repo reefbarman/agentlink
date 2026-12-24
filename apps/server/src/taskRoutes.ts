@@ -58,14 +58,16 @@ import {
  *   standing permission
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
  *   (`{ repository, validation?, quickValidation?, connectionId?,
- *   followUpAccounts?, followUpReplies?, triageFeedback? }`): each
+ *   followUpAccounts?, followUpReplies?, triageFeedback?,
+ *   buildFindings? }`): each
  *   repository's validation commands, the quicker ones run before each
  *   review instead, and the GitHub connection its tasks publish with
  *   (`null` revokes the permission), the accounts whose pull request
  *   comments may start an automatic follow-up (`null` turns them off),
  *   whether the Assistant comments there with how each one ended, and
- *   whether forwarded feedback is triaged and fixed without asking (only
- *   for the improvement backlog's repository)
+ *   whether forwarded feedback is triaged and fixed, and code review
+ *   findings for tests and small refactors are built, without asking (both
+ *   only for the improvement backlog's repository)
  *
  * Unsafe methods have already passed the server's Host, Origin and
  * fetch-site checks; mutations re-check the sign-in before they apply.
@@ -83,6 +85,7 @@ const REPOSITORY_FIELDS = new Set([
   "followUpAccounts",
   "followUpReplies",
   "triageFeedback",
+  "buildFindings",
 ]);
 const PUBLISH_FIELDS = new Set(["allowUnreviewed"]);
 
@@ -101,7 +104,7 @@ export interface TaskRoutesOptions {
   readonly models: ModelChoices;
   /** Browser editors for task folders, when configured. */
   readonly editors?: TaskEditorRoutes;
-  /** Automatic feedback triage was allowed or stopped. */
+  /** Automatic triage or building findings was allowed or stopped. */
   readonly onTriageChanged?: () => void;
   readonly now?: () => number;
 }
@@ -204,7 +207,8 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         body.connectionId === undefined &&
         body.followUpAccounts === undefined &&
         body.followUpReplies === undefined &&
-        body.triageFeedback === undefined
+        body.triageFeedback === undefined &&
+        body.buildFindings === undefined
       ) {
         throw new HttpError(400, "repository_change_required");
       }
@@ -228,11 +232,20 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       if (triage !== undefined && typeof triage !== "boolean") {
         throw new HttpError(400, "triage_feedback_invalid");
       }
+      const findings = body.buildFindings;
+      if (findings !== undefined && typeof findings !== "boolean") {
+        throw new HttpError(400, "build_findings_invalid");
+      }
       if (
-        triage &&
+        (triage || findings) &&
         repositoryKey(body.repository) !== repositoryKey(IMPROVEMENT_REPOSITORY)
       ) {
-        throw new HttpError(400, "triage_repository_unsupported");
+        throw new HttpError(
+          400,
+          triage
+            ? "triage_repository_unsupported"
+            : "findings_repository_unsupported",
+        );
       }
       let connectionId: string | null | undefined;
       if (body.connectionId !== undefined) {
@@ -267,7 +280,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         throw new HttpError(409, "follow_up_replies_need_follow_up");
       }
       if (
-        (accounts || triage) &&
+        (accounts || triage || findings) &&
         (!(validation ?? saved?.validation)?.length ||
           !(connectionId === undefined ? saved?.publish : connectionId))
       ) {
@@ -276,7 +289,9 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
           409,
           accounts
             ? "follow_up_needs_publish_and_validation"
-            : "triage_needs_publish_and_validation",
+            : triage
+              ? "triage_needs_publish_and_validation"
+              : "findings_needs_publish_and_validation",
         );
       }
       if (
@@ -312,6 +327,15 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       }
       if (triage !== undefined) {
         saved = await repositories.setTriage(body.repository, triage, now());
+      }
+      if (findings !== undefined) {
+        saved = await repositories.setFindings(
+          body.repository,
+          findings,
+          now(),
+        );
+      }
+      if (triage !== undefined || findings !== undefined) {
         options.onTriageChanged?.();
       }
       sendJson(response, 200, { repository: saved ?? null });

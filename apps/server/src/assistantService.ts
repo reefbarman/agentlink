@@ -2176,7 +2176,7 @@ export async function startAssistantService(
         }
       },
       finishRun: async (job, run, text) => {
-        if (text && backlog.snapshot().jobId === job.id) {
+        if (text && backlog.collectsFrom(job.id)) {
           await backlog
             .report(job.id, run.runId, text, Date.now())
             .catch((error: unknown) => {
@@ -2184,6 +2184,7 @@ export async function startAssistantService(
                 `Could not save suggestions from run ${run.runId}: ${message(error)}`,
               );
             });
+          feedbackTriage?.wake();
         }
         if (job.briefing) {
           const briefing = briefings.finish(run, text);

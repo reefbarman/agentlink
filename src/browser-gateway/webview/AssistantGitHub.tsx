@@ -54,10 +54,11 @@ export interface RepositorySettings {
   publish?: { connectionId: string; grantedAt: number };
   followUp?: { accounts: string[]; grantedAt: number; replies?: boolean };
   triage?: { grantedAt: number };
+  findings?: { grantedAt: number };
 }
 
-/** Forwarded feedback is only about AgentLink, so only it can be triaged. */
-const TRIAGE_REPOSITORY =
+/** The improvement backlog is only about AgentLink. */
+const BACKLOG_REPOSITORY =
   /^https:\/\/github\.com\/reefbarman\/agentlink(?:\.git)?\/?$/iu;
 
 type PendingSignIn = {
@@ -456,6 +457,8 @@ export function GitHubPanel({
                           : "Not published"}
                         {settings.followUp && " · Fixes its PRs automatically"}
                         {settings.triage && " · Triages feedback automatically"}
+                        {settings.findings &&
+                          " · Builds code review findings automatically"}
                       </span>
                     </div>
                     <div class="assistant-job-actions">
@@ -983,7 +986,8 @@ function RepositoryForm({
   );
   const [replies, setReplies] = useState(settings?.followUp?.replies === true);
   const [triage, setTriage] = useState(settings?.triage !== undefined);
-  const canTriage = TRIAGE_REPOSITORY.test(repository.trim());
+  const [findings, setFindings] = useState(settings?.findings !== undefined);
+  const hasBacklog = BACKLOG_REPOSITORY.test(repository.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The server refuses it without both.
@@ -1005,7 +1009,12 @@ function RepositoryForm({
               ? accounts.split(/[\s,]+/u).filter(Boolean)
               : null,
           followUpReplies: followUp && canFollowUp && replies,
-          ...(canTriage ? { triageFeedback: triage && canFollowUp } : {}),
+          ...(hasBacklog
+            ? {
+                triageFeedback: triage && canFollowUp,
+                buildFindings: findings && canFollowUp,
+              }
+            : {}),
         },
       });
       onSaved();
@@ -1108,7 +1117,7 @@ function RepositoryForm({
           </span>
         </label>
       )}
-      {canTriage && (
+      {hasBacklog && (
         <label class="assistant-project-choice">
           <input
             type="checkbox"
@@ -1121,6 +1130,24 @@ function RepositoryForm({
             <small>
               {canFollowUp
                 ? "Each feedback report starts a task that checks it against the code. A fix that passes validation and another model's review opens a draft pull request without asking; otherwise the reason is recorded in the backlog. One at a time, up to 5 a day, and it waits while 3 are open. You still merge."
+                : "Needs validation commands and a publishing account."}
+            </small>
+          </span>
+        </label>
+      )}
+      {hasBacklog && (
+        <label class="assistant-project-choice">
+          <input
+            type="checkbox"
+            checked={findings && canFollowUp}
+            disabled={!canFollowUp}
+            onChange={(event) => setFindings(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Build code review findings automatically</strong>
+            <small>
+              {canFollowUp
+                ? "Only findings that ask for tests or a small refactor. A change that stays within that scope, and passes validation and another model's review, opens a draft pull request without asking. At most 1 a day, and it waits while 1 is open, separately from feedback. Ideas, bugs and performance findings wait for you. You still merge."
                 : "Needs validation commands and a publishing account."}
             </small>
           </span>

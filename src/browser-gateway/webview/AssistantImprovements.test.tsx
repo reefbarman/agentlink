@@ -75,7 +75,12 @@ function button(name: string) {
 }
 
 function backlog(decisions: (typeof DECISION)[] = [], tasksEnabled = true) {
-  return { candidates: [{ ...candidate, decisions }], jobs: [], tasksEnabled };
+  return {
+    candidates: [{ ...candidate, decisions }],
+    jobs: [],
+    jobIds: [],
+    tasksEnabled,
+  };
 }
 
 afterEach(() => {
@@ -84,49 +89,89 @@ afterEach(() => {
 });
 
 describe("Assistant improvements in Tasks", () => {
-  it("configures and clears the job source and can refresh the backlog", async () => {
-    let jobId: string | undefined;
-    let candidates: ReturnType<typeof backlog>["candidates"] = [];
+  it("chooses several idea jobs and one code review job, and can refresh", async () => {
+    // The deleted job is dropped by the next save.
+    let sources: { jobIds: string[]; reviewJobId?: string | null } = {
+      jobIds: ["gone"],
+    };
+    let candidates: unknown[] = [];
     const calls = stubFetch({
       [`GET ${API}`]: () => ({
         candidates,
-        jobs: [{ id: "j1", name: "Scan release notes" }],
-        jobId,
+        jobs: [
+          { id: "j1", name: "Scan release notes" },
+          { id: "j2", name: "Read the forum" },
+          { id: "j3", name: "Review the code" },
+        ],
+        jobIds: sources.jobIds,
+        ...(sources.reviewJobId ? { reviewJobId: sources.reviewJobId } : {}),
         tasksEnabled: true,
       }),
       [`PUT ${API}/source`]: (body) => {
-        jobId = (body as { jobId: string | null }).jobId ?? undefined;
+        sources = { ...sources, ...(body as typeof sources) };
         return {};
       },
     });
     await showBacklog();
-    const source = () =>
-      screen.getByRole<HTMLSelectElement>("combobox", {
-        name: /Feature-watch job/,
-      });
     await screen.findByText("No improvements to review yet.");
     expect(screen.getByText(/AGENTLINK_IDEA:/)).toBeTruthy();
-    expect(source().value).toBe("");
-    fireEvent.change(source(), { target: { value: "j1" } });
-    fireEvent.click(button("Save job source"));
-    await waitFor(() => expect(source().disabled).toBe(false));
-    expect(source().value).toBe("j1");
-    fireEvent.change(source(), { target: { value: "" } });
-    fireEvent.click(button("Save job source"));
-    await waitFor(() => expect(source().disabled).toBe(false));
-    expect(source().value).toBe("");
-
-    candidates = backlog().candidates;
-    fireEvent.click(button("Refresh"));
-    await screen.findByText(TITLE);
-    expect(calls.filter(({ route }) => route.includes(API))).toEqual([
-      { route: `GET ${API}`, body: undefined },
-      { route: `PUT ${API}/source`, body: { jobId: "j1" } },
-      { route: `GET ${API}`, body: undefined },
-      { route: `PUT ${API}/source`, body: { jobId: null } },
-      { route: `GET ${API}`, body: undefined },
-      { route: `GET ${API}`, body: undefined },
+    expect(screen.getByText(/AGENTLINK_FINDING:/)).toBeTruthy();
+    const job = (name: string) =>
+      screen.getByRole<HTMLInputElement>("checkbox", { name });
+    const review = () =>
+      screen.getByRole<HTMLSelectElement>("combobox", {
+        name: /Code review job/,
+      });
+    const save = async () => {
+      fireEvent.click(button("Save jobs"));
+      await waitFor(() => expect(review().disabled).toBe(false));
+    };
+    fireEvent.click(job("Scan release notes"));
+    fireEvent.click(job("Read the forum"));
+    fireEvent.change(review(), { target: { value: "j3" } });
+    await save();
+    expect(job("Scan release notes").checked).toBe(true);
+    expect(job("Review the code").checked).toBe(false);
+    expect(review().value).toBe("j3");
+    expect(button("Save jobs").disabled).toBe(true);
+    fireEvent.click(job("Scan release notes"));
+    await save();
+    fireEvent.change(review(), { target: { value: "" } });
+    await save();
+    // Each save sends only what changed, so it cannot undo another tab's.
+    expect(
+      calls
+        .filter(({ route }) => route.startsWith("PUT"))
+        .map(({ body }) => body),
+    ).toEqual([
+      { jobIds: ["j1", "j2"], reviewJobId: "j3" },
+      { jobIds: ["j2"] },
+      { reviewJobId: null },
     ]);
+
+    candidates = [
+      {
+        ...candidate,
+        decisions: [],
+        evidence: [
+          {
+            kind: "finding",
+            type: "test",
+            jobId: "j3",
+            runId: "run-9",
+            title: "Restart is untested",
+            detail: "<b>No test</b>",
+            files: ["src/a.ts", "src/b.ts"],
+            at: 3,
+          },
+        ],
+      },
+    ];
+    fireEvent.click(button("Refresh"));
+    await showCandidate();
+    expect(screen.getByText(/Code review · test · Run run-9/)).toBeTruthy();
+    expect(screen.getByText("<b>No test</b>")).toBeTruthy();
+    expect(screen.getByText("src/a.ts, src/b.ts")).toBeTruthy();
     fireEvent.click(button("All tasks"));
     expect(screen.getByRole("dialog", { name: "Tasks" })).toBeTruthy();
   });
