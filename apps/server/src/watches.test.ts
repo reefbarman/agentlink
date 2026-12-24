@@ -168,6 +168,14 @@ describe("watched text", () => {
       relevant: true,
       summary: "Version 2 is out",
     });
+    // The verdict of a closing summary, after what was streamed before it.
+    expect(
+      parseVerdict("I'll read the page.\n\nNOT RELEVANT: just a typo fix"),
+    ).toEqual({ relevant: false, summary: "just a typo fix" });
+    expect(parseVerdict("Version 2 is out\nNot relevant: the footer")).toEqual({
+      relevant: true,
+      summary: "Version 2 is out\nNot relevant: the footer",
+    });
   });
 });
 

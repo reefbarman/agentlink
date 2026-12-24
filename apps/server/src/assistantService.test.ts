@@ -899,6 +899,15 @@ describe("assistant service chat-created jobs", () => {
           ],
         });
         const reply = () => {
+          // The third report comes in the closing status, after other text.
+          if (scheduled && reports.length === 3)
+            return {
+              content: "Scheduled report 3 is on its way.",
+              ...call("set_task_status", {
+                status: "completed",
+                summary: `One finding.\nAGENTLINK_FINDING: ${JSON.stringify({ type: "test", title: "Closing finding", detail: "Untested", files: ["src/a.ts"] })}`,
+              }),
+            };
           if (scheduled)
             return {
               content: `Scheduled report ${reports.length}\nAGENTLINK_IDEA: {"title":"Report idea","detail":"Run ${reports.length}"}`,
@@ -1156,7 +1165,24 @@ describe("assistant service chat-created jobs", () => {
         body: { sessionMode: "fresh" },
       }),
     ).resolves.toMatchObject({ status: 200 });
+    await expect(
+      request({
+        method: "PUT",
+        path: "/api/improvements/source",
+        cookie,
+        body: { reviewJobId: jobs[0]!.id },
+      }),
+    ).resolves.toMatchObject({ status: 200 });
     expect(await runOnce(3)).not.toBe(first);
+    expect((await backlog()).body).toMatchObject({
+      candidates: [
+        {
+          title: "Closing finding",
+          evidence: [{ kind: "finding", type: "test", files: ["src/a.ts"] }],
+        },
+        { title: "Report idea" },
+      ],
+    });
     expect(JSON.stringify(reports[2])).not.toContain("Scheduled report 1");
     const recall = [
       "search_workspace_sessions",

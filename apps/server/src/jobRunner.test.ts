@@ -168,6 +168,24 @@ function createFakeOperations(
       status,
     });
   };
+  /** The model ends its turn with `set_task_status`. */
+  const setStatus = (sessionId: string, summary: string) =>
+    events.publish(`home/${sessionId}`, {
+      kind: "turn",
+      event: {
+        schemaVersion: 1,
+        sessionId,
+        turnId: "turn",
+        sequence: 1,
+        emittedAt: Date.now(),
+        type: "tool.completed",
+        toolCallId: "status",
+        toolName: "set_task_status",
+        displayContent: {
+          finalStatus: { status: "completed", source: "tool", summary },
+        },
+      } as unknown as EmbeddedAgentTurnEvent,
+    });
   /** The owner answered an approval: a resume task starts. */
   const resume = (sessionId: string) =>
     events.publish(`home/${sessionId}`, {
@@ -182,6 +200,7 @@ function createFakeOperations(
     calls: operations,
     turns,
     endTurn,
+    setStatus,
     resume,
   };
 }
@@ -197,6 +216,7 @@ async function setup(
       sessionId: string,
     ) => string | undefined;
     readonly paused?: () => boolean;
+    readonly finishRun?: Parameters<typeof createJobRunner>[0]["finishRun"];
     readonly pending?: readonly string[];
   } = {},
 ) {
@@ -232,6 +252,7 @@ async function setup(
       : {}),
     ...(options.failureDetail ? { failureDetail: options.failureDetail } : {}),
     ...(options.paused ? { paused: options.paused } : {}),
+    ...(options.finishRun ? { finishRun: options.finishRun } : {}),
     ...(options.sessionCapacityBlocked
       ? { sessionCapacityBlocked: options.sessionCapacityBlocked }
       : {}),
@@ -521,6 +542,41 @@ describe("job runner", () => {
     expect(harness.changes.map((run) => run.status)).toEqual(
       expect.arrayContaining(["queued", "running", "completed"]),
     );
+  });
+
+  it("keeps the report a turn closes with after streaming something else", async () => {
+    const finishRun = vi.fn(async () => ({}));
+    const harness = await setup({ finishRun });
+    const job = await createJob(harness, { sessionMode: "fresh" });
+    const run = async (streamed: string, closing: string) => {
+      const count = harness.fake.turns.length;
+      await harness.runner.runNow(job.id);
+      await vi.waitFor(() =>
+        expect(harness.fake.turns).toHaveLength(count + 1),
+      );
+      const { sessionId } = harness.fake.turns[count]!;
+      harness.fake.setStatus(sessionId, closing);
+      harness.fake.endTurn(sessionId, "completed", { text: streamed });
+      await harness.waitForRun(job.id, "completed");
+      return harness.latestRun(job.id)!.summary!;
+    };
+
+    const both = "I'll look.\n\nReport\n- one";
+    expect(await run("I'll look.", "Report\n- one")).toBe(both);
+    expect(finishRun).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: job.id }),
+      expect.anything(),
+      both,
+    );
+    // Streamed in full already: not repeated.
+    expect(await run("Report\n- one", "Report\n- one")).toBe("Report\n- one");
+    // Too long to keep whole: the closing report stays.
+    const long = await run("x".repeat(3_000), "Report\n- one");
+    expect(long).toHaveLength(2_000);
+    expect(long).toMatch(/x…\n\nReport\n- one$/u);
+    const longer = await run("I'll look.", `Report ${"y".repeat(3_000)}`);
+    expect(longer).toHaveLength(2_000);
+    expect(longer).toMatch(/^Report y+…$/u);
   });
 
   it("uses the job's model and asks before changes when the job does", async () => {

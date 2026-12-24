@@ -59,6 +59,30 @@ export function finalStatusFromToolResult(
     : undefined;
 }
 
+/**
+ * Everything a finished turn told the owner. The turn's own text leaves out
+ * the `set_task_status` summary when anything was streamed before it, yet
+ * that is where the model puts its final reply. The summary comes last, on
+ * lines of its own, and earlier lines it repeats are dropped.
+ */
+export function turnReply(
+  text: string | undefined,
+  finalStatus: Pick<FinalMessageMarker, "summary"> | undefined,
+): string | undefined {
+  const closing = finalStatus?.summary?.trim();
+  if (!closing) return text;
+  let earlier = (text ?? "").trim();
+  // Text from separate model calls is joined without a line break.
+  if (earlier.endsWith(closing)) earlier = earlier.slice(0, -closing.length);
+  const repeated = new Set(closing.split("\n").map((line) => line.trim()));
+  earlier = earlier
+    .split("\n")
+    .filter((line) => !line.trim() || !repeated.has(line.trim()))
+    .join("\n")
+    .trim();
+  return earlier ? `${earlier}\n\n${closing}` : closing;
+}
+
 /** Any item, at any depth, not yet completed. */
 export function hasUnfinishedTodos(todos: readonly TodoItem[]): boolean {
   return todos.some(

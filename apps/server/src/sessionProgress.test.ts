@@ -5,6 +5,7 @@ import {
   hasUnfinishedTodos,
   shouldAutoContinue,
   todosFromToolResult,
+  turnReply,
   withFinalStatusHints,
 } from "./sessionProgress.js";
 import { describe, expect, it } from "vitest";
@@ -70,6 +71,29 @@ describe("session progress", () => {
     expect(
       finalStatusFromToolResult("todo_write", { finalStatus }),
     ).toBeUndefined();
+  });
+
+  it("adds the closing summary to what was streamed, once", () => {
+    const reply = (text: string | undefined, summary?: string) =>
+      turnReply(text, summary ? { summary } : {});
+    expect(turnReply("Streamed", undefined)).toBe("Streamed");
+    expect(reply("Streamed")).toBe("Streamed");
+    expect(reply(undefined)).toBeUndefined();
+    expect(reply(undefined, "Report")).toBe("Report");
+    expect(reply("I'll look.", "Report")).toBe("I'll look.\n\nReport");
+    // Nothing was streamed, so the turn's text is the summary already.
+    expect(reply("Report\n- a", "Report\n- a")).toBe("Report\n- a");
+    // Streamed after an earlier step, which ends without a line break.
+    expect(reply("I'll look.Report\n- a", "Report\n- a")).toBe(
+      "I'll look.\n\nReport\n- a",
+    );
+    // Part of the streamed text, or the streamed text and more.
+    expect(reply("Report\n- a\nDone.\n- b", "Done.")).toBe(
+      "Report\n- a\n- b\n\nDone.",
+    );
+    expect(reply("- a\n- b", "Report\n- a\n- b\n- c")).toBe(
+      "Report\n- a\n- b\n- c",
+    );
   });
 
   it("finds unfinished items at any depth", () => {

@@ -22,6 +22,7 @@ import {
   type JobStore,
 } from "./jobStore.js";
 import type { SessionEventHub } from "./SessionEventHub.js";
+import { TurnProgress, turnReply } from "./sessionProgress.js";
 import type { AssistantSessionOperations } from "./workspaceRoutes.js";
 
 /**
@@ -531,6 +532,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       const sessionKey = operations.sessionKey(job.projectId, sessionId);
       entry.ownsTurn = !!resumed;
       let result: TurnResult | undefined;
+      const progress = new TurnProgress();
       const subscription = options.events.subscribe(
         sessionKey,
         options.events.latestSequence(sessionKey),
@@ -545,6 +547,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             entry.ownsTurn = true;
           }
           if (event.kind === "turn") {
+            progress.observe(event.event);
             if ("result" in event.event) result = event.event.result;
             if (event.event.type === "usage.updated" && event.event.usage) {
               const usage = event.event.usage;
@@ -578,14 +581,15 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
             return;
           }
           switch (event.status) {
-            case "completed":
+            case "completed": {
+              const closing = progress.finalStatus?.summary;
+              const text = turnReply(result?.text, progress.finalStatus);
               entry.finish({
                 status: "completed",
-                ...(result?.text
-                  ? { summary: summarize(result.text), text: result.text }
-                  : {}),
+                ...(text ? { summary: summarize(text, closing), text } : {}),
               });
               return;
+            }
             case "suspended":
               void save(entry, { status: "awaiting_approval" });
               armExpiry(approvalTimeoutMs);
@@ -961,8 +965,15 @@ function runTitle(job: JobDefinition, at: number): string {
   return `${job.name} · ${when}`;
 }
 
-function summarize(text: string): string {
+/** Shortened to fit; what came before a `closing` part goes first. */
+function summarize(text: string, closing = ""): string {
   const trimmed = text.trim();
+  const room = MAX_SUMMARY_LENGTH - closing.length - 3;
+  if (closing && trimmed.length > MAX_SUMMARY_LENGTH) {
+    return room > 0
+      ? `${trimmed.slice(0, room)}…\n\n${closing}`
+      : summarize(closing);
+  }
   return trimmed.length > MAX_SUMMARY_LENGTH
     ? `${trimmed.slice(0, MAX_SUMMARY_LENGTH - 1)}…`
     : trimmed;

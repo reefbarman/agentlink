@@ -233,22 +233,25 @@ function bound(lines: string[]): string[] {
   return kept;
 }
 
-/** The judgement a change turn starts with. */
+/**
+ * The judgement a change turn starts with, or gives after telling the owner
+ * what it is doing (then on a line of its own, exactly as asked for).
+ */
 export function parseVerdict(text: string | undefined): {
   readonly relevant: boolean;
   readonly summary: string;
 } {
   const trimmed = (text ?? "").trim();
-  const match = /^[*_\s]*(NOT RELEVANT|RELEVANT)[*_\s]*:[*_\s]*/iu.exec(
-    trimmed,
-  );
+  const match =
+    /^[*_\s]*(NOT RELEVANT|RELEVANT)[*_\s]*:[*_\s]*/iu.exec(trimmed) ??
+    /^[*_]*(NOT RELEVANT|RELEVANT)[*_]*:[*_\s]*/mu.exec(trimmed);
   if (!match) {
     // No verdict: tell the owner rather than miss something.
     return { relevant: true, summary: trimmed };
   }
   return {
     relevant: match[1]!.toUpperCase() === "RELEVANT",
-    summary: trimmed.slice(match[0].length).trim(),
+    summary: trimmed.slice(match.index + match[0].length).trim(),
   };
 }
 
