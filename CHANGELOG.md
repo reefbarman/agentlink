@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.139.3
+
+- Pressing Stop just as an Ask Agent approval appears no longer causes an unhandled error in the background helper.
+
 ## 1.139.2
 
 - build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)

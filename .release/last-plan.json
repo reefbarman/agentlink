@@ -1,21 +1,46 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "161e6653f41962e64ca02158b780869eab145fd0",
-  "createdAt": "2026-12-24T04:47:55.648Z",
+  "sourceSha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+  "createdAt": "2026-12-24T05:12:45.022Z",
   "units": {
     "vscode": {
       "published": "1.139.2",
       "baselineRef": "v1.139.2",
       "reserved": "1.139.2",
-      "commits": [],
-      "changes": [],
+      "commits": [
+        "5658e0ea3193e1280b5404b6b038fa72702f9221",
+        "d4ec4d12c70e80681251f8f4bef15ad02ec88253"
+      ],
+      "changes": [".release/changes/ask-agent-stop-approval.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "1.139.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "v1.139.3",
+      "notes": [
+        {
+          "sha": "5658e0ea3193e1280b5404b6b038fa72702f9221",
+          "subject": "fix(assistant): deliver messages sent as a turn starts",
+          "breaking": false
+        },
+        {
+          "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+          "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/ask-agent-stop-approval.md",
+          "breaking": false,
+          "note": "- Pressing Stop just as an Ask Agent approval appears no longer causes an unhandled error in the background helper."
+        }
+      ]
     },
     "desktop": {
       "published": "0.137.0",
@@ -26,9 +51,11 @@
         "24793cfd1474f8e1e55b1230e409be189d133442",
         "05f8a9a2d6047304a9c54ca7adade68848be8660",
         "134c519796597585183fda78ce0e4643c3e42c71",
-        "74b45fa666dfb245bdf9a595beb5453e81bf4f44"
+        "74b45fa666dfb245bdf9a595beb5453e81bf4f44",
+        "5658e0ea3193e1280b5404b6b038fa72702f9221",
+        "d4ec4d12c70e80681251f8f4bef15ad02ec88253"
       ],
-      "changes": [],
+      "changes": [".release/changes/ask-agent-stop-approval.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
@@ -65,45 +92,41 @@
           "sha": "74b45fa666dfb245bdf9a595beb5453e81bf4f44",
           "subject": "chore(release): v1.139.2, desktop-v0.137.1, cli-v0.93.4, sdk-v0.74.3, assistant-v0.110.2",
           "breaking": false
+        },
+        {
+          "sha": "5658e0ea3193e1280b5404b6b038fa72702f9221",
+          "subject": "fix(assistant): deliver messages sent as a turn starts",
+          "breaking": false
+        },
+        {
+          "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+          "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
+          "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/ask-agent-stop-approval.md",
+          "breaking": false,
+          "note": "- Pressing Stop just as an Ask Agent approval appears no longer causes an unhandled error in the background helper."
+        }
+      ]
     },
     "cli": {
-      "published": "0.93.3",
-      "baselineRef": "cli-v0.93.3",
+      "published": "0.93.4",
+      "baselineRef": "cli-v0.93.4",
       "reserved": "0.93.4",
-      "commits": [
-        "134c519796597585183fda78ce0e4643c3e42c71",
-        "092067e19385b9ed66d3e794cff045a15cbfec42",
-        "74b45fa666dfb245bdf9a595beb5453e81bf4f44"
-      ],
+      "commits": ["d4ec4d12c70e80681251f8f4bef15ad02ec88253"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.93.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": true,
-      "consumedIntent": false,
-      "tag": "cli-v0.93.4",
-      "pendingBump": "patch",
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
       "notes": [
         {
-          "sha": "134c519796597585183fda78ce0e4643c3e42c71",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#55)",
-          "breaking": false
-        },
-        {
-          "sha": "092067e19385b9ed66d3e794cff045a15cbfec42",
-          "subject": "chore(cli): refresh third-party notices",
-          "breaking": false
-        },
-        {
-          "sha": "74b45fa666dfb245bdf9a595beb5453e81bf4f44",
-          "subject": "chore(release): v1.139.2, desktop-v0.137.1, cli-v0.93.4, sdk-v0.74.3, assistant-v0.110.2",
+          "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+          "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
           "breaking": false
         }
       ],
@@ -124,33 +147,49 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.110.2",
-      "baselineRef": "assistant-v0.110.2",
-      "reserved": "0.110.2",
-      "commits": ["161e6653f41962e64ca02158b780869eab145fd0"],
-      "changes": [".release/changes/factory-latest-base.md"],
+      "published": "0.111.0",
+      "baselineRef": "assistant-v0.111.0",
+      "reserved": "0.111.0",
+      "commits": [
+        "5658e0ea3193e1280b5404b6b038fa72702f9221",
+        "d4ec4d12c70e80681251f8f4bef15ad02ec88253"
+      ],
+      "changes": [
+        ".release/changes/ask-agent-stop-approval.md",
+        ".release/changes/remote-turn-interjections.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.111.0",
-      "effectiveBump": "minor",
+      "version": "0.111.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.111.0",
+      "tag": "assistant-v0.111.1",
       "notes": [
         {
-          "sha": "161e6653f41962e64ca02158b780869eab145fd0",
-          "subject": "feat(assistant): update task branches, speed up fix rounds and act on suggestions",
+          "sha": "5658e0ea3193e1280b5404b6b038fa72702f9221",
+          "subject": "fix(assistant): deliver messages sent as a turn starts",
+          "breaking": false
+        },
+        {
+          "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
+          "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-latest-base.md",
+          "file": ".release/changes/ask-agent-stop-approval.md",
           "breaking": false,
-          "note": "- Coding tasks reach a pull request faster and no longer get stuck when the main branch moves on. Before the full checks, a task that has not been pushed yet is moved onto the latest base branch. Before, GitHub could refuse to accept a finished, approved task because a workflow file had changed on the main branch after the task started. A repository can now have quick checks (`quickValidation`) that run before each review, with the full checks run once at the end. The reviewer is also asked to list every blocking problem in its first review. The implementing model now sees the reviewer's suggestions as well as its blocking findings. It fixes the ones worth doing, and the pull request says which were fixed and why the others were not. Before, suggestions were only copied into the pull request. Update the publisher together with the server."
+          "note": "- Pressing Stop just as an Ask Agent approval appears no longer causes an unhandled error in the background helper."
+        },
+        {
+          "file": ".release/changes/remote-turn-interjections.md",
+          "breaking": false,
+          "note": "- A message sent just as a turn starts now reaches that turn. Before, it could arrive before the session's runner had registered the turn, and then had to wait until the turn finished."
         }
       ]
     }
