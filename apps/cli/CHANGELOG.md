@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.93.1
+
+- fix(approvals): default the TypeSafe reviewer to Jev 1.16
+
 ## 0.93.0
 
 - feat(assistant): search and read earlier chats in the current project

@@ -1,70 +1,135 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2",
-  "createdAt": "2026-12-23T06:35:56.189Z",
+  "sourceSha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
+  "createdAt": "2026-12-24T00:59:37.320Z",
   "units": {
     "vscode": {
-      "published": "1.137.0",
-      "baselineRef": "v1.137.0",
-      "reserved": "1.137.0",
-      "commits": ["2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2"],
-      "changes": [],
+      "published": "1.137.1",
+      "baselineRef": "v1.137.1",
+      "reserved": "1.137.1",
+      "commits": [
+        "9e12887d90b2b84502a47a89c7ed32344210be8f",
+        "b029266c1979aec8ad6d875640803d09f758c63e",
+        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
+      ],
+      "changes": [
+        ".release/changes/jev-first-pass-telemetry.md",
+        ".release/changes/jev-1-16-default.md",
+        ".release/changes/guardian-long-rationale.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.137.1",
-      "effectiveBump": "patch",
+      "version": "1.138.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.137.1",
+      "tag": "v1.138.0",
       "notes": [
         {
-          "sha": "2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2",
-          "subject": "fix(assistant): close the gaps the first factory trial exposed",
+          "sha": "9e12887d90b2b84502a47a89c7ed32344210be8f",
+          "subject": "fix(approvals): keep Guardian decisions with long explanations",
+          "breaking": false
+        },
+        {
+          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
+          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "breaking": false
+        },
+        {
+          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
+          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/jev-first-pass-telemetry.md",
+          "breaking": false,
+          "note": "- Local telemetry now shows what the optional TypeSafe Jev first pass did with each MCP and network approval: approved, not confident, skipped or failed, with the model, a fixed reason and the time taken. Previously, only its approvals left a trace, so you could not tell whether Jev had been tried before the Guardian took over. Run `npm run telemetry:sessions` in the AgentLink repository to see the summary. Request contents are never recorded, and approval decisions are unchanged."
+        },
+        {
+          "file": ".release/changes/jev-1-16-default.md",
+          "breaking": false,
+          "note": "- The optional TypeSafe Jev reviewer now defaults to `jev-1.16.0` instead of `jev-1.14.0`, which TypeSafe plans to retire. In our replay of 118 labelled commands, it approved more routine commands without waiting for the Guardian, and none that should have been blocked. If you set `agentlink.guardian.typeSafeShadow.model` yourself, your choice is unchanged."
+        },
+        {
+          "file": ".release/changes/guardian-long-rationale.md",
+          "breaking": false,
+          "note": "- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with \"Command reviewer returned an invalid response\", even when it had approved the command."
+        }
+      ]
     },
     "desktop": {
-      "published": "0.135.0",
-      "baselineRef": "desktop-v0.135.0",
-      "reserved": "0.135.0",
-      "commits": ["2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2"],
-      "changes": [],
+      "published": "0.135.1",
+      "baselineRef": "desktop-v0.135.1",
+      "reserved": "0.135.1",
+      "commits": [
+        "9e12887d90b2b84502a47a89c7ed32344210be8f",
+        "b029266c1979aec8ad6d875640803d09f758c63e",
+        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
+      ],
+      "changes": [".release/changes/guardian-long-rationale.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.135.1",
-      "effectiveBump": "patch",
+      "version": "0.136.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.135.1",
+      "tag": "desktop-v0.136.0",
       "notes": [
         {
-          "sha": "2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2",
-          "subject": "fix(assistant): close the gaps the first factory trial exposed",
+          "sha": "9e12887d90b2b84502a47a89c7ed32344210be8f",
+          "subject": "fix(approvals): keep Guardian decisions with long explanations",
+          "breaking": false
+        },
+        {
+          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
+          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "breaking": false
+        },
+        {
+          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
+          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/guardian-long-rationale.md",
+          "breaking": false,
+          "note": "- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with \"Command reviewer returned an invalid response\", even when it had approved the command."
+        }
+      ]
     },
     "cli": {
       "published": "0.93.0",
       "baselineRef": "cli-v0.93.0",
       "reserved": "0.93.0",
-      "commits": [],
+      "commits": ["b029266c1979aec8ad6d875640803d09f758c63e"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.93.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.93.1",
+      "notes": [
+        {
+          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
+          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
@@ -82,88 +147,37 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.107.2",
-      "baselineRef": "assistant-v0.107.2",
+      "published": "0.108.0",
+      "baselineRef": "assistant-v0.108.0",
       "reserved": "0.108.0",
       "commits": [
-        "9c0fc399e5ab8aab1098361825a48228d5459259",
-        "bb1d2f0a9ec93100890010474295617af15a7202",
-        "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
-        "facbf943e2df694b0e003f8822ba22747001cebb",
-        "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
-        "4f2840b685dee38bf42a00019bc4d97310e81f7c",
-        "2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2"
+        "b029266c1979aec8ad6d875640803d09f758c63e",
+        "1ff3b463ae8bb8acb4a758956acd05ed4eff733e"
       ],
-      "changes": [
-        ".release/changes/assistant-check-memory.md",
-        ".release/changes/assistant-ci-not-finished.md",
-        ".release/changes/assistant-pr-text.md"
-      ],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.108.0",
+      "version": "0.109.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.108.0",
-      "pendingBump": "minor",
+      "tag": "assistant-v0.109.0",
       "notes": [
         {
-          "sha": "9c0fc399e5ab8aab1098361825a48228d5459259",
-          "subject": "feat(assistant): watch published improvement PRs for CI and review activity",
+          "sha": "b029266c1979aec8ad6d875640803d09f758c63e",
+          "subject": "fix(approvals): default the TypeSafe reviewer to Jev 1.16",
           "breaking": false
         },
         {
-          "sha": "bb1d2f0a9ec93100890010474295617af15a7202",
-          "subject": "feat(assistant): fix improvement backlog PRs automatically when allowed",
-          "breaking": false
-        },
-        {
-          "sha": "d71e46ceca15c776ee7195a9a6f666e2b84717ae",
-          "subject": "feat(assistant): act on GitHub as the app bot",
-          "breaking": false
-        },
-        {
-          "sha": "facbf943e2df694b0e003f8822ba22747001cebb",
-          "subject": "feat(assistant): reply on improvement backlog pull requests",
-          "breaking": false
-        },
-        {
-          "sha": "7fb3bf6a15cd6de76fe387012c89b3d3656f4654",
-          "subject": "fix(chat): keep partial question answers across tab switches",
-          "breaking": false
-        },
-        {
-          "sha": "4f2840b685dee38bf42a00019bc4d97310e81f7c",
-          "subject": "feat(chat): keep a separate composer draft per chat tab",
-          "breaking": false
-        },
-        {
-          "sha": "2b9fa7d9c6c84a80323654a47ea6800fa95ad1e2",
-          "subject": "fix(assistant): close the gaps the first factory trial exposed",
+          "sha": "1ff3b463ae8bb8acb4a758956acd05ed4eff733e",
+          "subject": "feat(telemetry): record Jev MCP and network first-pass outcomes",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/assistant-check-memory.md",
-          "breaking": false,
-          "note": "- A coding task whose check runs out of memory now stops and says so, and **Resume** runs the checks again. Before, it spent its fix rounds asking the model to repair code that was not the problem, and resuming reused the failed result."
-        },
-        {
-          "file": ".release/changes/assistant-ci-not-finished.md",
-          "breaking": false,
-          "note": "- Inbox now tells you when a CI job on an improvement backlog pull request was cancelled or never started, so you can re-run it. Before, only failed jobs appeared."
-        },
-        {
-          "file": ".release/changes/assistant-pr-text.md",
-          "breaking": false,
-          "note": "- Pull requests opened by coding tasks now take their title and description from the commit message, followed by the checks and review. Before, they repeated the task's instructions and the chat's last message, which could be out of date. A title or description you edit on GitHub is no longer overwritten by later updates. Update the publisher together with the server."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

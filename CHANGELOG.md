@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.138.0
+
+- Local telemetry now shows what the optional TypeSafe Jev first pass did with each MCP and network approval: approved, not confident, skipped or failed, with the model, a fixed reason and the time taken. Previously, only its approvals left a trace, so you could not tell whether Jev had been tried before the Guardian took over. Run `npm run telemetry:sessions` in the AgentLink repository to see the summary. Request contents are never recorded, and approval decisions are unchanged.
+- The optional TypeSafe Jev reviewer now defaults to `jev-1.16.0` instead of `jev-1.14.0`, which TypeSafe plans to retire. In our replay of 118 labelled commands, it approved more routine commands without waiting for the Guardian, and none that should have been blocked. If you set `agentlink.guardian.typeSafeShadow.model` yourself, your choice is unchanged.
+- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with "Command reviewer returned an invalid response", even when it had approved the command.
+
 ## 1.137.1
 
 - fix(assistant): close the gaps the first factory trial exposed

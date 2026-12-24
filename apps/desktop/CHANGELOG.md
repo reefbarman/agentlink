@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.136.0
+
+- Approve for Me no longer throws away a Guardian decision because its explanation is too long. Explanations over 500 characters are now shortened and the decision stands. Previously the Guardian retried up to five times, then asked you with "Command reviewer returned an invalid response", even when it had approved the command.
+
 ## 0.135.1
 
 - fix(assistant): close the gaps the first factory trial exposed

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.109.0
+
+- fix(approvals): default the TypeSafe reviewer to Jev 1.16
+- feat(telemetry): record Jev MCP and network first-pass outcomes
+
 ## 0.108.0
 
 - A coding task whose check runs out of memory now stops and says so, and **Resume** runs the checks again. Before, it spent its fix rounds asking the model to repair code that was not the problem, and resuming reused the failed result.
