@@ -112,6 +112,20 @@ export interface GuardianDenialCircuitOptions {
   recentWindowSize?: number;
 }
 
+/**
+ * The rationale only explains the decision, so an overlong one is shortened
+ * for display and never invalidates an otherwise valid allow or deny.
+ */
+export function limitGuardianRationale(
+  rationale: string,
+  maxLength = DEFAULT_GUARDIAN_RATIONALE_MAX_LENGTH,
+): string {
+  const trimmed = rationale.trim();
+  return trimmed.length > maxLength
+    ? `${trimmed.slice(0, maxLength - 1).trimEnd()}…`
+    : trimmed;
+}
+
 export function parseGuardianReviewResponse(
   text: string,
   options: ParseGuardianReviewResponseOptions,
@@ -160,13 +174,9 @@ export function parseGuardianReviewResponse(
     }
 
     const rationale =
-      typeof parsed.rationale === "string" ? parsed.rationale.trim() : "";
-    if (
-      rationale.length >
-      (options.maxRationaleLength ?? DEFAULT_GUARDIAN_RATIONALE_MAX_LENGTH)
-    ) {
-      return invalid();
-    }
+      typeof parsed.rationale === "string"
+        ? limitGuardianRationale(parsed.rationale, options.maxRationaleLength)
+        : "";
 
     return {
       outcome: parsed.outcome,

@@ -8,6 +8,7 @@ import {
   DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS,
   GUARDIAN_INVALID_RESPONSE_RETRY_INSTRUCTION,
   isGuardianAttemptTimeoutError,
+  limitGuardianRationale,
   runGuardianReviewAttempts,
 } from "./guardianReview.js";
 
@@ -46,7 +47,7 @@ import {
 export const DEFAULT_COMMAND_REVIEW_TIMEOUT_MS =
   DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS;
 export const MAX_COMMAND_REVIEW_ATTEMPTS = DEFAULT_GUARDIAN_REVIEW_ATTEMPTS;
-const MAX_REASON_LENGTH = 500;
+
 const MAX_CONTEXT_ENTRIES = 12;
 const MAX_CONTEXT_ENTRY_LENGTH = 2_000;
 const MAX_CONTEXT_LENGTH = 12_000;
@@ -541,8 +542,9 @@ export function parseCommandApprovalReviewResponse(
       return invalidReviewResponse();
     }
     const rationale =
-      typeof parsed.rationale === "string" ? parsed.rationale.trim() : "";
-    if (rationale.length > MAX_REASON_LENGTH) return invalidReviewResponse();
+      typeof parsed.rationale === "string"
+        ? limitGuardianRationale(parsed.rationale)
+        : "";
     return {
       outcome: parsed.outcome,
       risk: parsed.risk_level ?? "low",

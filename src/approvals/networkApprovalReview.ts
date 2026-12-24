@@ -11,6 +11,7 @@ import {
   DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS,
   GUARDIAN_INVALID_RESPONSE_RETRY_INSTRUCTION,
   isGuardianAttemptTimeoutError,
+  limitGuardianRationale,
   runGuardianReviewAttempts,
 } from "./guardianReview.js";
 
@@ -20,7 +21,6 @@ import type { ModelProvider } from "../agent/providers/types.js";
 export const DEFAULT_NETWORK_REVIEW_TIMEOUT_MS =
   DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS;
 const MAX_NETWORK_REVIEW_ATTEMPTS = DEFAULT_GUARDIAN_REVIEW_ATTEMPTS;
-const MAX_RATIONALE_LENGTH = 500;
 
 const NETWORK_REVIEW_SYSTEM_PROMPT = `You are a separate Guardian reviewer deciding whether one exact paused public network connection is allowed under the user's request. Apply destination risk and user authorization jointly. Do not authorize a different host, protocol, port, address, command, or later connection.
 
@@ -111,8 +111,9 @@ export function parseNetworkApprovalReviewResponse(
       return invalidReviewResponse();
     }
     const rationale =
-      typeof parsed.rationale === "string" ? parsed.rationale.trim() : "";
-    if (rationale.length > MAX_RATIONALE_LENGTH) return invalidReviewResponse();
+      typeof parsed.rationale === "string"
+        ? limitGuardianRationale(parsed.rationale)
+        : "";
     return {
       outcome: parsed.outcome,
       risk: parsed.risk_level ?? "low",

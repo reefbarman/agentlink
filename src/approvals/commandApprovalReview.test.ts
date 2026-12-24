@@ -351,7 +351,6 @@ describe("command approval response parser", () => {
     '{"outcome":"allow","extra":true}',
     '```json\n{"outcome":"allow"}\n```',
     "not json",
-    JSON.stringify({ outcome: "allow", rationale: "x".repeat(501) }),
   ])("fails closed for invalid response %s", (response) => {
     expect(parseCommandApprovalReviewResponse(response)).toEqual({
       outcome: "deny",
@@ -361,6 +360,28 @@ describe("command approval response parser", () => {
       status: "invalid",
     });
   });
+
+  it.each(["allow", "deny"] as const)(
+    "keeps an %s decision when its rationale is too long",
+    (outcome) => {
+      expect(
+        parseCommandApprovalReviewResponse(
+          JSON.stringify({
+            outcome,
+            risk_level: "medium",
+            user_authorization: "high",
+            rationale: "x".repeat(501),
+          }),
+        ),
+      ).toEqual({
+        outcome,
+        risk: "medium",
+        userAuthorization: "high",
+        rationale: `${"x".repeat(499)}…`,
+        status: "reviewed",
+      });
+    },
+  );
 });
 
 describe("command review context", () => {

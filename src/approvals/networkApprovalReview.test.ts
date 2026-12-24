@@ -112,6 +112,18 @@ describe("network approval response parser", () => {
       status: "invalid",
     });
   });
+
+  it("shortens a long rationale without discarding the decision", () => {
+    expect(
+      parseNetworkApprovalReviewResponse(
+        JSON.stringify({ outcome: "allow", rationale: "x".repeat(501) }),
+      ),
+    ).toMatchObject({
+      outcome: "allow",
+      status: "reviewed",
+      rationale: `${"x".repeat(499)}…`,
+    });
+  });
 });
 
 describe("network approval reviewer", () => {

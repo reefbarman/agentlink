@@ -1,6 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { runGuardianReviewAttempts } from "./guardianReview.js";
+import {
+  parseGuardianReviewResponse,
+  runGuardianReviewAttempts,
+} from "./guardianReview.js";
+
+describe("parseGuardianReviewResponse", () => {
+  const messages = { allowed: "ok", denied: "no", invalid: "bad" };
+
+  it("shortens a long rationale without discarding the decision", () => {
+    const text = JSON.stringify({
+      outcome: "allow",
+      rationale: "x".repeat(501),
+    });
+
+    expect(parseGuardianReviewResponse(text, { messages })).toMatchObject({
+      outcome: "allow",
+      status: "reviewed",
+      rationale: `${"x".repeat(499)}…`,
+    });
+    expect(
+      parseGuardianReviewResponse(text, { messages, maxRationaleLength: 10 }),
+    ).toMatchObject({ status: "reviewed", rationale: "xxxxxxxxx…" });
+  });
+});
 
 describe("runGuardianReviewAttempts", () => {
   it("returns immediately after a result that should not retry", async () => {
