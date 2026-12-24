@@ -8,8 +8,12 @@ import {
   SessionOutcomeTelemetry,
   type TypeSafeActionFirstPassEvent,
 } from "../telemetry/SessionOutcomeTelemetry.js";
-import { createActionApprovalReviewer } from "./actionApprovalReview.js";
+import {
+  actionApprovalActionKey,
+  createActionApprovalReviewer,
+} from "./actionApprovalReview.js";
 import type { McpActionApprovalReviewInput } from "./actionApprovalReview.js";
+import type { ExtendedHumanAuthority } from "./commandApprovalReview.js";
 import { createNetworkApprovalReviewer } from "./networkApprovalReview.js";
 import type { NetworkApprovalReviewInput } from "./networkApprovalReview.js";
 import type { TypeSafeActionFirstPassOptions } from "./typeSafeActionFirstPass.js";
@@ -93,6 +97,138 @@ function setup(overrides: Partial<TypeSafeActionFirstPassOptions> = {}) {
     network: createTypeSafeNetworkFirstPass(options),
   };
 }
+
+describe("TypeSafe action first-pass human history", () => {
+  const marker = {
+    role: "tool" as const,
+    humanDecisionEvidence: true,
+    content: JSON.stringify({ evidenceOmitted: "older input" }),
+  };
+  const extended = (
+    overrides: Partial<ExtendedHumanAuthority> = {},
+  ): ExtendedHumanAuthority => ({
+    context: [
+      ...context,
+      {
+        role: "tool",
+        humanDecisionEvidence: true,
+        content: JSON.stringify({ humanAnswer: "FULL-ANSWER" }),
+      },
+    ],
+    humanAuthority: { state: "complete", reasons: [] },
+    ...overrides,
+  });
+  const review = async (extendedHumanAuthority?: ExtendedHumanAuthority) => {
+    const fetch = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) => answer(0.99),
+    );
+    const { events, mcp, network } = setup({ fetch });
+    const evidence = {
+      context: [...context, marker],
+      ...(extendedHumanAuthority ? { extendedHumanAuthority } : {}),
+    };
+    const results = [
+      await mcp({ ...mcpInput, ...evidence }),
+      await network({ ...networkInput, ...evidence }),
+    ];
+    const actions = fetch.mock.calls.map(
+      ([, init]) => JSON.parse(String(init?.body)).state.action,
+    );
+    return { results, events, actions };
+  };
+
+  it("reviews the larger history when the shared context omits an answer", async () => {
+    expect((await review()).events).toMatchObject([
+      { reviewKind: "mcp", reason: "human_evidence_omitted" },
+      { reviewKind: "network", reason: "human_evidence_omitted" },
+    ]);
+    const { results, actions } = await review(extended());
+    expect(results).toMatchObject([{ outcome: "allow" }, { outcome: "allow" }]);
+    expect(actions).toHaveLength(2);
+    for (const action of actions) {
+      expect(action.context).toEqual(extended().context);
+      expect(action.humanEvidence).toEqual(["PRIVATE-HUMAN-TEXT"]);
+    }
+  });
+
+  it("adds the full latest instruction when the context clips it", async () => {
+    const { actions } = await review(
+      extended({ latestUserInstruction: "PRIVATE-HUMAN-TEXT, but read only" }),
+    );
+    expect(actions).toHaveLength(2);
+    for (const action of actions) {
+      expect(action.humanEvidence).toEqual([
+        "PRIVATE-HUMAN-TEXT",
+        "PRIVATE-HUMAN-TEXT, but read only",
+      ]);
+    }
+  });
+
+  it.each([
+    [
+      "no human instruction",
+      extended({ context: [{ role: "assistant", content: "They agreed" }] }),
+      "no_human_evidence",
+    ],
+    [
+      "an omission marker",
+      extended({ context: [...context, marker] }),
+      "human_evidence_omitted",
+    ],
+    [
+      "incomplete coverage",
+      extended({
+        humanAuthority: { state: "partial", reasons: ["source_unknown"] },
+      }),
+      "human_evidence_omitted",
+    ],
+  ])("still skips a larger history with %s", async (_name, history, reason) => {
+    const { results, events, actions } = await review(history);
+    expect(results).toEqual([undefined, undefined]);
+    expect(events).toMatchObject([
+      { outcome: "skipped", reason },
+      { outcome: "skipped", reason },
+    ]);
+    expect(actions).toEqual([]);
+  });
+
+  it("leaves the Guardian request and approval binding unchanged", async () => {
+    const complete = vi.fn(async (_request: unknown) => ({
+      text: '{"outcome":"allow"}',
+    }));
+    const resolveContext = () => ({
+      sessionModel: "guardian-model",
+      provider: {
+        listModels: () => [{ id: "guardian-model" }],
+        getCapabilities: () => ({}),
+        complete,
+      } as never,
+    });
+    const { mcp, network } = setup({ fetch: async () => answer(0.5) });
+    const actionReviewer = createActionApprovalReviewer({
+      resolveContext,
+      mcpFirstPass: mcp,
+    });
+    const networkReviewer = createNetworkApprovalReviewer({
+      resolveContext,
+      firstPass: network,
+    });
+    const larger = { extendedHumanAuthority: extended() };
+    await actionReviewer.review(mcpInput);
+    await actionReviewer.review({ ...mcpInput, ...larger });
+    await networkReviewer.review(networkInput);
+    await networkReviewer.review({ ...networkInput, ...larger });
+    const prompts = complete.mock.calls.map(
+      ([request]) => (request as { messages: unknown }).messages,
+    );
+    expect(prompts).toHaveLength(4);
+    expect(prompts[1]).toEqual(prompts[0]);
+    expect(prompts[3]).toEqual(prompts[2]);
+    expect(actionApprovalActionKey({ ...mcpInput, ...larger })).toBe(
+      actionApprovalActionKey(mcpInput),
+    );
+  });
+});
 
 describe("TypeSafe action first-pass telemetry", () => {
   it("writes both review kinds through the production reviewers without request contents", async () => {

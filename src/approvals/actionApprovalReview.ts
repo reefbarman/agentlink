@@ -8,7 +8,10 @@ import type {
   TerminalCommandApprovalPolicySnapshot,
   TerminalExecutionPreset,
 } from "@agentlink/protocol/terminal";
-import type { CommandReviewContextEntry } from "./commandApprovalReview.js";
+import type {
+  CommandReviewContextEntry,
+  ExtendedHumanAuthority,
+} from "./commandApprovalReview.js";
 import {
   DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS,
   runGuardianReview,
@@ -221,6 +224,11 @@ export interface McpActionApprovalReviewInput extends ActionApprovalReviewCommon
     input_schema: Record<string, unknown>;
   };
   input: Record<string, unknown>;
+  /**
+   * Larger human history for the first pass. The Guardian ignores it, and it
+   * is not part of the approval binding.
+   */
+  extendedHumanAuthority?: ExtendedHumanAuthority;
 }
 
 export type ActionApprovalReviewInput =

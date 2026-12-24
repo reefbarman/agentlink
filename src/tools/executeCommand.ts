@@ -2068,10 +2068,14 @@ async function reviewManagedNetworkRequest(
     providers.networkApprovalReviewer
   ) {
     try {
+      const extendedHumanAuthority = providers.getReviewContextWithMetadata?.(
+        request.sessionId,
+      )?.extendedHumanAuthority;
       review = await providers.networkApprovalReviewer.review({
         request: requestSnapshot,
         userObjective: providers.getUserObjective?.(request.sessionId),
         context: providers.getReviewContext?.(request.sessionId),
+        ...(extendedHumanAuthority ? { extendedHumanAuthority } : {}),
         signal,
       });
     } catch {

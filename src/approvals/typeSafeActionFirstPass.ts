@@ -3,6 +3,10 @@ import type {
   TypeSafeActionFirstPassFailureReason,
   TypeSafeActionFirstPassSkipReason,
 } from "../telemetry/SessionOutcomeTelemetry.js";
+import type {
+  CommandReviewContextEntry,
+  ExtendedHumanAuthority,
+} from "./commandApprovalReview.js";
 import {
   DEFAULT_TYPESAFE_GUARDIAN_MODEL,
   normalizeTypeSafeFirstPassThreshold,
@@ -41,6 +45,65 @@ export interface TypeSafeActionFirstPassRequest {
   state: unknown;
   policy: string;
   questions: Record<string, TypeSafeActionFirstPassQuestion>;
+}
+
+export interface FirstPassHumanEvidence {
+  /** Review context to send, with the larger human history when supplied. */
+  context: readonly CommandReviewContextEntry[];
+  /** Literal direct human instructions, oldest first. */
+  humanEvidence: string[];
+  skipReason?: "no_human_evidence" | "human_evidence_omitted";
+}
+
+/**
+ * Jev accepts more context than the Guardian, so it reads the larger human
+ * history when the host supplied one. Anything still left out skips the review.
+ */
+export function resolveFirstPassHumanEvidence(input: {
+  context?: readonly CommandReviewContextEntry[];
+  extendedHumanAuthority?: ExtendedHumanAuthority;
+}): FirstPassHumanEvidence {
+  const extended = input.extendedHumanAuthority;
+  const context = extended?.context ?? input.context ?? [];
+  const humanEvidence = context
+    .filter(
+      (entry) =>
+        entry.role === "user" &&
+        entry.directUserInstruction === true &&
+        typeof entry.content === "string" &&
+        entry.content.trim().length > 0,
+    )
+    .map((entry) => entry.content);
+  // The context clips a long latest instruction, so add the full text.
+  const latest = extended?.latestUserInstruction?.trim();
+  if (latest && !humanEvidence.some((text) => text.trim() === latest)) {
+    humanEvidence.push(latest);
+  }
+  const omitted =
+    (extended !== undefined && extended.humanAuthority.state !== "complete") ||
+    context.some(isOmittedHumanDecision);
+  return {
+    context,
+    humanEvidence,
+    skipReason:
+      humanEvidence.length === 0
+        ? "no_human_evidence"
+        : omitted
+          ? "human_evidence_omitted"
+          : undefined,
+  };
+}
+
+function isOmittedHumanDecision(entry: CommandReviewContextEntry): boolean {
+  if (!entry.humanDecisionEvidence) return false;
+  try {
+    const evidence = JSON.parse(entry.content) as Record<string, unknown>;
+    return Boolean(
+      evidence.evidenceOmitted || evidence.humanInstructionTruncated,
+    );
+  } catch {
+    return true;
+  }
 }
 
 type FirstPassConfig = ReturnType<TypeSafeActionFirstPassOptions["getConfig"]>;

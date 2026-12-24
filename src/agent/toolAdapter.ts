@@ -3616,7 +3616,14 @@ async function dispatchToolCallWithTrackedApprovals(
       ) {
         let outcome;
         try {
-          outcome = await ctx.actionApprovalReviewer.review(action);
+          const extendedHumanAuthority =
+            ctx.getCommandReviewContextWithMetadata?.(
+              sessionId,
+            )?.extendedHumanAuthority;
+          outcome = await ctx.actionApprovalReviewer.review({
+            ...action,
+            ...(extendedHumanAuthority ? { extendedHumanAuthority } : {}),
+          });
           if (outcome.disposition === "reviewed") {
             appendAuthorizationDecision(authorizationAudit, {
               family: "mcp",

@@ -6950,6 +6950,7 @@ describe("handleExecuteCommand", () => {
     "destination-drift",
     "retained-denial",
     "first-pass",
+    "first-pass-long-answer",
     "rule",
     "unknown-source",
     "late-socket",
@@ -7096,6 +7097,34 @@ describe("handleExecuteCommand", () => {
         model: "jev-1.14.0",
         rationale: "private rationale",
       }));
+      // The real Jev reviewer, with an answer only its longer history keeps.
+      const longAnswer = scenario === "first-pass-long-answer";
+      const { buildCommandReviewContextWithMetadata } =
+        await import("../approvals/commandApprovalReview.js");
+      const { createTypeSafeNetworkFirstPass } =
+        await import("../approvals/typeSafeNetworkFirstPass.js");
+      const { LONG_ANSWER_NOTE, longQuestionAnswerMessages } =
+        await import("../testing/longQuestionAnswer.js");
+      const reviewContext = buildCommandReviewContextWithMetadata(
+        longQuestionAnswerMessages(
+          "session-managed-network",
+          "Check the Vite version on npm",
+        ),
+        "session-managed-network",
+      );
+      const jevFetch = vi.fn(
+        async (_url: string | URL | Request, _init?: RequestInit) =>
+          new Response(
+            JSON.stringify({
+              answers: Object.fromEntries(
+                ["authorized", "objective_match", "safe", "bounded_impact"].map(
+                  (id) => [id, { type: "noul", noul: 0.99 }],
+                ),
+              ),
+            }),
+            { headers: { "content-type": "application/json" } },
+          ),
+      );
 
       const result = await handleExecuteCommand(
         {
@@ -7144,26 +7173,47 @@ describe("handleExecuteCommand", () => {
             scenario === "manual" ? "manual" : "approve-for-me",
           commandApprovalReviewer: { review },
           networkApprovalReviewer:
-            scenario === "first-pass"
+            scenario === "first-pass" || longAnswer
               ? createNetworkApprovalReviewer({
                   resolveContext: () => undefined,
-                  firstPass,
+                  firstPass: longAnswer
+                    ? createTypeSafeNetworkFirstPass({
+                        getConfig: () => ({ enabled: true }),
+                        getApiKey: async () => "test-key",
+                        fetch: jevFetch,
+                      })
+                    : firstPass,
                 })
               : { review: networkReview },
+          getReviewContextWithMetadata: longAnswer
+            ? () => reviewContext
+            : undefined,
           retainedCommandReviewDenials: createRetainedCommandReviewDenials(),
           getHumanInputRevision: () => humanRevision,
           getUserObjective: () => "Check the Vite version on npm",
-          getReviewContext: () => [
-            {
-              role: "user",
-              content: "Check the Vite version on npm",
-              directUserInstruction: true,
-            },
-          ],
+          getReviewContext: () =>
+            longAnswer
+              ? reviewContext.context
+              : [
+                  {
+                    role: "user",
+                    content: "Check the Vite version on npm",
+                    directUserInstruction: true,
+                  },
+                ],
           isSessionActive: () => true,
         },
       );
 
+      if (longAnswer) {
+        expect(JSON.stringify(reviewContext.context)).toContain(
+          "evidenceOmitted",
+        );
+        expect(jevFetch).toHaveBeenCalledOnce();
+        const sent = String(jevFetch.mock.calls[0]?.[1]?.body);
+        expect(sent).toContain(LONG_ANSWER_NOTE);
+        expect(sent).not.toContain("evidenceOmitted");
+      }
       if (scenario === "manual") {
         expect(prepareExecution).toHaveBeenCalledWith(
           expect.objectContaining({ onManagedNetworkRequest: undefined }),
@@ -7203,6 +7253,7 @@ describe("handleExecuteCommand", () => {
         "manual",
         "rule",
         "first-pass",
+        "first-pass-long-answer",
       ].includes(scenario);
       expect(networkReview).toHaveBeenCalledTimes(reviewed ? 1 : 0);
       if (reviewed)
@@ -7219,7 +7270,14 @@ describe("handleExecuteCommand", () => {
         );
       // Reviewer approvals with a known source are remembered for the session
       // so later commands to the same exact site skip repeated reviews.
-      if (["allow", "first-pass", "late-socket"].includes(scenario)) {
+      if (
+        [
+          "allow",
+          "first-pass",
+          "first-pass-long-answer",
+          "late-socket",
+        ].includes(scenario)
+      ) {
         expect(addNetworkRule).toHaveBeenCalledTimes(1);
         expect(addNetworkRule).toHaveBeenCalledWith(
           "session-managed-network",
@@ -7239,7 +7297,7 @@ describe("handleExecuteCommand", () => {
         ? "rule"
         : ["human-drift", "destination-drift"].includes(scenario)
           ? "host-policy"
-          : scenario === "first-pass"
+          : scenario === "first-pass" || longAnswer
             ? "first-pass"
             : scenario === "unknown-source"
               ? "unknown"

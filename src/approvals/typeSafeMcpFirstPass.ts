@@ -1,4 +1,5 @@
 import {
+  resolveFirstPassHumanEvidence,
   runTypeSafeActionFirstPass,
   type TypeSafeActionFirstPassOptions,
   type TypeSafeActionFirstPassQuestion,
@@ -35,37 +36,13 @@ export function createTypeSafeMcpFirstPass(
   input: McpActionApprovalReviewInput,
 ) => Promise<GuardianReviewResult | undefined> {
   return async (input) => {
-    const context = input.context ?? [];
-    const humanEvidence = context
-      .filter(
-        (entry) =>
-          entry.role === "user" &&
-          entry.directUserInstruction === true &&
-          typeof entry.content === "string" &&
-          entry.content.trim().length > 0,
-      )
-      .map((entry) => entry.content);
-    const humanEvidenceOmitted = context.some((entry) => {
-      if (!entry.humanDecisionEvidence) return false;
-      try {
-        const evidence = JSON.parse(entry.content) as Record<string, unknown>;
-        return Boolean(
-          evidence.evidenceOmitted || evidence.humanInstructionTruncated,
-        );
-      } catch {
-        return true;
-      }
-    });
+    const { context, humanEvidence, skipReason } =
+      resolveFirstPassHumanEvidence(input);
 
     const approval = await runTypeSafeActionFirstPass(options, {
       reviewKind: "mcp",
       sessionId: input.sessionId,
-      skipReason:
-        humanEvidence.length === 0
-          ? "no_human_evidence"
-          : humanEvidenceOmitted
-            ? "human_evidence_omitted"
-            : undefined,
+      skipReason,
       signal: input.signal,
       policy: SYSTEM_PROMPT,
       questions: QUESTION_PROMPTS,

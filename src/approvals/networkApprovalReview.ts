@@ -4,6 +4,7 @@ import type {
   CommandReviewRisk,
   CommandReviewStatus,
   CommandReviewUserAuthorization,
+  ExtendedHumanAuthority,
 } from "./commandApprovalReview.js";
 import {
   DEFAULT_GUARDIAN_REVIEW_ATTEMPTS,
@@ -43,6 +44,8 @@ export interface NetworkApprovalReviewInput {
   request: ManagedNetworkRequest;
   userObjective?: string;
   context?: CommandReviewContextEntry[];
+  /** Larger human history for the first pass. The Guardian ignores it. */
+  extendedHumanAuthority?: ExtendedHumanAuthority;
   signal?: AbortSignal;
 }
 

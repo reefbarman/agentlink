@@ -46,9 +46,14 @@ import { ApprovalPanelProvider } from "../approvals/ApprovalPanelProvider.js";
 import { createActionApprovalReviewer } from "../approvals/actionApprovalReview.js";
 import { createTypeSafeMcpFirstPass } from "../approvals/typeSafeMcpFirstPass.js";
 import {
+  buildCommandReviewContextWithMetadata,
   createRetainedCommandReviewDenials,
   createCommandReviewTurnCircuit,
 } from "../approvals/commandApprovalReview.js";
+import {
+  LONG_ANSWER_NOTE,
+  longQuestionAnswerMessages,
+} from "../testing/longQuestionAnswer.js";
 import {
   getWorkspaceRoots,
   resolveAndValidatePath,
@@ -9865,6 +9870,91 @@ describe("dispatchToolCall", () => {
       expect(callTool).toHaveBeenCalledOnce();
       expect(onApprovalRequest).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { name: "approves", noul: 0.99, source: "first-pass" },
+      { name: "is unsure about", noul: 0.5, source: "guardian" },
+    ])(
+      "gives Jev a long answer the Guardian context omits when Jev $name the call",
+      async ({ noul, source }) => {
+        const { ctx, callTool, onApprovalRequest } = setup();
+        const messages = longQuestionAnswerMessages(
+          "test-session",
+          "Find my bugs",
+        );
+        const built = buildCommandReviewContextWithMetadata(
+          messages,
+          "test-session",
+        );
+        expect(JSON.stringify(built.context)).toContain("evidenceOmitted");
+        ctx.getCommandReviewContext = () => built.context;
+        ctx.getCommandReviewContextWithMetadata = (sessionId) =>
+          buildCommandReviewContextWithMetadata(messages, sessionId);
+        const fetch = vi.fn(
+          async (_url: string | URL | Request, _init?: RequestInit) =>
+            new Response(
+              JSON.stringify({
+                answers: Object.fromEntries(
+                  [
+                    "authorized",
+                    "objective_match",
+                    "safe",
+                    "bounded_impact",
+                  ].map((id) => [id, { type: "noul", noul }]),
+                ),
+              }),
+              { headers: { "content-type": "application/json" } },
+            ),
+        );
+        const complete = vi.fn(async (_request: unknown) => ({
+          text: '{"outcome":"allow"}',
+        }));
+        const record = vi.fn();
+        ctx.actionApprovalReviewer = createActionApprovalReviewer({
+          resolveContext: () => ({
+            sessionModel: "guardian-model",
+            provider: {
+              listModels: () => [{ id: "guardian-model" }],
+              getCapabilities: () => ({}),
+              complete,
+            } as any,
+          }),
+          mcpFirstPass: createTypeSafeMcpFirstPass({
+            getConfig: () => ({ enabled: true }),
+            getApiKey: async () => "test-key",
+            fetch,
+            record,
+          }),
+        });
+
+        const result = await dispatchToolCall(
+          "call_mcp_tool",
+          { server: "linear", tool: "list_issues", input: { query: "bug" } },
+          ctx,
+        );
+
+        expect(fetch).toHaveBeenCalledOnce();
+        const sent = String(fetch.mock.calls[0]?.[1]?.body);
+        expect(sent).toContain(LONG_ANSWER_NOTE);
+        expect(sent).not.toContain("evidenceOmitted");
+        expect(record).toHaveBeenCalledOnce();
+        expect(record.mock.calls[0]?.[0]).toMatchObject({
+          outcome: source === "first-pass" ? "approved" : "not_confident",
+        });
+        // The Guardian still reviews its own, smaller context.
+        expect(complete).toHaveBeenCalledTimes(source === "guardian" ? 1 : 0);
+        if (source === "guardian") {
+          const guardianInput = JSON.stringify(complete.mock.calls[0]?.[0]);
+          expect(guardianInput).toContain("evidenceOmitted");
+          expect(guardianInput).not.toContain(LONG_ANSWER_NOTE);
+        }
+        expect(
+          result.uiMeta?.authorizationAudit?.decisions.at(-1),
+        ).toMatchObject({ basis: source, decision: "allow" });
+        expect(callTool).toHaveBeenCalledOnce();
+        expect(onApprovalRequest).not.toHaveBeenCalled();
+      },
+    );
 
     it.each(["allow-once", "deny"])(
       "escalates a Guardian denial and waits for the human to %s",
