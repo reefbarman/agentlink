@@ -29,6 +29,8 @@ export interface McpServerConfig {
   env?: Record<string, string>;
   type?: "stdio" | "sse" | "streamable-http" | "http";
   url?: string;
+  /** Use dynamic registration even when the server advertises CIMD. */
+  oauthForceDcr?: boolean;
   timeout?: number;
   headers?: Record<string, string>;
   toolPolicy?: "ask" | "allow";
@@ -185,6 +187,10 @@ export async function loadMcpConfigsFromSources(
         args: existing?.args,
         env: existing?.env,
         url: existing?.url,
+        oauthForceDcr:
+          typeof raw.oauthForceDcr === "boolean"
+            ? raw.oauthForceDcr
+            : existing?.oauthForceDcr,
         timeout: existing?.timeout,
         headers: existing?.headers,
         toolPolicy: existing?.toolPolicy ?? "ask",

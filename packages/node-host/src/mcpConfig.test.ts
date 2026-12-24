@@ -159,6 +159,25 @@ describe("shared MCP config", () => {
     ).toBe("/home/u/tools");
   });
 
+  it("keeps the DCR override through partial config overlays", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-dcr-"));
+    roots.push(root);
+    const global = await source(root, "global", {
+      mcpServers: {
+        records: {
+          type: "http",
+          url: "https://example.test",
+          oauthForceDcr: true,
+        },
+      },
+    });
+    const project = await source(root, "project", {
+      mcpServers: { records: { timeout: 10 } },
+    });
+    const [config] = await loadMcpConfigsFromSources([global, project]);
+    expect(config.oauthForceDcr).toBe(true);
+  });
+
   it("reads the per-server protocol override", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-shared-"));
     roots.push(root);
