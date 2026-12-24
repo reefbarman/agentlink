@@ -268,6 +268,82 @@ describe("validateInteractiveCommand", () => {
       expect(result!.message).toContain("git revert");
     });
 
+    it.each(["--no-commit", "-n"])("allows git revert %s", (flag) => {
+      expect(
+        validateInteractiveCommand(`git revert ${flag} HEAD~1`),
+      ).toBeNull();
+    });
+
+    it.each(["--no-commit", "-n"])("allows git revert %s with -m 1", (flag) => {
+      expect(
+        validateInteractiveCommand(`git revert ${flag} -m 1 HEAD~1`),
+      ).toBeNull();
+    });
+
+    it.each(["--abort", "--quit"])("allows git revert %s", (flag) => {
+      expect(validateInteractiveCommand(`git revert ${flag}`)).toBeNull();
+    });
+
+    it.each(["--continue", "--skip"])(
+      "rejects git revert %s without --no-edit",
+      (flag) => {
+        expect(validateInteractiveCommand(`git revert ${flag}`)).not.toBeNull();
+        expect(
+          validateInteractiveCommand(`git revert ${flag} -n`),
+        ).not.toBeNull();
+        expect(
+          validateInteractiveCommand(`git revert ${flag} --no-edit`),
+        ).toBeNull();
+      },
+    );
+
+    it.each(["-nm 1", "-ns", "-sn", "-snm 1"])(
+      "allows git revert with grouped no-commit flags %s",
+      (flags) => {
+        expect(
+          validateInteractiveCommand(`git revert ${flags} HEAD~1`),
+        ).toBeNull();
+      },
+    );
+
+    it.each(["-Ssigning-key", "-sSsigning-key", "-m1n", "--strategy=ort"])(
+      "does not treat n in a git revert option value as no-commit: %s",
+      (flags) => {
+        expect(
+          validateInteractiveCommand(`git revert ${flags} HEAD~1`),
+        ).not.toBeNull();
+      },
+    );
+
+    it("allows two no-commit git reverts joined with &&", () => {
+      expect(
+        validateInteractiveCommand(
+          "git revert --no-commit -m 1 HEAD~1 && git revert -n HEAD~2",
+        ),
+      ).toBeNull();
+    });
+
+    it.each([
+      "--no-commit --commit",
+      "-n --commit",
+      "--commit --no-commit",
+      "--commit -n",
+      "-ns --commit",
+      "--commit -nm 1",
+    ])("rejects git revert %s without --no-edit", (flags) => {
+      const result = validateInteractiveCommand(`git revert ${flags} HEAD~1`);
+      expect(result).not.toBeNull();
+      expect(result!.message).toContain("git revert");
+    });
+
+    it("rejects a plain git revert after a no-commit revert", () => {
+      const result = validateInteractiveCommand(
+        "git revert -n HEAD~1 && git revert HEAD~2",
+      );
+      expect(result).not.toBeNull();
+      expect(result!.message).toContain("git revert");
+    });
+
     it("rejects git cherry-pick without --no-edit", () => {
       const result = validateInteractiveCommand("git cherry-pick abc1234");
       expect(result).not.toBeNull();

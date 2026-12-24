@@ -430,13 +430,27 @@ function checkSingleCommand(command: string): InteractiveViolation | null {
       };
     }
 
-    if (gitSubCmd === "revert" && opensGitEditorWithoutNoEdit(gitArgs)) {
+    if (
+      gitSubCmd === "revert" &&
+      !gitArgs.includes("--abort") &&
+      !gitArgs.includes("--quit") &&
+      opensGitEditorWithoutNoEdit(gitArgs) &&
+      !(
+        gitArgs.some(
+          // Only pass flag-only short options before n: m and S consume values.
+          (arg) => arg === "--no-commit" || /^-[esxn]*n/.test(arg),
+        ) &&
+        !gitArgs.includes("--commit") &&
+        !gitArgs.includes("--continue") &&
+        !gitArgs.includes("--skip")
+      )
+    ) {
       return {
         command: "git revert",
         reason:
           '"git revert" without --no-edit may open an editor for the revert message.',
         suggestion:
-          "Use: git revert --no-edit <commit> when the default message is acceptable.",
+          "Use: git revert --no-edit <commit> when the default message is acceptable, or git revert --no-commit <commit> to apply changes without committing.",
       };
     }
 
