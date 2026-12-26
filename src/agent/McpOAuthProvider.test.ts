@@ -499,6 +499,24 @@ describe("McpOAuthProvider credential storage", () => {
     token_type: "bearer",
   };
 
+  it("can retry with DCR after the SDK saved a CIMD client", async () => {
+    const storage = new FakeMemento();
+    const automatic = new McpOAuthProvider("records", serverUrl, storage);
+    await automatic.saveClientInformation({
+      client_id: automatic.clientMetadataUrl!,
+    });
+    await automatic.saveTokens(tokens);
+
+    const retry = new McpOAuthProvider("records", serverUrl, storage, true);
+    expect(retry.clientMetadataUrl).toBeUndefined();
+    expect(await retry.clientInformation()).toBeUndefined();
+    expect(await retry.tokens()).toBeUndefined();
+    await retry.saveClientInformation({ client_id: "registered" });
+    const next = new McpOAuthProvider("records", serverUrl, storage, true);
+    expect(await next.clientInformation()).toEqual({ client_id: "registered" });
+    expect(await automatic.tokens()).toEqual(tokens);
+  });
+
   it("shares tokens between provider instances for the same server identity", async () => {
     const storage = new FakeMemento();
     const first = new McpOAuthProvider("notion", serverUrl, storage);

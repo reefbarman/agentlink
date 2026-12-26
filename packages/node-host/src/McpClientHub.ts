@@ -347,6 +347,7 @@ export interface McpHubHost {
   readonly createOAuthProvider?: (
     serverName: string,
     serverUrl: string,
+    oauthForceDcr?: boolean,
   ) => McpHubOAuthProvider | Promise<McpHubOAuthProvider>;
   readonly notify: (
     level: "warning" | "error",
@@ -2000,7 +2001,11 @@ export class McpClientHub {
         oauthProvider = undefined;
       }
       if (!oauthProvider) {
-        oauthProvider = await this.host.createOAuthProvider(cfg.name, cfg.url);
+        oauthProvider = await this.host.createOAuthProvider(
+          cfg.name,
+          cfg.url,
+          cfg.oauthForceDcr,
+        );
         this.guardResourceReadAuthorization(oauthProvider);
         signal.throwIfAborted();
         oauthProvider.onLog = (message) => this.log(message);
@@ -3495,7 +3500,11 @@ export class McpClientHub {
       // surfaces show it instead of a server that was never started.
       this.onStatusChange?.(this.getServerInfos());
       // Register before awaiting startup so disconnect can cancel manual auth too.
-      const provider = await this.host.createOAuthProvider(cfg.name, cfg.url);
+      const provider = await this.host.createOAuthProvider(
+        cfg.name,
+        cfg.url,
+        cfg.oauthForceDcr,
+      );
       this.guardResourceReadAuthorization(provider);
       if (controller.signal.aborted) {
         provider.stop();

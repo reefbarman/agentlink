@@ -285,6 +285,7 @@ describe("Desktop targeted MCP activation through the production hub", () => {
       name: "records",
       type: "http",
       url: `${origin}/admin-mcp`,
+      oauthForceDcr: true,
     };
     const configs = [config];
     const fetch = vi.fn<typeof globalThis.fetch>(
@@ -326,6 +327,7 @@ describe("Desktop targeted MCP activation through the production hub", () => {
       const options = providerOptions;
       if (!options?.fetch)
         throw new Error("Missing composed OAuth provider fetch");
+      expect(options.clientMetadataUrl).toBeUndefined();
       await options.fetch(
         `${origin}/.well-known/oauth-authorization-server/admin-mcp`,
       );
