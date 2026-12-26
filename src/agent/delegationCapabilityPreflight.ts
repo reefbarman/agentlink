@@ -11,6 +11,8 @@
  * stays authoritative; this only rejects work that cannot succeed.
  */
 
+import { parseBackgroundPrRead } from "../approvals/backgroundPrRead.js";
+
 export interface DelegationCapabilities {
   /** The child's execute_command only accepts recognized read-only commands. */
   commandsReadOnly: boolean;
@@ -109,7 +111,11 @@ export function findDelegationCapabilityGaps(
 /** Coordinator-facing rejection text naming each gap and the recovery options. */
 export function describeDelegationCapabilityGaps(
   gaps: readonly DelegationCapabilityGap[],
-  context: { mode: string; toolProfile?: string },
+  context: {
+    mode: string;
+    toolProfile?: string;
+    approvalBlockedPrTargets?: ReadonlySet<string>;
+  },
 ): string {
   const network = gaps.filter((gap) => gap.kind === "network_command");
   const mcp = gaps.filter((gap) => gap.kind !== "network_command");
@@ -120,10 +126,19 @@ export function describeDelegationCapabilityGaps(
     `Background spawn rejected before launch: the message asks for capabilities this agent would not have (${scope}).`,
   ];
   if (network.length) {
+    const targets = context.approvalBlockedPrTargets;
+    const approvalOnly =
+      !mcp.length &&
+      targets?.size &&
+      network.every(({ reference }) => {
+        const read = parseBackgroundPrRead(reference);
+        return read && targets.has(read.target);
+      });
+    const reason = approvalOnly
+      ? "Approve for Me is off in the parent session. These scoped GitHub PR reads require it"
+      : "It can only run read-only commands, so network commands are refused";
     parts.push(
-      `It can only run read-only commands, so network commands are refused: ${network
-        .map((gap) => `\`${gap.reference}\``)
-        .join(", ")}.`,
+      `${reason}: ${network.map((gap) => `\`${gap.reference}\``).join(", ")}.`,
     );
   }
   if (mcp.length) {

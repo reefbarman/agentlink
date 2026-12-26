@@ -13059,10 +13059,11 @@ export class AgentSessionManager {
       projectScope: inheritedScope,
       resolvedMode: route.resolvedMode,
       toolProfile: effectiveToolProfile,
-      scopedGithubPrReads:
+      scopedPrTargets:
+        parent && this.terminalProviderForSession ? targets : undefined,
+      approveForMe:
         targets.size > 0 &&
         !!parent &&
-        !!this.terminalProviderForSession &&
         this.backgroundApprovalMode(parent.id).commandApprovalPolicy ===
           "approve-for-me",
       mcpHub: parentRequestContext?.mcpHub ?? this.toolCtx.mcpHub,
@@ -15731,7 +15732,8 @@ ${instruction}`
     projectScope: SessionProjectScope;
     resolvedMode: string;
     toolProfile: string | undefined;
-    scopedGithubPrReads: boolean;
+    scopedPrTargets?: ReadonlySet<string>;
+    approveForMe: boolean;
     mcpHub: ToolDispatchContext["mcpHub"];
   }): Promise<void> {
     const allModes = isProjectlessSessionScope(args.projectScope)
@@ -15751,7 +15753,7 @@ ${instruction}`
       args.mcpHub?.getServerInfos?.().map((info) => info.name) ?? [];
     const gaps = findDelegationCapabilityGaps(args.message, {
       commandsReadOnly,
-      scopedGithubPrReads: args.scopedGithubPrReads,
+      scopedGithubPrReads: !!args.scopedPrTargets?.size && args.approveForMe,
       mcpServers,
       knownMcpServers,
     });
@@ -15762,6 +15764,9 @@ ${instruction}`
       message: describeDelegationCapabilityGaps(gaps, {
         mode: mode.slug,
         toolProfile: args.toolProfile,
+        approvalBlockedPrTargets: args.approveForMe
+          ? undefined
+          : args.scopedPrTargets,
       }),
     });
   }

@@ -4720,6 +4720,75 @@ describe("AgentSessionManager background agents", () => {
     (mgr as any).releaseWorkspaceMutationLease(leaseHolder);
   });
 
+  it.each([
+    { policy: "manual", named: true },
+    { policy: "manual", named: false },
+    { policy: "approve-for-me", named: true },
+  ] as const)("PR preflight: $policy, named=$named", async (test) => {
+    const { policy, named } = test;
+    const mgr = new AgentSessionManager(
+      config,
+      "/tmp",
+      undefined,
+      false,
+      undefined,
+      undefined,
+      { maxConcurrent: 3 },
+      {
+        host: { config: configHost },
+        terminalProviderForSession: () => ({}) as any,
+      },
+    );
+    mgr.setToolContext({
+      ...toolCtx,
+      getCommandApprovalPolicy: () => policy,
+    });
+    const parent = await mgr.createSession("code");
+    mgr.setCommandApprovalPolicy(parent.id, policy);
+    Object.assign(parent, {
+      humanInputRevision: 1,
+      getPendingHumanInterjections: () => [],
+      getHumanDecisionRecord: () => ({
+        entries: [
+          {
+            kind: "instruction",
+            text: named ? "Review org/repo#1" : "Review the PR",
+          },
+        ],
+      }),
+    });
+    mocks.resolveBackgroundRoute.mockResolvedValueOnce({
+      resolvedMode: "ask",
+      resolvedModel: "claude-sonnet-4-6",
+      resolvedProvider: "anthropic",
+      taskClass: "readonly-research",
+      toolProfile: "readonly-research",
+      routingReason: "test route",
+      fallbackUsed: false,
+    });
+    const spawn = mgr.spawnBackground(
+      {
+        task: "Read PR",
+        message: "Check org/repo#1 using `gh pr view 1 --repo org/repo`.",
+        taskClass: "readonly-research",
+      },
+      parent.id,
+    );
+    if (policy === "approve-for-me") {
+      await expect(spawn).resolves.toMatchObject({
+        sessionId: expect.any(String),
+      });
+      return;
+    }
+    await expect(spawn).rejects.toMatchObject({
+      result: { code: "capability_unavailable" },
+      message: named
+        ? expect.stringContaining("Approve for Me")
+        : expect.not.stringContaining("Approve for Me"),
+    });
+    expect(mgr.getBgSessionInfos()).toHaveLength(0);
+  });
+
   it.each(["readonly-research", "review_code"])(
     "binds %s PR reads to the child, delegation and live human instruction",
     async (taskClass) => {
@@ -4785,19 +4854,7 @@ describe("AgentSessionManager background agents", () => {
       );
       const ctx = createToolRuntime.mock.calls.at(-1)![0];
       expect(ctx.commandExecutionPolicy).toBe("read-only");
-      if (!approved) {
-        mgr.setCommandApprovalPolicy(parent.id, "manual");
-        await expect(
-          mgr.spawnBackground(
-            {
-              task: "Read PR",
-              message: "Check org/repo#1 using `gh pr view 1 --repo org/repo`.",
-              permissionProfile: "review-only",
-            },
-            parent.id,
-          ),
-        ).rejects.toMatchObject({ result: { code: "capability_unavailable" } });
-      }
+
       const child = (mgr as any).sessions.get(sessionId);
       const prompt = child.addUserMessage.mock.calls[0][0];
       if (approved) {
