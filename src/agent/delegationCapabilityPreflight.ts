@@ -11,6 +11,8 @@
  * stays authoritative; this only rejects work that cannot succeed.
  */
 
+import { parseBackgroundPrRead } from "../approvals/backgroundPrRead.js";
+
 export interface DelegationCapabilities {
   /** The child's execute_command only accepts recognized read-only commands. */
   commandsReadOnly: boolean;
@@ -23,11 +25,11 @@ export interface DelegationCapabilities {
 }
 
 export type DelegationCapabilityGap =
-  | { kind: "network_command"; reference: string }
+  | { kind: "network_command"; reference: string; prTarget?: string }
   | { kind: "mcp_bridge"; reference: string }
   | { kind: "mcp_server"; reference: string; server: string };
 
-const MAX_GAPS = 6;
+const MAX_DISPLAYED_GAPS = 6;
 const MAX_REFERENCE_CHARS = 80;
 
 const NETWORK_COMMAND_PATTERN =
@@ -39,6 +41,30 @@ const MCP_BRIDGE_PATTERN = /\b(?:find_mcp_tools|call_mcp_tool)\b/g;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// For refusal guidance only. The network matcher includes trailing prose for
+// unquoted commands; never use these inferred boundaries for execution.
+function mentionedPrTarget(value: string): string | undefined {
+  if (!SCOPED_PR_READ_PATTERN.test(value)) return undefined;
+  // The longest supported form has eight tokens: gh pr view N --repo R --json F.
+  // Bound prefix checks independently of the length of the surrounding prose.
+  let tokens = 0;
+  for (const word of value.matchAll(/\S+/g)) {
+    if (++tokens > 8) break;
+    const end = word.index + word[0].length;
+    const rest = value.slice(end).trimStart();
+    if (rest && !/^[A-Za-z]/.test(rest)) continue;
+    const prefix = value.slice(0, end).replace(/[.,;:!?)]$/, "");
+    const candidate = parseBackgroundPrRead(prefix);
+    if (!candidate) continue;
+    // A second network request or unsupported option is another blocker.
+    if (rest.match(NETWORK_COMMAND_PATTERN) || /\s-|[&|;]/.test(rest)) {
+      return undefined;
+    }
+    return candidate.target;
+  }
+  return undefined;
 }
 
 function trimReference(value: string): string {
@@ -65,22 +91,29 @@ export function findDelegationCapabilityGaps(
   const gaps: DelegationCapabilityGap[] = [];
   const seen = new Set<string>();
   const push = (gap: DelegationCapabilityGap) => {
-    const key = `${gap.kind}:${gap.reference.toLowerCase()}`;
-    if (seen.has(key) || gaps.length >= MAX_GAPS) return;
+    const target = gap.kind === "network_command" ? gap.prTarget : undefined;
+    const key = `${gap.kind}:${target ?? ""}:${gap.reference.toLowerCase()}`;
+    if (seen.has(key)) return;
     seen.add(key);
     gaps.push(gap);
   };
 
   if (capabilities.commandsReadOnly) {
     for (const match of message.matchAll(NETWORK_COMMAND_PATTERN)) {
-      const reference = trimReference(match[0]);
-      if (
-        capabilities.scopedGithubPrReads &&
-        SCOPED_PR_READ_PATTERN.test(reference)
-      ) {
-        continue;
+      const prRead = SCOPED_PR_READ_PATTERN.test(trimReference(match[0]));
+      if (capabilities.scopedGithubPrReads && prRead) continue;
+      // A single unquoted match can contain several PR reads. Check each
+      // target independently when explaining an already rejected request.
+      const mentions = prRead
+        ? match[0].split(/\s(?=gh\s+pr\s+(?:view|diff)\b)/i)
+        : [match[0]];
+      for (const mention of mentions) {
+        push({
+          kind: "network_command",
+          reference: trimReference(mention),
+          prTarget: mentionedPrTarget(mention),
+        });
       }
-      push({ kind: "network_command", reference });
     }
   }
 
@@ -109,10 +142,15 @@ export function findDelegationCapabilityGaps(
 /** Coordinator-facing rejection text naming each gap and the recovery options. */
 export function describeDelegationCapabilityGaps(
   gaps: readonly DelegationCapabilityGap[],
-  context: { mode: string; toolProfile?: string },
+  context: {
+    mode: string;
+    toolProfile?: string;
+    approvalBlockedPrTargets?: ReadonlySet<string>;
+  },
 ): string {
-  const network = gaps.filter((gap) => gap.kind === "network_command");
-  const mcp = gaps.filter((gap) => gap.kind !== "network_command");
+  const displayed = gaps.slice(0, MAX_DISPLAYED_GAPS);
+  const network = displayed.filter((gap) => gap.kind === "network_command");
+  const mcp = displayed.filter((gap) => gap.kind !== "network_command");
   const scope = context.toolProfile
     ? `the ${context.toolProfile} tool profile`
     : `${context.mode} mode`;
@@ -120,10 +158,20 @@ export function describeDelegationCapabilityGaps(
     `Background spawn rejected before launch: the message asks for capabilities this agent would not have (${scope}).`,
   ];
   if (network.length) {
+    const targets = context.approvalBlockedPrTargets;
+    const approvalOnly =
+      targets?.size &&
+      gaps.every(
+        (gap) =>
+          gap.kind === "network_command" &&
+          gap.prTarget &&
+          targets.has(gap.prTarget),
+      );
+    const reason = approvalOnly
+      ? "Approve for Me is off in the parent session. These scoped GitHub PR reads require it"
+      : "It can only run read-only commands, so network commands are refused";
     parts.push(
-      `It can only run read-only commands, so network commands are refused: ${network
-        .map((gap) => `\`${gap.reference}\``)
-        .join(", ")}.`,
+      `${reason}: ${network.map((gap) => `\`${gap.reference}\``).join(", ")}.`,
     );
   }
   if (mcp.length) {

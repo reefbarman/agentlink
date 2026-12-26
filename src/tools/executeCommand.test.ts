@@ -8128,6 +8128,26 @@ describe("handleExecuteCommand", () => {
       expect(executeCommand).not.toHaveBeenCalled();
     });
 
+    it("offers corrections only for live scoped PR reads", async () => {
+      const command =
+        "gh pr view 42 -R org/repo --json statusCheckRollup,reviews";
+      const invalid = await run(command, allowed);
+      expect(invalid.payload.recovery).toContain("statusCheckRollup");
+      expect(invalid.payload.coordinator_evidence_needed).toBeUndefined();
+      const extra = await run("gh pr diff 42 -R org/repo", allowed, {
+        timeout: 10,
+      });
+      expect(extra.payload.recovery).toContain(
+        "unsupported parameters: timeout",
+      );
+      const revoked = await run(command);
+      expect(revoked.payload.coordinator_evidence_needed).toBe(true);
+      for (const result of [invalid, extra, revoked]) {
+        expect(result.payload.process_launched).toBe(false);
+        expect(result.enqueueCommandApproval).not.toHaveBeenCalled();
+      }
+    });
+
     it("keeps out-of-scope reads, execution overrides, and unrelated commands behind the static gate", async () => {
       const command = "gh pr view 42 -R org/repo";
       for (const request of [

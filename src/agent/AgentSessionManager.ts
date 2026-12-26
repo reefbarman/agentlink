@@ -102,7 +102,10 @@ import {
   createCommandReviewTurnCircuit,
   createRetainedCommandReviewDenials,
 } from "../approvals/commandApprovalReview.js";
-import { backgroundPrTargets } from "../approvals/backgroundPrRead.js";
+import {
+  backgroundPrTargets,
+  backgroundPrViewFields,
+} from "../approvals/backgroundPrRead.js";
 import { isCommandEligibleForReadOnlyExecution } from "../approvals/commandTierClassifier.js";
 import {
   createGuardianDenialCircuit,
@@ -11226,14 +11229,18 @@ export class AgentSessionManager {
   // Background agents
   // ---------------------------------------------------------------------------
 
+  private backgroundApprovalMode(parentSessionId: string): SessionApprovalMode {
+    return this.getSessionApprovalMode(
+      parentSessionId,
+      this.toolCtx?.getCommandApprovalPolicy?.(parentSessionId) ?? "safe",
+    );
+  }
+
   private inheritBackgroundApprovalMode(
     parentSessionId: string,
     childSessionId: string,
   ): void {
-    const parentMode = this.getSessionApprovalMode(
-      parentSessionId,
-      this.toolCtx?.getCommandApprovalPolicy?.(parentSessionId) ?? "safe",
-    );
+    const parentMode = this.backgroundApprovalMode(parentSessionId);
     this.sessionApprovalModes.set(
       childSessionId,
       Object.freeze({ ...parentMode }),
@@ -13052,7 +13059,13 @@ export class AgentSessionManager {
       projectScope: inheritedScope,
       resolvedMode: route.resolvedMode,
       toolProfile: effectiveToolProfile,
-      scopedGithubPrReads: targets.size > 0,
+      scopedPrTargets:
+        parent && this.terminalProviderForSession ? targets : undefined,
+      approveForMe:
+        targets.size > 0 &&
+        !!parent &&
+        this.backgroundApprovalMode(parent.id).commandApprovalPolicy ===
+          "approve-for-me",
       mcpHub: parentRequestContext?.mcpHub ?? this.toolCtx.mcpHub,
     });
 
@@ -13224,10 +13237,17 @@ export class AgentSessionManager {
       preparedTurn,
     );
 
+    const liveTargets = [...targets].filter((target) =>
+      bgCtx?.backgroundPrReadParent?.(session.id, target),
+    );
     const childMessage =
-      backgroundPrReadParent &&
-      this.getCommandApprovalPolicy(session.id) === "approve-for-me"
-        ? `${executionMessage}\n\nScoped GitHub reads: for ${[...targets].join(", ")} only, execute_command can request normal native approval for gh pr view N --repo OWNER/REPO [--json FIELDS] or gh pr diff N --repo OWNER/REPO. Pass only command and output filters.`
+      liveTargets.length &&
+      bgCtx?.terminalProvider &&
+      (bgCtx.commandExecutionPolicy ??
+        (bgCtx.mode === "ask" ? "read-only" : undefined)) === "read-only" &&
+      (bgCtx.getCommandApprovalMode?.(session.id)?.commandApprovalPolicy ??
+        bgCtx.getCommandApprovalPolicy?.(session.id)) === "approve-for-me"
+        ? `${executionMessage}\n\nScoped GitHub reads: for ${liveTargets.join(", ")} only, execute_command can request normal native approval for gh pr view N --repo OWNER/REPO [--json FIELDS] or gh pr diff N --repo OWNER/REPO. Pass only command and output filters (no timeout or cwd). FIELDS must be a comma-separated subset without duplicates or spaces: ${backgroundPrViewFields}. Ask the coordinator for other fields such as reviews; one unsupported field blocks the entire command.`
         : executionMessage;
     if (request.images?.length) {
       session.addUserMessage(childMessage, { images: request.images });
@@ -15712,7 +15732,8 @@ ${instruction}`
     projectScope: SessionProjectScope;
     resolvedMode: string;
     toolProfile: string | undefined;
-    scopedGithubPrReads: boolean;
+    scopedPrTargets?: ReadonlySet<string>;
+    approveForMe: boolean;
     mcpHub: ToolDispatchContext["mcpHub"];
   }): Promise<void> {
     const allModes = isProjectlessSessionScope(args.projectScope)
@@ -15732,7 +15753,7 @@ ${instruction}`
       args.mcpHub?.getServerInfos?.().map((info) => info.name) ?? [];
     const gaps = findDelegationCapabilityGaps(args.message, {
       commandsReadOnly,
-      scopedGithubPrReads: args.scopedGithubPrReads,
+      scopedGithubPrReads: !!args.scopedPrTargets?.size && args.approveForMe,
       mcpServers,
       knownMcpServers,
     });
@@ -15743,6 +15764,9 @@ ${instruction}`
       message: describeDelegationCapabilityGaps(gaps, {
         mode: mode.slug,
         toolProfile: args.toolProfile,
+        approvalBlockedPrTargets: args.approveForMe
+          ? undefined
+          : args.scopedPrTargets,
       }),
     });
   }
