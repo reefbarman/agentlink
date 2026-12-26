@@ -278,8 +278,11 @@ async function flushRefresh(): Promise<void> {
 }
 
 describe("McpClientHub protocol correctness", () => {
-  it("passes forced DCR to the VS Code HTTP OAuth provider", async () => {
+  it("passes forced DCR through VS Code connect and reauthentication", async () => {
     const hub = new McpClientHub(new FakeMemento());
+    const reauth = vi
+      .spyOn(McpOAuthProvider.prototype, "forceReauth")
+      .mockResolvedValue(undefined);
     try {
       await hub.connect([
         {
@@ -292,7 +295,15 @@ describe("McpClientHub protocol correctness", () => {
       const provider = mocks.httpTransportOptions?.authProvider;
       expect(provider).toBeInstanceOf(McpOAuthProvider);
       expect(provider?.clientMetadataUrl).toBeUndefined();
+
+      await hub.reauthenticateServer("records");
+      expect(reauth).toHaveBeenCalledOnce();
+      expect(reauth.mock.contexts[0]).toHaveProperty(
+        "clientMetadataUrl",
+        undefined,
+      );
     } finally {
+      reauth.mockRestore();
       await hub.disconnectAll();
     }
   });
