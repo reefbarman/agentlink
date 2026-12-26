@@ -117,6 +117,7 @@ describe("describeDelegationCapabilityGaps", () => {
   it.each([
     `Run \`${longRead}\`.`,
     "Run gh pr view 1 --repo org/repo and summarise it",
+    "Run gh pr view 1 --repo org/repo and gh pr diff 1 --repo org/repo",
     "Run gh pr view 1 --repo org/repo.",
     "Run gh pr diff https://github.com/org/repo/pull/1, then report back.",
   ])("recognizes an approval-only refusal in %s", (message) => {
@@ -130,8 +131,21 @@ describe("describeDelegationCapabilityGaps", () => {
       "Run gh pr view 2 --repo org/repo and summarise it",
       "Run gh pr view 1 --repo org/repo --json reviews.",
       "Run gh pr view 1 --repo org/repo and git fetch origin",
+      "Run gh pr view 1 --repo org/repo and gh pr diff 2 --repo org/repo",
     ]) {
       expect(describeReads(message)).not.toContain("Approve for Me");
+    }
+  });
+
+  it("checks blockers beyond the six displayed examples", () => {
+    const reads = ["title", "number", "url", "state", "body", "files"]
+      .map((field) => `gh pr view 1 --repo org/repo --json ${field}`)
+      .join("\n");
+    expect(describeReads(reads)).toContain("Approve for Me");
+    for (const extra of ["git fetch origin", "call_mcp_tool"]) {
+      const text = describeReads(`${reads}\n${extra}`);
+      expect(text).not.toContain("Approve for Me");
+      expect(text.match(/`gh pr view/g)).toHaveLength(6);
     }
   });
 

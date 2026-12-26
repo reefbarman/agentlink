@@ -29,7 +29,7 @@ export type DelegationCapabilityGap =
   | { kind: "mcp_bridge"; reference: string }
   | { kind: "mcp_server"; reference: string; server: string };
 
-const MAX_GAPS = 6;
+const MAX_DISPLAYED_GAPS = 6;
 const MAX_REFERENCE_CHARS = 80;
 
 const NETWORK_COMMAND_PATTERN =
@@ -93,22 +93,27 @@ export function findDelegationCapabilityGaps(
   const push = (gap: DelegationCapabilityGap) => {
     const target = gap.kind === "network_command" ? gap.prTarget : undefined;
     const key = `${gap.kind}:${target ?? ""}:${gap.reference.toLowerCase()}`;
-    if (seen.has(key) || gaps.length >= MAX_GAPS) return;
+    if (seen.has(key)) return;
     seen.add(key);
     gaps.push(gap);
   };
 
   if (capabilities.commandsReadOnly) {
     for (const match of message.matchAll(NETWORK_COMMAND_PATTERN)) {
-      const reference = trimReference(match[0]);
-      if (
-        capabilities.scopedGithubPrReads &&
-        SCOPED_PR_READ_PATTERN.test(reference)
-      ) {
-        continue;
+      const prRead = SCOPED_PR_READ_PATTERN.test(trimReference(match[0]));
+      if (capabilities.scopedGithubPrReads && prRead) continue;
+      // A single unquoted match can contain several PR reads. Check each
+      // target independently when explaining an already rejected request.
+      const mentions = prRead
+        ? match[0].split(/\s(?=gh\s+pr\s+(?:view|diff)\b)/i)
+        : [match[0]];
+      for (const mention of mentions) {
+        push({
+          kind: "network_command",
+          reference: trimReference(mention),
+          prTarget: mentionedPrTarget(mention),
+        });
       }
-      const prTarget = mentionedPrTarget(match[0]);
-      push({ kind: "network_command", reference, prTarget });
     }
   }
 
@@ -143,8 +148,9 @@ export function describeDelegationCapabilityGaps(
     approvalBlockedPrTargets?: ReadonlySet<string>;
   },
 ): string {
-  const network = gaps.filter((gap) => gap.kind === "network_command");
-  const mcp = gaps.filter((gap) => gap.kind !== "network_command");
+  const displayed = gaps.slice(0, MAX_DISPLAYED_GAPS);
+  const network = displayed.filter((gap) => gap.kind === "network_command");
+  const mcp = displayed.filter((gap) => gap.kind !== "network_command");
   const scope = context.toolProfile
     ? `the ${context.toolProfile} tool profile`
     : `${context.mode} mode`;
@@ -154,9 +160,13 @@ export function describeDelegationCapabilityGaps(
   if (network.length) {
     const targets = context.approvalBlockedPrTargets;
     const approvalOnly =
-      !mcp.length &&
       targets?.size &&
-      network.every(({ prTarget }) => prTarget && targets.has(prTarget));
+      gaps.every(
+        (gap) =>
+          gap.kind === "network_command" &&
+          gap.prTarget &&
+          targets.has(gap.prTarget),
+      );
     const reason = approvalOnly
       ? "Approve for Me is off in the parent session. These scoped GitHub PR reads require it"
       : "It can only run read-only commands, so network commands are refused";
