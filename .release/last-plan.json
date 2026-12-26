@@ -1,28 +1,28 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
-  "createdAt": "2026-12-24T11:44:22.089Z",
+  "sourceSha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
+  "createdAt": "2026-12-26T08:08:30.159Z",
   "units": {
     "vscode": {
-      "published": "1.140.1",
-      "baselineRef": "v1.140.1",
-      "reserved": "1.140.1",
-      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
+      "published": "1.140.2",
+      "baselineRef": "v1.140.2",
+      "reserved": "1.140.2",
+      "commits": ["bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.140.2",
-      "effectiveBump": "patch",
+      "version": "1.141.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.140.2",
+      "tag": "v1.141.0",
       "notes": [
         {
-          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
-          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
+          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
+          "subject": "feat(assistant): build bug and performance findings without asking",
           "breaking": false
         }
       ],
@@ -31,66 +31,50 @@
     "desktop": {
       "published": "0.138.1",
       "baselineRef": "desktop-v0.138.1",
-      "reserved": "0.138.1",
-      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
+      "reserved": "0.138.2",
+      "commits": [
+        "f4686f073e24e7ce7c7944c7f91756478ed91052",
+        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.138.2",
-      "effectiveBump": "patch",
+      "version": "0.139.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.138.2",
+      "tag": "desktop-v0.139.0",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
           "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
+          "breaking": false
+        },
+        {
+          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
+          "subject": "feat(assistant): build bug and performance findings without asking",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.93.4",
-      "baselineRef": "cli-v0.93.4",
-      "reserved": "0.93.4",
-      "commits": [
-        "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
-        "630cd63bac51184e9dade94240c6269709d529f1"
-      ],
-      "changes": [".release/changes/cli-mcp-sign-in-crash.md"],
+      "published": "0.93.5",
+      "baselineRef": "cli-v0.93.5",
+      "reserved": "0.93.5",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.93.5",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.93.5",
-      "notes": [
-        {
-          "sha": "d4ec4d12c70e80681251f8f4bef15ad02ec88253",
-          "subject": "ci: stop random failures from slow runners, busy ports and missing machines",
-          "breaking": false
-        },
-        {
-          "sha": "630cd63bac51184e9dade94240c6269709d529f1",
-          "subject": "fix(cli): keep running when an MCP sign-in ends while the browser opens",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/cli-mcp-sign-in-crash.md",
-          "breaking": false,
-          "note": "- Cancelling an MCP server sign-in while the browser is still opening no longer crashes the CLI. The same crash could happen when the sign-in timed out or the CLI shut down at that moment. The sign-in now fails with its normal error straight away."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
       "published": "0.74.3",
@@ -107,33 +91,41 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.112.2",
-      "baselineRef": "assistant-v0.112.2",
-      "reserved": "0.112.2",
-      "commits": ["f4686f073e24e7ce7c7944c7f91756478ed91052"],
-      "changes": [".release/changes/feedback-open-pr-limit.md"],
+      "published": "0.112.3",
+      "baselineRef": "assistant-v0.112.3",
+      "reserved": "0.112.3",
+      "commits": [
+        "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
+        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
+      ],
+      "changes": [".release/changes/factory-builds-bugs.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.112.3",
-      "effectiveBump": "patch",
+      "version": "0.113.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.112.3",
+      "tag": "assistant-v0.113.0",
       "notes": [
         {
-          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
-          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
+          "sha": "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
+          "subject": "refactor: isolate Assistant interrupted-session recovery (#57)",
+          "breaking": false
+        },
+        {
+          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
+          "subject": "feat(assistant): build bug and performance findings without asking",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-open-pr-limit.md",
+          "file": ".release/changes/factory-builds-bugs.md",
           "breaking": false,
-          "note": "- Automatic feedback triage no longer stops while three of its pull requests are open, so it keeps working through reports you have not merged yet. It still runs one task at a time and starts at most five a day. The limits for code review findings are unchanged."
+          "note": "- **Build code review findings automatically** now covers bugs and performance problems, not only tests and small refactors. A bug has to be reproduced with a failing test first, and a performance gain has to be measured. Up to five findings start a day, one at a time, and open pull requests no longer hold up the next one. Before, bugs and performance findings waited for you, and only one finding started a day. Feature ideas still wait for you, and merging stays yours."
         }
       ]
     }

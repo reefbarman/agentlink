@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.141.0
+
+- feat(assistant): build bug and performance findings without asking
+
 ## 1.140.2
 
 - fix(assistant): keep triaging feedback while its pull requests are open
