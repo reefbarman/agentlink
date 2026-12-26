@@ -2526,7 +2526,6 @@ export async function startAssistantService(
             tasks: taskStore,
             runner: tasks.runner,
             repositories: repositorySettings,
-            inbox,
             audit: taskAudit,
             paused: workPaused,
             log,

@@ -66,7 +66,7 @@ import {
  *   comments may start an automatic follow-up (`null` turns them off),
  *   whether the Assistant comments there with how each one ended, and
  *   whether forwarded feedback is triaged and fixed, and code review
- *   findings for tests and small refactors are built, without asking (both
+ *   findings that fit a small change are built, without asking (both
  *   only for the improvement backlog's repository)
  *
  * Unsafe methods have already passed the server's Host, Origin and

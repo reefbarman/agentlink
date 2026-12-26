@@ -51,6 +51,37 @@ it("allows source code only for a refactor", () => {
     expect(findingScopeProblem("refactor", files(path))).toContain(path);
 });
 
+it.each(["bug", "performance"] as const)(
+  "allows source code and what a %s fix documents",
+  (finding) => {
+    expect(
+      findingScopeProblem(
+        finding,
+        files(
+          "src/a.ts",
+          "src/a.test.ts",
+          "apps/server/README.md",
+          "resources/builtin-skills/documentation/references/capabilities.md",
+          ".release/changes/x.md",
+        ),
+      ),
+    ).toBeUndefined();
+    for (const path of [
+      "package.json",
+      "package-lock.json",
+      "apps/server/vitest.config.ts",
+      ".github/workflows/ci.yml",
+      // These instruct the agents that work on the repository.
+      "AGENTS.md",
+      ".agents/skills/x/SKILL.md",
+      "resources/builtin-skills/documentation/SKILL.md",
+    ])
+      expect(findingScopeProblem(finding, files("src/a.ts", path))).toContain(
+        path,
+      );
+  },
+);
+
 it("refuses binary files and anything that is not small", () => {
   const path = "src/a.test.ts";
   expect(findingScopeProblem("test", [{ path }])).toContain(path);

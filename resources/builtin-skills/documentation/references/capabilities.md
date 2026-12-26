@@ -80,10 +80,10 @@ Automatic feedback triage is also off by default. With validation commands and a
 
 Building code review findings is a separate setting, also off by default. Choose a **Code review job** in the improvement backlog (below), then edit `reefbarman/agentlink` in **GitHub** and select **Build code review findings automatically**. It needs validation commands and a publishing account:
 
-- Only findings that ask for tests or a small refactor are built. Feature ideas, bugs and performance findings wait for your decision.
-- The task checks the finding against the current code first. If it does not hold, the reason goes to the backlog and Inbox.
-- A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change stays small: at most 10 files and 500 lines, only test files for a test finding, and only source code for a refactor. Anything larger waits in Inbox for you to publish or drop.
-- It starts at most one task in 24 hours, and none while one result is open or needs you. These limits are separate from feedback triage, and feedback goes first.
+- Findings about missing tests, refactors, bugs and performance are built. Feature ideas wait for your decision.
+- The task checks the finding against the current code first: a bug has to be reproduced with a failing test, and a performance gain has to be measured. If it does not hold, the reason goes to the backlog and Inbox.
+- A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change stays small: at most 10 files and 500 lines, only test files for a test finding, only source code for a refactor, and source code, release notes and user documentation for a bug or performance fix. Anything larger waits in Inbox for you to publish or drop.
+- It runs one task at a time and starts at most five in 24 hours, however many pull requests are open. These limits are separate from feedback triage, and feedback goes first.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:

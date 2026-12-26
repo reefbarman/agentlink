@@ -293,9 +293,8 @@ function JobSources({
               'AGENTLINK_FINDING: {"type":"test","title":"...","detail":"...","files":["src/..."]}'
             }
           </code>
-          . The type is test, refactor, bug or performance. Findings for tests
-          and small refactors are built without asking only if you allow it for
-          the repository in GitHub.
+          . The type is test, refactor, bug or performance. They are built
+          without asking only if you allow it for the repository in GitHub.
         </small>
       </label>
       <div>

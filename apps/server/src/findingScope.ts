@@ -5,7 +5,12 @@
  */
 
 /** The types that may be built without asking, with that permission. */
-export const BUILDABLE_FINDINGS = ["test", "refactor"] as const;
+export const BUILDABLE_FINDINGS = [
+  "test",
+  "refactor",
+  "bug",
+  "performance",
+] as const;
 export type BuildableFinding = (typeof BUILDABLE_FINDINGS)[number];
 export function isBuildableFinding(type: unknown): type is BuildableFinding {
   return BUILDABLE_FINDINGS.some((buildable) => buildable === type);
@@ -24,6 +29,12 @@ export interface ChangedFile {
 const CODE = /\.(?:[cm]?[jt]sx?|css)$/u;
 /** Settings for checks and builds, whatever they are written in. */
 const CONFIG = /\.config\.[cm]?[jt]s$/u;
+/**
+ * What a fix has to update besides code. Not all Markdown: AGENTS.md and
+ * skills instruct the agents that work here.
+ */
+const FIX_NOTES =
+  /^(?:\.release\/changes\/[^/]+|(?:.+\/)?README|resources\/builtin-skills\/documentation\/references\/[^/]+)\.md$/u;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?(?:\.snap)?$/u;
 const TEST_FOLDER =
   /(?:^|\/)(?:tests?|testing|testSupport|__tests__|__mocks__|__fixtures__|__snapshots__)\//u;
@@ -35,19 +46,33 @@ function isTestPath(path: string): boolean {
   );
 }
 
+/** Which files each type may change, and how to say that it did not. */
+const ALLOWED: Record<
+  BuildableFinding,
+  { readonly fits: (path: string) => boolean; readonly what: string }
+> = {
+  test: { fits: isTestPath, what: "a test file" },
+  refactor: { fits: (path) => CODE.test(path), what: "source code" },
+  bug: { fits: isFixPath, what: "source code or documentation" },
+  performance: { fits: isFixPath, what: "source code or documentation" },
+};
+
+function isFixPath(path: string): boolean {
+  return CODE.test(path) || FIX_NOTES.test(path);
+}
+
 /** Why the owner has to publish this change, or undefined when it fits. */
 export function findingScopeProblem(
   finding: BuildableFinding,
   files: readonly ChangedFile[],
 ): string | undefined {
+  const { fits, what } = ALLOWED[finding];
   const outside = files.find(
     ({ path, lines }) =>
-      lines === undefined ||
-      CONFIG.test(path) ||
-      (finding === "test" ? !isTestPath(path) : !CODE.test(path)),
+      lines === undefined || CONFIG.test(path) || !fits(path),
   );
   if (outside) {
-    return `It changes ${outside.path}, which is not ${finding === "test" ? "a test file" : "source code"}.`;
+    return `It changes ${outside.path}, which is not ${what}.`;
   }
   const lines = files.reduce((sum, file) => sum + (file.lines ?? 0), 0);
   return files.length > MAX_FINDING_CHANGED_FILES ||
