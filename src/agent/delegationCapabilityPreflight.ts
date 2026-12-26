@@ -25,7 +25,7 @@ export interface DelegationCapabilities {
 }
 
 export type DelegationCapabilityGap =
-  | { kind: "network_command"; reference: string }
+  | { kind: "network_command"; reference: string; prTarget?: string }
   | { kind: "mcp_bridge"; reference: string }
   | { kind: "mcp_server"; reference: string; server: string };
 
@@ -41,6 +41,30 @@ const MCP_BRIDGE_PATTERN = /\b(?:find_mcp_tools|call_mcp_tool)\b/g;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// For refusal guidance only. The network matcher includes trailing prose for
+// unquoted commands; never use these inferred boundaries for execution.
+function mentionedPrTarget(value: string): string | undefined {
+  if (!SCOPED_PR_READ_PATTERN.test(value)) return undefined;
+  // The longest supported form has eight tokens: gh pr view N --repo R --json F.
+  // Bound prefix checks independently of the length of the surrounding prose.
+  let tokens = 0;
+  for (const word of value.matchAll(/\S+/g)) {
+    if (++tokens > 8) break;
+    const end = word.index + word[0].length;
+    const rest = value.slice(end).trimStart();
+    if (rest && !/^[A-Za-z]/.test(rest)) continue;
+    const prefix = value.slice(0, end).replace(/[.,;:!?)]$/, "");
+    const candidate = parseBackgroundPrRead(prefix);
+    if (!candidate) continue;
+    // A second network request or unsupported option is another blocker.
+    if (rest.match(NETWORK_COMMAND_PATTERN) || /\s-|[&|;]/.test(rest)) {
+      return undefined;
+    }
+    return candidate.target;
+  }
+  return undefined;
 }
 
 function trimReference(value: string): string {
@@ -67,7 +91,8 @@ export function findDelegationCapabilityGaps(
   const gaps: DelegationCapabilityGap[] = [];
   const seen = new Set<string>();
   const push = (gap: DelegationCapabilityGap) => {
-    const key = `${gap.kind}:${gap.reference.toLowerCase()}`;
+    const target = gap.kind === "network_command" ? gap.prTarget : undefined;
+    const key = `${gap.kind}:${target ?? ""}:${gap.reference.toLowerCase()}`;
     if (seen.has(key) || gaps.length >= MAX_GAPS) return;
     seen.add(key);
     gaps.push(gap);
@@ -82,7 +107,8 @@ export function findDelegationCapabilityGaps(
       ) {
         continue;
       }
-      push({ kind: "network_command", reference });
+      const prTarget = mentionedPrTarget(match[0]);
+      push({ kind: "network_command", reference, prTarget });
     }
   }
 
@@ -130,10 +156,7 @@ export function describeDelegationCapabilityGaps(
     const approvalOnly =
       !mcp.length &&
       targets?.size &&
-      network.every(({ reference }) => {
-        const read = parseBackgroundPrRead(reference);
-        return read && targets.has(read.target);
-      });
+      network.every(({ prTarget }) => prTarget && targets.has(prTarget));
     const reason = approvalOnly
       ? "Approve for Me is off in the parent session. These scoped GitHub PR reads require it"
       : "It can only run read-only commands, so network commands are refused";

@@ -106,6 +106,35 @@ describe("findDelegationCapabilityGaps", () => {
 });
 
 describe("describeDelegationCapabilityGaps", () => {
+  const longRead =
+    "gh pr view 1 --repo org/repo --json number,title,baseRefName,headRefName,statusCheckRollup";
+  const describeReads = (message: string) =>
+    describeDelegationCapabilityGaps(
+      findDelegationCapabilityGaps(message, readOnlyNoMcp),
+      { mode: "ask", approvalBlockedPrTargets: new Set(["org/repo#1"]) },
+    );
+
+  it.each([
+    `Run \`${longRead}\`.`,
+    "Run gh pr view 1 --repo org/repo and summarise it",
+    "Run gh pr view 1 --repo org/repo.",
+    "Run gh pr diff https://github.com/org/repo/pull/1, then report back.",
+  ])("recognizes an approval-only refusal in %s", (message) => {
+    expect(describeReads(message)).toContain("Approve for Me");
+  });
+
+  it("keeps display references short without hiding other blockers", () => {
+    expect(describeReads(longRead)).toContain(`${longRead.slice(0, 79)}…`);
+    for (const message of [
+      `\`${longRead}\` and \`${longRead},reviews\``,
+      "Run gh pr view 2 --repo org/repo and summarise it",
+      "Run gh pr view 1 --repo org/repo --json reviews.",
+      "Run gh pr view 1 --repo org/repo and git fetch origin",
+    ]) {
+      expect(describeReads(message)).not.toContain("Approve for Me");
+    }
+  });
+
   it("names each gap and the recovery options", () => {
     const text = describeDelegationCapabilityGaps(
       [
