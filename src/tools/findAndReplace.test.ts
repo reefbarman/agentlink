@@ -689,8 +689,16 @@ describe("handleFindAndReplace", () => {
     );
   });
 
-  it("forwards save_without_formatting to the multi-file edit-review boundary", async () => {
-    const filePath = path.join(workspaceDir, "src", "exact.ts");
+  it.each([
+    { outside: false, flag: true, expected: true },
+    { outside: true, flag: undefined, expected: true },
+    { outside: true, flag: false, expected: false },
+  ])("selects the save policy for %o", async ({ outside, flag, expected }) => {
+    const filePath = path.join(
+      outside ? tempDir : workspaceDir,
+      "src",
+      "exact.ts",
+    );
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, "keep old", "utf-8");
     mockWorkspace.openTextDocument.mockResolvedValue(
@@ -703,10 +711,10 @@ describe("handleFindAndReplace", () => {
     const { handleFindAndReplace } = await import("./findAndReplace.js");
     await handleFindAndReplace(
       {
-        path: "src/exact.ts",
+        path: outside ? filePath : "src/exact.ts",
         find: "old",
         replace: "new",
-        save_without_formatting: true,
+        save_without_formatting: flag,
       },
       { isPathTrusted: vi.fn(() => true) } as never,
       {} as never,
@@ -718,7 +726,7 @@ describe("handleFindAndReplace", () => {
 
     expect(provider.reviewAndApply).toHaveBeenCalledWith(
       expect.objectContaining({
-        saveWithoutFormatting: true,
+        saveWithoutFormatting: expected,
         files: [expect.objectContaining({ absolutePath: filePath })],
       }),
     );

@@ -106,9 +106,11 @@ export async function handleFindAndReplace(
     // Resolve target files
     let fileUris: vscode.Uri[];
     let ignoredSkipped = 0;
+    let saveWithoutFormatting = params.save_without_formatting;
 
     if (params.path) {
       const { absolutePath, inWorkspace } = resolveAndValidatePath(params.path);
+      if (!inWorkspace) saveWithoutFormatting ??= true;
 
       // Outside-workspace read gate. The later write review is independent and
       // proposal-bound; read approval never authorizes the mutation.
@@ -332,7 +334,7 @@ export async function handleFindAndReplace(
         approvalPanel,
         onApprovalRequest,
         prepareOneShotAuthorization: providers.prepareOneShotAuthorization,
-        saveWithoutFormatting: params.save_without_formatting,
+        saveWithoutFormatting,
       },
     );
     return ignoredSkipped > 0
