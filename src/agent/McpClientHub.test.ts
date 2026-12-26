@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MCP_SESSION_CONTEXT_EXTENSION } from "@agentlink/node-host";
 import { McpClientHub } from "./McpClientHub.js";
+import { McpOAuthProvider } from "./McpOAuthProvider.js";
 import type { McpServerConfig } from "./mcpConfig.js";
 import { PassThrough } from "node:stream";
 import { createHash } from "crypto";
@@ -36,6 +37,7 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   httpTransportOptions: undefined as
     | {
+        authProvider?: McpOAuthProvider;
         fetch?: typeof globalThis.fetch;
         requestInit?: RequestInit;
       }
@@ -276,6 +278,25 @@ async function flushRefresh(): Promise<void> {
 }
 
 describe("McpClientHub protocol correctness", () => {
+  it("passes forced DCR to the VS Code HTTP OAuth provider", async () => {
+    const hub = new McpClientHub(new FakeMemento());
+    try {
+      await hub.connect([
+        {
+          name: "records",
+          type: "http",
+          url: "https://example.test/mcp",
+          oauthForceDcr: true,
+        },
+      ]);
+      const provider = mocks.httpTransportOptions?.authProvider;
+      expect(provider).toBeInstanceOf(McpOAuthProvider);
+      expect(provider?.clientMetadataUrl).toBeUndefined();
+    } finally {
+      await hub.disconnectAll();
+    }
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.clientInfo = undefined;
