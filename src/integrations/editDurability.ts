@@ -416,7 +416,10 @@ async function commitAndVerifyEditUnrecorded(
   }
 
   const editorContent = request.document.getText();
-  const disk = await observeDisk(request.absolutePath);
+  const disk = await observeDisk(
+    request.absolutePath,
+    request.document.encoding,
+  );
   const verified = await verifyCommittedEdit(
     request,
     policy,
@@ -536,8 +539,14 @@ async function verifyCommittedEdit(
     };
   }
 
-  const approvedProposalFile = classification.formatOnSaveReport
-    ?.format_on_save_exceeds_proposal
+  // Recovery shouldn't depend on the 10x warning or a timed-out review diff.
+  const saved = classification.formatOnSaveReport?.format_on_save_changed_lines;
+  const reviewed = classification.formatOnSaveReport?.reviewed_changed_lines;
+  const keepProposal =
+    saved &&
+    (!reviewed ||
+      saved.added + saved.removed > reviewed.added + reviewed.removed);
+  const approvedProposalFile = keepProposal
     ? await saveApprovedProposal(request.absolutePath, request.approvedContent)
     : undefined;
   return {
@@ -1066,12 +1075,18 @@ export function documentChangedSince(
   );
 }
 
-async function observeDisk(absolutePath: string): Promise<EditDiskObservation> {
+async function observeDisk(
+  absolutePath: string,
+  encoding?: string,
+): Promise<EditDiskObservation> {
   try {
     const bytes = await fs.readFile(absolutePath);
     return {
       status: "readable",
-      content: bytes.toString("utf-8"),
+      content:
+        encoding && encoding !== "utf8" && encoding !== "utf8bom"
+          ? await vscode.workspace.decode(bytes, { encoding })
+          : bytes.toString("utf-8"),
       contentHash: createHash("sha256").update(bytes).digest("hex"),
     };
   } catch (error) {

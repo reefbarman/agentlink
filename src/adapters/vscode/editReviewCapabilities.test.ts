@@ -141,7 +141,16 @@ vi.mock("vscode", () => {
     TextEditorRevealType: { InCenterIfOutsideViewport: "center" },
     ViewColumn: { One: 1 },
     Uri: { file: (fsPath: string) => ({ fsPath }) },
-    workspace: { openTextDocument, getConfiguration, applyEdit, textDocuments },
+    workspace: {
+      openTextDocument,
+      getConfiguration,
+      applyEdit,
+      textDocuments,
+      decode: async (bytes: Buffer, { encoding }: { encoding: string }) => {
+        expect(encoding).toBe("windows1252");
+        return bytes.toString("latin1");
+      },
+    },
     window: {
       showTextDocument,
       get activeTextEditor() {
@@ -1630,7 +1639,11 @@ describe("createVscodeEditReviewProvider", () => {
     }
   });
 
-  it("keeps the editor save path for exact edits to non-UTF-8 files", async () => {
+  const exactCases = [
+    { saveWithoutFormatting: true },
+    { outsideWorkspace: true },
+  ];
+  it.each(exactCases)("saves non-UTF-8 exactly: %o", async (options) => {
     const { filePath, cleanup } = makeAutoTempFile("old");
     let content = "old";
     let dirty = false;
@@ -1645,7 +1658,7 @@ describe("createVscodeEditReviewProvider", () => {
       save: vi.fn(async () => true),
     };
     applyEdit.mockImplementationOnce(async () => {
-      content = "new";
+      content = "café";
       dirty = true;
       return true;
     });
@@ -1657,15 +1670,18 @@ describe("createVscodeEditReviewProvider", () => {
     });
     executeCommand.mockImplementation(async (command: string) => {
       expect(command).toBe("workbench.action.files.saveWithoutFormatting");
-      fs.writeFileSync(filePath, content, "utf-8");
+      fs.writeFileSync(filePath, content, "latin1");
       dirty = false;
     });
 
     try {
       const result = await createVscodeEditReviewProvider().reviewAndApply(
-        autoParams(filePath, { saveWithoutFormatting: true }),
+        autoParams(filePath, { ...options, content: "café" }),
       );
-      expect(result).toMatchObject({ status: "accepted", finalContent: "new" });
+      expect(result).toMatchObject({
+        status: "accepted",
+        finalContent: "café",
+      });
       expect(applyEdit).toHaveBeenCalledOnce();
       expect(executeCommand).toHaveBeenCalledWith(
         "workbench.action.files.saveWithoutFormatting",

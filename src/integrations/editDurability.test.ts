@@ -597,6 +597,29 @@ describe("commitAndVerifyEdit", () => {
     expect(result.format_on_save_edits).toContain("const value = { a: 1 }");
   });
 
+  it("keeps the Markdown proposal when formatting exceeds the edit but not the warning threshold", async () => {
+    const baseline = "# Old\n\nBody\n";
+    const approved = "# New\n\nBody\n";
+    const target = await makeFile("example.md", baseline);
+    const document = makeDocument(target.absolutePath, approved, {
+      save: async (doc) => {
+        doc.content = "New\n===\n\n**Body**\n";
+        await fs.writeFile(target.absolutePath, doc.content, "utf-8");
+        doc.isDirty = false;
+        return true;
+      },
+    });
+    const result = await commitAndVerifyEdit(
+      request(document, target.absolutePath, target.relativePath, baseline),
+    );
+    expect(result.status).toBe("accepted");
+    expect(result.format_on_save_exceeds_proposal).toBeUndefined();
+    expect(result.hint).toContain("restore_file=");
+    expect(await fs.readFile(result.approved_proposal_file!, "utf-8")).toBe(
+      approved,
+    );
+  });
+
   it("fails when a save restores the baseline", async () => {
     const target = await makeFile("example.ts", "old");
     const document = makeDocument(target.absolutePath, "new", {

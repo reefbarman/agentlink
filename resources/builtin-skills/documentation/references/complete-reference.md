@@ -1517,7 +1517,7 @@ Bulk find-and-replace across **multiple files**. Opens a rich preview panel show
 | `glob`                    | string?  | Glob pattern to match files (e.g. `src/**/*.ts`). Mutually exclusive with `path`.                                                |
 | `regex`                   | boolean? | Treat `find` as a regular expression. Supports capture groups (`$1`, `$2`) in `replace`. Default: false.                         |
 | `max_replacements`        | number?  | Maximum allowed matches. If exceeded, no edits are applied and the tool returns `status: "too_many_matches"`.                    |
-| `save_without_formatting` | boolean? | Save each changed file without format-on-save or other save participants, then verify the saved content exactly. Default: false. |
+| `save_without_formatting` | boolean? | Skip save participants and verify the exact content. Defaults to true for a `path` outside all workspace roots, false otherwise. |
 
 For single-file edits, prefer `apply_diff` — it provides better diff review and format-on-save.
 
