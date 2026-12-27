@@ -1,11 +1,22 @@
+import {
+  feedbackStates,
+  isFeedbackPullRequest,
+  type FeedbackStatus,
+} from "@agentlink/protocol/sidebar-transport";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as https from "node:https";
 import { isIPv4 } from "node:net";
 import * as path from "node:path";
-import { submitWithNode, type FeedbackNode } from "./feedbackNode.js";
+import {
+  submitWithNode,
+  statusLimit,
+  type FeedbackNode,
+} from "./feedbackNode.js";
 import { feedbackPayload, type FeedbackPayload } from "./feedbackPayload.js";
 import {
+  deleteFeedback,
+  readFeedback,
   FeedbackLookupError,
   onFeedbackSaved,
   readAllFeedbackContent,
@@ -79,6 +90,18 @@ export function postFeedback(
   payload: FeedbackPayload,
   signal: AbortSignal,
 ): Promise<boolean | "rejected"> {
+  return post(destination, payload, signal).then((result) =>
+    result === "rejected" ? result : result === true,
+  );
+}
+
+type Query = { ids: string[] };
+function post(
+  destination: FeedbackDestination,
+  payload: FeedbackPayload | Query,
+  signal: AbortSignal,
+): Promise<boolean | string> {
+  const status = "ids" in payload;
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
     const lan = destination.origin.startsWith("http:");
@@ -90,7 +113,10 @@ export function postFeedback(
       return;
     }
     const request = (lan ? http : https).request(
-      new URL("/api/feedback", destination.origin),
+      new URL(
+        status ? "/api/feedback/status" : "/api/feedback",
+        destination.origin,
+      ),
       {
         method: "POST",
         signal,
@@ -107,7 +133,8 @@ export function postFeedback(
         response.on("error", () => resolve(false));
         if (response.statusCode !== 200) {
           const invalid = [400, 413, 422].includes(response.statusCode ?? 0);
-          if (invalid) resolve("rejected");
+          if (status && response.statusCode === 404) resolve("unsupported");
+          else if (!status && invalid) resolve("rejected");
           else reject(new DeliveryFailure(`HTTP ${response.statusCode ?? 0}`));
           response.destroy();
           return;
@@ -116,14 +143,17 @@ export function postFeedback(
         response.setEncoding("utf8");
         response.on("data", (chunk: string) => {
           text += chunk;
-          if (text.length > 1024) {
+          if (text.length > (status ? statusLimit : 1024)) {
             response.destroy();
             resolve(false);
           }
         });
         response.on("end", () => {
           try {
-            resolve(response.complete && JSON.parse(text)?.id === payload.id);
+            resolve(
+              response.complete &&
+                (status ? text : JSON.parse(text)?.id === payload.id),
+            );
           } catch {
             resolve(false);
           }
@@ -180,6 +210,58 @@ export function sendableFeedback(projectId: string): SendableFeedback[] {
     .reverse();
 }
 
+const statuses = new Map<string, FeedbackStatus>();
+const listeners = new Set<() => void>();
+export function getFeedbackStatus(id: string) {
+  return statuses.get(id);
+}
+export function onFeedbackStatusChanged(listener: () => void) {
+  listeners.add(listener);
+  return {
+    dispose() {
+      listeners.delete(listener);
+    },
+  };
+}
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+// Validate the entire batch before acting on any terminal state. Unknown IDs
+// are omitted by Assistant; absence is never evidence of completion.
+function parseStatuses(text: unknown, ids: string[]): FeedbackStatus[] {
+  const invalid = new DeliveryFailure("invalid status response");
+  if (typeof text !== "string") throw invalid;
+  let answer;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    throw invalid;
+  }
+  if (
+    !Array.isArray(answer?.statuses) ||
+    answer.statuses.length > ids.length ||
+    Object.keys(answer).length !== 1
+  )
+    throw invalid;
+  const remaining = new Set(ids);
+  for (const item of answer.statuses) {
+    if (
+      !remaining.delete(item?.id) ||
+      !feedbackStates.includes(item.state) ||
+      Object.keys(item).some(
+        (key) => !["id", "state", "reason", "pullRequestUrl"].includes(key),
+      ) ||
+      (item.reason !== undefined &&
+        (typeof item.reason !== "string" || item.reason.length > 300)) ||
+      (item.pullRequestUrl !== undefined &&
+        !isFeedbackPullRequest(item.pullRequestUrl))
+    )
+      throw invalid;
+  }
+  return answer.statuses;
+}
+
 /** Only a pending ID is durable here. Re-read and redact the verified local
  * original for each attempt. Deleting the local report cancels pending delivery. */
 export function startFeedbackForwarder(options: {
@@ -189,6 +271,11 @@ export function startFeedbackForwarder(options: {
   active: () => boolean;
   warn: (message: string) => void;
   send?: typeof postFeedback;
+  status?: (
+    destination: FeedbackDestination,
+    payload: Query,
+    signal: AbortSignal,
+  ) => Promise<string>;
 }) {
   const { destination, projectId } = options;
   if (
@@ -200,10 +287,53 @@ export function startFeedbackForwarder(options: {
     throw new Error("Invalid feedback destination");
   const directory = path.join(options.root, destination.queueId);
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  // Historical automatic deliveries have no receipts on disk. Look up this
+  // project's IDs, plus only explicitly forwarded IDs from other projects.
+  const chosenDirectory = `${directory}.sent`;
   const stop = new AbortController();
   const active = () => !stop.signal.aborted && options.active();
   let pending: Promise<void> | undefined;
   let warned = false;
+  const request = async (payload: FeedbackPayload | Query) => {
+    const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(15000)]);
+    const response =
+      "ids" in payload
+        ? (options.status ?? post)(destination, payload, signal)
+        : (options.send ?? postFeedback)(destination, payload, signal);
+    const result = await response.catch(async (error: unknown) => {
+      if (error instanceof DeliveryFailure) throw error;
+      if (
+        destination.ca &&
+        error instanceof Error &&
+        (error as NodeJS.ErrnoException).code === "UNSPECIFIED" &&
+        error.message === "unsupported name constraint type"
+      ) {
+        if (!destination.node)
+          throw new DeliveryFailure(
+            "unsupported CA name constraint; configure Node fallback",
+          );
+        const receipt = await submitWithNode(
+          destination,
+          payload,
+          signal,
+        ).catch(() => {
+          throw new DeliveryFailure("Node fallback failed; check Node and TLS");
+        });
+        if (receipt === "changed")
+          throw new DeliveryFailure("Node changed; select it again");
+        if ("ids" in payload) {
+          if (receipt === "404") return "unsupported";
+          if (receipt.startsWith("json:")) return receipt.slice(5);
+        } else if (["400", "413", "422"].includes(receipt))
+          return "rejected" as const;
+        if (/^[1-5]\d\d$/.test(receipt))
+          throw new DeliveryFailure(`HTTP ${receipt}`);
+        return receipt === "ok";
+      }
+      throw new DeliveryFailure(connectionFailure(error));
+    });
+    return result;
+  };
   const deliver = async () => {
     if (!active()) return;
     const names = await fs.promises.readdir(directory);
@@ -212,63 +342,29 @@ export function startFeedbackForwarder(options: {
       if (!uuid.test(id)) continue;
       const marker = path.join(directory, id);
       let payload: FeedbackPayload | undefined;
+      let foreign = false;
       try {
         const chosen =
           (await fs.promises.readFile(marker, "utf8")).trim() === CHOSEN;
-        payload = outboundReport(
-          readFeedbackContent(id),
-          chosen ? undefined : projectId,
-        );
+        const full = readFeedbackContent(id);
+        foreign = chosen && full.record.workspace !== projectId;
+        payload = outboundReport(full, chosen ? undefined : projectId);
       } catch (error) {
         if (!(error instanceof FeedbackLookupError)) throw error;
         if (error.code !== "not_found") continue; // Do not block healthy reports on one unreadable record.
       }
       if (payload) {
-        const signal = AbortSignal.any([
-          stop.signal,
-          AbortSignal.timeout(15000),
-        ]);
-        const result = await (options.send ?? postFeedback)(
-          destination,
-          payload,
-          signal,
-        ).catch(async (error: unknown) => {
-          if (error instanceof DeliveryFailure) throw error;
-          if (
-            destination.ca &&
-            error instanceof Error &&
-            (error as NodeJS.ErrnoException).code === "UNSPECIFIED" &&
-            error.message === "unsupported name constraint type"
-          ) {
-            if (!destination.node)
-              throw new DeliveryFailure(
-                "unsupported CA name constraint; configure Node fallback",
-              );
-            const receipt = await submitWithNode(
-              destination,
-              payload,
-              signal,
-            ).catch(() => {
-              throw new DeliveryFailure(
-                "Node fallback failed; check Node and TLS",
-              );
-            });
-            if (receipt === "changed")
-              throw new DeliveryFailure("Node changed; select it again");
-            if (["400", "413", "422"].includes(receipt))
-              return "rejected" as const;
-            if (/^[1-5]\d\d$/.test(receipt))
-              throw new DeliveryFailure(`HTTP ${receipt}`);
-            return receipt === "ok";
-          }
-          throw new DeliveryFailure(connectionFailure(error));
-        });
+        const result = await request(payload);
         if (result === false)
           throw new DeliveryFailure("missing or invalid receipt");
         if (result === "rejected")
           options.warn(
             "Assistant rejected a feedback report. The original remains local. If Assistant is older than this AgentLink build, update it, then send the report again.",
           );
+        if (result === true && foreign) {
+          fs.mkdirSync(chosenDirectory, { recursive: true, mode: 0o700 });
+          fs.writeFileSync(path.join(chosenDirectory, id), "", { mode: 0o600 });
+        }
         warned = false;
       }
       await fs.promises.rm(marker, { force: true });
@@ -312,11 +408,68 @@ export function startFeedbackForwarder(options: {
     if (pending) addedDuringFlush = true;
     else void flush();
   });
-  const timer = setInterval(() => void flush(), 60000);
+  let polling: Promise<void> | undefined;
+  let statusWarned = false;
+  const sync = async () => {
+    if (!active()) return;
+    const records = readFeedback();
+    const chosen = new Set(
+      fs.existsSync(chosenDirectory) ? fs.readdirSync(chosenDirectory) : [],
+    );
+    const ids = records
+      .filter(
+        (r) =>
+          uuid.test(r.id) && (r.workspace === projectId || chosen.has(r.id)),
+      )
+      .map((r) => r.id);
+    const live = new Set(ids);
+    for (const id of chosen)
+      if (uuid.test(id) && !live.has(id))
+        fs.rmSync(path.join(chosenDirectory, id), { force: true });
+    for (const id of statuses.keys()) if (!live.has(id)) statuses.delete(id);
+    for (let i = 0; i < ids.length && active(); i += 100) {
+      const batch = ids.slice(i, i + 100);
+      const result = await request({ ids: batch });
+      if (!active() || result === "unsupported") return;
+      const updates = parseStatuses(result, batch);
+      const finished = updates
+        .filter((s) => s.state === "merged" || s.state === "closed")
+        .map((s) => s.id);
+      if (finished.length) deleteFeedback({ ids: finished });
+      for (const status of updates) statuses.set(status.id, status);
+      for (const id of finished) statuses.delete(id);
+      if (updates.length) notify();
+    }
+    statusWarned = false;
+  };
+  let nextPoll = 0;
+  const poll = () => {
+    if (polling) return polling;
+    if (Date.now() < nextPoll) return Promise.resolve();
+    nextPoll = Date.now() + 300000;
+    polling = sync()
+      .catch((error: unknown) => {
+        if (active() && !statusWarned)
+          options.warn(
+            `Feedback status unavailable (${error instanceof DeliveryFailure ? error.message : "local storage"}). AgentLink will retry automatically.`,
+          );
+        statusWarned = true;
+      })
+      .finally(() => {
+        polling = undefined;
+      });
+    return polling;
+  };
+  const timer = setInterval(() => {
+    void flush();
+    void poll();
+  }, 60000);
   timer.unref();
   void flush();
+  void poll();
   return {
     flush,
+    poll,
     /** Queue reports the user picked. Assistant keeps one copy per ID. */
     send(ids: readonly string[]) {
       if (!active()) return;
@@ -331,6 +484,10 @@ export function startFeedbackForwarder(options: {
       subscription.dispose();
       clearInterval(timer);
       stop.abort();
+      if (statuses.size) {
+        statuses.clear();
+        notify();
+      }
     },
   };
 }

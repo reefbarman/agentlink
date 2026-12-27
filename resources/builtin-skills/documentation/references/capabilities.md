@@ -45,7 +45,11 @@ At startup, every minute and before scheduled work, the Assistant checks chat si
 
 Assistant can receive new, filtered feedback from an opted-in VS Code development build. This is off by default. Put a dedicated random token (for example, 32 random bytes encoded as hex) in a private file readable by Assistant. Mount it read-only if using containers. Set `"feedbackToken": { "file": "/run/secrets/feedback-token" }` at the top level of `server.json` using the server-side path, then restart. Assistant listens only on HTTPS and forwarding uses plain HTTP, so run a small HTTP forwarder on your trusted local network that passes `POST /api/feedback` to Assistant (bodies up to 48 KiB, with a `Host` from `publicOrigins`). Then [configure forwarding in VS Code](tools.md#report-bugs-and-self-improvement-opportunities-in-development-builds). Never use a pairing code or provider key.
 
-The token can submit reports only. The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks unless you turn on automatic feedback triage below. Remove the setting or replace the token and restart to revoke the old credential.
+The token can submit reports and check their backlog status by ID. If a LAN relay only allows `POST /api/feedback`, also allow `POST /api/feedback/status` with a larger response limit (256 KiB). Otherwise forwarding still works, but the sidebar cannot show progress.
+
+While forwarding is configured, the development build checks IDs on startup and every five minutes. The sidebar keeps the original text locally, shows progress and links to GitHub pull requests, and clears reports when the pull request merges or closes without merging. Declined and already covered reports show the reason when available and stay until you delete them. Status is kept in memory; checks send no report text.
+
+The Inbox holds up to 100 feedback entries and suppresses duplicates for the last 10,000 accepted report IDs. Feedback cannot displace unread work. Reports do not trigger tasks unless you turn on automatic feedback triage below. Remove the setting or replace the token and restart to revoke the old credential.
 
 ### AgentLink improvement backlog
 

@@ -18,6 +18,7 @@ import {
 import { AttemptLimiter } from "./AttemptLimiter.js";
 import {
   FEEDBACK_PATH,
+  FEEDBACK_STATUS_PATH,
   handleFeedbackRequest,
   type FeedbackIntake,
 } from "./feedbackIntake.js";
@@ -311,13 +312,14 @@ export async function createAssistantServer(
       response.setHeader(name, value);
     }
     const feedbackPost =
-      request.method === "POST" && request.url === FEEDBACK_PATH;
+      request.method === "POST" &&
+      (request.url === FEEDBACK_PATH || request.url === FEEDBACK_STATUS_PATH);
     const envelope = checkRequestEnvelope(
       request.headers,
       request.method,
       policy,
     );
-    // Only this exact native-client route may omit Origin. Every other
+    // Only these exact native-client routes may omit Origin. Every other
     // envelope failure (including Host and forged headers) still applies.
     if (
       !envelope.ok &&

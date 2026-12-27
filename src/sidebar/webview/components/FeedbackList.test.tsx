@@ -31,6 +31,43 @@ function feedbackEntry(overrides: Partial<FeedbackEntry> = {}): FeedbackEntry {
 }
 
 describe("FeedbackList", () => {
+  it.each(["declined", "covered"] as const)(
+    "keeps %s feedback with a reason and delete action",
+    (state) => {
+      const postCommand = vi.fn();
+      const id = "feedback-id";
+      const pullRequestUrl = "https://github.com/org/repo/pull/42";
+      const status = { id, state, reason: "Review reason", pullRequestUrl };
+      render(
+        <FeedbackList
+          entries={[feedbackEntry({ status })]}
+          postCommand={postCommand}
+        />,
+      );
+      expect(screen.getByText("Review reason")).not.toBeNull();
+      expect(screen.getByRole("link").getAttribute("href")).toBe(
+        pullRequestUrl,
+      );
+      fireEvent.click(screen.getByText("Delete"));
+      expect(postCommand).toHaveBeenCalledWith("deleteFeedbackEntry", { id });
+    },
+  );
+
+  it.each([
+    "http://github.com/org/repo/pull/42",
+    "https://github.com.example.org/org/repo/pull/42",
+    "https://github.com/org/repo/issues/42",
+    "https://github.com/org/../pull/42",
+    "command:workbench.action.closeWindow",
+  ])("does not link to %s", (pullRequestUrl) => {
+    const entry = feedbackEntry({
+      status: { id: "feedback-id", state: "pull_request", pullRequestUrl },
+    });
+    render(<FeedbackList entries={[entry]} postCommand={vi.fn()} />);
+    expect(screen.getByText("Pull request open")).not.toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("keeps observations, diagnoses and proposals distinct in the sidebar", () => {
     const fields = {
       observed_impact: "Task succeeded after comparing two histories manually",

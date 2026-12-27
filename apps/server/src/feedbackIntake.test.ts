@@ -62,6 +62,7 @@ async function startHarness(enabled = true) {
       ? {
           feedback: {
             token: TOKEN,
+            statuses: () => [],
             async submit(input, now) {
               await inbox.addFeedback(input, now);
             },
@@ -90,6 +91,40 @@ async function startHarness(enabled = true) {
       }),
   };
 }
+
+it("guards status like intake and accepts only 1–100 v4 IDs", async () => {
+  const { port } = await startHarness();
+  const post = async (
+    ids: unknown,
+    headers: Record<string, string> = { authorization },
+  ) =>
+    (
+      await httpsRequest({
+        port,
+        ca: certificate.cert,
+        method: "POST",
+        path: "/api/feedback/status",
+        headers,
+        body: { ids },
+      })
+    ).status;
+  const ids = [report.id];
+  expect(await post(ids, {})).toBe(401);
+  expect(await post(ids, { authorization: "Bearer wrong" })).toBe(401);
+  expect(await post(ids, { authorization, cookie: "session=x" })).toBe(403);
+  expect(await post(ids, { authorization, "content-type": "text/plain" })).toBe(
+    415,
+  );
+  expect(await post(["x".repeat(49000 + 200)])).toBe(413);
+  for (const invalid of [
+    [],
+    report.id,
+    [report.id.replace("4188", "1188")],
+    Array(101).fill(report.id),
+  ])
+    expect(await post(invalid)).toBe(400);
+  expect(await post(Array.from({ length: 100 }, () => randomUUID()))).toBe(200);
+});
 
 function rawSubmit(
   port: number,
@@ -547,6 +582,14 @@ it("makes feedback visible to the owner in the Inbox and backlog without grantin
   expect(await candidate()).toMatchObject({ taskId, canReopen: true });
   await expect(reopen(" Still broken ", { cookie })).resolves.toMatchObject({
     status: 200,
+  });
+  const statuses = await request("/api/feedback/status", {
+    method: "POST",
+    headers: { authorization },
+    body: { ids: [randomUUID(), report.id.toUpperCase()] },
+  });
+  expect(statuses.body).toEqual({
+    statuses: [{ id: report.id, state: "waiting", reason: "Still broken" }],
   });
   const reopened = await candidate();
   expect(reopened).toMatchObject({

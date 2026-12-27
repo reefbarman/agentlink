@@ -20,7 +20,10 @@ const GIVE_UP_DELAY = INTERVAL * 8;
 export function createPullWatcher(options: {
   factoryIds: () => (string | undefined)[];
   tasks: Pick<TaskStore, "get">;
-  inbox: Pick<InboxStore, "pullClosed" | "pullFollowUps" | "recordPull">;
+  inbox: Pick<
+    InboxStore,
+    "pullClosed" | "pullOutcome" | "pullFollowUps" | "recordPull"
+  >;
   repositories: Pick<RepositorySettingsStore, "get">;
   runner: Pick<
     TaskRunner,
@@ -69,7 +72,15 @@ export function createPullWatcher(options: {
         await options.runner.settleFollowUp(id);
         continue;
       }
-      if (closed) continue;
+      if (
+        closed &&
+        options.inbox.pullOutcome(
+          id,
+          task.pullRequest.number,
+          task.publishedCommit,
+        )
+      )
+        continue;
       try {
         const result = await options.publisher.pullActivity(
           task.connectionId,
@@ -79,6 +90,13 @@ export function createPullWatcher(options: {
         );
         if (stopped || options.paused()) return;
         if (options.tasks.get(id) !== task) continue;
+        // Backfill old receipts without re-triggering notifications or follow-ups.
+        if (closed) {
+          if (result.state === "closed" && typeof result.merged === "boolean")
+            await options.inbox.recordPull(task, result, Date.now());
+          retry.delete(id);
+          continue;
+        }
         const head =
           result.state === "open"
             ? pullHead(task, result, Date.now())

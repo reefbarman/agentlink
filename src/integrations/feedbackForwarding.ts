@@ -170,7 +170,7 @@ export async function registerFeedbackForwarding(
     const token = migrate
       ? previous.token
       : await vscode.window.showInputBox({
-          title: "Assistant submit-only feedback token",
+          title: "Assistant feedback token",
           password: true,
           validateInput: (value) =>
             /^[\x21-\x7e]{32,512}$/.test(value)
@@ -185,10 +185,10 @@ export async function registerFeedbackForwarding(
       {
         modal: true,
         detail:
-          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}submit token and filtered feedback. Use only on a trusted LAN. Raw tool inputs and results stay local. ` +
+          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}feedback token and filtered feedback. Use only on a trusted LAN. Raw tool inputs and results stay local. Status checks send this folder’s report IDs and clear reports when pull requests merge or close. ` +
           (reuse
             ? "Pending reports will retry."
-            : "Previous reports stay local."),
+            : "Previous report text stays local."),
       },
       accept,
     );

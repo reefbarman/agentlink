@@ -139,12 +139,35 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   const rerun = await restart();
   expect(rerun.list()[0]!.body).toBe("CI: verify (failure)");
   pr.state = "closed";
-  expect((await restart()).unreadCount()).toBe(0);
+  const legacy = await restart();
+  expect(legacy.unreadCount()).toBe(0);
+  expect(legacy.pullOutcome(task.id, 51, head)).toBeUndefined();
+  expect(legacy.pullClosed(task.id, 51, head)).toBe(true);
+  routes.set("/pulls/51", { ...pr, merged: true });
+  pullActivity.mockClear();
+  expect((await restart()).pullOutcome(task.id, 51, head)).toBe("merged");
+  expect(pullActivity).toHaveBeenCalledTimes(1);
   pullActivity.mockClear();
   await restart();
   expect(pullActivity).not.toHaveBeenCalled();
   expect(task.manualPublishOnly).toBe(true);
   expect((await restart()).pullClosed(task.id, 51, "b".repeat(40))).toBe(false);
+});
+
+it("records an explicit unmerged closure only for that published commit", async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "watch-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const inbox = await openInboxStore({ directory });
+  const activity = await readPullActivity(51, async () => ({
+    state: "closed",
+    merged: false,
+    head: { sha: head, ref: task.branch },
+  }));
+  await inbox.recordPull(task, activity, 1);
+  expect(inbox.pullOutcome(task.id, 51, head)).toBe("closed");
+  expect(inbox.pullOutcome(task.id, 51, "different")).toBeUndefined();
 });
 
 it("reports missing Checks permission without losing same-account comments", async () => {
@@ -305,7 +328,12 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
   const watcher = createPullWatcher({
     factoryIds: () => [task.id],
     tasks: { get: () => task },
-    inbox: { pullClosed: () => false, pullFollowUps: () => [], recordPull },
+    inbox: {
+      pullClosed: () => false,
+      pullOutcome: () => undefined,
+      pullFollowUps: () => [],
+      recordPull,
+    },
     repositories: { get: () => undefined },
     runner: {
       followUpPull: async () => undefined,
@@ -347,6 +375,7 @@ it("stops holding back a failed fix when GitHub can no longer be read", async ()
     },
     inbox: {
       pullClosed: () => false,
+      pullOutcome: () => undefined,
       pullFollowUps: () => [],
       recordPull: vi.fn(),
     },

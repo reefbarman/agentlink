@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureBrowserGatewayLocalCertificateAuthority } from "../browser-gateway/helper/localCertificateAuthority.js";
 import {
   feedbackOrigin,
+  getFeedbackStatus,
   postFeedback,
   sendableFeedback,
   startFeedbackForwarder,
@@ -67,6 +68,7 @@ it("saves first, queues only new scoped IDs offline, and retries the same redact
     warn,
     active: () => true,
     send,
+    status: async () => JSON.stringify({ statuses: [] }),
   };
   worker = startFeedbackForwarder(options);
   await worker.flush();
@@ -114,6 +116,7 @@ it("does not replay to a new connection or resend a deleted report", async () =>
     warn: vi.fn(),
     active: () => true,
     send,
+    status: async () => JSON.stringify({ statuses: [] }),
   };
   worker = startFeedbackForwarder(options);
   await worker.flush();
@@ -166,6 +169,7 @@ it("sends only the earlier reports the user picked, from any project, and surviv
     warn: vi.fn(),
     active: () => true,
     send,
+    status: async () => JSON.stringify({ statuses: [] }),
   };
   worker = startFeedbackForwarder(options);
   await worker.flush();
@@ -198,6 +202,7 @@ it("continues after a permanent rejection, including saves during delivery", asy
     warn,
     active: () => true,
     send,
+    status: async () => JSON.stringify({ statuses: [] }),
   });
   await worker.flush();
   appendFeedback(entry);
@@ -266,6 +271,7 @@ it("only retries the unsupported constraint error via the approved Node, with TL
       active: () => true,
       warn: vi.fn(),
       send,
+      status: async () => JSON.stringify({ statuses: [] }),
     });
     await worker.flush();
     const report = appendFeedback(entry);
@@ -309,6 +315,104 @@ it("only permits canonical private IPv4 LAN origins for HTTP and requires consen
       AbortSignal.timeout(1000),
     ),
   ).rejects.toThrow("invalid destination");
+});
+
+it("polls scoped IDs once per five minutes and clears only matching completed reports", async () => {
+  const [merged, closed, declined, missing] = Array.from(
+    { length: 4 },
+    () => appendFeedback(entry).id,
+  );
+  const foreign = appendFeedback({ ...entry, workspace: "other" }).id;
+  const status = vi.fn(async () =>
+    JSON.stringify({
+      statuses: [
+        { id: merged, state: "merged" },
+        { id: closed, state: "closed" },
+        { id: declined, state: "declined", reason: "Not reproducible" },
+      ],
+    }),
+  );
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    worker = startFeedbackForwarder({
+      root,
+      projectId,
+      destination,
+      warn: vi.fn(),
+      active: () => true,
+      status,
+    });
+    await Promise.all([worker.poll(), worker.poll()]);
+    await worker.poll();
+    expect(status).toHaveBeenCalledOnce();
+    expect(status).toHaveBeenCalledWith(
+      destination,
+      { ids: [merged, closed, declined, missing] },
+      expect.any(AbortSignal),
+    );
+    expect(readFeedback().map((r) => r.id)).toEqual([
+      declined,
+      missing,
+      foreign,
+    ]);
+    expect(getFeedbackStatus(declined)?.reason).toBe("Not reproducible");
+    vi.setSystemTime(Date.now() + 300000);
+    await worker.poll();
+    expect(status).toHaveBeenCalledTimes(2);
+    await worker.flush();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("ignores a missing status endpoint and rejects an entire malformed response", async () => {
+  const id = appendFeedback(entry).id;
+  const cert = await ensureBrowserGatewayLocalCertificateAuthority({
+    rootDir: root,
+  });
+  const seen: string[] = [];
+  const server = createServer(
+    { cert: cert.certificatePem, key: cert.privateKeyPem },
+    (req, res) => {
+      seen.push(req.url!);
+      if (seen.length === 1) res.writeHead(404);
+      res.end(
+        JSON.stringify({
+          statuses: [
+            { id, state: "merged" },
+            { id, state: "bogus" },
+          ],
+        }),
+      );
+    },
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const warn = vi.fn();
+    const options = {
+      root,
+      projectId,
+      warn,
+      active: () => true,
+      destination: {
+        ...destination,
+        origin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        ca: cert.caCertificatePem,
+      },
+    };
+    worker = startFeedbackForwarder(options);
+    await worker.poll();
+    expect(warn).not.toHaveBeenCalled();
+    worker.dispose();
+    worker = startFeedbackForwarder(options);
+    await worker.poll();
+    expect(seen).toEqual(["/api/feedback/status", "/api/feedback/status"]);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(readFeedback()[0]?.id).toBe(id);
+  } finally {
+    server.close();
+  }
 });
 
 it("requires a bare origin", () => {

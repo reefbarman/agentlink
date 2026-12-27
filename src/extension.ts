@@ -18,6 +18,7 @@ import { setEditCommitLogger } from "./integrations/editDurability.js";
 import { registerDiffViewContentProvider } from "./integrations/diffViewContentProvider.js";
 import { registerStandaloneInstallCommands } from "./integrations/standaloneInstallCommands.js";
 import { SidebarProvider } from "./sidebar/SidebarProvider.js";
+import { connectFeedbackStatus } from "./sidebar/feedbackStatus.js";
 import { ApprovalManager } from "./approvals/ApprovalManager.js";
 import { ApprovalPanelProvider } from "./approvals/ApprovalPanelProvider.js";
 import type { ApprovalProjectContext } from "@agentlink/protocol/approval-transport";
@@ -999,6 +1000,9 @@ export async function activate(
   );
   sidebarProvider.setApprovalManager(approvalManager);
   sidebarProvider.setToolCallTracker(toolCallTracker);
+  if (__DEV_BUILD__) {
+    context.subscriptions.push(connectFeedbackStatus(sidebarProvider));
+  }
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       SidebarProvider.viewType,

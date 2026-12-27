@@ -182,6 +182,7 @@ import {
 } from "./repositoryTools.js";
 import { HttpError } from "./httpJson.js";
 import { validateFeedbackToken } from "./feedbackIntake.js";
+import { feedbackStatuses } from "./feedbackStatus.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 import { createImprovementRoutes } from "./improvementRoutes.js";
 import { createImprovementTriage } from "./improvementTriage.js";
@@ -2839,6 +2840,13 @@ export async function startAssistantService(
         ? {
             feedback: {
               token: feedbackToken,
+              statuses: (ids) =>
+                feedbackStatuses(
+                  ids,
+                  backlog.snapshot().candidates,
+                  taskStore,
+                  inbox,
+                ),
               async submit(report, now) {
                 // Persist evidence first. A retry can repair an interrupted Inbox write.
                 const original = await backlog.feedback(report, now);

@@ -27,6 +27,8 @@ export interface PullEvent {
 
 export interface PullActivity {
   state: "open" | "closed";
+  /** Absent on older publishers. */
+  merged?: boolean;
   head: string;
   branch: string;
   events: PullEvent[];
@@ -73,7 +75,10 @@ export async function readPullActivity(
     throw new Error("Invalid pull request");
   const events: PullActivity["events"] = [];
   const result: PullActivity = { state: pr.state, head, branch, events };
-  if (pr.state === "closed") return result;
+  if (pr.state === "closed") {
+    if (typeof pr.merged === "boolean") result.merged = pr.merged;
+    return result;
+  }
   async function pages(route: string, field = "items") {
     const rows: Row[] = [];
     for (let page = 1; page <= 10; page++) {
