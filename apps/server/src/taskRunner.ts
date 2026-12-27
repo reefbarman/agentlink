@@ -349,6 +349,8 @@ interface LiveTask {
   readonly todos: Map<string, TodoItem[]>;
   /** Its commits moved onto a newer base, and the chat was not told yet. */
   baseMoved: boolean;
+  /** Whether this run's follow-up could be given the latest base. */
+  latestBase?: "fetched" | "unavailable";
   /** Such a move changed the change itself, not only what it is based on. */
   patchChanged: boolean;
   /** An approved commit's suggestions get one turn a run, not one a review. */
@@ -896,6 +898,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           continue;
         }
       }
+      await updateMergeBase(entry);
       const inspection = await workspaces.inspect(entry.task);
       await save(entry, {
         headCommit: inspection.head,
@@ -1144,19 +1147,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     }
     let rebased;
     try {
-      const connection = await fetchConnection(task, task.repository);
-      rebased = await workspaces.rebase(
-        task,
-        connection
-          ? {
-              snapshot: publisherSnapshot(
-                connection.id,
-                task.repository,
-                branch,
-              ),
-            }
-          : {},
-      );
+      rebased = await workspaces.rebase(task, await baseSource(task, branch));
     } catch (error) {
       log(
         `Task ${task.id}: could not update from ${branch}: ${describe(error)}`,
@@ -1201,12 +1192,60 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     return true;
   };
 
+  /** How to fetch a task's base: through the publisher, or its plain URL. */
+  const baseSource = async (task: TaskRun, branch: string) => {
+    const connection = await fetchConnection(task, task.repository);
+    return connection && options.publisher
+      ? { snapshot: publisherSnapshot(connection.id, task.repository, branch) }
+      : {};
+  };
+
+  /**
+   * Before a follow-up on a pull request, put the latest base in the clone:
+   * the chat cannot fetch, and may be asked to resolve a conflict with it.
+   */
+  const fetchLatestBase = async (entry: LiveTask) => {
+    const { task } = entry;
+    const branch = task.resolvedBaseBranch;
+    if (!task.pullRequest || !task.baseCommit || !branch || branch === "HEAD") {
+      return;
+    }
+    try {
+      const latestBase = await workspaces.fetchBase(
+        task,
+        await baseSource(task, branch),
+      );
+      await save(entry, { latestBase });
+      await updateMergeBase(entry);
+      entry.latestBase = "fetched";
+    } catch (error) {
+      entry.latestBase = "unavailable";
+      log(
+        `Task ${task.id}: could not fetch the latest ${branch}: ${describe(error)}`,
+      );
+    }
+  };
+
+  /**
+   * Compare the task branch with where it last met the base, as GitHub does
+   * for the pull request, so the review and the limits count neither what
+   * others merged nor less than the pull request shows. Worked out from the
+   * branch as it is each time: a turn may merge the base, or undo that. The
+   * other side is a commit the server fetched, never one the chat names.
+   */
+  const updateMergeBase = async (entry: LiveTask) => {
+    const { latestBase, baseCommit } = entry.task;
+    if (!latestBase) return;
+    const met = await workspaces.mergeBase(entry.task, latestBase);
+    if (met !== baseCommit) await save(entry, { baseCommit: met });
+  };
+
   /** The owner's message waiting for the chat, as its next prompt. */
   const takeSteering = async (entry: LiveTask) => {
     const pending = entry.task.pendingFollowUp;
     if (pending === undefined) return undefined;
     await save(entry, { pendingFollowUp: undefined });
-    return followUpInstructionPrompt(entry.task, pending);
+    return followUpInstructionPrompt(entry.task, pending, entry.latestBase);
   };
 
   /** The repository's permission and connection, if it may publish. */
@@ -1725,11 +1764,12 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
 
       let sessionId = entry.task.sessionId;
       let prompt: string | undefined;
-      const followUp = entry.task.pendingFollowUp;
-      if (sessionId && followUp !== undefined) {
+      if (sessionId && entry.task.pendingFollowUp !== undefined) {
         // The owner's follow-up: sent once, then part of the task's history.
-        prompt = followUpInstructionPrompt(entry.task, followUp);
-        await save(entry, { pendingFollowUp: undefined });
+        await fetchLatestBase(entry);
+        assertNotStopping(entry);
+        // Read only now: the owner may have added to it meanwhile.
+        prompt = await takeSteering(entry);
       } else if (sessionId) {
         // Resumed: work already accepted at HEAD goes straight to the checks.
         const inspection = await workspaces.inspect(entry.task);
@@ -2570,7 +2610,10 @@ const CONTINUABLE_STATES: ReadonlySet<TaskState> = new Set<TaskState>([
 export function followUpInstructionPrompt(
   task: TaskRun,
   instructions: string,
+  /** Whether the server could fetch the latest base for this run. */
+  latestBase?: LiveTask["latestBase"],
 ): string {
+  const branch = task.resolvedBaseBranch;
   return [
     task.automaticFollowUp?.running
       ? "GitHub reported problems with this task's pull request. The owner allows automatic fixes on the same clone and branch:"
@@ -2582,6 +2625,16 @@ export function followUpInstructionPrompt(
     ...taskLayout(task),
     `- Check the current state first (git status, git log ${task.baseCommit ? `${task.baseCommit.slice(0, 12)}..HEAD` : ""}), then make the change.`,
     `- Commit it on ${task.branch} with clear commit messages. Do not create or switch branches, rebase, amend or push: new commits update the same pull request.`,
+    ...(latestBase === "fetched" && task.latestBase !== task.baseCommit
+      ? [
+          `- ${branch} has moved on since this branch was made. The server fetched its latest commit, ${task.latestBase}, into this clone (you cannot fetch). If the follow-up asks to update the branch or resolve a conflict with ${branch}, or the change needs it, run \`git merge ${task.latestBase}\` on ${task.branch}, resolve every conflict so that both sides' changes survive, and commit the merge. Otherwise do not merge it.`,
+        ]
+      : []),
+    ...(latestBase === "unavailable"
+      ? [
+          `- The server could not fetch the latest ${branch}, so this clone may be behind it. Do not conclude from the clone that the pull request has no conflict: say that it could not be checked.`,
+        ]
+      : []),
     "- Finish with no uncommitted or untracked files, and end with a short summary of what changed and how you checked it.",
   ].join("\n");
 }

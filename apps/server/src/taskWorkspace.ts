@@ -172,6 +172,16 @@ export interface TaskWorkspaces {
     task: TaskRun,
     options?: { readonly snapshot?: BaseSnapshot },
   ): Promise<RebasedWork | { readonly conflict: string } | undefined>;
+  /**
+   * Fetch the base branch into the clone, as `origin/<branch>`, for the task
+   * to merge: nothing else changes. Returns its latest commit.
+   */
+  fetchBase(
+    task: TaskRun,
+    options?: { readonly snapshot?: BaseSnapshot },
+  ): Promise<string>;
+  /** The commit where the task branch and `commit` last met. */
+  mergeBase(task: TaskRun, commit: string): Promise<string>;
   /** Move the task branch from `headCommit` to `commit`, keeping no changes. */
   moveBranch(task: TaskRun, commit: string): Promise<void>;
   /**
@@ -318,6 +328,36 @@ export function createTaskWorkspaces(options: {
         // Only the line numbers: the heading after them says where it applies.
         .map((line) => line.replace(/^@@ [^@]* @@/u, "@@"))
         .join("\n")
+    );
+  };
+
+  /** The base branch's latest commit, now also in the clone. */
+  const fetchTip = async (
+    task: TaskRun,
+    snapshot: BaseSnapshot | undefined,
+  ): Promise<string> => {
+    const folder = taskFolder(task);
+    const { workspace, baseCommit, resolvedBaseBranch: branch } = task;
+    if (!baseCommit || !branch) throw new TaskWorkspaceError("base_unknown");
+    const fetchFrom = (from: string) =>
+      run(
+        ["fetch", "-q", "--no-tags", "--", from, `refs/heads/${branch}`],
+        workspace,
+        "fetch_failed",
+      );
+    if (snapshot) {
+      const bundle = path.join(folder, "base.bundle");
+      try {
+        await snapshot(bundle);
+        await fetchFrom(bundle);
+      } finally {
+        await fs.rm(bundle, { force: true });
+      }
+    } else {
+      await fetchFrom("origin");
+    }
+    return lastLine(
+      await run(["rev-parse", "FETCH_HEAD"], workspace, "base_unreadable"),
     );
   };
 
@@ -545,26 +585,7 @@ export function createTaskWorkspaces(options: {
       const folder = taskFolder(task);
       const { workspace, baseCommit, resolvedBaseBranch: branch } = task;
       if (!baseCommit || !branch) throw new TaskWorkspaceError("base_unknown");
-      const fetchBase = (from: string) =>
-        run(
-          ["fetch", "-q", "--no-tags", "--", from, `refs/heads/${branch}`],
-          workspace,
-          "fetch_failed",
-        );
-      if (rebaseOptions.snapshot) {
-        const bundle = path.join(folder, "base.bundle");
-        try {
-          await rebaseOptions.snapshot(bundle);
-          await fetchBase(bundle);
-        } finally {
-          await fs.rm(bundle, { force: true });
-        }
-      } else {
-        await fetchBase("origin");
-      }
-      const latest = lastLine(
-        await run(["rev-parse", "FETCH_HEAD"], workspace, "base_unreadable"),
-      );
+      const latest = await fetchTip(task, rebaseOptions.snapshot);
       // Also when the branch was wound back: the work holds that already.
       if (await isAncestor(workspace, latest, "HEAD")) return undefined;
       const list = async (cwd: string, ...args: string[]) =>
@@ -624,6 +645,29 @@ export function createTaskWorkspaces(options: {
       } finally {
         await discard();
       }
+    },
+    async fetchBase(task, fetchOptions = {}) {
+      const latest = await fetchTip(task, fetchOptions.snapshot);
+      await run(
+        [
+          "update-ref",
+          `refs/remotes/origin/${task.resolvedBaseBranch}`,
+          latest,
+        ],
+        task.workspace,
+        "branch_failed",
+      );
+      return latest;
+    },
+    async mergeBase(task, commit) {
+      taskFolder(task);
+      return lastLine(
+        await run(
+          ["merge-base", commit, `refs/heads/${task.branch}`],
+          task.workspace,
+          "workspace_unreadable",
+        ),
+      );
     },
     async moveBranch(task, commit) {
       taskFolder(task);
