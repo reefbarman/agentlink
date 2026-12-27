@@ -146,13 +146,15 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   expect(legacy.pullOutcome(task.id, 51, head)).toBeUndefined();
   expect(finishPull).not.toHaveBeenCalled();
   expect(legacy.pullClosed(task.id, 51, head)).toBe(true);
-  routes.set("/pulls/51", { ...pr, merged: true });
+  const closedAt = "2026-12-22T12:00:00Z";
+  routes.set("/pulls/51", { ...pr, merged: true, closed_at: closedAt });
   pullActivity.mockClear();
   expect((await restart()).pullOutcome(task.id, 51, head)).toBe("merged");
   expect(finishPull).toHaveBeenCalledWith(
     task.id,
     task.pullRequest!.url,
     "merged",
+    Date.parse(closedAt),
   );
   expect(pullActivity).toHaveBeenCalledTimes(1);
   pullActivity.mockClear();

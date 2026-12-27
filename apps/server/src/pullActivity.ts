@@ -29,6 +29,7 @@ export interface PullActivity {
   state: "open" | "closed";
   /** Absent on older publishers. */
   merged?: boolean;
+  closedAt?: number;
   head: string;
   branch: string;
   events: PullEvent[];
@@ -77,6 +78,10 @@ export async function readPullActivity(
   const result: PullActivity = { state: pr.state, head, branch, events };
   if (pr.state === "closed") {
     if (typeof pr.merged === "boolean") result.merged = pr.merged;
+    if (typeof pr.closed_at === "string") {
+      const closedAt = Date.parse(pr.closed_at);
+      if (Number.isFinite(closedAt)) result.closedAt = closedAt;
+    }
     return result;
   }
   async function pages(route: string, field = "items") {

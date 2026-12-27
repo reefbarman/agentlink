@@ -52,21 +52,32 @@ export function feedbackStatuses(
     const match = matches.get(id);
     if (!match) return [];
     const { candidate, index } = match;
-    if (candidate.finishedPull && index >= candidate.finishedPull.evidenceCount)
-      return [{ id, state: "waiting" as const }];
+
     const latest = candidate.decisions.at(-1);
     const task =
       candidate.taskId && latest?.decision !== "reopen"
         ? tasks.get(candidate.taskId)
         : undefined;
-    const pull =
-      latest?.decision === "reopen"
+    // A continued task can publish a different pull after the first one closed.
+    const current = task?.pullRequest;
+    const finished =
+      latest?.decision === "reopen" ||
+      (current && current.url !== candidate.finishedPull?.url)
         ? undefined
-        : (candidate.finishedPull ??
-          (task?.pullRequest
-            ? { url: task.pullRequest.url, outcome: undefined }
-            : undefined));
-    const stopped = !task || isOverTask(task) || task.state === "interrupted";
+        : candidate.finishedPull;
+    const pull =
+      finished ??
+      (current ? { url: current.url, outcome: undefined } : undefined);
+    if (
+      finished &&
+      (index >= finished.evidenceCount ||
+        (finished.closedAt !== undefined &&
+          candidate.evidence[index]!.at > finished.closedAt))
+    )
+      return [{ id, state: "waiting" as const }];
+    const stopped =
+      candidate.taskId !== undefined &&
+      (!task || isOverTask(task) || task.state === "interrupted");
     return [
       {
         id,

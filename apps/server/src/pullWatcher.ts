@@ -99,6 +99,7 @@ export function createPullWatcher(options: {
             id,
             task.pullRequest.url,
             result.merged ? "merged" : "closed",
+            result.closedAt,
           );
           if (options.tasks.get(id) !== task) continue;
         }
