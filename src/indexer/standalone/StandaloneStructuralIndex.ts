@@ -76,6 +76,22 @@ interface FileStamp {
   readonly mtimeMs?: number;
 }
 
+interface LoadedSnapshot {
+  snapshot: StandaloneStructuralSnapshot;
+  stamp: string | undefined;
+}
+
+function snapshotStamp(fd: number): string | undefined {
+  try {
+    const stat = fs.fstatSync(fd, { bigint: true });
+    if (!stat.isFile() || !stat.ino) return undefined;
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    // Without reliable identity, read and validate the contents as usual.
+    return undefined;
+  }
+}
+
 export type StandaloneStructuralState =
   /** The snapshot matches the files on disk. */
   | "fresh"
@@ -177,8 +193,8 @@ export class StandaloneStructuralIndex {
   ): Promise<StandaloneStructuralReadResult> {
     const discovered = await this.discover();
     const published = this.loadSnapshot();
-    if (published && !hasChanges(published, discovered.candidates)) {
-      return this.remember(published, "fresh");
+    if (published && !hasChanges(published.snapshot, discovered.candidates)) {
+      return this.remember(published.snapshot, "fresh");
     }
     let lease: CodeIndexWriterLease;
     try {
@@ -199,7 +215,7 @@ export class StandaloneStructuralIndex {
     }
     try {
       // Another writer may have published while this client waited.
-      const base = this.loadSnapshot();
+      const base = this.loadSnapshot()?.snapshot;
       const next = await this.build(base, discovered, lease, signal);
       await withCodeIndexWriterFence(lease, async () => {
         writeAtomicJsonFile(this.snapshotPath, next);
@@ -211,18 +227,18 @@ export class StandaloneStructuralIndex {
   }
 
   private async waitForWriter(
-    published: StandaloneStructuralSnapshot | undefined,
+    published: LoadedSnapshot | undefined,
     signal?: AbortSignal,
   ): Promise<StandaloneStructuralReadResult> {
     const deadline = this.now() + this.waitForWriterMs;
     while (this.now() < deadline && !signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      const current = this.loadSnapshot();
-      if (current && current.generation !== published?.generation) {
+      const current = this.loadSnapshot(published?.stamp)?.snapshot;
+      if (current && current.generation !== published?.snapshot.generation) {
         return this.remember(current, "fresh");
       }
     }
-    if (published) return this.result(published, "stale");
+    if (published) return this.result(published.snapshot, "stale");
     return this.result(this.emptySnapshot(), "stale");
   }
 
@@ -365,10 +381,20 @@ export class StandaloneStructuralIndex {
     return { candidates, partial };
   }
 
-  private loadSnapshot(): StandaloneStructuralSnapshot | undefined {
+  private loadSnapshot(skipStamp?: string): LoadedSnapshot | undefined {
     let parsed: unknown;
+    let stamp: string | undefined;
     try {
-      parsed = JSON.parse(fs.readFileSync(this.snapshotPath, "utf8"));
+      // Publication renames a new file over the path. Inspect and read the
+      // same descriptor so a concurrent rename cannot stamp the wrong graph.
+      const fd = fs.openSync(this.snapshotPath, "r");
+      try {
+        stamp = snapshotStamp(fd);
+        if (stamp !== undefined && stamp === skipStamp) return undefined;
+        parsed = JSON.parse(fs.readFileSync(fd, "utf8"));
+      } finally {
+        fs.closeSync(fd);
+      }
     } catch {
       return undefined;
     }
@@ -386,7 +412,7 @@ export class StandaloneStructuralIndex {
       // Incompatible or foreign: ignored and replaced by the next build.
       return undefined;
     }
-    return snapshot as StandaloneStructuralSnapshot;
+    return { snapshot: snapshot as StandaloneStructuralSnapshot, stamp };
   }
 
   private emptySnapshot(): StandaloneStructuralSnapshot {
