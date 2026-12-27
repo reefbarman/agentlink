@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.115.0
+
+- Coding tasks no longer stop to ask before running a command in the background, such as installing dependencies in their own clone. When a task the Assistant started by itself asks to change a protected file, the request is refused and the task carries on. Before, either one could wait up to 12 hours for you and hold up every task behind it. Automatic feedback triage now also follows the repository's own `triage` skill when deciding what is worth fixing.
+
 ## 0.114.0
 
 - Ask the Assistant to update its pull request or resolve a conflict with the base branch, in a comment or a follow-up, and it now can. The server fetches the latest base before each follow-up on a pull request, and the task merges it without rewriting the branch. Before, it only saw the base from when the task started, so it could reply that there was no conflict.

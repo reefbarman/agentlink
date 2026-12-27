@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.74.5 — 2026-12-27
+
+- fix(assistant): stop factory tasks waiting for approvals
+
 ## 0.74.4 — 2026-12-27
 
 - fix: allow dynamic OAuth registration per MCP server (#58)

@@ -1,92 +1,136 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "b78d622650d9c3820cea42bac114bd1bedf63e78",
-  "createdAt": "2026-12-27T04:58:42.650Z",
+  "sourceSha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+  "createdAt": "2026-12-27T05:52:26.883Z",
   "units": {
     "vscode": {
       "published": "1.142.0",
       "baselineRef": "v1.142.0",
       "reserved": "1.142.0",
-      "commits": [],
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "1.142.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "v1.142.1",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "desktop": {
       "published": "0.140.0",
       "baselineRef": "desktop-v0.140.0",
       "reserved": "0.140.0",
-      "commits": [],
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.140.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.140.1",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "cli": {
       "published": "0.94.0",
       "baselineRef": "cli-v0.94.0",
       "reserved": "0.94.0",
-      "commits": [],
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.94.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.94.1",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.74.4",
       "baselineRef": "sdk-v0.74.4",
       "reserved": "0.74.4",
-      "commits": [],
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.74.5",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.74.5",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.113.1",
-      "baselineRef": "assistant-v0.113.1",
-      "reserved": "0.113.1",
-      "commits": ["b78d622650d9c3820cea42bac114bd1bedf63e78"],
-      "changes": [".release/changes/factory-updates-pull-branches.md"],
+      "published": "0.114.0",
+      "baselineRef": "assistant-v0.114.0",
+      "reserved": "0.114.0",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
+      "changes": [".release/changes/factory-no-approval-stalls.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.114.0",
+      "version": "0.115.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.114.0",
+      "tag": "assistant-v0.115.0",
       "notes": [
         {
-          "sha": "b78d622650d9c3820cea42bac114bd1bedf63e78",
-          "subject": "feat(assistant): let tasks merge the latest base into their pull request",
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-updates-pull-branches.md",
+          "file": ".release/changes/factory-no-approval-stalls.md",
           "breaking": false,
-          "note": "- Ask the Assistant to update its pull request or resolve a conflict with the base branch, in a comment or a follow-up, and it now can. The server fetches the latest base before each follow-up on a pull request, and the task merges it without rewriting the branch. Before, it only saw the base from when the task started, so it could reply that there was no conflict."
+          "note": "- Coding tasks no longer stop to ask before running a command in the background, such as installing dependencies in their own clone. When a task the Assistant started by itself asks to change a protected file, the request is refused and the task carries on. Before, either one could wait up to 12 hours for you and hold up every task behind it. Automatic feedback triage now also follows the repository's own `triage` skill when deciding what is worth fixing."
         }
       ]
     }
