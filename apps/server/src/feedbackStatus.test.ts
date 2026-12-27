@@ -45,19 +45,28 @@ it("tracks work through publication and ignores a stale merge on reopen", () => 
     ],
     decisions: [latest],
   };
+  for (const state of [
+    "cancelled",
+    "failed",
+    "interrupted",
+    undefined,
+  ] as const) {
+    const task = state ? ({ state } as TaskRun) : undefined;
+    expect(
+      feedbackStatuses(["id"], [candidate], { get: () => task })[0]?.state,
+    ).toBe("on_hold");
+  }
   const statuses = (decisions: (typeof latest | typeof reopen)[]) =>
     feedbackStatuses(
       ["id"],
-      [{ ...candidate, decisions }],
-      {
-        get: () =>
-          ({
-            id: "task",
-            publishedCommit: "abc",
-            pullRequest: { url: pull.url, number: 1 },
-          }) as TaskRun,
-      },
-      { pullOutcome: () => "merged" },
+      [
+        {
+          ...candidate,
+          decisions,
+          finishedPull: { ...pull, evidenceCount: 1 },
+        },
+      ],
+      { get: () => undefined },
     );
   expect(statuses([latest])).toEqual([
     {

@@ -1,4 +1,5 @@
 import type { InboxStore } from "./inboxStore.js";
+import type { ImprovementBacklog } from "./improvementBacklog.js";
 import type { PublisherClient } from "./publisherClient.js";
 import {
   followUpAccounts,
@@ -19,6 +20,7 @@ const GIVE_UP_DELAY = INTERVAL * 8;
 // repository's follow-up permission.
 export function createPullWatcher(options: {
   factoryIds: () => (string | undefined)[];
+  finishPull: ImprovementBacklog["finishPull"];
   tasks: Pick<TaskStore, "get">;
   inbox: Pick<
     InboxStore,
@@ -90,6 +92,16 @@ export function createPullWatcher(options: {
         );
         if (stopped || options.paused()) return;
         if (options.tasks.get(id) !== task) continue;
+        // Persist before marking the Inbox receipt complete: task deletion
+        // removes that receipt, and a failed backlog write must be retried.
+        if (result.state === "closed" && typeof result.merged === "boolean") {
+          await options.finishPull(
+            id,
+            task.pullRequest.url,
+            result.merged ? "merged" : "closed",
+          );
+          if (options.tasks.get(id) !== task) continue;
+        }
         // Backfill old receipts without re-triggering notifications or follow-ups.
         if (closed) {
           if (result.state === "closed" && typeof result.merged === "boolean")

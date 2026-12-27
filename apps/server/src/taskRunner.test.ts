@@ -2790,6 +2790,7 @@ describe("automatic pull request follow-ups", () => {
     /** One poll by a fresh watcher and Inbox, as after a restart. */
     const poll = async (runner = test.runner) => {
       const watcher = createPullWatcher({
+        finishPull: vi.fn(),
         factoryIds: () => [id],
         tasks: test.store,
         inbox: await openInboxStore({ directory }),

@@ -133,7 +133,12 @@ function post(
         response.on("error", () => resolve(false));
         if (response.statusCode !== 200) {
           const invalid = [400, 413, 422].includes(response.statusCode ?? 0);
-          if (status && response.statusCode === 404) resolve("unsupported");
+          // Older Assistants reject missing Origin before routing unknown paths.
+          if (
+            status &&
+            (response.statusCode === 403 || response.statusCode === 404)
+          )
+            resolve("unsupported");
           else if (!status && invalid) resolve("rejected");
           else reject(new DeliveryFailure(`HTTP ${response.statusCode ?? 0}`));
           response.destroy();
@@ -322,7 +327,7 @@ export function startFeedbackForwarder(options: {
         if (receipt === "changed")
           throw new DeliveryFailure("Node changed; select it again");
         if ("ids" in payload) {
-          if (receipt === "404") return "unsupported";
+          if (receipt === "403" || receipt === "404") return "unsupported";
           if (receipt.startsWith("json:")) return receipt.slice(5);
         } else if (["400", "413", "422"].includes(receipt))
           return "rejected" as const;

@@ -79,9 +79,11 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   );
   const changed = vi.fn();
   const log = vi.fn();
+  const finishPull = vi.fn();
   async function restart() {
     const inbox = await openInboxStore({ directory });
     const watcher = createPullWatcher({
+      finishPull,
       factoryIds: () => [undefined, "other", task.id],
       tasks: {
         get: (id) =>
@@ -142,10 +144,16 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   const legacy = await restart();
   expect(legacy.unreadCount()).toBe(0);
   expect(legacy.pullOutcome(task.id, 51, head)).toBeUndefined();
+  expect(finishPull).not.toHaveBeenCalled();
   expect(legacy.pullClosed(task.id, 51, head)).toBe(true);
   routes.set("/pulls/51", { ...pr, merged: true });
   pullActivity.mockClear();
   expect((await restart()).pullOutcome(task.id, 51, head)).toBe("merged");
+  expect(finishPull).toHaveBeenCalledWith(
+    task.id,
+    task.pullRequest!.url,
+    "merged",
+  );
   expect(pullActivity).toHaveBeenCalledTimes(1);
   pullActivity.mockClear();
   await restart();
@@ -326,6 +334,7 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
   let paused = false;
   const recordPull = vi.fn();
   const watcher = createPullWatcher({
+    finishPull: vi.fn(),
     factoryIds: () => [task.id],
     tasks: { get: () => task },
     inbox: {
@@ -369,6 +378,7 @@ it("stops holding back a failed fix when GitHub can no longer be read", async ()
   vi.useFakeTimers();
   const settleFollowUp = vi.fn(async () => undefined);
   const watcher = createPullWatcher({
+    finishPull: vi.fn(),
     factoryIds: () => [task.id],
     tasks: {
       get: () => waiting,

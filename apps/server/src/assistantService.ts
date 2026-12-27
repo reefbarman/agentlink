@@ -2538,6 +2538,7 @@ export async function startAssistantService(
       publisher && tasks
         ? createPullWatcher({
             publisher,
+            finishPull: backlog.finishPull,
             tasks: taskStore,
             repositories: repositorySettings,
             runner: tasks.runner,
@@ -2841,12 +2842,7 @@ export async function startAssistantService(
             feedback: {
               token: feedbackToken,
               statuses: (ids) =>
-                feedbackStatuses(
-                  ids,
-                  backlog.snapshot().candidates,
-                  taskStore,
-                  inbox,
-                ),
+                feedbackStatuses(ids, backlog.snapshot().candidates, taskStore),
               async submit(report, now) {
                 // Persist evidence first. A retry can repair an interrupted Inbox write.
                 const original = await backlog.feedback(report, now);

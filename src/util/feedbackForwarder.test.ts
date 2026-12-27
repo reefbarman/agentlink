@@ -365,55 +365,58 @@ it("polls scoped IDs once per five minutes and clears only matching completed re
   }
 });
 
-it("ignores a missing status endpoint and rejects an entire malformed response", async () => {
-  const id = appendFeedback(entry).id;
-  const cert = await ensureBrowserGatewayLocalCertificateAuthority({
-    rootDir: root,
-  });
-  const seen: string[] = [];
-  const server = createServer(
-    { cert: cert.certificatePem, key: cert.privateKeyPem },
-    (req, res) => {
-      seen.push(req.url!);
-      if (seen.length === 1) res.writeHead(404);
-      res.end(
-        JSON.stringify({
-          statuses: [
-            { id, state: "merged" },
-            { id, state: "bogus" },
-          ],
-        }),
-      );
-    },
-  );
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  try {
-    const warn = vi.fn();
-    const options = {
-      root,
-      projectId,
-      warn,
-      active: () => true,
-      destination: {
-        ...destination,
-        origin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
-        ca: cert.caCertificatePem,
+it.each([403, 404])(
+  "ignores a missing status endpoint (%i) and rejects an entire malformed response",
+  async (code) => {
+    const id = appendFeedback(entry).id;
+    const cert = await ensureBrowserGatewayLocalCertificateAuthority({
+      rootDir: root,
+    });
+    const seen: string[] = [];
+    const server = createServer(
+      { cert: cert.certificatePem, key: cert.privateKeyPem },
+      (req, res) => {
+        seen.push(req.url!);
+        if (seen.length === 1) res.writeHead(code);
+        res.end(
+          JSON.stringify({
+            statuses: [
+              { id, state: "merged" },
+              { id, state: "bogus" },
+            ],
+          }),
+        );
       },
-    };
-    worker = startFeedbackForwarder(options);
-    await worker.poll();
-    expect(warn).not.toHaveBeenCalled();
-    worker.dispose();
-    worker = startFeedbackForwarder(options);
-    await worker.poll();
-    expect(seen).toEqual(["/api/feedback/status", "/api/feedback/status"]);
-    expect(warn).toHaveBeenCalledOnce();
-    expect(readFeedback()[0]?.id).toBe(id);
-  } finally {
-    server.close();
-  }
-});
+    );
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const warn = vi.fn();
+      const options = {
+        root,
+        projectId,
+        warn,
+        active: () => true,
+        destination: {
+          ...destination,
+          origin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
+          ca: cert.caCertificatePem,
+        },
+      };
+      worker = startFeedbackForwarder(options);
+      await worker.poll();
+      expect(warn).not.toHaveBeenCalled();
+      worker.dispose();
+      worker = startFeedbackForwarder(options);
+      await worker.poll();
+      expect(seen).toEqual(["/api/feedback/status", "/api/feedback/status"]);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(readFeedback()[0]?.id).toBe(id);
+    } finally {
+      server.close();
+    }
+  },
+);
 
 it("requires a bare origin", () => {
   for (const input of [
