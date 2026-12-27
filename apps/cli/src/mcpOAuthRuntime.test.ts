@@ -5,7 +5,10 @@ import {
 } from "./mcpOAuthRuntime.js";
 import { describe, expect, it, vi } from "vitest";
 
-import type { CreateNodeHostMcpOAuthProviderOptions } from "@agentlink/node-host";
+import {
+  type CreateNodeHostMcpOAuthProviderOptions,
+  createNodeHostMcpOAuthProvider,
+} from "@agentlink/node-host";
 import { InMemoryMcpCredentialRepository } from "@agentlink/core";
 import type { LookupFunction } from "node:net";
 
@@ -41,6 +44,31 @@ function authorizationRequest(
 }
 
 describe("CliMcpOAuthRuntime", () => {
+  it("omits CIMD and isolates the server identity for forced DCR", async () => {
+    const createOAuthProvider = vi.fn(createNodeHostMcpOAuthProvider);
+    const runtime = await CliMcpOAuthRuntime.create({
+      openExternal: async () => undefined,
+      confirmAuthorization: async () => false,
+      createCredentialRepository: async () =>
+        new InMemoryMcpCredentialRepository(),
+      createOAuthProvider,
+    });
+    try {
+      const automatic = await runtime.resolveOAuthProvider(remoteRequest);
+      const forced = await runtime.resolveOAuthProvider({
+        ...remoteRequest,
+        server: { ...remoteRequest.server, oauthForceDcr: true },
+      });
+      expect(automatic.clientMetadataUrl).toBeDefined();
+      expect(forced.clientMetadataUrl).toBeUndefined();
+      const [[defaultOptions], [forcedOptions]] =
+        createOAuthProvider.mock.calls;
+      expect(forcedOptions.serverId).not.toBe(defaultOptions.serverId);
+    } finally {
+      await runtime.close();
+    }
+  });
+
   it("opens an approved authorization and accepts only its state-bound callback", async () => {
     let providerOptions: CreateNodeHostMcpOAuthProviderOptions | undefined;
     const openExternal = vi.fn(async () => undefined);

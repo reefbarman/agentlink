@@ -43,7 +43,8 @@ export class McpClientHub extends NodeMcpClientHub {
     const host: McpHubHost = {
       authorizeNativeConnection: () => true,
       createOAuthProvider: globalState
-        ? (name, url) => new McpOAuthProvider(name, url, globalState)
+        ? (name, url, forceDcr) =>
+            new McpOAuthProvider(name, url, globalState, forceDcr)
         : undefined,
       notify: async (level, message, action) =>
         level === "error"

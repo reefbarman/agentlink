@@ -506,6 +506,7 @@ export async function runCli(
           id: server.name,
           transport: server.type === "sse" ? "sse" : "streamable-http",
           url: server.url,
+          oauthForceDcr: server.oauthForceDcr,
         },
         url,
         fetch: runtime.fetch,
@@ -1005,6 +1006,7 @@ async function createHost(options: {
                         transport:
                           config.type === "sse" ? "sse" : "streamable-http",
                         url: config.url!,
+                        oauthForceDcr: config.oauthForceDcr,
                       },
                       url: new URL(config.url!),
                       fetch,

@@ -603,6 +603,7 @@ export class StandaloneAskAgentMcpRuntime {
                         principal: STANDALONE_MCP_PRINCIPAL,
                         server: {
                           id: name,
+                          oauthForceDcr: config.oauthForceDcr,
                           transport:
                             config.type === "sse" ? "sse" : "streamable-http",
                           url,
@@ -634,6 +635,7 @@ export class StandaloneAskAgentMcpRuntime {
                           signal: active.signal,
                           server: {
                             id: name,
+                            oauthForceDcr: config.oauthForceDcr,
                             transport:
                               config.type === "sse" ? "sse" : "streamable-http",
                             url,
@@ -1144,6 +1146,7 @@ export class StandaloneAskAgentMcpRuntime {
       };
       const server = {
         id: serverName,
+        oauthForceDcr: config.oauthForceDcr,
         transport:
           config.type === "sse"
             ? ("sse" as const)

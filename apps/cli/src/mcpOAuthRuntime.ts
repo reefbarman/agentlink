@@ -103,7 +103,12 @@ export class CliMcpOAuthRuntime {
     request: NodeHostMcpRemoteOAuthRequest,
     confirmAuthorization = this.options.confirmAuthorization,
   ): Promise<ReturnType<typeof createNodeHostMcpOAuthProvider>> {
-    const identity = serverIdentity(request.server.id, request.url.href);
+    // The SDK caches the client before browser authorization completes.
+    const forceDcr = request.server.oauthForceDcr === true;
+    const identity = serverIdentity(
+      request.server.id,
+      forceDcr ? `${request.url.href}\0dcr` : request.url.href,
+    );
     const callbackId = createHash("sha256")
       .update(identity)
       .digest("hex")
@@ -124,7 +129,9 @@ export class CliMcpOAuthRuntime {
       credentials: await this.repositoryPromise,
       signal: request.signal,
       clientName: "AgentLink CLI",
-      clientMetadataUrl: AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+      clientMetadataUrl: forceDcr
+        ? undefined
+        : AGENTLINK_OAUTH_CLIENT_METADATA_URL,
       fetch: request.fetch,
       authorize: (authorization) =>
         this.requestAuthorization(

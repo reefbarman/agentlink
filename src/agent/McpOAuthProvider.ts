@@ -281,10 +281,14 @@ export class McpOAuthProvider implements OAuthClientProvider {
     private readonly serverName: string,
     private readonly serverUrl: string,
     private readonly storage: vscode.Memento,
+    private readonly forceDcr = false,
   ) {}
 
   private key(suffix: StorageSuffix): string {
-    return storageKey(this.serverName, this.serverUrl, suffix);
+    // The SDK saves the CIMD client before the browser opens. A retry with
+    // DCR must not reuse that client or tokens issued to it.
+    const identity = this.forceDcr ? `${this.serverUrl}\0dcr` : this.serverUrl;
+    return storageKey(this.serverName, identity, suffix);
   }
 
   /**
@@ -293,7 +297,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
    */
   private async readStored<T>(suffix: StorageSuffix): Promise<T | undefined> {
     const current = this.storage.get<T>(this.key(suffix));
-    if (current !== undefined) return current;
+    if (current !== undefined || this.forceDcr) return current;
     for (const legacyKey of legacyStorageKeys(this.serverName, suffix)) {
       const legacy = this.storage.get<T>(legacyKey);
       if (legacy !== undefined) {
@@ -314,6 +318,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
   private async deleteStored(suffix: StorageSuffix): Promise<void> {
     this.signal.throwIfAborted();
     await this.storage.update(this.key(suffix), undefined);
+    if (this.forceDcr) return;
     for (const legacyKey of legacyStorageKeys(this.serverName, suffix)) {
       this.signal.throwIfAborted();
       await this.storage.update(legacyKey, undefined);
@@ -450,7 +455,9 @@ export class McpOAuthProvider implements OAuthClientProvider {
    * The published document lists `http://localhost/callback`; CIMD servers
    * accept any loopback port, so the ephemeral callback port still matches.
    */
-  readonly clientMetadataUrl = AGENTLINK_OAUTH_CLIENT_METADATA_URL;
+  get clientMetadataUrl(): string | undefined {
+    return this.forceDcr ? undefined : AGENTLINK_OAUTH_CLIENT_METADATA_URL;
+  }
 
   get clientMetadata(): OAuthClientMetadata {
     return {

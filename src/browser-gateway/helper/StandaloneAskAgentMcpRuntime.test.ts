@@ -1007,6 +1007,38 @@ describe("StandaloneAskAgentMcpRuntime", () => {
     expect(disconnectAll).toHaveBeenCalled();
   });
 
+  it("forwards forced DCR to the Desktop reauthentication provider", async () => {
+    const resolveConnectionOAuthProvider = vi.fn(async () => {
+      throw new Error("stop before browser sign-in");
+    });
+    const runtime = new StandaloneAskAgentMcpRuntime({
+      loadConfigs: async () => [
+        {
+          name: "records",
+          type: "http",
+          url: "https://example.com/mcp",
+          oauthForceDcr: true,
+        },
+      ],
+      resolveConnectionOAuthProvider,
+    });
+    try {
+      await expect(
+        runtime.reauthenticateServer("records", async () => true),
+      ).rejects.toThrow("stop before browser sign-in");
+      expect(resolveConnectionOAuthProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          server: expect.objectContaining({
+            id: "records",
+            oauthForceDcr: true,
+          }),
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   it("requires approval before standalone OAuth reauthentication and rejects overlapping attempts", async () => {
     const invalidateCredentials = vi.fn(async () => undefined);
     const resolveOAuthProvider = vi.fn(

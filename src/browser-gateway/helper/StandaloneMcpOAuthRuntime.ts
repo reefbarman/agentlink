@@ -99,7 +99,12 @@ export class StandaloneMcpOAuthRuntime {
       throw new Error("standalone_mcp_oauth_config_changed");
     }
 
-    const identity = serverIdentity(request.server.id, request.url.href);
+    // The SDK caches the client before browser authorization completes.
+    const forceDcr = request.server.oauthForceDcr === true;
+    const identity = serverIdentity(
+      request.server.id,
+      forceDcr ? `${request.url.href}\0dcr` : request.url.href,
+    );
     const callbackId = createHash("sha256")
       .update(identity)
       .digest("hex")
@@ -118,7 +123,9 @@ export class StandaloneMcpOAuthRuntime {
       redirectUrl,
       credentials: repository,
       clientName: "AgentLink Desktop",
-      clientMetadataUrl: AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+      clientMetadataUrl: forceDcr
+        ? undefined
+        : AGENTLINK_OAUTH_CLIENT_METADATA_URL,
       fetch: async (input, init) => {
         await request.assertConfigurationCurrent?.();
         const attemptSignal = this.authorizationSignals.get(callbackId);
