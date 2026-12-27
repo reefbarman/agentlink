@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.94.0
+
+- Set `"oauthForceDcr": true` on an MCP server to sign in with Dynamic Client Registration when the server advertises client metadata support but rejects AgentLink's client URL without redirecting back.
+
 ## 0.93.5
 
 - Cancelling an MCP server sign-in while the browser is still opening no longer crashes the CLI. The same crash could happen when the sign-in timed out or the CLI shut down at that moment. The sign-in now fails with its normal error straight away.

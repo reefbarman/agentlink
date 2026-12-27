@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.113.1
+
+- An interrupted history write no longer hides the first scheduled job run after a restart. The server repairs the missing line break when saving that run, so the repair needs no free disk space at startup.
+- Scheduled jobs now keep their original 12-hour approval deadline across repeated server restarts. Previously, a second restart could extend the wait.
+
 ## 0.113.0
 
 - **Build code review findings automatically** now covers bugs and performance problems, not only tests and small refactors. A bug has to be reproduced with a failing test first, and a performance gain has to be measured. Up to five findings start a day, one at a time, and open pull requests no longer hold up the next one. Before, bugs and performance findings waited for you, and only one finding started a day. Feature ideas still wait for you, and merging stays yours.

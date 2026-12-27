@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.142.0
+
+- Set `"oauthForceDcr": true` on an MCP server to sign in with Dynamic Client Registration when the server advertises client metadata support but rejects AgentLink's client URL without redirecting back.
+- `apply_diff`, `write_file`, and `find_and_replace` with an explicit path now skip formatters and other save participants by default outside all open workspace folders. If a save changes more lines than the reviewed edit, you can restore the approved text even below the previous 10× warning threshold. Save verification now uses the editor’s encoding so correctly saved non-UTF-8 text is not mistaken for a conflicting edit.
+
 ## 1.141.0
 
 - feat(assistant): build bug and performance findings without asking

@@ -1,131 +1,214 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-  "createdAt": "2026-12-26T08:08:30.159Z",
+  "sourceSha": "64d13443dd1124cdc5ea878102796e832071438a",
+  "createdAt": "2026-12-27T04:23:45.921Z",
   "units": {
     "vscode": {
-      "published": "1.140.2",
-      "baselineRef": "v1.140.2",
-      "reserved": "1.140.2",
-      "commits": ["bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "1.141.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.141.0",
-      "notes": [
-        {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "desktop": {
-      "published": "0.138.1",
-      "baselineRef": "desktop-v0.138.1",
-      "reserved": "0.138.2",
+      "published": "1.141.0",
+      "baselineRef": "v1.141.0",
+      "reserved": "1.141.0",
       "commits": [
-        "f4686f073e24e7ce7c7944c7f91756478ed91052",
-        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
+        "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+        "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7"
       ],
-      "changes": [],
+      "changes": [
+        ".release/changes/mcp-force-dcr.md",
+        ".release/changes/outside-workspace-exact-save.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.139.0",
+      "version": "1.142.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.139.0",
-      "pendingBump": "patch",
+      "tag": "v1.142.0",
       "notes": [
         {
-          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
-          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
+          "sha": "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+          "subject": "fix: skip VS Code save participants by default outside the workspace (#56)",
           "breaking": false
         },
         {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.93.5",
-      "baselineRef": "cli-v0.93.5",
-      "reserved": "0.93.5",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.74.3",
-      "baselineRef": "sdk-v0.74.3",
-      "reserved": "0.74.3",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.112.3",
-      "baselineRef": "assistant-v0.112.3",
-      "reserved": "0.112.3",
-      "commits": [
-        "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
-        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
-      ],
-      "changes": [".release/changes/factory-builds-bugs.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.113.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.113.0",
-      "notes": [
-        {
-          "sha": "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
-          "subject": "refactor: isolate Assistant interrupted-session recovery (#57)",
-          "breaking": false
-        },
-        {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
+          "sha": "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+          "subject": "fix: allow dynamic OAuth registration per MCP server (#58)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-builds-bugs.md",
+          "file": ".release/changes/mcp-force-dcr.md",
           "breaking": false,
-          "note": "- **Build code review findings automatically** now covers bugs and performance problems, not only tests and small refactors. A bug has to be reproduced with a failing test first, and a performance gain has to be measured. Up to five findings start a day, one at a time, and open pull requests no longer hold up the next one. Before, bugs and performance findings waited for you, and only one finding started a day. Feature ideas still wait for you, and merging stays yours."
+          "note": "- Set `\"oauthForceDcr\": true` on an MCP server to sign in with Dynamic Client Registration when the server advertises client metadata support but rejects AgentLink's client URL without redirecting back."
+        },
+        {
+          "file": ".release/changes/outside-workspace-exact-save.md",
+          "breaking": false,
+          "note": "- `apply_diff`, `write_file`, and `find_and_replace` with an explicit path now skip formatters and other save participants by default outside all open workspace folders. If a save changes more lines than the reviewed edit, you can restore the approved text even below the previous 10× warning threshold. Save verification now uses the editor’s encoding so correctly saved non-UTF-8 text is not mistaken for a conflicting edit."
+        }
+      ]
+    },
+    "desktop": {
+      "published": "0.139.0",
+      "baselineRef": "desktop-v0.139.0",
+      "reserved": "0.139.0",
+      "commits": [
+        "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+        "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7"
+      ],
+      "changes": [".release/changes/mcp-force-dcr.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.140.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.140.0",
+      "notes": [
+        {
+          "sha": "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+          "subject": "fix: skip VS Code save participants by default outside the workspace (#56)",
+          "breaking": false
+        },
+        {
+          "sha": "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+          "subject": "fix: allow dynamic OAuth registration per MCP server (#58)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-force-dcr.md",
+          "breaking": false,
+          "note": "- Set `\"oauthForceDcr\": true` on an MCP server to sign in with Dynamic Client Registration when the server advertises client metadata support but rejects AgentLink's client URL without redirecting back."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.93.5",
+      "baselineRef": "cli-v0.93.5",
+      "reserved": "0.93.5",
+      "commits": [
+        "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+        "8d9e5242c428a1ec011d898046bb108c8bf44307"
+      ],
+      "changes": [".release/changes/mcp-force-dcr.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.94.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.94.0",
+      "notes": [
+        {
+          "sha": "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+          "subject": "fix: allow dynamic OAuth registration per MCP server (#58)",
+          "breaking": false
+        },
+        {
+          "sha": "8d9e5242c428a1ec011d898046bb108c8bf44307",
+          "subject": "refactor: centralise pending CLI MCP sign-in cleanup (#60)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-force-dcr.md",
+          "breaking": false,
+          "note": "- Set `\"oauthForceDcr\": true` on an MCP server to sign in with Dynamic Client Registration when the server advertises client metadata support but rejects AgentLink's client URL without redirecting back."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.74.3",
+      "baselineRef": "sdk-v0.74.3",
+      "reserved": "0.74.3",
+      "commits": ["00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.74.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.74.4",
+      "notes": [
+        {
+          "sha": "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+          "subject": "fix: allow dynamic OAuth registration per MCP server (#58)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.113.0",
+      "baselineRef": "assistant-v0.113.0",
+      "reserved": "0.113.0",
+      "commits": [
+        "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+        "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+        "6b36e41ab8e478ba079918f73b4d7179e40c211a",
+        "64d13443dd1124cdc5ea878102796e832071438a"
+      ],
+      "changes": [
+        ".release/changes/job-history-recovery.md",
+        ".release/changes/job-approval-deadline.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.113.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.113.1",
+      "notes": [
+        {
+          "sha": "d06e50fe19729cefb2ab888dc18c308d64c2b143",
+          "subject": "fix: skip VS Code save participants by default outside the workspace (#56)",
+          "breaking": false
+        },
+        {
+          "sha": "00b7b8fb4b218bf6221a9db5d3a5ded1e96807a7",
+          "subject": "fix: allow dynamic OAuth registration per MCP server (#58)",
+          "breaking": false
+        },
+        {
+          "sha": "6b36e41ab8e478ba079918f73b4d7179e40c211a",
+          "subject": "fix: preserve scheduled job approval deadlines across restarts (#61)",
+          "breaking": false
+        },
+        {
+          "sha": "64d13443dd1124cdc5ea878102796e832071438a",
+          "subject": "fix: preserve job runs appended after an interrupted history write (#62)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/job-history-recovery.md",
+          "breaking": false,
+          "note": "- An interrupted history write no longer hides the first scheduled job run after a restart. The server repairs the missing line break when saving that run, so the repair needs no free disk space at startup."
+        },
+        {
+          "file": ".release/changes/job-approval-deadline.md",
+          "breaking": false,
+          "note": "- Scheduled jobs now keep their original 12-hour approval deadline across repeated server restarts. Previously, a second restart could extend the wait."
         }
       ]
     }
