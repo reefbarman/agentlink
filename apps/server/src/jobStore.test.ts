@@ -87,7 +87,10 @@ describe("job store", () => {
       { watch: { url: "https://example.com/feed" } },
       options,
     );
-    const briefing = parseJobFields({ briefing: { topics: ["tech"] } }, options);
+    const briefing = parseJobFields(
+      { briefing: { topics: ["tech"] } },
+      options,
+    );
 
     const first = await store.update(job.id, watch, 2);
     await expect(store.update(job.id, briefing, 3)).rejects.toThrow(
