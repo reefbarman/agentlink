@@ -580,6 +580,8 @@ async function readRuns(file: string): Promise<JobRun[]> {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
+  // Keep the next append separate whether the final record is complete or torn.
+  if (raw && !raw.endsWith("\n")) await fs.appendFile(file, "\n");
   const runs: JobRun[] = [];
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue;

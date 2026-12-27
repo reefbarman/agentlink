@@ -185,13 +185,37 @@ describe("job store", () => {
     expect(reopened.runs(job.id)).toHaveLength(MAX_RUNS_PER_JOB);
   });
 
+  it("preserves a complete final run without a newline", async () => {
+    const directory = await tempDirectory();
+    const store = await openJobStore({ directory });
+    const job = await store.create(FIELDS, 1);
+    const first = run({ runId: "r1", jobId: job.id });
+    await fs.writeFile(
+      path.join(directory, "runs.jsonl"),
+      JSON.stringify(first),
+    );
+    const reopened = await openJobStore({ directory });
+    await reopened.saveRun(run({ runId: "r2", jobId: job.id }));
+    const recovered = await openJobStore({ directory });
+    expect(recovered.runs(job.id)).toHaveLength(2);
+    expect(recovered.runs(job.id)).toContainEqual(first);
+  });
+
   it("skips a torn run line and refuses unreadable definitions", async () => {
     const directory = await tempDirectory();
     const store = await openJobStore({ directory });
     const job = await store.create(FIELDS, 1);
-    await store.saveRun(run({ runId: "r1", jobId: job.id }));
+    const first = run({ runId: "r1", jobId: job.id });
+    await store.saveRun(first);
     await fs.appendFile(path.join(directory, "runs.jsonl"), '{"runId":"r2"');
-    expect((await openJobStore({ directory })).runs(job.id)).toHaveLength(1);
+    const reopened = await openJobStore({ directory });
+    expect(reopened.runs(job.id)).toHaveLength(1);
+    const skipped = run({ runId: "r3", jobId: job.id, status: "skipped" });
+    await reopened.saveRun(skipped);
+    const recovered = await openJobStore({ directory });
+    expect(recovered.runs(job.id)).toHaveLength(2);
+    expect(recovered.runs(job.id)).toContainEqual(skipped);
+    expect(recovered.runs(job.id)).toContainEqual(first);
 
     await fs.writeFile(path.join(directory, "jobs.json"), "{ not json");
     await expect(openJobStore({ directory })).rejects.toThrow(/unreadable/u);
