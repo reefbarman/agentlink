@@ -174,7 +174,7 @@ describe("StandaloneStructuralIndex", () => {
     expect(Object.keys(two.graph.files)).toHaveLength(40);
   });
 
-  it("parses only the initial and replaced snapshots while a writer holds the lease", async () => {
+  it.each(["fresh", "stale"])("held writer lease: %s", async (state) => {
     const { project, indexRoot } = fixture({ "a.ts": "export const a = 1;" });
     const first = await index(project, indexRoot).read();
     const file = path.join(first.storePath, "snapshot.json");
@@ -197,21 +197,29 @@ describe("StandaloneStructuralIndex", () => {
         projectRoot: project,
         indexRoot,
         listFiles: walk,
-        waitForWriterMs: 1200,
+        waitForWriterMs: state === "fresh" ? 1200 : 600,
         now: () => {
           // Advance only at deadline checks, independent of wall-clock time.
-          if (++tick === 5) writeAtomicJsonFile(file, replacement);
+          tick++;
+          if (state === "fresh" && tick === 5) {
+            writeAtomicJsonFile(file, replacement);
+          }
           return tick * 200;
         },
       });
       const result = await reader.read();
-      expect(result.state).toBe("fresh");
-      expect(result.generation).toBe(replacement.generation);
+      expect(result.state).toBe(state);
+      if (state === "stale") {
+        expect(result.generation).toBe(first.generation);
+        expect(result.graph.files).toEqual(first.graph.files);
+      } else {
+        expect(result.generation).toBe(replacement.generation);
+      }
       const updated = fs.readFileSync(file, "utf8");
       const snapshots = parse.mock.calls.filter(
         ([text]) => text === original || text === updated,
       );
-      expect(snapshots).toHaveLength(2);
+      expect(snapshots).toHaveLength(state === "fresh" ? 2 : 1);
     } finally {
       parse.mockRestore();
       await releaseCodeIndexWriterLease(lease);
