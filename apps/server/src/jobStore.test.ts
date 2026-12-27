@@ -78,6 +78,26 @@ describe("job store", () => {
     ]);
   });
 
+  it("rejects conflicting edits parsed against the same ordinary job", async () => {
+    const directory = await tempDirectory();
+    const store = await openJobStore({ directory });
+    const job = await store.create(FIELDS, 1);
+    const options = { partial: true, defaultTimeZone: "UTC" } as const;
+    const watch = parseJobFields(
+      { watch: { url: "https://example.com/feed" } },
+      options,
+    );
+    const briefing = parseJobFields({ briefing: { topics: ["tech"] } }, options);
+
+    const first = await store.update(job.id, watch, 2);
+    await expect(store.update(job.id, briefing, 3)).rejects.toThrow(
+      new JobInputError("job_kind_conflict"),
+    );
+    expect(store.get(job.id)).toEqual(first);
+    const reopened = await openJobStore({ directory });
+    expect(reopened.get(job.id)).toEqual(first);
+  });
+
   it("persists explicit session modes without filling in the default", async () => {
     const directory = await tempDirectory();
     const store = await openJobStore({ directory });

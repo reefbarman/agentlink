@@ -345,6 +345,13 @@ function isJobSessionMode(value: unknown): value is JobSessionMode {
   return JOB_SESSION_MODES.some((mode) => mode === value);
 }
 
+function assertJobKind(fields: JobFields): void {
+  if (fields.watch && fields.briefing) {
+    throw new JobInputError("job_kind_conflict");
+  }
+  assertJobSessionMode(fields);
+}
+
 /** Validate the option against the resulting kind, including after a patch. */
 export function assertJobSessionMode(fields: {
   readonly sessionMode?: unknown;
@@ -447,7 +454,7 @@ export async function openJobStore(options: {
     get: (jobId) => jobs.get(jobId),
     async create(fields, now) {
       if (jobs.size >= MAX_JOBS) throw new JobInputError("job_limit_reached");
-      assertJobSessionMode(fields);
+      assertJobKind(fields);
       const job: JobDefinition = {
         ...fields,
         id: randomUUID(),
@@ -475,7 +482,8 @@ export async function openJobStore(options: {
         delete next.nextRunAt;
       }
       const job = next as unknown as JobDefinition;
-      assertJobSessionMode(job);
+      // Another edit may have changed the kind since the patch was parsed.
+      assertJobKind(job);
       jobs.set(jobId, job);
       await persistJobs();
       return job;

@@ -709,6 +709,8 @@ A job sends a prompt on a schedule, with no browser open. By default each job ke
 | `POST /api/jobs/:id/run` |                                                                                                               | `202 { run }`; `409 job_busy` while a run is going        |
 | `GET /api/jobs/:id/runs` |                                                                                                               | `{ runs }`, newest first, the last 50                     |
 
+A job cannot be both a watch and a briefing. If overlapping edits would combine them, the server rejects the second edit with `400 job_kind_conflict` and keeps the first.
+
 Only the owner can use these routes (`403 jobs_forbidden`). Errors: `400 project_not_found`, `model_not_available`, `reasoning_effort_not_available`, `schedule_*`, `watch_*`, `job_field_unknown`; `404 job_not_found`; `409 job_limit_reached` (100 jobs). Definitions are stored in `<dataRoot>/jobs/jobs.json` (an unreadable file stops the server from starting) and runs in `<dataRoot>/jobs/runs.jsonl`.
 
 - **Usage.** Each run that called a model records `usage`: `{ requests, inputTokens, outputTokens }` (input includes cached tokens), shown in the Jobs history. Nothing is stopped for using a lot: a run that used more than three times its job's usual tokens (the median of its last 10 runs that used a model, once there are 3) adds a **used more than usual** Inbox entry.
