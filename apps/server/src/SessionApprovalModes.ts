@@ -11,8 +11,8 @@ import { writeFileAtomic } from "./atomicFile.js";
  * - `ask`: every edit and command waits for the owner.
  *
  * Either way, protected files (`.env`, `.git`, `.agentlink`, `.claude`,
- * instruction files), background commands, and background agents' commands
- * still ask, and forbidden commands are refused.
+ * instruction files) and background commands still ask, and forbidden commands
+ * are refused. A coding task's background commands run without asking.
  */
 export type SessionApprovalMode = "autonomous" | "ask";
 

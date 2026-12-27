@@ -14,6 +14,8 @@ async function fixture(
   environment: NodeJS.ProcessEnv = { SECRET: "hidden" },
   options: {
     requiresApproval?: boolean;
+    sessionGrant?: boolean;
+    grantsCoverBackground?: boolean;
     backgroundOwnerSessionId?: string;
     /** Project-relative folder commands are confined to. */
     commandRoot?: string;
@@ -51,6 +53,8 @@ async function fixture(
     environmentDigestSecret: "test-environment-digest-secret",
     resolveEnvironment: () => environment,
     requiresApproval: () => options.requiresApproval === true,
+    hasSessionGrant: () => options.sessionGrant === true,
+    ...(options.grantsCoverBackground ? { grantsCoverBackground: true } : {}),
     resolveBackgroundOwnerSessionId: () => options.backgroundOwnerSessionId,
   });
   const request = {
@@ -283,6 +287,40 @@ describe("workspace command tools", () => {
       await fs.rm(test.parent, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    { sessionGrant: true, decision: "require_user" },
+    { grantsCoverBackground: true, decision: "require_user" },
+    { sessionGrant: true, grantsCoverBackground: true, decision: "allow" },
+    {
+      sessionGrant: true,
+      grantsCoverBackground: true,
+      requiresApproval: true,
+      decision: "require_user",
+    },
+  ])(
+    "runs a background command unasked only when a grant covers it: %o",
+    async ({ decision, ...options }) => {
+      const test = await fixture({}, options);
+      try {
+        const result = await test.tools.authorizeToolCall({
+          ...test.request,
+          model: {
+            model: { providerId: "fixture", modelId: "fixture" },
+            source: "turn",
+          },
+          toolCallId: "call-install",
+          toolName: "execute_command",
+          input: { command: "npm ci", background: true },
+          effect: "write",
+        });
+        expect(result.decision).toBe(decision);
+      } finally {
+        await test.supervisor.close();
+        await fs.rm(test.parent, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("always prompts for the background concurrent-editing exception", async () => {
     const test = await fixture();

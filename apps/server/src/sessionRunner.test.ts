@@ -434,6 +434,47 @@ describe("session runners", { timeout: 30_000 }, () => {
     expect(harness.manager.starts).toBe(1);
   });
 
+  it("runs a task's background command without asking", async () => {
+    const harness = await setup(async function* (request) {
+      const results = request.messages.flatMap((message) =>
+        Array.isArray(message.content)
+          ? message.content.filter((block) => block.type === "tool_result")
+          : [],
+      );
+      if (results.length === 0) {
+        yield* toolCall("execute_command", {
+          command: "printf ran > background.txt",
+          background: true,
+        });
+      } else if (results.length === 1) {
+        const id = /command_id[^0-9a-f]+([0-9a-f-]{36})/u.exec(
+          JSON.stringify(results[0]),
+        )?.[1];
+        yield* toolCall("get_terminal_output", {
+          command_id: id ?? "missing",
+          wait_seconds: 10,
+        });
+      } else {
+        yield* final("Installed.");
+      }
+    });
+    const { sessionId } = await harness.routes.operations.createSession(
+      auth(),
+      "task-t1",
+    );
+    await harness.run(sessionId, "Do the task");
+
+    const read = await harness.routes.operations.readSession(
+      auth(),
+      "task-t1",
+      sessionId,
+    );
+    expect(JSON.stringify(read.messages)).toContain("Installed.");
+    await expect(
+      fs.readFile(path.join(harness.clone, "background.txt"), "utf8"),
+    ).resolves.toBe("ran");
+  });
+
   it("runs only read-only commands for a reviewer, refusing the rest without a card", async () => {
     const results: string[] = [];
     const harness = await setup(

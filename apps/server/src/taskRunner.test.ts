@@ -277,6 +277,24 @@ function createFakeOperations(events: SessionEventHub) {
       result,
     );
   };
+  /** The latest turn stops for an approval. */
+  const askApproval = () => {
+    const turn = turns.at(-1)!;
+    events.publish(`${turn.projectId}/${turn.sessionId}`, {
+      kind: "turn",
+      event: {
+        schemaVersion: 1,
+        sessionId: turn.sessionId,
+        turnId: "turn",
+        sequence: 1,
+        emittedAt: Date.now(),
+        type: "interaction.required",
+        interactionRevision: "rev1",
+        interaction: { interactionId: "i1", toolName: "write_file" },
+      } as unknown as EmbeddedAgentTurnEvent,
+    });
+    endTurn("suspended");
+  };
   /** A tool call in the latest turn, finished. */
   const completeTool = (toolName: string, displayContent: unknown) => {
     const turn = turns.at(-1)!;
@@ -303,6 +321,7 @@ function createFakeOperations(events: SessionEventHub) {
     reviewTurns,
     reviewReplies,
     endTurn,
+    askApproval,
     completeTool,
     async waitForTurns(count: number) {
       while (turns.length < count) await once(turnChanges, "started");
@@ -1253,6 +1272,52 @@ describe("task runner", () => {
     await test.waitFor(created.id, "cancelled");
     expect(test.store.get(created.id)?.error).toBe("approval_expired");
     expect(test.calls.cancel).toHaveBeenCalled();
+  });
+
+  it("refuses an approval in a task that started itself, and carries on", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    });
+    const own = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    const { sessionId } = test.turns[0]!;
+    test.askApproval();
+    await test.waitFor(own.id, "published");
+    expect(test.calls.answerInteraction).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      own.projectId,
+      sessionId,
+      { interactionId: "i1", interactionRevision: "rev1", decision: "deny" },
+    );
+
+    // The owner's own task still waits for them.
+    const owners = await test.runner.create(REQUEST);
+    await test.waitForTurns(2);
+    test.askApproval();
+    await test.waitFor(owners.id, "awaiting_approval");
+    expect(test.calls.answerInteraction).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a task that keeps asking for approval to the owner", async () => {
+    const test = await setup({ permission: true, triage: 5 });
+    // Every refusal is followed by another request.
+    test.calls.answerInteraction.mockImplementation(async () => {
+      queueMicrotask(() => test.askApproval());
+      return { taskId: "again" };
+    });
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    test.askApproval();
+    await test.waitFor(created.id, "awaiting_approval");
+    expect(test.calls.answerInteraction).toHaveBeenCalledTimes(10);
   });
 
   it("resumes a manual-only task in the same chat without publishing", async () => {

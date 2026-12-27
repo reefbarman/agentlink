@@ -586,8 +586,10 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
 
   /**
    * Send one message to a chat and wait for its turn to end. In the
-   * implementation chat an approval waits for the owner; in a review chat
-   * every tool request is refused, so the reviewer cannot change anything.
+   * implementation chat an approval waits for the owner, unless the task
+   * started by itself: nobody is watching, so it is refused and the task goes
+   * on. In a review chat every tool request is refused, so the reviewer cannot
+   * change anything.
    */
   const runOneTurn = async (
     entry: LiveTask,
@@ -671,7 +673,13 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
             return;
           }
           case "suspended":
-            if (role === "review") {
+            if (
+              role === "review" ||
+              // One that keeps asking needs the owner after all.
+              (pending &&
+                startedItself(entry.task) &&
+                denials < MAX_REVIEW_DENIALS)
+            ) {
               void refuse();
               return;
             }
@@ -1334,6 +1342,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     task.pullRequest === undefined &&
     triageGrantedAt(options.repositories?.get(task.repository), task.triage) ===
       task.triage.grantedAt;
+
+  /** This run was not asked for by the owner, who reviews its pull request. */
+  const startedItself = (task: TaskRun) =>
+    task.automaticFollowUp?.running === true ||
+    (task.triage !== undefined && task.pullRequest === undefined);
 
   /** The owner lets the Assistant comment on this task's pull request. */
   const mayReply = (task: TaskRun) => {
@@ -2558,6 +2571,7 @@ export function taskPrompt(task: TaskRun): string {
     `- Commit all of your work on ${task.branch} with clear commit messages. Do not create or switch branches, rebase, or push: the owner publishes the result.`,
     "- Your first commit's message becomes the pull request: its subject is the title and its body the description. Follow the repository's commit style, and in the body say what was wrong or missing and what changed, for a reader who has not seen this task. Leave out check results: the server adds them.",
     "- Finish with no uncommitted or untracked files: commit what belongs to the change and delete scratch files.",
+    "- Wait for or stop every background command before you finish: the server checks the clone next.",
     "- After you finish, the server runs the repository's validation commands and another model reviews your commit; you may be asked to fix what they find.",
     "- End with a short summary of what changed and how you checked it.",
     ...triageRule(task),
