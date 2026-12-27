@@ -210,6 +210,7 @@ async function setup(
     readonly maxConcurrentRuns?: number;
     readonly sessionCapacityBlocked?: (projectId: string) => Promise<boolean>;
     readonly prepare?: (store: JobStore) => Promise<void>;
+    readonly directory?: string;
     readonly start?: boolean;
     readonly failureDetail?: (
       projectId: string,
@@ -229,7 +230,8 @@ async function setup(
       retryDelay: 50,
     }),
   );
-  const store = await openJobStore({ directory: path.join(root, "jobs") });
+  const directory = options.directory ?? path.join(root, "jobs");
+  const store = await openJobStore({ directory });
   await options.prepare?.(store);
   const events = new SessionEventHub();
   const fake = createFakeOperations(events, new Set(options.pending ?? []));
@@ -263,6 +265,7 @@ async function setup(
   const waitForRun = (jobId: string, status: JobRun["status"]) =>
     vi.waitFor(() => expect(latestRun(jobId)?.status).toBe(status));
   return {
+    directory,
     store,
     runner,
     fake,
@@ -402,22 +405,33 @@ describe("job runner across restarts", () => {
     });
   });
 
-  it("expires it when the rest of its approval time runs out", async () => {
-    let jobId = "";
+  it.each([1, 2])("expires on time after %i starts", async (starts) => {
     const harness = await setup({
       start: false,
       pending: ["parked"],
       prepare: async (store) => {
         const job = await store.create(FIELDS, START - 12 * HOUR);
-        jobId = job.id;
         // Waiting 11 hours of the 12 already.
         await store.saveRun(waiting(job.id, START - 11 * HOUR));
       },
     });
     await harness.runner.start();
-    await vi.advanceTimersByTimeAsync(HOUR);
-    await harness.waitForRun(jobId, "cancelled");
-    expect(harness.store.run("waiting")!.error).toBe("approval_expired");
+    await vi.advanceTimersByTimeAsync(HOUR / 2);
+    let current = harness;
+    if (starts === 2) {
+      await harness.runner.close();
+      current = await setup({
+        directory: harness.directory,
+        pending: ["parked"],
+      });
+    }
+    await vi.advanceTimersByTimeAsync(HOUR / 2 - 1);
+    expect(current.store.run("waiting")!.status).toBe("awaiting_approval");
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() =>
+      expect(current.store.run("waiting")!.status).toBe("cancelled"),
+    );
+    expect(current.store.run("waiting")!.error).toBe("approval_expired");
   });
 
   it("records it interrupted when its turn no longer waits", async () => {
