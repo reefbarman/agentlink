@@ -2,4 +2,4 @@
 assistant: patch
 ---
 
-Fixed a bug that could hide the first scheduled job run after a restart if the previous run history write was interrupted.
+An interrupted history write no longer hides the first scheduled job run after a restart. The server repairs the missing line break when saving that run, so the repair needs no free disk space at startup.

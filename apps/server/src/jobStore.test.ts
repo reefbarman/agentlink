@@ -207,8 +207,11 @@ describe("job store", () => {
     const job = await store.create(FIELDS, 1);
     const first = run({ runId: "r1", jobId: job.id });
     await store.saveRun(first);
-    await fs.appendFile(path.join(directory, "runs.jsonl"), '{"runId":"r2"');
+    const history = path.join(directory, "runs.jsonl");
+    await fs.appendFile(history, '{"runId":"r2"');
+    const before = await fs.readFile(history, "utf8");
     const reopened = await openJobStore({ directory });
+    expect(await fs.readFile(history, "utf8")).toBe(before);
     expect(reopened.runs(job.id)).toHaveLength(1);
     const skipped = run({ runId: "r3", jobId: job.id, status: "skipped" });
     await reopened.saveRun(skipped);
