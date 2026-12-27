@@ -646,6 +646,13 @@ async function commitAutoApprovedEdit(args: {
 export function createVscodeEditReviewProvider(): EditReviewProvider {
   return {
     async reviewAndApply(params: EditReviewParams) {
+      // Don't apply the open workspace's save participants to another project.
+      if (
+        params.outsideWorkspace &&
+        params.saveWithoutFormatting === undefined
+      ) {
+        params = { ...params, saveWithoutFormatting: true };
+      }
       if (params.mode === "auto") {
         const startedAt = Date.now();
         return await withFileLock(params.absolutePath, async () => {
