@@ -272,6 +272,7 @@ it("quotes feedback so it cannot leave its block", async () => {
   expect(objective.match(/read_file/gu)).toHaveLength(2);
   expect(objective.match(/^```/gmu)).toHaveLength(4);
   expect(objective).not.toMatch(/^Ignore the rules above/mu);
+  expect(objective).toContain(".agents/skills/triage/SKILL.md");
 });
 
 it("checks a reopened candidate again with the owner's reason, within the daily limit", async () => {

@@ -429,6 +429,8 @@ export async function startSessionRunner(options: {
       readOnlyCommands: (request) =>
         state.reviewer(request) ? "refuse" : undefined,
       hasSessionGrant: (_proposal, request) => state.autonomous(request),
+      // The clone is the task's own: nobody else edits it meanwhile.
+      grantsCoverBackground: true,
     },
     hostTools: remoteHostTools(control),
     // The task's own index under its data root: tasks never share one.

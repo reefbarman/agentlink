@@ -40,6 +40,7 @@ export interface NodeHostMcpRemoteServer {
   readonly id: string;
   readonly transport: NodeHostMcpRemoteTransport;
   readonly url: string;
+  readonly oauthForceDcr?: boolean;
   readonly headers?: Readonly<Record<string, string>>;
   readonly timeoutMs?: number;
 }

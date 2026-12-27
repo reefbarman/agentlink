@@ -110,6 +110,12 @@ export interface CreateWorkspaceCommandToolsOptions {
     proposal: WorkspaceCommandApprovalDisplay,
     request: Pick<HostToolResolveRequest, "principal" | "sessionId" | "turnId">,
   ) => boolean;
+  /**
+   * A session grant also covers background commands, which otherwise always
+   * ask because files can change while they run. For a host whose folder has
+   * no other editor, such as a task's own clone.
+   */
+  readonly grantsCoverBackground?: boolean;
   /** Force foreground human mediation even when a durable/session allow matches. */
   readonly requiresApproval?: (
     proposal: WorkspaceCommandApprovalDisplay,
@@ -345,6 +351,15 @@ export async function createWorkspaceCommandTools(
       (prepared.display.ruleDecision === "allow" ||
         options.hasSessionGrant?.(prepared.display, request))
     ) {
+      return { decision: "allow", preparedInput };
+    }
+    if (
+      options.grantsCoverBackground &&
+      prepared.display.mode === "background" &&
+      !options.requiresApproval?.(prepared.display, request) &&
+      options.hasSessionGrant?.(prepared.display, request)
+    ) {
+      backgroundAcknowledgements.add(prepared.launch.commandId);
       return { decision: "allow", preparedInput };
     }
     return {

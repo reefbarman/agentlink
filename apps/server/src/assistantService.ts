@@ -1552,6 +1552,8 @@ export async function startAssistantService(
               commands: {
                 ...commandOptions.commands,
                 root: project.commandRoot,
+                // A task's clone is its own: nobody else edits it meanwhile.
+                ...(kind === "task" ? { grantsCoverBackground: true } : {}),
               },
             }
           : {}),

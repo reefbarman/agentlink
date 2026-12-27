@@ -103,7 +103,12 @@ export class CliMcpOAuthRuntime {
     request: NodeHostMcpRemoteOAuthRequest,
     confirmAuthorization = this.options.confirmAuthorization,
   ): Promise<ReturnType<typeof createNodeHostMcpOAuthProvider>> {
-    const identity = serverIdentity(request.server.id, request.url.href);
+    // The SDK caches the client before browser authorization completes.
+    const forceDcr = request.server.oauthForceDcr === true;
+    const identity = serverIdentity(
+      request.server.id,
+      forceDcr ? `${request.url.href}\0dcr` : request.url.href,
+    );
     const callbackId = createHash("sha256")
       .update(identity)
       .digest("hex")
@@ -124,7 +129,9 @@ export class CliMcpOAuthRuntime {
       credentials: await this.repositoryPromise,
       signal: request.signal,
       clientName: "AgentLink CLI",
-      clientMetadataUrl: AGENTLINK_OAUTH_CLIENT_METADATA_URL,
+      clientMetadataUrl: forceDcr
+        ? undefined
+        : AGENTLINK_OAUTH_CLIENT_METADATA_URL,
       fetch: request.fetch,
       authorize: (authorization) =>
         this.requestAuthorization(
@@ -141,12 +148,23 @@ export class CliMcpOAuthRuntime {
     await this.closePromise;
   }
 
+  private takePending(
+    callbackId: string,
+    expectedAbort?: () => void,
+  ): PendingAuthorization | undefined {
+    const pending = this.pending.get(callbackId);
+    if (!pending || (expectedAbort && pending.abort !== expectedAbort)) {
+      return undefined;
+    }
+    this.pending.delete(callbackId);
+    clearTimeout(pending.timeout);
+    pending.signal?.removeEventListener("abort", pending.abort);
+    return pending;
+  }
+
   private async closeOnce(): Promise<void> {
-    for (const [callbackId, pending] of this.pending) {
-      this.pending.delete(callbackId);
-      clearTimeout(pending.timeout);
-      pending.signal?.removeEventListener("abort", pending.abort);
-      pending.reject(new Error("cli_mcp_oauth_closed"));
+    for (const callbackId of this.pending.keys()) {
+      this.takePending(callbackId)?.reject(new Error("cli_mcp_oauth_closed"));
     }
     const closeServer = this.server.listening
       ? new Promise<void>((resolve, reject) => {
@@ -191,11 +209,8 @@ export class CliMcpOAuthRuntime {
     const match = state
       ? [...this.pending].find(([, entry]) => entry.state === state)
       : undefined;
-    if (!match) return { ok: false };
-    const [callbackId, pending] = match;
-    this.pending.delete(callbackId);
-    clearTimeout(pending.timeout);
-    pending.signal?.removeEventListener("abort", pending.abort);
+    const pending = match && this.takePending(match[0]);
+    if (!pending) return { ok: false };
     pending.resolve({ callbackUrl: requestUrl.href });
     return { ok: true, serverName: pending.serverName };
   }
@@ -228,12 +243,7 @@ export class CliMcpOAuthRuntime {
       const callback = new Promise<{ callbackUrl: string }>(
         (resolve, reject) => {
           const rejectPending = (error: Error) => {
-            const current = this.pending.get(callbackId);
-            if (current?.abort !== abort) return;
-            this.pending.delete(callbackId);
-            clearTimeout(current.timeout);
-            current.signal?.removeEventListener("abort", abort);
-            reject(error);
+            this.takePending(callbackId, abort)?.reject(error);
           };
           const abort = () => rejectPending(abortError());
           const timeout = setTimeout(
@@ -263,12 +273,7 @@ export class CliMcpOAuthRuntime {
         ]);
         return result;
       } catch (error) {
-        const pending = this.pending.get(callbackId);
-        if (pending) {
-          this.pending.delete(callbackId);
-          clearTimeout(pending.timeout);
-          pending.signal?.removeEventListener("abort", pending.abort);
-        }
+        this.takePending(callbackId);
         throw error;
       }
     } finally {

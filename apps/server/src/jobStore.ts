@@ -411,7 +411,9 @@ export async function openJobStore(options: {
     runsByJob.set(run.jobId, list);
     runsById.set(run.runId, run);
   };
-  for (const run of await readRuns(runsFile)) {
+  const history = await readRuns(runsFile);
+  let separator = history.needsNewline ? "\n" : "";
+  for (const run of history.runs) {
     runLines += 1;
     if (jobs.has(run.jobId)) remember(run);
   }
@@ -439,6 +441,7 @@ export async function openJobStore(options: {
         runsFile,
         kept.map((run) => `${JSON.stringify(run)}\n`).join(""),
       );
+      separator = "";
       runLines = kept.length;
     });
   if (runLines > runsById.size * 2 + 100) await compactRuns();
@@ -510,10 +513,12 @@ export async function openJobStore(options: {
       if (!jobs.has(run.jobId)) return;
       remember(run);
       await enqueue(async () => {
-        await fs.appendFile(runsFile, `${JSON.stringify(run)}\n`, {
+        const line = `${separator}${JSON.stringify(run)}\n`;
+        await fs.appendFile(runsFile, line, {
           encoding: "utf8",
           mode: 0o600,
         });
+        separator = "";
         runLines += 1;
       });
       if (runLines > runsById.size * 2 + 100) await compactRuns();
@@ -580,13 +585,13 @@ function isStoredJob(value: unknown): value is JobDefinition {
   }
 }
 
-async function readRuns(file: string): Promise<JobRun[]> {
+async function readRuns(file: string) {
   let raw: string;
   try {
     raw = await fs.readFile(file, "utf8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    raw = "";
   }
   const runs: JobRun[] = [];
   for (const line of raw.split("\n")) {
@@ -605,5 +610,6 @@ async function readRuns(file: string): Promise<JobRun[]> {
       // A torn final line from a crash mid-append.
     }
   }
-  return runs;
+  // Repair the boundary with the next append, not during startup.
+  return { runs, needsNewline: raw.length > 0 && !raw.endsWith("\n") };
 }

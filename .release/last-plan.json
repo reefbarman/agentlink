@@ -1,131 +1,136 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-  "createdAt": "2026-12-26T08:08:30.159Z",
+  "sourceSha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+  "createdAt": "2026-12-27T05:52:26.883Z",
   "units": {
     "vscode": {
-      "published": "1.140.2",
-      "baselineRef": "v1.140.2",
-      "reserved": "1.140.2",
-      "commits": ["bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"],
+      "published": "1.142.0",
+      "baselineRef": "v1.142.0",
+      "reserved": "1.142.0",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.141.0",
-      "effectiveBump": "minor",
+      "version": "1.142.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.141.0",
+      "tag": "v1.142.1",
       "notes": [
         {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "desktop": {
-      "published": "0.138.1",
-      "baselineRef": "desktop-v0.138.1",
-      "reserved": "0.138.2",
-      "commits": [
-        "f4686f073e24e7ce7c7944c7f91756478ed91052",
-        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
-      ],
+      "published": "0.140.0",
+      "baselineRef": "desktop-v0.140.0",
+      "reserved": "0.140.0",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.139.0",
-      "effectiveBump": "minor",
+      "version": "0.140.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.139.0",
-      "pendingBump": "patch",
+      "tag": "desktop-v0.140.1",
       "notes": [
         {
-          "sha": "f4686f073e24e7ce7c7944c7f91756478ed91052",
-          "subject": "fix(assistant): keep triaging feedback while its pull requests are open",
-          "breaking": false
-        },
-        {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.93.5",
-      "baselineRef": "cli-v0.93.5",
-      "reserved": "0.93.5",
-      "commits": [],
+      "published": "0.94.0",
+      "baselineRef": "cli-v0.94.0",
+      "reserved": "0.94.0",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.94.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.94.1",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.74.3",
-      "baselineRef": "sdk-v0.74.3",
-      "reserved": "0.74.3",
-      "commits": [],
+      "published": "0.74.4",
+      "baselineRef": "sdk-v0.74.4",
+      "reserved": "0.74.4",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.74.5",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.74.5",
+      "notes": [
+        {
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.112.3",
-      "baselineRef": "assistant-v0.112.3",
-      "reserved": "0.112.3",
-      "commits": [
-        "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
-        "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9"
-      ],
-      "changes": [".release/changes/factory-builds-bugs.md"],
+      "published": "0.114.0",
+      "baselineRef": "assistant-v0.114.0",
+      "reserved": "0.114.0",
+      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
+      "changes": [".release/changes/factory-no-approval-stalls.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.113.0",
+      "version": "0.115.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.113.0",
+      "tag": "assistant-v0.115.0",
       "notes": [
         {
-          "sha": "7d2b8bec30dbc8f71e7cafc4dbe99594daf35192",
-          "subject": "refactor: isolate Assistant interrupted-session recovery (#57)",
-          "breaking": false
-        },
-        {
-          "sha": "bfd5c4c751619d11a9e048fb7dd38ed0c8cb4dc9",
-          "subject": "feat(assistant): build bug and performance findings without asking",
+          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
+          "subject": "fix(assistant): stop factory tasks waiting for approvals",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-builds-bugs.md",
+          "file": ".release/changes/factory-no-approval-stalls.md",
           "breaking": false,
-          "note": "- **Build code review findings automatically** now covers bugs and performance problems, not only tests and small refactors. A bug has to be reproduced with a failing test first, and a performance gain has to be measured. Up to five findings start a day, one at a time, and open pull requests no longer hold up the next one. Before, bugs and performance findings waited for you, and only one finding started a day. Feature ideas still wait for you, and merging stays yours."
+          "note": "- Coding tasks no longer stop to ask before running a command in the background, such as installing dependencies in their own clone. When a task the Assistant started by itself asks to change a protected file, the request is refused and the task carries on. Before, either one could wait up to 12 hours for you and hold up every task behind it. Automatic feedback triage now also follows the repository's own `triage` skill when deciding what is worth fixing."
         }
       ]
     }

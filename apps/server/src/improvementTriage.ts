@@ -180,6 +180,7 @@ export function triageObjective(candidate: Candidate): string | undefined {
     "- Check every problem it describes, including those only in `detail` or `suggestion`. One being solved does not cover the others.",
     "- A fix released before the reported `version` did not solve it for this reporter: find out what was still wrong.",
     "- It is worth a change when the problem is real, still present, and has a small, contained fix that users benefit from.",
+    "- Judge it by the validation and prioritisation standards in the repository's `.agents/skills/triage/SKILL.md`, if it has one. Leave out its steps for asking the user and for reading, changing or deleting queue entries: the owner decides by accepting or closing the pull request. These instructions win where they differ.",
     "",
     "If it is, make the smallest complete fix with a regression test, following the repository's instructions (including a release change file when they ask for one), and commit it.",
     "",

@@ -683,6 +683,35 @@ describe("loadMcpConfigs", () => {
     expect(await loadAskAgentMcpConfigs()).toEqual([]);
   });
 
+  it("preserves forced DCR when the manager disables a remote server", async () => {
+    const configPath = join(home, ".agentlink", "ask-agent", "mcp.json");
+    const server = { type: "http", url: "https://example.com/mcp" } as const;
+    await writeJson(configPath, {
+      mcpServers: { records: { ...server, oauthForceDcr: true } },
+    });
+
+    const result = await mutateMcpConfigBatch({
+      operationId: "disable-records",
+      profile: "ask-agent",
+      scope: "ask-agent-global",
+      expectedRevision: await getMcpConfigRevision("ask-agent"),
+      operations: [
+        {
+          kind: "upsert",
+          conflictAction: "replace",
+          server: { ...server, name: "records", disabled: true },
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    const written = JSON.parse(await readFile(configPath, "utf-8"));
+    expect(written.mcpServers.records).toMatchObject({
+      disabled: true,
+      oauthForceDcr: true,
+    });
+  });
+
   it("applies a validated batch atomically and preserves unrelated JSON", async () => {
     const configPath = join(home, ".agentlink", "ask-agent", "mcp.json");
     await writeJson(configPath, {

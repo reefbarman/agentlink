@@ -149,6 +149,11 @@ export interface TaskRun extends TaskRequest {
     readonly baseCommit: string;
     readonly headCommit: string;
   };
+  /**
+   * The base branch's tip the server last fetched for a follow-up on a pull
+   * request. `baseCommit` is then where the task branch last met it.
+   */
+  readonly latestBase?: string;
   /** The branch the clone started from, once known. */
   readonly resolvedBaseBranch?: string;
   /** Implementation turns started, including follow-ups. */

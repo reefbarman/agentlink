@@ -690,6 +690,46 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
     expect(run(task.workspace, "worktree", "list").split("\n")).toHaveLength(1);
   });
 
+  it("fetches a newer base for the task to merge, leaving its own change as the diff", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    await fs.writeFile(path.join(task.workspace, "README.md"), "mine\n");
+    run(task.workspace, "commit", "-qam", "fix: mine");
+    const head = run(task.workspace, "rev-parse", "HEAD");
+    expect(await workspaces.fetchBase(task)).toBe(task.baseCommit);
+
+    await fs.writeFile(path.join(source, "README.md"), "theirs\n");
+    await fs.writeFile(path.join(source, "other.txt"), "theirs\n");
+    run(source, "add", ".");
+    run(source, "commit", "-qm", "theirs");
+    const latest = run(source, "rev-parse", "main");
+    expect(await workspaces.fetchBase(task)).toBe(latest);
+    expect(run(task.workspace, "rev-parse", "origin/main")).toBe(latest);
+    expect(await workspaces.inspect(task)).toMatchObject({ head, clean: true });
+    expect(await workspaces.mergeBase(task, latest)).toBe(task.baseCommit);
+
+    expect(() => run(task.workspace, "merge", latest)).toThrow();
+    await fs.writeFile(
+      path.join(task.workspace, "README.md"),
+      "mine\ntheirs\n",
+    );
+    run(task.workspace, "commit", "-qam", "Merge main");
+    expect(await workspaces.mergeBase(task, latest)).toBe(latest);
+    const merged = {
+      ...task,
+      baseCommit: latest,
+      headCommit: run(task.workspace, "rev-parse", "HEAD"),
+    };
+    expect(await workspaces.changes(merged)).toEqual([
+      { path: "README.md", lines: 1 },
+    ]);
+    expect((await workspaces.commitMessages(merged))[0]).toBe("fix: mine");
+    // Undone: the branch meets the base where it did before.
+    run(task.workspace, "reset", "-q", "--hard", head);
+    expect(await workspaces.mergeBase(task, latest)).toBe(task.baseCommit);
+  });
+
   it("notices when the newer base changed what surrounds the change", async () => {
     const { source, workspaces, taskFor, run } = await setup();
     const lines = (...changed: [number, string][]) => {

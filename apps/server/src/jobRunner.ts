@@ -214,11 +214,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
   let ticking: Promise<void> | undefined;
   let closed = false;
 
-  const save = async (entry: LiveRun, patch: Partial<JobRun>) => {
-    entry.run = { ...entry.run, ...patch, updatedAt: now() };
-    await store.saveRun(entry.run).catch((error: unknown) => {
-      log(`Could not record job run ${entry.run.runId}: ${describe(error)}`);
-    });
+  const notifyRunChanged = (entry: LiveRun) => {
     try {
       options.onRunChanged?.({
         run: entry.run,
@@ -229,6 +225,14 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
     } catch {
       // A broken listener must not stop the run.
     }
+  };
+
+  const save = async (entry: LiveRun, patch: Partial<JobRun>) => {
+    entry.run = { ...entry.run, ...patch, updatedAt: now() };
+    await store.saveRun(entry.run).catch((error: unknown) => {
+      log(`Could not record job run ${entry.run.runId}: ${describe(error)}`);
+    });
+    notifyRunChanged(entry);
   };
 
   /** The owner acting through this job, valid while the job exists. */
@@ -604,10 +608,9 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
       );
       unsubscribe = () => subscription.unsubscribe();
       if (resumed) {
-        // Still waiting for the owner, for what is left of its time; the
-        // save shows its chat (and approval) again.
         armExpiry(approvalTimeoutMs - resumed.waitedMs);
-        await save(entry, {});
+        // Redisplay the approval without resetting the wait's start in updatedAt.
+        notifyRunChanged(entry);
       } else {
         await operations.startTurn(auth, job.projectId, sessionId, prompt);
         // Stopped while the turn was starting: its cancel came too early.

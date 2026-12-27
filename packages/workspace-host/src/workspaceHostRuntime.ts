@@ -360,6 +360,12 @@ export interface CreateWorkspaceHostOptions {
       proposal: WorkspaceCommandApprovalDisplay,
       request: { readonly sessionId: string; readonly turnId: string },
     ) => boolean;
+    /**
+     * `hasSessionGrant` also covers background commands. Off by default:
+     * they always ask, because files can change while they run. For a folder
+     * nobody else edits, such as a task's own clone.
+     */
+    readonly grantsCoverBackground?: boolean;
   };
   readonly languageIntelligence?: {
     readonly enabled: true;
@@ -804,6 +810,9 @@ export async function createWorkspaceHost(
                     grantRequest(request),
                   )
               : options.commands.hasSessionGrant,
+          ...(options.commands.grantsCoverBackground
+            ? { grantsCoverBackground: true }
+            : {}),
           requiresApproval: (_proposal, request) =>
             !inheritSessionGrants &&
             backgroundSupervisor?.getRecordForSession(request.sessionId) !==

@@ -277,6 +277,24 @@ function createFakeOperations(events: SessionEventHub) {
       result,
     );
   };
+  /** The latest turn stops for an approval. */
+  const askApproval = () => {
+    const turn = turns.at(-1)!;
+    events.publish(`${turn.projectId}/${turn.sessionId}`, {
+      kind: "turn",
+      event: {
+        schemaVersion: 1,
+        sessionId: turn.sessionId,
+        turnId: "turn",
+        sequence: 1,
+        emittedAt: Date.now(),
+        type: "interaction.required",
+        interactionRevision: "rev1",
+        interaction: { interactionId: "i1", toolName: "write_file" },
+      } as unknown as EmbeddedAgentTurnEvent,
+    });
+    endTurn("suspended");
+  };
   /** A tool call in the latest turn, finished. */
   const completeTool = (toolName: string, displayContent: unknown) => {
     const turn = turns.at(-1)!;
@@ -303,6 +321,7 @@ function createFakeOperations(events: SessionEventHub) {
     reviewTurns,
     reviewReplies,
     endTurn,
+    askApproval,
     completeTool,
     async waitForTurns(count: number) {
       while (turns.length < count) await once(turnChanges, "started");
@@ -344,6 +363,12 @@ function createFakeWorkspaces() {
     exists: vi.fn(async (task: TaskRun) => existing.has(task.id)),
     // Up to date, unless a test says the base moved.
     rebase: vi.fn<TaskWorkspaces["rebase"]>(async () => undefined),
+    fetchBase: vi.fn<TaskWorkspaces["fetchBase"]>(
+      async (task) => task.baseCommit!,
+    ),
+    mergeBase: vi.fn<TaskWorkspaces["mergeBase"]>(
+      async (task) => task.baseCommit!,
+    ),
     moveBranch: vi.fn(async (_task: TaskRun, _commit: string) => undefined),
     contains: vi.fn(async (_task: TaskRun, _commit: string) => true),
     remove: vi.fn(async (task: TaskRun) => {
@@ -1247,6 +1272,52 @@ describe("task runner", () => {
     await test.waitFor(created.id, "cancelled");
     expect(test.store.get(created.id)?.error).toBe("approval_expired");
     expect(test.calls.cancel).toHaveBeenCalled();
+  });
+
+  it("refuses an approval in a task that started itself, and carries on", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    });
+    const own = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    const { sessionId } = test.turns[0]!;
+    test.askApproval();
+    await test.waitFor(own.id, "published");
+    expect(test.calls.answerInteraction).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      own.projectId,
+      sessionId,
+      { interactionId: "i1", interactionRevision: "rev1", decision: "deny" },
+    );
+
+    // The owner's own task still waits for them.
+    const owners = await test.runner.create(REQUEST);
+    await test.waitForTurns(2);
+    test.askApproval();
+    await test.waitFor(owners.id, "awaiting_approval");
+    expect(test.calls.answerInteraction).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a task that keeps asking for approval to the owner", async () => {
+    const test = await setup({ permission: true, triage: 5 });
+    // Every refusal is followed by another request.
+    test.calls.answerInteraction.mockImplementation(async () => {
+      queueMicrotask(() => test.askApproval());
+      return { taskId: "again" };
+    });
+    const created = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitForTurns(1);
+    test.askApproval();
+    await test.waitFor(created.id, "awaiting_approval");
+    expect(test.calls.answerInteraction).toHaveBeenCalledTimes(10);
   });
 
   it("resumes a manual-only task in the same chat without publishing", async () => {
@@ -2880,6 +2951,86 @@ describe("automatic pull request follow-ups", () => {
     await test.poll();
     expect(test.turns).toHaveLength(2);
     expect(test.task().automaticFollowUp).not.toHaveProperty("stopped");
+  });
+
+  it("offers the latest base to merge, and compares with where the branch meets it", async () => {
+    const test = await published();
+    const before = test.task().baseCommit!;
+    const LATEST = "d".repeat(40);
+    let met = before;
+    test.workspaces.mergeBase.mockImplementation(async () => met);
+    test.comment(1, "Resolve the conflict with main");
+    test.workspaces.fetchBase.mockImplementationOnce(async (_task, options) => {
+      await options?.snapshot?.("/tmp/base.bundle");
+      // The owner writes while it is being fetched.
+      await test.runner.steer(test.id, "Keep both paragraphs");
+      return LATEST;
+    });
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    expect(test.publisher.snapshot).toHaveBeenLastCalledWith(
+      expect.objectContaining({ baseBranch: "main" }),
+      "/tmp/base.bundle",
+    );
+    expect(test.turns[1]!.text).toContain(`git merge ${LATEST}`);
+    expect(test.turns[1]!.text).toContain("Keep both paragraphs");
+
+    // Merged, but its checks fail; the fix rebuilds the branch without it.
+    met = LATEST;
+    test.inspections.push(test.at("e".repeat(40)));
+    test.validations.push(failedValidation("drift"));
+    test.endTurn("completed", { text: "Merged main." });
+    await test.waitForTurns(3);
+    expect(test.task().baseCommit).toBe(LATEST);
+    met = before;
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", { text: "Started over." });
+    await test.waitFor(test.id, "ready");
+    expect(test.task().baseCommit).toBe(before);
+    expect(test.reviewTurns.at(-1)!.text).toContain(`${before}..${FIXED}`);
+  });
+
+  it("keeps comparing with the merged base when an attempt is retried", async () => {
+    const test = await published();
+    const LATEST = "d".repeat(40);
+    test.workspaces.fetchBase.mockResolvedValue(LATEST);
+    test.comment(1, "Resolve the conflict with main");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    // It merged, then its turn failed before anything was checked.
+    test.endTurn("failed");
+    await test.waitFor(test.id, "failed");
+    test.workspaces.mergeBase.mockResolvedValue(LATEST);
+    await test.poll();
+    await test.waitForTurns(3);
+    expect(test.turns[2]!.text).not.toContain("git merge");
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", { text: "Merged main." });
+    await test.waitFor(test.id, "published");
+    expect(test.task()).toMatchObject({
+      baseCommit: LATEST,
+      publishedCommit: FIXED,
+    });
+    expect(test.workspaces.validate.mock.lastCall?.[0].baseCommit).toBe(LATEST);
+    expect(test.reviewTurns.at(-1)!.text).toContain(`${LATEST}..${FIXED}`);
+  });
+
+  it("says so when the latest base could not be fetched", async () => {
+    const test = await published();
+    test.comment(1, "Resolve the conflict with main");
+    test.workspaces.fetchBase.mockRejectedValueOnce(
+      new TaskWorkspaceError("fetch_failed"),
+    );
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    expect(test.turns[1]!.text).toContain("could not fetch the latest main");
+    expect(test.turns[1]!.text).not.toContain("git merge");
+    test.inspections.push(test.at(HEAD));
+    test.endTurn("completed", { text: "Could not check." });
+    await test.waitFor(test.id, "published");
   });
 
   it("pushes nothing that failed validation or review, and tells the owner after three attempts", async () => {
