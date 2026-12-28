@@ -24,6 +24,7 @@ export async function pinFeedbackNode(file: string): Promise<FeedbackNode> {
 
 // Static source only. No shell, repository modules, environment-based preload,
 // or credentials in arguments. A successful exit alone is not a receipt.
+export const statusLimit = 256 * 1024;
 const submit = `
 const https = require('node:https');
 let data = '';
@@ -31,7 +32,8 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => data += chunk);
 process.stdin.on('end', () => {
   const {origin, token, ca, body} = JSON.parse(data);
-  const request = https.request(new URL('/api/feedback', origin), {
+  const status = Array.isArray(JSON.parse(body).ids);
+  const request = https.request(new URL(status ? '/api/feedback/status' : '/api/feedback', origin), {
     method: 'POST', ca, rejectUnauthorized: true, agent: false,
     headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body)}
   }, response => {
@@ -44,10 +46,12 @@ process.stdin.on('end', () => {
     response.setEncoding('utf8');
     response.on('data', chunk => {
       text += chunk;
-      if (text.length > 1024) response.destroy();
+      if (text.length > (status ? ${statusLimit} : 1024)) response.destroy();
     });
     response.on('end', () => {
-      if (response.complete && JSON.parse(text).id === JSON.parse(body).id) process.stdout.write('ok');
+      if (!response.complete) return;
+      if (status) process.stdout.write('json:' + text);
+      else if (JSON.parse(text).id === JSON.parse(body).id) process.stdout.write('ok');
     });
   });
   request.end(body);
@@ -55,7 +59,7 @@ process.stdin.on('end', () => {
 
 export async function submitWithNode(
   destination: FeedbackDestination,
-  payload: FeedbackPayload,
+  payload: FeedbackPayload | { ids: string[] },
   signal: AbortSignal,
 ): Promise<string> {
   const { node, origin, ca, token } = destination;
@@ -73,7 +77,7 @@ export async function submitWithNode(
         cwd: path.dirname(pin.executable),
         signal,
         timeout: 15000,
-        maxBuffer: 1024,
+        maxBuffer: "ids" in payload ? statusLimit + 5 : 1024,
         windowsHide: true,
       },
       (error, stdout) => {

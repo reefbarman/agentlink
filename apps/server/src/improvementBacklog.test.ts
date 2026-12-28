@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HttpError } from "./httpJson.js";
+import { feedbackStatuses } from "./feedbackStatus.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 
 let file: string;
@@ -22,6 +23,69 @@ const report = {
   tool: "read_file",
   summary: "Follow active work",
 };
+it.each(["merged", "closed"] as const)(
+  "keeps a %s pull after task deletion without clearing later reports",
+  async (outcome) => {
+    const store = await openImprovementBacklog(file);
+    await store.feedback(report, 1);
+    const id = store.snapshot().candidates[0]!.id;
+    await store.decide(id, { decision: "build", reason: "approved", at: 2 });
+    const taskId = await store.approve(id, "fix", async () => {});
+    const url = "https://github.com/a/b/pull/1";
+    await store.finishPull(taskId, url, outcome);
+    const later = { ...report, id: "dd57ed63-de3e-4f09-9626-804850e92324" };
+    await store.feedback(later, 3);
+    await store.finishPull(taskId, url, outcome);
+    const restarted = await openImprovementBacklog(file);
+    const statuses = () =>
+      feedbackStatuses([report.id, later.id], restarted.snapshot().candidates, {
+        get: () => undefined,
+      });
+    expect(statuses()).toEqual([
+      {
+        id: report.id,
+        state: outcome,
+        reason: "approved",
+        pullRequestUrl: url,
+      },
+      { id: later.id, state: "waiting" },
+    ]);
+    await restarted.reopen(id, "again", 4, () => true);
+    await restarted.finishPull(taskId, url, outcome);
+    expect(restarted.snapshot().candidates[0]?.finishedPull).toBeUndefined();
+    expect(statuses().map((s) => s.state)).toEqual(["waiting", "waiting"]);
+  },
+);
+
+it("uses GitHub closure time for backfill and follows a replacement pull", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.feedback(report, 1);
+  const id = store.snapshot().candidates[0]!.id;
+  await store.decide(id, { decision: "build", reason: "approved", at: 2 });
+  const later = { ...report, id: "dd57ed63-de3e-4f09-9626-804850e92324" };
+  const statuses = () =>
+    feedbackStatuses([report.id, later.id], store.snapshot().candidates, {
+      get: () => undefined,
+    });
+  expect(statuses()[0]?.state).toBe("working");
+  const taskId = await store.approve(id, "fix", async () => {});
+  await store.feedback(later, 4);
+  await store.finishPull(taskId, "https://github.com/a/b/pull/1", "closed", 3);
+  expect(statuses().map((s) => s.state)).toEqual(["closed", "waiting"]);
+  const url = "https://github.com/a/b/pull/2";
+  const current = feedbackStatuses([later.id], store.snapshot().candidates, {
+    get: () =>
+      ({ pullRequest: { url, number: 2 } }) as import("./taskStore.js").TaskRun,
+  });
+  expect(current[0]).toMatchObject({
+    state: "pull_request",
+    pullRequestUrl: url,
+  });
+  await store.finishPull(taskId, url, "merged", 5);
+  expect(statuses().map((s) => s.state)).toEqual(["merged", "merged"]);
+  expect(statuses()[1]?.pullRequestUrl).toBe(url);
+});
+
 const text = [
   "Do not save the rest of this chat.",
   'AGENTLINK_IDEA: {"title":"Follow   active WORK","detail":"Codex example","url":"https://example.org/feature"}',

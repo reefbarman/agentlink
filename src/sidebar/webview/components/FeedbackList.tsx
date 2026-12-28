@@ -1,7 +1,8 @@
-import type {
-  FeedbackEntry,
-  FeedbackPriority,
-  PostCommand,
+import {
+  isFeedbackPullRequest,
+  type FeedbackEntry,
+  type FeedbackPriority,
+  type PostCommand,
 } from "@agentlink/protocol/sidebar-transport";
 import { useMemo, useState } from "preact/hooks";
 
@@ -17,6 +18,39 @@ type GroupBy = "none" | "tool" | "priority";
 type GroupSort = "name-asc" | "name-desc" | "count-desc" | "count-asc";
 
 const PRIORITIES: FeedbackPriority[] = ["P0", "P1", "P2", "P3"];
+const STATUS_LABELS = {
+  waiting: "Waiting",
+  working: "In progress",
+  pull_request: "Pull request open",
+  merged: "Merged",
+  closed: "Closed",
+  declined: "Declined",
+  covered: "Already covered",
+  on_hold: "On hold",
+} satisfies Record<NonNullable<FeedbackEntry["status"]>["state"], string>;
+
+function FeedbackStatus({
+  status,
+}: {
+  status: NonNullable<FeedbackEntry["status"]>;
+}) {
+  const { state, pullRequestUrl, reason } = status;
+  return (
+    <div class="feedback-text">
+      <span>{STATUS_LABELS[state]}</span>
+      {isFeedbackPullRequest(pullRequestUrl) && (
+        <>
+          {" "}
+          <a href={pullRequestUrl}>View pull request</a>
+        </>
+      )}
+      {(state === "declined" || state === "covered") && reason && (
+        <div>{reason}</div>
+      )}
+    </div>
+  );
+}
+
 const CATEGORY_LABELS = {
   bug: "Bug",
   improvement: "Improvement",
@@ -167,6 +201,7 @@ export function FeedbackList({ entries, postCommand }: Props) {
         </span>
       </div>
       <div class="feedback-text">{entry.feedback}</div>
+      {entry.status && <FeedbackStatus status={entry.status} />}
       {entry.content_status === "preview" && (
         <div class="feedback-preview-notice">
           Preview only: shortened or omitted{" "}

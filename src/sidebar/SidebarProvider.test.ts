@@ -7,7 +7,8 @@ type MessageHandler = (message: Record<string, unknown>) => void;
 
 const commandExec = vi.fn();
 const feedbackStoreMocks = vi.hoisted(() => ({
-  readFeedback: vi.fn(() => []),
+  readFeedback: vi.fn((): { id: string; workspace: string }[] => []),
+  onFeedbackSaved: vi.fn(() => ({ dispose: vi.fn() })),
   deleteFeedback: vi.fn(),
   triageFeedback: vi.fn(),
 }));
@@ -21,7 +22,7 @@ const mockVscode = {
     createTerminal: vi.fn(() => ({ show: vi.fn(), sendText: vi.fn() })),
   },
   workspace: {
-    workspaceFolders: [],
+    workspaceFolders: [] as { uri: { fsPath: string } }[],
     getConfiguration: vi.fn(() => ({
       get: vi.fn((_key: string, fallback?: unknown) => fallback),
       update: vi.fn(),
@@ -309,6 +310,59 @@ describe("SidebarProvider feedback triage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     feedbackStoreMocks.readFeedback.mockReturnValue([]);
+  });
+
+  it("pushes status changes through production wiring by stable feedback ID", async () => {
+    const { SidebarProvider } = await import("./SidebarProvider.js");
+    const { connectFeedbackStatus } = await import("./feedbackStatus.js");
+    const provider = new SidebarProvider({ path: "/ext" } as never);
+    const webview = makeWebviewView();
+    const { startFeedbackForwarder } =
+      await import("../util/feedbackForwarder.js");
+    const workspace = "project";
+    const local = { id: "be415a15-3ce5-4336-a641-7884321727ac", workspace };
+    const report = { id: "fb845bba-b29f-462c-b18e-bc80ecff9662", workspace };
+    const status = {
+      id: report.id,
+      state: "declined",
+      reason: "Distinctive review reason",
+    };
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feedback-sidebar-"));
+    let worker: ReturnType<typeof startFeedbackForwarder> | undefined;
+    const subscription = connectFeedbackStatus(provider);
+    mockVscode.workspace.workspaceFolders.push({
+      uri: { fsPath: process.cwd() },
+    });
+    try {
+      provider.resolveWebviewView(
+        webview.view as never,
+        {} as never,
+        {} as never,
+      );
+      feedbackStoreMocks.readFeedback.mockReturnValue([local, report]);
+      worker = startFeedbackForwarder({
+        root,
+        projectId: workspace,
+        destination: {
+          origin: "https://example.com",
+          queueId: "423c28b5-c327-44cd-ab4b-8087eba45b50",
+          token: "x".repeat(32),
+        },
+        active: () => true,
+        warn: vi.fn(),
+        status: async () => JSON.stringify({ statuses: [status] }),
+      });
+      await worker.poll();
+      expect(webview.postMessage).toHaveBeenCalledWith({
+        type: "updateFeedback",
+        entries: [local, { ...report, status }],
+      });
+    } finally {
+      subscription.dispose();
+      worker?.dispose();
+      mockVscode.workspace.workspaceFolders.pop();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("forwards triage state and priority through the extension host", async () => {

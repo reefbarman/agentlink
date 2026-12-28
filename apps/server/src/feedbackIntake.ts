@@ -5,6 +5,7 @@ import { HttpError, sendJson } from "./httpJson.js";
 import { singleHeader } from "./requestGuard.js";
 
 export const FEEDBACK_PATH = "/api/feedback";
+export const FEEDBACK_STATUS_PATH = `${FEEDBACK_PATH}/status`;
 // Fits even if every code unit in the allowed strings is escaped as \uXXXX.
 const MAX_BODY_BYTES = 48 * 1024;
 /** Optional text fields and their limits, in UTF-16 units. */
@@ -33,6 +34,9 @@ export interface FeedbackReport {
 
 export interface FeedbackIntake {
   readonly token: string;
+  statuses(
+    ids: string[],
+  ): ReturnType<typeof import("./feedbackStatus.js").feedbackStatuses>;
   /** Resolves only after the report has been durably recorded, or was a duplicate. */
   submit(report: FeedbackReport, now: number): Promise<void>;
 }
@@ -73,15 +77,36 @@ export async function handleFeedbackRequest(
     throw new HttpError(401, "authentication_required");
   }
 
-  const report = await readFeedbackReport(request, response);
+  const body = await readFeedbackBody(request, response);
+  if (request.url === FEEDBACK_STATUS_PATH) {
+    const { ids } = body;
+    if (
+      Object.keys(body).length !== 1 ||
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > 100 ||
+      !ids.every(isFeedbackId)
+    ) {
+      throw new HttpError(400, "invalid_feedback_ids");
+    }
+    sendJson(response, 200, {
+      statuses: intake.statuses(ids.map((id) => id.toLowerCase())),
+    });
+    return;
+  }
+  const report = parseFeedbackReport(body);
   await intake.submit(report, now());
   sendJson(response, 200, { id: report.id });
 }
 
-async function readFeedbackReport(
+function isFeedbackId(id: unknown): id is string {
+  return typeof id === "string" && id.length === 36 && UUID_V4.test(id);
+}
+
+async function readFeedbackBody(
   request: IncomingMessage,
   response: ServerResponse,
-): Promise<FeedbackReport> {
+): Promise<Record<string, unknown>> {
   const contentType = singleHeader(request.headers["content-type"]) ?? "";
   if (!/^application\/json(\s*;|$)/iu.test(contentType)) {
     throw new HttpError(415, "json_required");
@@ -112,8 +137,12 @@ async function readFeedbackReport(
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new HttpError(400, "invalid_feedback");
   }
+  return value as Record<string, unknown>;
+}
+
+function parseFeedbackReport(value: Record<string, unknown>): FeedbackReport {
   const { id, tool, category, summary, detail, suggestion, version, ...rest } =
-    value as Record<string, unknown>;
+    value;
   const optionalText = (text: unknown, limit: number): text is string =>
     typeof text === "string" && text.length <= limit && !!text.trim();
   if (
@@ -123,9 +152,7 @@ async function readFeedbackReport(
       !optionalText(suggestion, OPTIONAL_TEXT.suggestion)) ||
     (version !== undefined &&
       (typeof version !== "string" || !VERSION.test(version))) ||
-    typeof id !== "string" ||
-    id.length !== 36 ||
-    !UUID_V4.test(id) ||
+    !isFeedbackId(id) ||
     typeof tool !== "string" ||
     tool.length < 1 ||
     tool.length > 64 ||

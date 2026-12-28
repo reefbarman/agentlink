@@ -79,9 +79,11 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   );
   const changed = vi.fn();
   const log = vi.fn();
+  const finishPull = vi.fn();
   async function restart() {
     const inbox = await openInboxStore({ directory });
     const watcher = createPullWatcher({
+      finishPull,
       factoryIds: () => [undefined, "other", task.id],
       tasks: {
         get: (id) =>
@@ -139,12 +141,138 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   const rerun = await restart();
   expect(rerun.list()[0]!.body).toBe("CI: verify (failure)");
   pr.state = "closed";
-  expect((await restart()).unreadCount()).toBe(0);
+  const legacy = await restart();
+  expect(legacy.unreadCount()).toBe(0);
+  expect(legacy.pullOutcome(task.id, 51, head)).toBeUndefined();
+  expect(finishPull).not.toHaveBeenCalled();
+  expect(legacy.pullClosed(task.id, 51, head)).toBe(true);
+  const closedAt = "2026-12-22T12:00:00Z";
+  routes.set("/pulls/51", { ...pr, merged: true, closed_at: closedAt });
+  pullActivity.mockClear();
+  expect((await restart()).pullOutcome(task.id, 51, head)).toBe("merged");
+  expect(finishPull).toHaveBeenCalledWith(
+    task.id,
+    task.pullRequest!.url,
+    "merged",
+    Date.parse(closedAt),
+  );
+  expect(pullActivity).toHaveBeenCalledTimes(1);
   pullActivity.mockClear();
   await restart();
   expect(pullActivity).not.toHaveBeenCalled();
   expect(task.manualPublishOnly).toBe(true);
   expect((await restart()).pullClosed(task.id, 51, "b".repeat(40))).toBe(false);
+});
+
+it.each([
+  { state: "ready", unread: false },
+  { state: "failed", unread: false },
+  { state: "ready", unread: true },
+] as const)(
+  "records a merge for a $state task and refreshes only on removal (unread: $unread)",
+  async ({ state, unread }) => {
+    const directory = await mkdtemp(join(tmpdir(), "watch-"));
+    const current = { ...task, state };
+    const finishPull = vi.fn();
+    const changed = vi.fn();
+    const runner = {
+      followUpPull: vi.fn(),
+      settleFollowUp: vi.fn(),
+      deliverPullReplies: vi.fn(),
+    };
+    const pullActivity = vi
+      .fn()
+      .mockResolvedValueOnce({
+        state: "open",
+        head,
+        branch: task.branch,
+        events: [
+          {
+            key: "failure",
+            kind: "check",
+            summary: "CI failed",
+            fixable: true,
+          },
+        ],
+      })
+      .mockResolvedValue({
+        state: "closed",
+        merged: true,
+        closedAt: 123,
+        head,
+        branch: task.branch,
+        events: [],
+      });
+    async function poll() {
+      const inbox = await openInboxStore({ directory });
+      const watcher = createPullWatcher({
+        factoryIds: () => [task.id],
+        tasks: { get: () => current },
+        finishPull,
+        inbox,
+        runner,
+        changed,
+        publisher: { pullActivity },
+        repositories: { get: () => undefined },
+        paused: () => false,
+        log: vi.fn(),
+      });
+      await watcher.start();
+      await watcher.close();
+      return inbox;
+    }
+    try {
+      const inbox = await poll();
+      expect(inbox.list()).toEqual([]);
+      expect(changed).not.toHaveBeenCalled();
+      expect(finishPull).not.toHaveBeenCalled();
+      if (unread) {
+        await inbox.recordPull(
+          task,
+          {
+            state: "open",
+            head,
+            branch: task.branch,
+            events: [{ key: "prior", summary: "Earlier review" }],
+          },
+          1,
+        );
+        expect(inbox.unreadCount()).toBe(1);
+      }
+      const merged = await poll();
+      expect(merged.pullOutcome(task.id, 51, head)).toBe("merged");
+      expect(merged.unreadCount()).toBe(0);
+      await poll();
+      expect(pullActivity).toHaveBeenCalledTimes(2);
+      expect(finishPull).toHaveBeenCalledExactlyOnceWith(
+        task.id,
+        task.pullRequest!.url,
+        "merged",
+        123,
+      );
+      expect(changed).toHaveBeenCalledTimes(unread ? 1 : 0);
+      expect(runner.followUpPull).not.toHaveBeenCalled();
+      expect(runner.settleFollowUp).not.toHaveBeenCalled();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+it("records an explicit unmerged closure only for that published commit", async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "watch-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const inbox = await openInboxStore({ directory });
+  const activity = await readPullActivity(51, async () => ({
+    state: "closed",
+    merged: false,
+    head: { sha: head, ref: task.branch },
+  }));
+  await inbox.recordPull(task, activity, 1);
+  expect(inbox.pullOutcome(task.id, 51, head)).toBe("closed");
+  expect(inbox.pullOutcome(task.id, 51, "different")).toBeUndefined();
 });
 
 it("reports missing Checks permission without losing same-account comments", async () => {
@@ -303,9 +431,15 @@ it("backs off a moved head, pauses during maintenance and stops polling on close
   let paused = false;
   const recordPull = vi.fn();
   const watcher = createPullWatcher({
+    finishPull: vi.fn(),
     factoryIds: () => [task.id],
     tasks: { get: () => task },
-    inbox: { pullClosed: () => false, pullFollowUps: () => [], recordPull },
+    inbox: {
+      pullClosed: () => false,
+      pullOutcome: () => undefined,
+      pullFollowUps: () => [],
+      recordPull,
+    },
     repositories: { get: () => undefined },
     runner: {
       followUpPull: async () => undefined,
@@ -341,12 +475,14 @@ it("stops holding back a failed fix when GitHub can no longer be read", async ()
   vi.useFakeTimers();
   const settleFollowUp = vi.fn(async () => undefined);
   const watcher = createPullWatcher({
+    finishPull: vi.fn(),
     factoryIds: () => [task.id],
     tasks: {
       get: () => waiting,
     },
     inbox: {
       pullClosed: () => false,
+      pullOutcome: () => undefined,
       pullFollowUps: () => [],
       recordPull: vi.fn(),
     },

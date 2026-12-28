@@ -101,6 +101,11 @@ export interface InboxStore {
   /** Record once by submission ID, even if the visible entry was evicted. */
   addFeedback(report: FeedbackReport, now: number): Promise<boolean>;
   pullClosed(taskId: string, number: number, commit: string): boolean;
+  pullOutcome(
+    taskId: string,
+    number: number,
+    commit: string,
+  ): "merged" | "closed" | undefined;
   recordPull(
     task: TaskRun,
     activity: import("./pullActivity.js").PullActivity,
@@ -143,6 +148,7 @@ interface StoredInbox {
     {
       number: number;
       closedAt?: string;
+      merged?: boolean;
       keys: string[];
       /** The keys recorded while automatic follow-ups were allowed. */
       followUps?: string[];
@@ -701,6 +707,16 @@ export async function openInboxStore(options: {
     pullClosed(id, number, commit) {
       return pulls[id]?.number === number && pulls[id].closedAt === commit;
     },
+    pullOutcome(id, number, commit) {
+      const receipt = pulls[id];
+      if (
+        receipt?.number !== number ||
+        receipt.closedAt !== commit ||
+        typeof receipt.merged !== "boolean"
+      )
+        return undefined;
+      return receipt.merged ? "merged" : "closed";
+    },
     pullFollowUps(id, number) {
       return pulls[id]?.number === number ? (pulls[id].followUps ?? []) : [];
     },
@@ -722,6 +738,9 @@ export async function openInboxStore(options: {
           [task.id]: {
             number,
             ...(closed ? { closedAt: task.publishedCommit } : {}),
+            ...(closed && typeof activity.merged === "boolean"
+              ? { merged: activity.merged }
+              : {}),
             keys: [...seen].slice(-5000),
             ...(followUps.length ? { followUps } : {}),
           },

@@ -81,8 +81,35 @@ export interface TrackedCallInfo {
 
 export type FeedbackPriority = "P0" | "P1" | "P2" | "P3";
 
+export const feedbackStates = [
+  "waiting",
+  "working",
+  "pull_request",
+  "merged",
+  "closed",
+  "declined",
+  "covered",
+  "on_hold",
+] as const;
+export function isFeedbackPullRequest(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^https:\/\/github\.com\/[\w-]+\/(?!\.{1,2}\/)[\w.-]+\/pull\/[1-9]\d*\/?$/.test(
+      value,
+    )
+  );
+}
+
+export interface FeedbackStatus {
+  id: string;
+  state: (typeof feedbackStates)[number];
+  pullRequestUrl?: string;
+  reason?: string;
+}
+
 export interface FeedbackEntry {
   id: string;
+  status?: FeedbackStatus;
   global_index: number;
   timestamp: string;
   tool_name: string;

@@ -1,4 +1,5 @@
 import type { InboxStore } from "./inboxStore.js";
+import type { ImprovementBacklog } from "./improvementBacklog.js";
 import type { PublisherClient } from "./publisherClient.js";
 import {
   followUpAccounts,
@@ -19,8 +20,12 @@ const GIVE_UP_DELAY = INTERVAL * 8;
 // repository's follow-up permission.
 export function createPullWatcher(options: {
   factoryIds: () => (string | undefined)[];
+  finishPull: ImprovementBacklog["finishPull"];
   tasks: Pick<TaskStore, "get">;
-  inbox: Pick<InboxStore, "pullClosed" | "pullFollowUps" | "recordPull">;
+  inbox: Pick<
+    InboxStore,
+    "pullClosed" | "pullOutcome" | "pullFollowUps" | "recordPull"
+  >;
   repositories: Pick<RepositorySettingsStore, "get">;
   runner: Pick<
     TaskRunner,
@@ -49,8 +54,6 @@ export function createPullWatcher(options: {
       const retrying = task !== undefined && retriesFollowUp(task);
       if (
         !task?.manualPublishOnly ||
-        // Between automatic attempts it is not published, but still watched.
-        (task.state !== "published" && !retrying) ||
         !task.pullRequest ||
         !task.connectionId ||
         !task.publishedCommit
@@ -69,7 +72,15 @@ export function createPullWatcher(options: {
         await options.runner.settleFollowUp(id);
         continue;
       }
-      if (closed) continue;
+      if (
+        closed &&
+        options.inbox.pullOutcome(
+          id,
+          task.pullRequest.number,
+          task.publishedCommit,
+        )
+      )
+        continue;
       try {
         const result = await options.publisher.pullActivity(
           task.connectionId,
@@ -79,6 +90,29 @@ export function createPullWatcher(options: {
         );
         if (stopped || options.paused()) return;
         if (options.tasks.get(id) !== task) continue;
+        // Persist before marking the Inbox receipt complete: task deletion
+        // removes that receipt, and a failed backlog write must be retried.
+        if (result.state === "closed" && typeof result.merged === "boolean") {
+          await options.finishPull(
+            id,
+            task.pullRequest.url,
+            result.merged ? "merged" : "closed",
+            result.closedAt,
+          );
+          if (options.tasks.get(id) !== task) continue;
+        }
+        // Backfills and tasks outside publication or automatic retries only
+        // need the outcome. Leave open activity unseen for a later publication.
+        if (closed || (task.state !== "published" && !retrying)) {
+          if (
+            result.state === "closed" &&
+            typeof result.merged === "boolean" &&
+            (await options.inbox.recordPull(task, result, Date.now()))
+          )
+            options.changed();
+          retry.delete(id);
+          continue;
+        }
         const head =
           result.state === "open"
             ? pullHead(task, result, Date.now())

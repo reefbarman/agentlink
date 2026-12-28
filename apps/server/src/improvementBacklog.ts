@@ -55,6 +55,14 @@ interface Candidate {
   decisions: Decision[];
   taskId?: string;
   objective?: string;
+  // Evidence is append-only. A recurrence after closure needs a fresh decision.
+  finishedPull?: {
+    url: string;
+    outcome: "merged" | "closed";
+    evidenceCount: number;
+    /** GitHub closure can predate the watcher's first observation. */
+    closedAt?: number;
+  };
 }
 interface Backlog {
   schemaVersion: 1;
@@ -216,6 +224,16 @@ async function read(file: string): Promise<Backlog> {
         !Array.isArray(c.evidence) ||
         !c.evidence.length ||
         !Array.isArray(c.decisions) ||
+        (c.finishedPull !== undefined &&
+          (!c.taskId ||
+            !c.finishedPull ||
+            typeof c.finishedPull.url !== "string" ||
+            !["merged", "closed"].includes(c.finishedPull.outcome) ||
+            (c.finishedPull.closedAt !== undefined &&
+              !Number.isFinite(c.finishedPull.closedAt)) ||
+            !Number.isInteger(c.finishedPull.evidenceCount) ||
+            c.finishedPull.evidenceCount < 1 ||
+            c.finishedPull.evidenceCount > c.evidence.length)) ||
         ((c.taskId !== undefined || c.objective !== undefined) &&
           (typeof c.taskId !== "string" ||
             !TASK_ID_PATTERN.test(c.taskId) ||
@@ -341,6 +359,27 @@ export async function openImprovementBacklog(
   }
   return {
     snapshot: () => state,
+    finishPull(
+      taskId: string,
+      url: string,
+      outcome: "merged" | "closed",
+      closedAt?: number,
+    ) {
+      return serial(async () => {
+        const candidate = state.candidates.find((c) => c.taskId === taskId);
+        // A reopen retires the old task. A retry must not extend its coverage.
+        if (!candidate || candidate.finishedPull?.url === url) return;
+        await replace({
+          ...candidate,
+          finishedPull: {
+            url,
+            outcome,
+            evidenceCount: candidate.evidence.length,
+            ...(closedAt !== undefined && { closedAt }),
+          },
+        });
+      });
+    },
     isFull: () => full,
     flush: () => pending,
     /**
@@ -450,7 +489,12 @@ export async function openImprovementBacklog(
       retire: (taskId: string) => boolean | Promise<boolean>,
     ) {
       return serial(async () => {
-        const { taskId, objective: _objective, ...candidate } = find(id);
+        const {
+          taskId,
+          objective: _objective,
+          finishedPull: _finishedPull,
+          ...candidate
+        } = find(id);
         if (isUndecided(candidate))
           throw new HttpError(409, "improvement_not_decided");
         if (taskId && !(await retire(taskId)))

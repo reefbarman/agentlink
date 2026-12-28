@@ -12,6 +12,7 @@ import type {
   RuleScope,
 } from "../approvals/ApprovalManager.js";
 import type {
+  FeedbackEntry,
   IndexStatusInfo,
   SidebarState,
   WebviewCommand,
@@ -102,8 +103,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       type: "updateToolCalls",
       calls: this.activeToolCalls,
     });
-    // Refresh feedback alongside tool activity in development builds, only
-    // when the AgentLink project itself is open (where the list is shown).
+    this.refreshVisibleFeedback();
+  }
+
+  private feedbackStatusLookup?: (id: string) => FeedbackEntry["status"];
+
+  setFeedbackStatusLookup(
+    lookup: (id: string) => FeedbackEntry["status"],
+  ): void {
+    this.feedbackStatusLookup = lookup;
+  }
+
+  refreshVisibleFeedback(): void {
     if (__DEV_BUILD__ && this.isAgentLinkWorkspace()) {
       this.refreshFeedback();
     }
@@ -126,7 +137,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   private refreshFeedback(): void {
     if (!this.view) return;
     try {
-      const entries = readFeedback();
+      const entries = readFeedback().map((entry) => {
+        const status = this.feedbackStatusLookup?.(entry.id);
+        return status ? { ...entry, status } : entry;
+      });
       this.view.webview.postMessage({
         type: "updateFeedback",
         entries,
