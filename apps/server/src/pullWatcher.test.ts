@@ -164,6 +164,80 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   expect((await restart()).pullClosed(task.id, 51, "b".repeat(40))).toBe(false);
 });
 
+it.each(["ready", "failed"] as const)(
+  "records a merge once for a %s task without notifying or starting follow-ups",
+  async (state) => {
+    const directory = await mkdtemp(join(tmpdir(), "watch-"));
+    const current = { ...task, state };
+    const finishPull = vi.fn();
+    const changed = vi.fn();
+    const runner = {
+      followUpPull: vi.fn(),
+      settleFollowUp: vi.fn(),
+      deliverPullReplies: vi.fn(),
+    };
+    const pullActivity = vi
+      .fn()
+      .mockResolvedValueOnce({
+        state: "open",
+        head,
+        branch: task.branch,
+        events: [
+          {
+            key: "failure",
+            kind: "check",
+            summary: "CI failed",
+            fixable: true,
+          },
+        ],
+      })
+      .mockResolvedValue({
+        state: "closed",
+        merged: true,
+        closedAt: 123,
+        head,
+        branch: task.branch,
+        events: [],
+      });
+    async function poll() {
+      const inbox = await openInboxStore({ directory });
+      const watcher = createPullWatcher({
+        factoryIds: () => [task.id],
+        tasks: { get: () => current },
+        finishPull,
+        inbox,
+        runner,
+        changed,
+        publisher: { pullActivity },
+        repositories: { get: () => undefined },
+        paused: () => false,
+        log: vi.fn(),
+      });
+      await watcher.start();
+      await watcher.close();
+      return inbox;
+    }
+    try {
+      expect((await poll()).list()).toEqual([]);
+      expect(finishPull).not.toHaveBeenCalled();
+      expect((await poll()).pullOutcome(task.id, 51, head)).toBe("merged");
+      await poll();
+      expect(pullActivity).toHaveBeenCalledTimes(2);
+      expect(finishPull).toHaveBeenCalledExactlyOnceWith(
+        task.id,
+        task.pullRequest!.url,
+        "merged",
+        123,
+      );
+      expect(changed).not.toHaveBeenCalled();
+      expect(runner.followUpPull).not.toHaveBeenCalled();
+      expect(runner.settleFollowUp).not.toHaveBeenCalled();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
 it("records an explicit unmerged closure only for that published commit", async ({
   onTestFinished,
 }) => {

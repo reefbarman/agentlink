@@ -54,8 +54,6 @@ export function createPullWatcher(options: {
       const retrying = task !== undefined && retriesFollowUp(task);
       if (
         !task?.manualPublishOnly ||
-        // Between automatic attempts it is not published, but still watched.
-        (task.state !== "published" && !retrying) ||
         !task.pullRequest ||
         !task.connectionId ||
         !task.publishedCommit
@@ -103,8 +101,9 @@ export function createPullWatcher(options: {
           );
           if (options.tasks.get(id) !== task) continue;
         }
-        // Backfill old receipts without re-triggering notifications or follow-ups.
-        if (closed) {
+        // Backfills and tasks outside publication or automatic retries only
+        // need the outcome. Leave open activity unseen for a later publication.
+        if (closed || (task.state !== "published" && !retrying)) {
           if (result.state === "closed" && typeof result.merged === "boolean")
             await options.inbox.recordPull(task, result, Date.now());
           retry.delete(id);
