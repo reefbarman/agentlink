@@ -104,8 +104,12 @@ export function createPullWatcher(options: {
         // Backfills and tasks outside publication or automatic retries only
         // need the outcome. Leave open activity unseen for a later publication.
         if (closed || (task.state !== "published" && !retrying)) {
-          if (result.state === "closed" && typeof result.merged === "boolean")
-            await options.inbox.recordPull(task, result, Date.now());
+          if (
+            result.state === "closed" &&
+            typeof result.merged === "boolean" &&
+            (await options.inbox.recordPull(task, result, Date.now()))
+          )
+            options.changed();
           retry.delete(id);
           continue;
         }

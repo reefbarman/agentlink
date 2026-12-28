@@ -164,9 +164,13 @@ it("groups #51's failed check, same-account review, inline and issue comments at
   expect((await restart()).pullClosed(task.id, 51, "b".repeat(40))).toBe(false);
 });
 
-it.each(["ready", "failed"] as const)(
-  "records a merge once for a %s task without notifying or starting follow-ups",
-  async (state) => {
+it.each([
+  { state: "ready", unread: false },
+  { state: "failed", unread: false },
+  { state: "ready", unread: true },
+] as const)(
+  "records a merge for a $state task and refreshes only on removal (unread: $unread)",
+  async ({ state, unread }) => {
     const directory = await mkdtemp(join(tmpdir(), "watch-"));
     const current = { ...task, state };
     const finishPull = vi.fn();
@@ -218,9 +222,26 @@ it.each(["ready", "failed"] as const)(
       return inbox;
     }
     try {
-      expect((await poll()).list()).toEqual([]);
+      const inbox = await poll();
+      expect(inbox.list()).toEqual([]);
+      expect(changed).not.toHaveBeenCalled();
       expect(finishPull).not.toHaveBeenCalled();
-      expect((await poll()).pullOutcome(task.id, 51, head)).toBe("merged");
+      if (unread) {
+        await inbox.recordPull(
+          task,
+          {
+            state: "open",
+            head,
+            branch: task.branch,
+            events: [{ key: "prior", summary: "Earlier review" }],
+          },
+          1,
+        );
+        expect(inbox.unreadCount()).toBe(1);
+      }
+      const merged = await poll();
+      expect(merged.pullOutcome(task.id, 51, head)).toBe("merged");
+      expect(merged.unreadCount()).toBe(0);
       await poll();
       expect(pullActivity).toHaveBeenCalledTimes(2);
       expect(finishPull).toHaveBeenCalledExactlyOnceWith(
@@ -229,7 +250,7 @@ it.each(["ready", "failed"] as const)(
         "merged",
         123,
       );
-      expect(changed).not.toHaveBeenCalled();
+      expect(changed).toHaveBeenCalledTimes(unread ? 1 : 0);
       expect(runner.followUpPull).not.toHaveBeenCalled();
       expect(runner.settleFollowUp).not.toHaveBeenCalled();
     } finally {
