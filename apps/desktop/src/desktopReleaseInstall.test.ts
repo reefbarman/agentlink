@@ -283,7 +283,6 @@ it("allows a restart retry after the already-drained helper has exited", async (
   expect(shutdown).not.toHaveBeenCalled();
 });
 
-
 describe.skipIf(process.platform !== "darwin")("Desktop release host", () => {
   it("does not download without install consent", async () => {
     const f = await fixture({ confirmInstall: async () => false });
