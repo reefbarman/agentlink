@@ -145,6 +145,17 @@ When a VS Code edit save fails, `save_failure.save_outcome` distinguishes `retur
 
 VS Code can save generated PNG, JPEG, and WebP files and use workspace-local edit/reference images. Browser Ask Agent remains display-only and uses retained session image IDs. **Generate for Session** covers later calls in that chat, including edits, masks and ordinary controls. Calls using `xhigh`/`max` quality or output sizes above 2560x1440 are not covered by that grant and still ask, but their cards also offer **Generate for Session**; choosing it there covers every later call in that chat, costly ones included. Partial streaming frames are never reported or saved as completed assets. Exact parameters: [image tools](complete-reference.md#generate_image).
 
+## Generate sound effects, ambience and music
+
+`generate_audio` (VS Code, Code and Architect modes) generates a clip of up to 180 seconds from a description and saves it to the workspace as a WAV. OpenAI's matching `.dat` file is saved beside it. It covers sound effects, ambience and instrumental music, not speech or voices. Clips do not play in chat; open the saved file to listen.
+
+- **Sign-in:** it needs a ChatGPT/Codex sign-in, because OpenAI does not offer sound generation with an API key. If OpenAI refuses the login, run **AgentLink: Re-sign In / Replace ChatGPT/Codex Account** once: sign-ins made with older AgentLink versions did not request the permission for hosted ChatGPT tools.
+- **Approval:** the card shows the description, length, account and output files. Generation uses the ChatGPT plan's allowance, and OpenAI may save the clip and its description in your private Sound history. **Generate for Session** covers later calls in that chat.
+- **Existing files** are never replaced; a numbered name is used instead.
+- **Interrupted or slow clips:** AgentLink submits each clip once and never resubmits it by itself. Before submitting, it creates `<name>.pending.json` beside the output, and submits nothing if it cannot. Once OpenAI accepts the clip, the file holds its task ID (or `~/.agentlink/pending-audio/` does, if the file can no longer be updated), and it is removed when the clip is saved. If the wait runs out or you press Stop, ask the agent to recover the clip: calling `generate_audio` with that `task_id` fetches it without generating another. Use the same ChatGPT account.
+
+Browser Ask Agent, Desktop's Ask Agent, the CLI and Assistant do not offer it yet. Exact parameters: [generate_audio](complete-reference.md#generate_audio).
+
 ## Run and inspect commands
 
 If a direct Git command supplies HTTPS but reports an SSH failure, `execute_command` suggests checking Git's `url.<base>.insteadOf` rewrites before retrying. On macOS, `execute_command` and `get_terminal_output` can explain blocked Node uptime queries and Gradle native cache locks in completed sandbox failures. These diagnostics do not replay commands or relax network restrictions.

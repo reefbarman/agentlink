@@ -187,6 +187,11 @@ vi.mock("../tools/generateImage.js", () => ({
     .fn()
     .mockResolvedValue({ content: [{ type: "text", text: "generated" }] }),
 }));
+vi.mock("../tools/generateAudio.js", () => ({
+  handleGenerateAudio: vi
+    .fn()
+    .mockResolvedValue({ content: [{ type: "text", text: "generated" }] }),
+}));
 vi.mock("../tools/saveSessionImage.js", () => ({
   handleSaveSessionImage: vi
     .fn()
@@ -3694,6 +3699,46 @@ describe("spawn_background_agent tool", () => {
         mimeType: "image/png",
       },
     ]);
+  });
+
+  it("forwards approval, Stop and progress through the runtime to generate_audio", async () => {
+    const { handleGenerateAudio } = await import("../tools/generateAudio.js");
+    vi.mocked(handleGenerateAudio).mockClear();
+    const { signal } = new AbortController();
+    const onToolProgress = vi.fn();
+    const input = {
+      description: "Door slam",
+      duration_seconds: 2,
+      output_path: "/tmp/door.wav",
+    };
+
+    await createAgentToolRuntime(mockCtx).executeTool({
+      name: "generate_audio",
+      input,
+      context: {
+        sessionId: "audio-session",
+        mode: "code",
+        toolCallId: "call-7",
+        toolAbortSignal: signal,
+        onToolProgress,
+      },
+    });
+
+    expect(handleGenerateAudio).toHaveBeenCalledOnce();
+    const [params, context] = vi.mocked(handleGenerateAudio).mock.calls[0]!;
+    expect(params).toEqual(input);
+    expect(context).toMatchObject({
+      approvalManager: mockCtx.approvalManager,
+      sessionId: "audio-session",
+      onApprovalRequest: mockCtx.onApprovalRequest,
+    });
+    expect(context.signal).toBe(signal);
+    context.onProgress?.({ progress: 5, message: "Generating audio" });
+    expect(onToolProgress).toHaveBeenCalledWith({
+      toolCallId: "call-7",
+      progress: 5,
+      message: "Generating audio",
+    });
   });
 
   it("forwards session images, approval seams, and mode to save_session_image", async () => {

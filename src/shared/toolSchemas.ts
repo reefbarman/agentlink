@@ -1030,6 +1030,61 @@ export const inspectPageImagesSchema = {
     .describe("Maximum image candidates to return. Default 8, maximum 12."),
 };
 
+export const generateAudioSchema = {
+  description: z
+    .string()
+    .optional()
+    .describe(
+      "What to hear, up to 4000 characters: foreground and background sounds, mood, distance, reverb and how sounds enter or fade. Required unless task_id is given.",
+    ),
+  duration_seconds: z.coerce
+    .number()
+    .min(0.1)
+    .max(180)
+    .optional()
+    .describe(
+      "Total clip length in 0.1-second steps, from 0.1 to 180. Required unless task_id is given.",
+    ),
+  output_path: z
+    .string()
+    .describe(
+      "Workspace-relative .wav file path or output directory. The matching .dat file is saved beside it. Existing files are never replaced; a numbered name is used instead.",
+    ),
+  genres: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe("Up to five music genres."),
+  instruments: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe("Up to five instruments."),
+  keywords: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe("Up to five style cues."),
+  seed: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Reuse a seed for similar takes. Omit to randomize."),
+  task_id: z
+    .string()
+    .optional()
+    .describe(
+      "Fetch a clip that was already submitted instead of generating one. Use the task_id from an earlier result or its .pending.json file, with only output_path and timeout_seconds.",
+    ),
+  timeout_seconds: z.coerce
+    .number()
+    .optional()
+    .describe(
+      "How long to wait for the clip. Default: 300. Maximum: 900. When it runs out, the result has a task_id for fetching the clip later.",
+    ),
+};
+
 export const saveSessionImageSchema = {
   image_id: z
     .string()

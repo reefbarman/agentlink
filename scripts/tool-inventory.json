@@ -180,6 +180,25 @@
       "definitionSource": "registry-schema"
     },
     {
+      "name": "generate_audio",
+      "parameters": [
+        "description",
+        "duration_seconds",
+        "genres",
+        "instruments",
+        "keywords",
+        "output_path",
+        "seed",
+        "task_id",
+        "timeout_seconds"
+      ],
+      "cluster": "media",
+      "sideEffect": "write",
+      "devOnly": false,
+      "availability": "mode-group",
+      "definitionSource": "registry-schema"
+    },
+    {
       "name": "generate_image",
       "parameters": [
         "action",
@@ -949,5 +968,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "cf82a5028bb5f021d4eacdd388d9e8e077c9becbe7d876e7aed5ffca632d6f28"
+  "revision": "ef313a620a990c5626a445778fe53ed7d1bb2f91f3db7ca594d10382b7ab342d"
 }

@@ -104,6 +104,14 @@ describe("CodexOAuthManager callback listener", () => {
     expect(authorizationUrl.searchParams.get("redirect_uri")).toBe(
       `http://localhost:${port}/auth/callback`,
     );
+    expect(authorizationUrl.searchParams.get("scope")?.split(" ")).toEqual([
+      "openid",
+      "profile",
+      "email",
+      "offline_access",
+      "api.connectors.read",
+      "api.connectors.invoke",
+    ]);
 
     const { callback } = await manager.listenForCallback();
     expect(await get("127.0.0.1", port, "/")).toBe(404);
