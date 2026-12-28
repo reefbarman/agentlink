@@ -143,6 +143,7 @@ describe("handleGenerateAudio", () => {
       state_path: output.replace(".wav", ".dat"),
       duration_seconds: 1,
       task_id: TASK_ID,
+      show_in_chat: expect.stringContaining(`](<${output}>)`),
     });
     expect((await fs.readdir(path.dirname(output))).sort()).toEqual([
       "door.dat",

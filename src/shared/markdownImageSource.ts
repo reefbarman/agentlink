@@ -1,7 +1,8 @@
 import type { ImageAttribution } from "@agentlink/protocol/tool-result";
 
 /**
- * Markdown `![alt](source)` is the one way an agent shows an image. The
+ * Markdown `![alt](source)` is the one way an agent shows an image, or a
+ * player for a local audio file. The
  * transcript never loads `source` itself: it asks the owning host (VS Code
  * extension host or the browser gateway helper) to resolve it, so remote
  * images go through the public-only fetcher and local files through the
@@ -42,6 +43,13 @@ const DATA_IMAGE_RE =
   /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i;
 const URI_SCHEME_RE = /^[a-z][a-z0-9.+-]*:/i;
 const WINDOWS_DRIVE_RE = /^[a-z]:[\\/]/i;
+
+/** Formats that both VS Code's webview and ordinary browsers can play. */
+const LOCAL_AUDIO_RE = /\.(?:wav|mp3|ogg|oga|opus|flac)$/i;
+
+export function isLocalAudioPath(filePath: string): boolean {
+  return LOCAL_AUDIO_RE.test(filePath);
+}
 
 function safeDecode(value: string): string {
   try {

@@ -841,44 +841,44 @@
     {
       "mode": "code",
       "toolCount": 68,
-      "chars": 111732,
-      "estimatedTokens": 27933,
-      "sha256": "706854237d4f2d362cf1d974a740acdfba1f6ad8f5e37a3cffb59c490ad3f199"
+      "chars": 111787,
+      "estimatedTokens": 27947,
+      "sha256": "953fe42212df57cbbcfa1b375dd485f8002f544205066256d2c3d730a1583f03"
     },
     {
       "mode": "architect",
       "toolCount": 63,
-      "chars": 105104,
-      "estimatedTokens": 26276,
-      "sha256": "4656a39f4d0f73a4a8171d9e8416fa24cfff0ae2ca3dbc2599e5e6623ccc0035"
+      "chars": 105159,
+      "estimatedTokens": 26290,
+      "sha256": "88f01567d7c34a1b0f94160cd305679229dec32c06dfd64a760d6000b4bb7268"
     },
     {
       "mode": "orchestrate",
       "toolCount": 56,
-      "chars": 74567,
-      "estimatedTokens": 18642,
-      "sha256": "90948d3cf92e97e6bc2d8656e347d6d7527c81fda5f2d9454a73e844aee094fb"
+      "chars": 74613,
+      "estimatedTokens": 18654,
+      "sha256": "c66c332c812652b142a7280bb5217dcb2896d72519adf25229dbcda10f43b6f1"
     },
     {
       "mode": "ask",
       "toolCount": 41,
-      "chars": 65839,
-      "estimatedTokens": 16460,
-      "sha256": "431c35eb39510534b9967134644b600f2b343b90900e6a1aeb1910c602f5f6e2"
+      "chars": 65885,
+      "estimatedTokens": 16472,
+      "sha256": "e9db2400331a7d507628b1658aa3722b3eba8b7c44879544fde538d842d50a1e"
     },
     {
       "mode": "debug",
       "toolCount": 59,
-      "chars": 90036,
-      "estimatedTokens": 22509,
-      "sha256": "a870af525da0b54ac7d818fff7010a6cfcab87b7872f60057e315458d011a513"
+      "chars": 90082,
+      "estimatedTokens": 22521,
+      "sha256": "d60e733a7174ca09dd7b5d3d5f96561fc5c20adf1d38605d2c85c966281d0e85"
     },
     {
       "mode": "review",
       "toolCount": 53,
-      "chars": 86299,
-      "estimatedTokens": 21575,
-      "sha256": "c017403ed882561043fea98246f4a700b44a98b1b707c0c708ed8cd2b1f9c67d"
+      "chars": 86345,
+      "estimatedTokens": 21587,
+      "sha256": "03f2ab48e671ed52654a978b9d42e7a1c8964bbefd01f898aed5f2ea131a6c79"
     }
   ],
   "projectedToolsByMode": [

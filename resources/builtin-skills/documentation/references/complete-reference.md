@@ -1175,7 +1175,7 @@ Generate a sound effect, ambience or instrumental music clip with the ChatGPT/Co
 | `task_id`          | string?   | Fetch a clip that was already submitted. Combine only with `output_path` and `timeout_seconds`.                   |
 | `timeout_seconds`  | number?   | How long to wait. Default: 300. Maximum: 900. When it runs out, the result has a `task_id` for fetching the clip. |
 
-**Response includes:** `status`, `path`, `state_path` (the `.dat` file), `duration_seconds`, `size_bytes`, `task_id` and `chatgpt_account`. `pending`, `unknown`, `unconfirmed`, `download_failed` and `save_failed` results set `do_not_resubmit: true` and, when a task ID is known, explain how to fetch the clip. `outcome_unknown` means the request may have reached OpenAI but no task ID came back; check the Sound history in ChatGPT before generating again. `not_generated` means nothing was submitted or OpenAI refused the request.
+**Response includes:** `status`, `path`, `state_path` (the `.dat` file), `duration_seconds`, `size_bytes`, `task_id`, `chatgpt_account` and `show_in_chat` (the Markdown that gives the user a player). `pending`, `unknown`, `unconfirmed`, `download_failed` and `save_failed` results set `do_not_resubmit: true` and, when a task ID is known, explain how to fetch the clip. `outcome_unknown` means the request may have reached OpenAI but no task ID came back; check the Sound history in ChatGPT before generating again. `not_generated` means nothing was submitted or OpenAI refused the request.
 
 ### Images in agent replies
 
@@ -1183,7 +1183,8 @@ Agents show images with Markdown: `![description](source)`. Screenshots and othe
 
 - a web image URL, for example an `image_url` from `inspect_page_images` or a URL from search results;
 - a chat image ID such as `image_3` (attachments, screenshots, generated images, MCP image results; see [Session image IDs](#session-image-ids));
-- a local PNG, JPEG, GIF or WebP file, relative to the workspace or absolute, inside the workspace or the temporary folder (VS Code only).
+- a local PNG, JPEG, GIF or WebP file, relative to the workspace or absolute, inside the workspace or the temporary folder (VS Code only);
+- a local WAV, MP3, Ogg, Opus or FLAC file up to 40 MiB in the same places (VS Code only), which shows an audio player instead. The file is read when the user presses play. Web audio URLs are not played.
 
 Every chat surface renders the image with the standard viewer: click to enlarge, open in the editor, copy, print and download. Web images get a source caption linking to the page (or the image URL).
 

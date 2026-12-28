@@ -6634,7 +6634,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           runtime: getVscodeWebImageRuntime(),
           policy: readVscodeWebImagePolicy(),
         },
-        readLocalImage: createLocalMarkdownImageReader(() => roots),
+        readLocalImage: createLocalMarkdownImageReader(() => roots, {
+          allowAudio: true,
+        }),
       });
     } catch (err) {
       this.log(`[markdown-image] Failed to resolve image: ${err}`);
@@ -15858,7 +15860,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'unsafe-eval'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:;">
+    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'unsafe-eval'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:; media-src blob:;">
   <link rel="stylesheet" href="${codiconsUri}">
   <link rel="stylesheet" href="${styleUri}">
   <title>AgentLink Chat</title>

@@ -578,6 +578,8 @@ export async function handleGenerateAudio(
         ...taskField,
         chatgpt_account: account,
         ...(request ? { requested_seconds: request.seconds } : {}),
+        // Absolute, so it also resolves in multi-root workspaces.
+        show_in_chat: `Put ![short description](<${target.wav.replace(/\\/g, "/")}>) in your reply to give the user a player.`,
         ...followUpField,
       });
     }

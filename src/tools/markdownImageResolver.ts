@@ -9,10 +9,15 @@ import type {
 import type { WebImagePolicy, WebImageToolRuntime } from "@agentlink/node-host";
 
 import type { SessionImageReference } from "../core/tools/types.js";
-import { classifyMarkdownImageSource } from "../shared/markdownImageSource.js";
+import {
+  classifyMarkdownImageSource,
+  isLocalAudioPath,
+} from "../shared/markdownImageSource.js";
 
 /** Largest local image file the transcript will display. */
 export const MAX_LOCAL_MARKDOWN_IMAGE_BYTES = 16 * 1024 * 1024;
+/** Largest local audio file it will play: over 3 minutes of 48 kHz stereo WAV. */
+export const MAX_LOCAL_MARKDOWN_AUDIO_BYTES = 40 * 1024 * 1024;
 
 export interface LocalMarkdownImage {
   base64: string;
@@ -34,7 +39,7 @@ export interface MarkdownImageResolverContext {
     runtime: Pick<WebImageToolRuntime, "fetchForDisplay">;
     policy: WebImagePolicy;
   };
-  /** Reads a local image file, or throws with a user-facing reason. */
+  /** Reads a local image or audio file, or throws with a user-facing reason. */
   readLocalImage?: (filePath: string) => Promise<LocalMarkdownImage>;
   signal?: AbortSignal;
 }
@@ -83,7 +88,9 @@ export async function resolveMarkdownImage(
       if (!ctx.readLocalImage) {
         return {
           status: "unavailable",
-          message: "Local image files cannot be shown here.",
+          message: isLocalAudioPath(source.path)
+            ? "Local audio files cannot be played here."
+            : "Local image files cannot be shown here.",
         };
       }
       try {
@@ -224,6 +231,22 @@ function sniffImageMimeType(bytes: Buffer): string | undefined {
   return undefined;
 }
 
+function sniffAudioMimeType(bytes: Buffer): string | undefined {
+  const head = bytes.subarray(0, 12).toString("latin1");
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WAVE") {
+    return "audio/wav";
+  }
+  if (head.startsWith("OggS")) return "audio/ogg";
+  if (head.startsWith("fLaC")) return "audio/flac";
+  if (
+    head.startsWith("ID3") ||
+    (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0)
+  ) {
+    return "audio/mpeg";
+  }
+  return undefined;
+}
+
 function isWithin(child: string, parent: string): boolean {
   const relative = path.relative(parent, child);
   return (
@@ -246,10 +269,12 @@ export function temporaryImageRoots(): string[] {
 /**
  * Reads PNG, JPEG, GIF or WebP files inside the given roots (plus the
  * temporary folders, where generated images are often saved). Relative
- * paths resolve against the first root.
+ * paths resolve against the first root. `allowAudio` is for transcript
+ * display only: tools that send the bytes to a model must stay image-only.
  */
 export function createLocalMarkdownImageReader(
   getRoots: () => readonly string[],
+  options: { allowAudio?: boolean } = {},
 ): (filePath: string) => Promise<LocalMarkdownImage> {
   return async (filePath) => {
     const roots = getRoots().filter(Boolean);
@@ -262,17 +287,20 @@ export function createLocalMarkdownImageReader(
         ? path.resolve(roots[0], expanded)
         : undefined;
     if (!requested) throw new Error("No workspace folder to resolve the path.");
-    const mimeFromName = IMAGE_MIME_BY_EXTENSION.get(
-      path.extname(requested).toLowerCase(),
-    );
-    if (!mimeFromName) {
+    const audio = options.allowAudio === true && isLocalAudioPath(requested);
+    if (
+      !audio &&
+      !IMAGE_MIME_BY_EXTENSION.has(path.extname(requested).toLowerCase())
+    ) {
       throw new Error("Only PNG, JPEG, GIF and WebP files can be shown.");
     }
     let canonical: string;
     try {
       canonical = await fs.promises.realpath(requested);
     } catch {
-      throw new Error(`Image file not found: ${filePath}`);
+      throw new Error(
+        `${audio ? "Audio" : "Image"} file not found: ${filePath}`,
+      );
     }
     const allowedRoots = await Promise.all(
       [...roots, ...temporaryImageRoots()].map((root) =>
@@ -281,17 +309,32 @@ export function createLocalMarkdownImageReader(
     );
     if (!allowedRoots.some((root) => isWithin(canonical, root))) {
       throw new Error(
-        "Only images inside the workspace or the temporary folder can be shown.",
+        audio
+          ? "Only audio inside the workspace or the temporary folder can be played."
+          : "Only images inside the workspace or the temporary folder can be shown.",
       );
     }
     const stat = await fs.promises.stat(canonical);
     if (!stat.isFile()) throw new Error(`Not a file: ${filePath}`);
-    if (stat.size > MAX_LOCAL_MARKDOWN_IMAGE_BYTES) {
+    if (audio && stat.size > MAX_LOCAL_MARKDOWN_AUDIO_BYTES) {
+      throw new Error(
+        "Audio file is larger than 40 MiB. Open it in an editor.",
+      );
+    }
+    if (!audio && stat.size > MAX_LOCAL_MARKDOWN_IMAGE_BYTES) {
       throw new Error("Image file is larger than 16 MiB.");
     }
     const bytes = await fs.promises.readFile(canonical);
-    const mimeType = sniffImageMimeType(bytes);
-    if (!mimeType) throw new Error("The file is not a supported image.");
+    const mimeType = audio
+      ? sniffAudioMimeType(bytes)
+      : sniffImageMimeType(bytes);
+    if (!mimeType) {
+      throw new Error(
+        audio
+          ? "The file is not a supported audio file."
+          : "The file is not a supported image.",
+      );
+    }
     return {
       base64: bytes.toString("base64"),
       mimeType,
