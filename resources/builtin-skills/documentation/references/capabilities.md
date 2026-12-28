@@ -53,7 +53,7 @@ The Inbox holds up to 100 feedback entries and suppresses duplicates for the las
 
 ### AgentLink improvement backlog
 
-For published backlog tasks, Assistant checks GitHub through the configured publisher at startup and every five minutes without running a model. The connection needs read access to checks, pull requests and issue comments. Failed check runs on the published commit, reviews and comments (including your own) appear together in **Inbox**. Open the task to inspect the PR. **Continue in task chat** opens the existing conversation without starting work. Send your own instructions to authorise a follow-up. Publishing still requires a separate decision, unless you turn on automatic follow-ups below.
+For every coding task with a published pull request, whether you started it or the backlog did, Assistant checks GitHub through the configured publisher at startup and every five minutes without running a model. The connection needs read access to checks, pull requests and issue comments. Failed check runs on the published commit, reviews and comments (including your own) appear together in **Inbox**. Open the task to inspect the PR. **Continue in task chat** opens the existing conversation without starting work. Send your own instructions to authorise a follow-up. For backlog tasks, publishing still requires a separate decision, unless you turn on automatic follow-ups below.
 
 A CI job that was cancelled, that GitHub gave up starting, or that has waited over an hour for a runner also appears in Inbox. It says nothing about the change, so it never starts a follow-up: re-run it on GitHub.
 
@@ -63,13 +63,13 @@ If a check runs out of memory in the command worker, the task stops without aski
 
 Unchanged activity stays quiet across restarts. Checks pause during maintenance, back off on errors or an unexpected branch head, and stop when a PR closes. The watcher reads up to 10 pages per category and skips incomplete polls. It never merges PRs, and posts replies only if you turn them on below.
 
-Automatic follow-ups are off by default. To allow them for one repository, open **GitHub** in Assistant, edit the repository, set validation commands and a publishing account, then select **Fix improvement backlog pull requests automatically** and list the GitHub accounts whose comments may start a fix (leave it empty for failed checks only). They apply only to published improvement backlog tasks:
+Automatic follow-ups are off by default. To allow them for one repository, open **GitHub** in Assistant, edit the repository, set validation commands and a publishing account, then select **Fix task pull requests automatically** and list the GitHub accounts whose comments may start a fix (leave it empty for failed checks only). They apply to every published task in that repository:
 
 - A newly recorded failed check, or a comment or review from a listed account, continues the original task. Activity already in Inbox before you turned it on does not start anything.
 - GitHub text is given to the models as quoted, untrusted evidence, not as your instructions.
 - A fix is pushed to the same pull request only when validation passes and a model from another provider approves that exact commit.
 - After three attempts it stops and tells you in Inbox. It also stops if the pull request or its branch changed outside the task, and never overwrites commits. A fix that turned out to need no change is reported too.
-- Writing in the task chat puts you back in charge: you publish that work yourself, and later activity gets three new attempts.
+- Writing in the task chat puts you back in charge, and later activity gets three new attempts. You publish that work yourself for a backlog task; a task you started publishes as usual.
 - Select **Reply on the pull request** as well to have it comment there when a follow-up ends: what it pushed, why no change was needed, or that it needs you. It answers a single inline review comment in its thread, and otherwise posts one comment for the whole follow-up plus a short pointer in each thread. This is off by default. Failure details stay in Inbox.
 - Merging is always yours.
 

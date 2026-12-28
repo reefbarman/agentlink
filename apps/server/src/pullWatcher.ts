@@ -53,7 +53,8 @@ export function createPullWatcher(options: {
       const task = options.tasks.get(id);
       const retrying = task !== undefined && retriesFollowUp(task);
       if (
-        !task?.manualPublishOnly ||
+        !task ||
+        task.retired ||
         !task.pullRequest ||
         !task.connectionId ||
         !task.publishedCommit

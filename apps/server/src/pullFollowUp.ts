@@ -3,9 +3,9 @@ import type { RepositorySettings } from "./taskRepositories.js";
 import type { TaskRun } from "./taskStore.js";
 
 /**
- * The policy for automatic follow-ups on a backlog task's pull request: what
- * may start one, how many run before the owner is asked, and how GitHub text
- * is shown to a model. Nothing here talks to GitHub or runs a model.
+ * The policy for automatic follow-ups on a task's pull request: what may
+ * start one, how many run before the owner is asked, and how GitHub text is
+ * shown to a model. Nothing here talks to GitHub or runs a model.
  */
 
 /** Automatic attempts per pull request until the owner steps in. */

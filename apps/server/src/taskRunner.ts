@@ -110,8 +110,8 @@ import type { AssistantSessionOperations } from "./workspaceRoutes.js";
  * task branch and opens a draft pull request. Only the owner may publish
  * without a review. The push is recorded as an intent first.
  *
- * With the repository's follow-up permission, GitHub activity on a manual
- * task's pull request may also continue it (`followUpPull`): the same checks
+ * With the repository's follow-up permission, GitHub activity on a task's
+ * pull request may also continue it (`followUpPull`): the same checks
  * apply, and the approved commit is pushed to that pull request only while
  * its branch is where this task left it. With `replies` it also comments
  * there with how each one ended: saved with the outcome, then posted.
@@ -2065,7 +2065,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       const release = reserve(taskId);
       try {
         const task = store.get(taskId);
-        if (!task?.manualPublishOnly || !task.pullRequest) return;
+        if (!task?.pullRequest || task.retired) return;
         const retry = retriesFollowUp(task);
         if (task.state !== "published" && !retry) return;
         const previous = task.automaticFollowUp;

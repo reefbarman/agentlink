@@ -1077,7 +1077,7 @@ function RepositoryForm({
           onChange={(event) => setFollowUp(event.currentTarget.checked)}
         />
         <span>
-          <strong>Fix improvement backlog pull requests automatically</strong>
+          <strong>Fix task pull requests automatically</strong>
           <small>
             {canFollowUp
               ? "A failed check or a trusted comment continues the task. A fix that passes validation and another model's review is pushed to the same pull request without asking, up to 3 attempts before it stops and tells you. You still merge."

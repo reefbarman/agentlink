@@ -86,8 +86,7 @@ it("groups #51's failed check, same-account review, inline and issue comments at
       finishPull,
       factoryIds: () => [undefined, "other", task.id],
       tasks: {
-        get: (id) =>
-          id === task.id ? task : { ...task, manualPublishOnly: false },
+        get: (id) => (id === task.id ? task : { ...task, retired: true }),
       },
       inbox,
       repositories: { get: () => undefined },

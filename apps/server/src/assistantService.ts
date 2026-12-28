@@ -2542,8 +2542,8 @@ export async function startAssistantService(
             tasks: taskStore,
             repositories: repositorySettings,
             runner: tasks.runner,
-            factoryIds: () =>
-              backlog.snapshot().candidates.map((c) => c.taskId),
+            // Every task's pull request, however the task was started.
+            factoryIds: () => taskStore.list().map((task) => task.id),
             inbox,
             paused: workPaused,
             changed: assistantChanged,
