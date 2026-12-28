@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.75.0 — 2026-12-28
+
+- feat: sync Assistant feedback status to the VS Code sidebar (#64)
+
 ## 0.74.5 — 2026-12-27
 
 - fix(assistant): stop factory tasks waiting for approvals

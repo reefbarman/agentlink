@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.141.0
+
+- feat: sync Assistant feedback status to the VS Code sidebar (#64)
+- feat(assistant): follow up on pull requests from every task
+
 ## 0.140.1
 
 - fix(assistant): stop factory tasks waiting for approvals

@@ -1,136 +1,186 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-  "createdAt": "2026-12-27T05:52:26.883Z",
+  "sourceSha": "94fa582dc464cb595559111f9adc4a13e6cd5ccd",
+  "createdAt": "2026-12-28T09:39:34.749Z",
   "units": {
     "vscode": {
-      "published": "1.142.0",
-      "baselineRef": "v1.142.0",
-      "reserved": "1.142.0",
-      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
-      "changes": [],
+      "published": "1.142.1",
+      "baselineRef": "v1.142.1",
+      "reserved": "1.142.1",
+      "commits": [
+        "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+        "94fa582dc464cb595559111f9adc4a13e6cd5ccd"
+      ],
+      "changes": [".release/changes/feedback-status.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.142.1",
-      "effectiveBump": "patch",
+      "version": "1.143.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.142.1",
+      "tag": "v1.143.0",
       "notes": [
         {
-          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "sha": "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+          "subject": "feat: sync Assistant feedback status to the VS Code sidebar (#64)",
+          "breaking": false
+        },
+        {
+          "sha": "94fa582dc464cb595559111f9adc4a13e6cd5ccd",
+          "subject": "feat(assistant): follow up on pull requests from every task",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/feedback-status.md",
+          "breaking": false,
+          "note": "- VS Code development builds now show Assistant’s decisions and pull requests beside forwarded feedback. Reports clear automatically when the pull request merges or closes, even if the task has moved out of Published or is deleted after Assistant records the outcome. Reports filed after a pull request closed stay for review, even when Assistant learns about the closure later. Declined and already covered reports also stay visible. Assistant refreshes the Inbox when closing a pull request clears unread activity."
+        }
+      ]
     },
     "desktop": {
-      "published": "0.140.0",
-      "baselineRef": "desktop-v0.140.0",
-      "reserved": "0.140.0",
-      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
+      "published": "0.140.1",
+      "baselineRef": "desktop-v0.140.1",
+      "reserved": "0.140.1",
+      "commits": [
+        "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+        "94fa582dc464cb595559111f9adc4a13e6cd5ccd"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.140.1",
-      "effectiveBump": "patch",
+      "version": "0.141.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.140.1",
+      "tag": "desktop-v0.141.0",
       "notes": [
         {
-          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "sha": "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+          "subject": "feat: sync Assistant feedback status to the VS Code sidebar (#64)",
+          "breaking": false
+        },
+        {
+          "sha": "94fa582dc464cb595559111f9adc4a13e6cd5ccd",
+          "subject": "feat(assistant): follow up on pull requests from every task",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.94.0",
-      "baselineRef": "cli-v0.94.0",
-      "reserved": "0.94.0",
-      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
+      "published": "0.94.1",
+      "baselineRef": "cli-v0.94.1",
+      "reserved": "0.94.1",
+      "commits": ["8e62f6dc86762f3ddc7b760f599b8ecadc39b55a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.94.1",
-      "effectiveBump": "patch",
+      "version": "0.95.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.94.1",
+      "tag": "cli-v0.95.0",
       "notes": [
         {
-          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "sha": "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+          "subject": "feat: sync Assistant feedback status to the VS Code sidebar (#64)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.74.4",
-      "baselineRef": "sdk-v0.74.4",
-      "reserved": "0.74.4",
-      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
+      "published": "0.74.5",
+      "baselineRef": "sdk-v0.74.5",
+      "reserved": "0.74.5",
+      "commits": ["8e62f6dc86762f3ddc7b760f599b8ecadc39b55a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.74.5",
-      "effectiveBump": "patch",
+      "version": "0.75.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.74.5",
+      "tag": "sdk-v0.75.0",
       "notes": [
         {
-          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "sha": "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+          "subject": "feat: sync Assistant feedback status to the VS Code sidebar (#64)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.114.0",
-      "baselineRef": "assistant-v0.114.0",
-      "reserved": "0.114.0",
-      "commits": ["117fc7c901dd48a674039f351f9d55ff5503c7b6"],
-      "changes": [".release/changes/factory-no-approval-stalls.md"],
+      "published": "0.115.0",
+      "baselineRef": "assistant-v0.115.0",
+      "reserved": "0.115.0",
+      "commits": [
+        "f18a3ec149dadecbc48708b9e4710054d71d994e",
+        "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+        "94fa582dc464cb595559111f9adc4a13e6cd5ccd"
+      ],
+      "changes": [
+        ".release/changes/factory-watches-all-task-pulls.md",
+        ".release/changes/feedback-status.md",
+        ".release/changes/job-kind-conflict.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.115.0",
+      "version": "0.116.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.115.0",
+      "tag": "assistant-v0.116.0",
       "notes": [
         {
-          "sha": "117fc7c901dd48a674039f351f9d55ff5503c7b6",
-          "subject": "fix(assistant): stop factory tasks waiting for approvals",
+          "sha": "f18a3ec149dadecbc48708b9e4710054d71d994e",
+          "subject": "fix: reject conflicting watch and briefing edits before saving a job (#63)",
+          "breaking": false
+        },
+        {
+          "sha": "8e62f6dc86762f3ddc7b760f599b8ecadc39b55a",
+          "subject": "feat: sync Assistant feedback status to the VS Code sidebar (#64)",
+          "breaking": false
+        },
+        {
+          "sha": "94fa582dc464cb595559111f9adc4a13e6cd5ccd",
+          "subject": "feat(assistant): follow up on pull requests from every task",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-no-approval-stalls.md",
+          "file": ".release/changes/factory-watches-all-task-pulls.md",
           "breaking": false,
-          "note": "- Coding tasks no longer stop to ask before running a command in the background, such as installing dependencies in their own clone. When a task the Assistant started by itself asks to change a protected file, the request is refused and the task carries on. Before, either one could wait up to 12 hours for you and hold up every task behind it. Automatic feedback triage now also follows the repository's own `triage` skill when deciding what is worth fixing."
+          "note": "- Automatic fixes on pull requests now cover every coding task in a repository where you turned them on, including tasks you started yourself. A failed check or a comment from an account you trust continues the task, and Inbox shows that pull request's activity. Before, comments on a pull request from a task you started did nothing, because only improvement backlog tasks were watched. Failed checks and trusted comments added since you turned the setting on may start a fix after you update. The setting in **GitHub** is now called **Fix task pull requests automatically**."
+        },
+        {
+          "file": ".release/changes/feedback-status.md",
+          "breaking": false,
+          "note": "- VS Code development builds now show Assistant’s decisions and pull requests beside forwarded feedback. Reports clear automatically when the pull request merges or closes, even if the task has moved out of Published or is deleted after Assistant records the outcome. Reports filed after a pull request closed stay for review, even when Assistant learns about the closure later. Declined and already covered reports also stay visible. Assistant refreshes the Inbox when closing a pull request clears unread activity."
+        },
+        {
+          "file": ".release/changes/job-kind-conflict.md",
+          "breaking": false,
+          "note": "- Overlapping edits that turn the same job into a watch and a briefing now keep the first edit and reject the second. Previously, saving both could prevent the server from starting again."
         }
       ]
     }

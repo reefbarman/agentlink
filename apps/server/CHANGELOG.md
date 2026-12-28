@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.116.0
+
+- Automatic fixes on pull requests now cover every coding task in a repository where you turned them on, including tasks you started yourself. A failed check or a comment from an account you trust continues the task, and Inbox shows that pull request's activity. Before, comments on a pull request from a task you started did nothing, because only improvement backlog tasks were watched. Failed checks and trusted comments added since you turned the setting on may start a fix after you update. The setting in **GitHub** is now called **Fix task pull requests automatically**.
+- VS Code development builds now show Assistant’s decisions and pull requests beside forwarded feedback. Reports clear automatically when the pull request merges or closes, even if the task has moved out of Published or is deleted after Assistant records the outcome. Reports filed after a pull request closed stay for review, even when Assistant learns about the closure later. Declined and already covered reports also stay visible. Assistant refreshes the Inbox when closing a pull request clears unread activity.
+- Overlapping edits that turn the same job into a watch and a briefing now keep the first edit and reject the second. Previously, saving both could prevent the server from starting again.
+
 ## 0.115.0
 
 - Coding tasks no longer stop to ask before running a command in the background, such as installing dependencies in their own clone. When a task the Assistant started by itself asks to change a protected file, the request is refused and the task carries on. Before, either one could wait up to 12 hours for you and hold up every task behind it. Automatic feedback triage now also follows the repository's own `triage` skill when deciding what is worth fixing.

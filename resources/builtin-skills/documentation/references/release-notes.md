@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.143.0
+
+- VS Code development builds now show Assistant’s decisions and pull requests beside forwarded feedback. Reports clear automatically when the pull request merges or closes, even if the task has moved out of Published or is deleted after Assistant records the outcome. Reports filed after a pull request closed stay for review, even when Assistant learns about the closure later. Declined and already covered reports also stay visible. Assistant refreshes the Inbox when closing a pull request clears unread activity.
+
 ## 1.142.1
 
 - fix(assistant): stop factory tasks waiting for approvals
