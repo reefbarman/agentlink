@@ -283,6 +283,7 @@ it("allows a restart retry after the already-drained helper has exited", async (
   expect(shutdown).not.toHaveBeenCalled();
 });
 
+
 describe.skipIf(process.platform !== "darwin")("Desktop release host", () => {
   it("does not download without install consent", async () => {
     const f = await fixture({ confirmInstall: async () => false });
@@ -526,6 +527,28 @@ describe.skipIf(process.platform !== "darwin")("Desktop release host", () => {
     await f.installer.restart();
     await f.installer.install();
     expect(sequence).toEqual(["drain", "launch", "quit"]);
+  });
+
+  it("ignores overlapping restarts while confirmation is open", async () => {
+    const f = await fixture();
+    await f.installer.install();
+    let approve!: () => void;
+    const confirmation = new Promise<boolean>((resolve) => {
+      approve = () => resolve(true);
+    });
+    f.options.confirmRestart = vi.fn(() => confirmation);
+
+    const first = f.installer.restart();
+    expect(f.options.confirmRestart).toHaveBeenCalledTimes(1);
+
+    const second = f.installer.restart();
+    approve();
+    await Promise.all([first, second]);
+
+    expect(f.options.confirmRestart).toHaveBeenCalledTimes(1);
+    expect(f.options.drainHelper).toHaveBeenCalledTimes(1);
+    expect(f.options.launchApply).toHaveBeenCalledTimes(1);
+    expect(f.options.quit).toHaveBeenCalledTimes(1);
   });
 
   it.each(["helper", "spawn"])(
