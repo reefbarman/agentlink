@@ -1527,6 +1527,8 @@ On success, the result reports the old and new names, every modified file, and t
 
 ### find_and_replace
 
+If VS Code cannot open an explicit `path`, it returns `file_open_failed` with the path. For a `glob`, it continues searching and reports `unreadable_files_skipped` separately. A `no_matches` result with `files_searched: 0` means no files were searched.
+
 Bulk find-and-replace across **multiple files**. Opens a rich preview panel showing each match in context with inline diffs — users can toggle individual matches on/off before accepting.
 
 | Parameter                 | Type     | Description                                                                                                                      |

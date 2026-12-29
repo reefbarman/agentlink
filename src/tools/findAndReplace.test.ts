@@ -94,6 +94,48 @@ describe("handleFindAndReplace", () => {
     };
   }
 
+  it("reports an unreadable exact path instead of no matches", async () => {
+    mockWorkspace.openTextDocument.mockRejectedValueOnce(new Error("missing"));
+    const { handleFindAndReplace } = await import("./findAndReplace.js");
+    const result = await handleFindAndReplace(
+      { path: "missing.ts", find: "old", replace: "new" },
+      { isPathTrusted: vi.fn(() => true) } as never,
+      {} as never,
+      "session-1",
+      {} as never,
+    );
+
+    expect(toolJson(result)).toMatchObject({
+      error: expect.stringContaining("missing.ts"),
+    });
+    expect(result.isError).toBe(true);
+  });
+
+  it("counts only readable glob files and reports skipped opens", async () => {
+    const readable = path.join(workspaceDir, "readable.ts");
+    mockWorkspace.findFiles.mockResolvedValue([
+      { fsPath: path.join(workspaceDir, "missing.ts") },
+      { fsPath: readable },
+    ]);
+    mockWorkspace.openTextDocument
+      .mockRejectedValueOnce(new Error("missing"))
+      .mockResolvedValueOnce(createDocument(readable, "unchanged"));
+    const { handleFindAndReplace } = await import("./findAndReplace.js");
+    const result = await handleFindAndReplace(
+      { glob: "**/*.ts", find: "old", replace: "new" },
+      { isPathTrusted: vi.fn(() => true) } as never,
+      {} as never,
+      "session-1",
+      {} as never,
+    );
+
+    expect(toolJson(result)).toMatchObject({
+      status: "no_matches",
+      files_searched: 1,
+      unreadable_files_skipped: 1,
+    });
+  });
+
   it("returns explicit unavailable after match computation when no multi-file provider exists", async () => {
     const filePath = path.join(workspaceDir, "src", "example.ts");
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
