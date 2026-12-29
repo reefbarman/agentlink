@@ -377,6 +377,24 @@ OAuth-enabled servers use a state-bound loopback callback. The CLI shows the aut
 
 Each MCP tool call is separately reviewed because MCP servers are unsandboxed and their responses are untrusted. You can allow once, allow that exact server and tool for the current chat session, or deny. Session grants are also bound to the current server configuration. Changed arguments invalidate the pending call, changed configuration invalidates both pending approvals and prior session grants, and restored approvals are revalidated before execution.
 
+### MCP servers from `.mcp.json`
+
+The CLI also reads `.mcp.json` from the project root. Servers in it stay stopped until you approve them for the CLI. An approval given in VS Code does not apply here.
+
+```sh
+agentlink mcp status --project /path/to/project
+agentlink mcp review SERVER_NAME --project /path/to/project
+agentlink mcp revoke SERVER_NAME --project /path/to/project
+```
+
+- `status` lists each server and its state under `projectMcpFile` without starting anything. `/mcp` in a chat shows the same rows.
+- `review` needs an interactive terminal. It shows the definition and asks you to type `approve SERVER_NAME` or `ignore SERVER_NAME`. Pressing Enter decides nothing.
+- An approved server starts when an agent first uses it, not when a chat opens. The launch, destination and tool-call approvals above still apply.
+- `revoke` withdraws an approval or an ignore. Changing the definition also requires a new review. Running chats notice either within about a second, and every use is checked again.
+- Shared `mcpServers` entries and legacy server IDs keep priority over the same name.
+
+Set `"readProjectMcpConfig": false` in the CLI config to stop reading the file. See [Use servers from a project's `.mcp.json`](mcp.md#use-servers-from-a-projects-mcpjson) for what resets an approval and which settings are read.
+
 ## Status, security, and limits
 
 `agentlink status --project PATH` reports project identity, selected model, provider readiness (including whether an API key came from the environment or the credential store), credential-store availability, and session count without exposing secrets. `agentlink config show` prints non-secret CLI configuration and Keychain account names.

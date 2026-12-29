@@ -17,6 +17,7 @@ import type { AgentMessage } from "./types.js";
 import type { AppAction } from "../shared/chatProjection.js";
 import type { ChatStateSnapshot as ChatState } from "@agentlink/protocol/chat-state";
 import type { ChatTab } from "@agentlink/protocol/chat-workspace";
+import type { McpConfigSnapshot } from "@agentlink/protocol/mcp-manager";
 import { formatAutoContinueModelPrompt } from "@agentlink/protocol/final-status";
 
 const testHome = vi.hoisted(() => {
@@ -954,6 +955,7 @@ vi.mock("vscode", () => ({
     Parameter: 2,
   },
   workspace: {
+    isTrusted: true,
     getConfiguration: mockGetConfiguration,
     get workspaceFolders() {
       return mockWorkspaceFolders;
@@ -3410,6 +3412,127 @@ describe("ChatViewProvider session state sync", () => {
     } finally {
       fs.rmSync(projectRoot, { recursive: true, force: true });
       fs.rmSync(otherRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("starts a .mcp.json server only after a decision in this window", async () => {
+    const directory = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "mcp-project-file-")),
+    );
+    const projectRoot = path.join(directory, "project");
+    fs.mkdirSync(projectRoot);
+    const writeConfig = (args: string[]) =>
+      fs.writeFileSync(
+        path.join(projectRoot, ".mcp.json"),
+        JSON.stringify({ mcpServers: { local: { command: "node", args } } }),
+      );
+    try {
+      writeConfig(["server.js"]);
+      const { ChatViewProvider } = await import("./ChatViewProvider.js");
+      const vscode = await import("vscode");
+      const ask = vi.mocked(
+        vscode.window.showWarningMessage,
+      ) as unknown as ReturnType<typeof vi.fn>;
+      const provider = new ChatViewProvider(
+        { fsPath: "/tmp/ext" } as never,
+        { get: vi.fn(), update: vi.fn() } as never,
+        undefined,
+        undefined,
+        undefined,
+        path.join(directory, "storage"),
+      );
+      const scope = {
+        schemaVersion: 1 as const,
+        kind: "project" as const,
+        projectId: "project-a",
+        workspaceFolderUri: `file://${projectRoot}`,
+        displayName: "project-a",
+        rootPath: projectRoot,
+      };
+      const hub = {
+        connectConfiguredServer: vi.fn(async () => undefined),
+        reconnectServer: vi.fn(async () => undefined),
+        reauthenticateServer: vi.fn(async () => undefined),
+        getServerInfos: vi.fn(() => []),
+      };
+      const refresh = vi.fn(async () => true);
+      const internals = provider as unknown as {
+        sessionManager: unknown;
+        resolveMcpProjectScope(): typeof scope;
+        getCurrentProjectMcpHub(): typeof hub;
+        resolveProjectMcpRuntimeServerName(): undefined;
+        postMcpManagerSnapshot(): Promise<void>;
+        getWorkspaceMcpProjects(): Array<typeof scope>;
+        refreshAllWorkspaceMcpConnections: typeof refresh;
+        buildMcpConfigSnapshot(
+          profile: string,
+          infos: undefined,
+          projectScope: typeof scope,
+          hub: unknown,
+        ): Promise<McpConfigSnapshot>;
+        handleWebviewMessage(message: Record<string, unknown>): Promise<void>;
+      };
+      internals.resolveMcpProjectScope = () => scope;
+      internals.getCurrentProjectMcpHub = () => hub;
+      internals.resolveProjectMcpRuntimeServerName = () => undefined;
+      internals.postMcpManagerSnapshot = async () => undefined;
+      internals.getWorkspaceMcpProjects = () => [scope];
+      internals.refreshAllWorkspaceMcpConnections = refresh;
+      internals.sessionManager = { getForegroundSession: () => undefined };
+      const act = (action: string) =>
+        internals.handleWebviewMessage({
+          command: "agentMcpProjectFileAction",
+          action,
+          serverName: "local",
+          projectId: scope.projectId,
+        });
+      const state = async () =>
+        (
+          await internals.buildMcpConfigSnapshot("main", undefined, scope, hub)
+        ).projectFile?.servers.map((server) => server.state);
+
+      expect(await state()).toEqual(["pending"]);
+      // Remote views can only send these ordinary actions.
+      for (const action of ["connect", "reconnect", "reauthenticate"] as const)
+        await expect(
+          provider.submitBrowserMcpAction("local", action, scope.projectId),
+        ).resolves.toMatchObject({ ok: false });
+      expect(hub.connectConfiguredServer).not.toHaveBeenCalled();
+      expect(hub.reconnectServer).not.toHaveBeenCalled();
+      expect(hub.reauthenticateServer).not.toHaveBeenCalled();
+      await act("approve");
+      expect(ask).not.toHaveBeenCalled();
+      expect(await state()).toEqual(["pending"]);
+
+      ask.mockResolvedValueOnce(undefined);
+      await act("review");
+      expect(ask).toHaveBeenCalledWith(
+        expect.stringContaining('Allow "local"'),
+        { modal: true, detail: expect.stringContaining("server.js") },
+        "Approve and Connect",
+        "Ignore This Version",
+        "Inspect Source",
+      );
+      expect(await state()).toEqual(["pending"]);
+
+      ask.mockImplementationOnce(async () => {
+        writeConfig(["other.js"]);
+        return "Approve and Connect";
+      });
+      await act("review");
+      expect(await state()).toEqual(["pending"]);
+
+      ask.mockResolvedValueOnce("Approve and Connect");
+      await act("review");
+      expect(await state()).toEqual(["approved"]);
+      expect(refresh).toHaveBeenCalled();
+
+      await act("revoke");
+      expect(await state()).toEqual(["pending"]);
+      internals.sessionManager = undefined;
+      provider.dispose();
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
     }
   });
 

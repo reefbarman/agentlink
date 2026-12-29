@@ -32,6 +32,10 @@ import type {
   McpAuthorizationDecision,
 } from "./mcpAuthCoordinator.js";
 import {
+  isProjectFileMcpConfig,
+  mcpCredentialServerName,
+} from "./projectMcpConfig.js";
+import {
   McpAuthCoordinator,
   mcpServerIdentityHash,
   type McpAuthorizationAttempt,
@@ -137,6 +141,8 @@ export interface McpConnectOptions {
   readonly requireUnexpiredMcpRemoteTokens?: boolean;
   /** Disconnect only definitions that changed before reconciling them. */
   readonly reconcileChangedServers?: boolean;
+  /** Leave these stopped until `activatePendingServer` first needs them. */
+  readonly deferredServerNames?: ReadonlySet<string>;
 }
 
 interface ConnectServerOptions {
@@ -348,6 +354,8 @@ export interface McpHubHost {
     serverName: string,
     serverUrl: string,
     oauthForceDcr?: boolean,
+    /** Key stored credentials with `mcpCredentialServerName(config)`. */
+    config?: Readonly<McpServerConfig>,
   ) => McpHubOAuthProvider | Promise<McpHubOAuthProvider>;
   readonly notify: (
     level: "warning" | "error",
@@ -474,7 +482,9 @@ function hashSkillConnectionConfig(
   const origin =
     config.provenance?.kind === "agent-plugin"
       ? [config.provenance.installInstanceId, config.provenance.packageDigest]
-      : [];
+      : config.provenance?.kind === "project-file"
+        ? [config.provenance.projectRoot, config.provenance.grantId]
+        : [];
   const connection =
     type === "stdio"
       ? [
@@ -510,6 +520,13 @@ const sharedProtocolVerdicts = createInMemoryMcpProtocolVerdictStore();
 interface McpRemoteInvocation {
   readonly serverUrl: string;
   readonly args: readonly string[];
+}
+
+/** Identity for sign-in state, kept apart for same-named project-file servers. */
+function authIdentityHash(cfg: Readonly<McpServerConfig>): string {
+  return cfg.url
+    ? mcpServerIdentityHash(mcpCredentialServerName(cfg), cfg.url)
+    : "stdio";
 }
 
 /** Why a native server config cannot be started, if it is incomplete. */
@@ -1100,6 +1117,8 @@ export class McpClientHub {
   private disabledServers = new Map<string, McpServerConfig>();
   private oauthProviders = new Map<string, McpHubOAuthProvider>();
   private pendingInteractiveServers = new Map<string, McpServerConfig>();
+  /** Parked configs that wait for first use rather than for sign-in. */
+  private deferredConfigs = new WeakSet<McpServerConfig>();
   private pendingActivations = new Map<string, Promise<void>>();
   private connectionAttempts = new Map<
     string,
@@ -1355,6 +1374,17 @@ export class McpClientHub {
           JSON.stringify(pending) === JSON.stringify(cfg)
         )
           return;
+        if (
+          !isInteractive &&
+          options.deferredServerNames?.has(cfg.name) &&
+          this.servers.get(cfg.name)?.status !== "connected" &&
+          !this.connectionAttempts.has(cfg.name)
+        ) {
+          await this.disconnectServer(cfg.name);
+          this.deferredConfigs.add(cfg);
+          this.pendingInteractiveServers.set(cfg.name, cfg);
+          return;
+        }
         if (
           !isInteractive &&
           this.servers.get(cfg.name)?.status !== "connected" &&
@@ -1941,9 +1971,7 @@ export class McpClientHub {
     const attemptId = randomUUID();
     const rootAttemptId = options.rootAttemptId ?? attemptId;
     const trigger = options.trigger ?? "startup";
-    const serverIdentityHash = cfg.url
-      ? mcpServerIdentityHash(cfg.name, cfg.url)
-      : "stdio";
+    const serverIdentityHash = authIdentityHash(cfg);
     const authorizationAttempt: McpAuthorizationAttempt = {
       serverName: cfg.name,
       serverUrl: cfg.url ?? "",
@@ -2044,6 +2072,7 @@ export class McpClientHub {
           cfg.name,
           cfg.url,
           cfg.oauthForceDcr,
+          cfg,
         );
         this.guardResourceReadAuthorization(oauthProvider);
         signal.throwIfAborted();
@@ -2871,7 +2900,7 @@ export class McpClientHub {
       this.authCoordinator.record({
         type: "runtime_reconnect",
         serverName: cfg.name,
-        serverIdentityHash: mcpServerIdentityHash(cfg.name, cfg.url),
+        serverIdentityHash: authIdentityHash(cfg),
         trigger: "runtime-reconnect",
         authMode: "interactive",
         userInitiated: false,
@@ -2972,7 +3001,7 @@ export class McpClientHub {
       this.authFailureCounts.delete(serverName);
       if (entry.config.url) {
         this.authCoordinator.requireManualReauth(
-          mcpServerIdentityHash(serverName, entry.config.url),
+          authIdentityHash(entry.config),
         );
       }
       this.onStatusChange?.(this.getServerInfos());
@@ -3007,9 +3036,7 @@ export class McpClientHub {
       `[mcp:${cfg.name}] sign-in completed after connect gave up; reconnecting with saved tokens`,
     );
     if (cfg.url) {
-      this.authCoordinator.clearManualReauth(
-        mcpServerIdentityHash(cfg.name, cfg.url),
-      );
+      this.authCoordinator.clearManualReauth(authIdentityHash(cfg));
     }
     this.authFailureCounts.delete(cfg.name);
     void this.connectServer(cfg, {
@@ -3088,9 +3115,7 @@ export class McpClientHub {
     reason: "auth-failure" | "transport-error",
     retryAfterConnected = false,
   ): void {
-    const serverIdentity = cfg.url
-      ? mcpServerIdentityHash(cfg.name, cfg.url)
-      : "stdio";
+    const serverIdentity = authIdentityHash(cfg);
     if (
       reason === "auth-failure" &&
       this.authCoordinator.isManualReauthRequired(serverIdentity)
@@ -3155,6 +3180,10 @@ export class McpClientHub {
     environment: Readonly<Record<string, string>> | undefined,
   ): Promise<boolean> {
     if (cfg.provenance?.kind === "agent-plugin") return true;
+    // Every start and sign-in passes here immediately before launching, so an
+    // approval withdrawn since the attempt began still stops it.
+    if (isProjectFileMcpConfig(cfg) && !(await this.configIsCurrent(cfg)))
+      return false;
     const configError = nativeConfigError(cfg);
     if (configError) throw new Error(configError);
     if ((cfg.type ?? "stdio") === "stdio") {
@@ -3316,7 +3345,35 @@ export class McpClientHub {
   private async configIsCurrent(
     config: Readonly<McpServerConfig>,
   ): Promise<boolean> {
-    return (await this.options.isConfigCurrent?.(config)) ?? true;
+    // A host that cannot check project-file approvals must not run them.
+    if (!this.options.isConfigCurrent) return !isProjectFileMcpConfig(config);
+    return await this.options.isConfigCurrent(config);
+  }
+
+  /**
+   * Stop project-file servers whose approval was withdrawn, including ones
+   * still connecting, signing in or waiting for sign-in.
+   */
+  async disconnectWithdrawnServers(): Promise<void> {
+    const names = new Set([
+      ...this.servers.keys(),
+      ...this.connectionAttempts.keys(),
+      ...this.pendingInteractiveServers.keys(),
+    ]);
+    const stopped = await Promise.all(
+      [...names].map(async (name) => {
+        const config = this.getServerConfig(name);
+        if (!config || !isProjectFileMcpConfig(config)) return false;
+        const current = await this.configIsCurrent(config).catch(() => false);
+        if (current || this.getServerConfig(name) !== config) return false;
+        const subscriptions = this.resourceSubscriptions.get(name);
+        this.resourceSubscriptions.delete(name);
+        await this.disconnectServer(name);
+        await subscriptions?.manager.dispose();
+        return true;
+      }),
+    );
+    if (stopped.includes(true)) this.onStatusChange?.(this.getServerInfos());
   }
 
   /** Return the stored config for a connected, deferred, or disabled server. */
@@ -3469,9 +3526,7 @@ export class McpClientHub {
     this.invalidRedirectRecoveryAttempted.delete(name);
     this.runtimeReconnectPending.delete(name);
     if (cfg.url) {
-      this.authCoordinator.clearManualReauth(
-        mcpServerIdentityHash(cfg.name, cfg.url),
-      );
+      this.authCoordinator.clearManualReauth(authIdentityHash(cfg));
     }
     await this.disconnectServer(name);
     await this.connectServer(cfg, {
@@ -3497,9 +3552,7 @@ export class McpClientHub {
     this.authFailureCounts.delete(name);
     this.invalidRedirectRecoveryAttempted.delete(name);
     this.runtimeReconnectPending.delete(name);
-    const serverIdentityHash = cfg.url
-      ? mcpServerIdentityHash(cfg.name, cfg.url)
-      : "stdio";
+    const serverIdentityHash = authIdentityHash(cfg);
     this.authCoordinator.clearManualReauth(serverIdentityHash);
     await this.disconnectServer(name);
 
@@ -3541,6 +3594,7 @@ export class McpClientHub {
         cfg.name,
         cfg.url,
         cfg.oauthForceDcr,
+        cfg,
       );
       this.guardResourceReadAuthorization(provider);
       if (controller.signal.aborted) {
@@ -3721,13 +3775,14 @@ export class McpClientHub {
       ...Array.from(this.pendingInteractiveServers.values()).map((config) => ({
         name: config.name,
         status: "disconnected" as const,
-        error:
-          "Sign-in required. Sign in now, or it starts the first time an agent uses this server.",
+        error: this.deferredConfigs.has(config)
+          ? "Starts the first time an agent uses this server."
+          : "Sign-in required. Sign in now, or it starts the first time an agent uses this server.",
         toolCount: 0,
         resourceCount: 0,
         promptCount: 0,
         tools: [],
-        awaitingSignIn: true,
+        awaitingSignIn: !this.deferredConfigs.has(config),
       })),
       ...Array.from(this.disabledServers.values()).map((config) => ({
         name: config.name,
@@ -3765,6 +3820,15 @@ export class McpClientHub {
   async validateServerForDiscovery(name: string): Promise<void> {
     const server = this.servers.get(name);
     if (server?.status === "connected") await this.checkServerConfig(server);
+  }
+
+  /** Why a `.mcp.json` server may not be used, or undefined when it may. */
+  private async checkProjectFileServer(
+    server: ConnectedServer,
+  ): Promise<string | undefined> {
+    return isProjectFileMcpConfig(server.config)
+      ? await this.checkServerConfig(server)
+      : undefined;
   }
 
   private async checkServerConfig(
@@ -3872,7 +3936,8 @@ export class McpClientHub {
           config: server.config,
           approvedByCaller: options?.authorizedByCaller === true,
         })
-      : server.config.provenance?.kind === "agent-plugin"
+      : server.config.provenance?.kind === "agent-plugin" ||
+          isProjectFileMcpConfig(server.config)
         ? "deny"
         : "allow";
     if (authorization !== "allow") {
@@ -3910,6 +3975,15 @@ export class McpClientHub {
         input,
         options,
       );
+      // Approval may have ended while the call ran, so its output is not used.
+      const withdrawn = await this.checkProjectFileServer(server);
+      if (withdrawn)
+        return unknownCompletionResult(
+          "mcp_catalog_changed",
+          serverName,
+          toolName,
+          withdrawn,
+        );
       return call.interactions.length > 0
         ? {
             ...result,
@@ -4131,6 +4205,8 @@ export class McpClientHub {
         "MCP resource server is not connected.",
       );
     }
+    const withdrawn = await this.checkProjectFileServer(server);
+    if (withdrawn) return failure("mcp_catalog_changed", withdrawn);
     const automatic = options?.interactive === false;
     const state = { interactionRequired: false };
     if (automatic) {
@@ -4155,6 +4231,9 @@ export class McpClientHub {
         ? await this.noninteractiveResourceUse.run(true, read)
         : await this.withInteractiveAuthForUse(serverName, read);
       if (options?.signal?.aborted) return cancelled();
+      const withdrawnDuringRead = await this.checkProjectFileServer(server);
+      if (withdrawnDuringRead)
+        return failure("mcp_catalog_changed", withdrawnDuringRead);
       if (
         state.interactionRequired ||
         (result as { resultType?: string }).resultType === "input_required"
@@ -4374,6 +4453,12 @@ export class McpClientHub {
     if (!server || server.status !== "connected" || !server.client.transport) {
       throw new Error("MCP resource server is not connected.");
     }
+    // Other servers must stay synchronous here: replacing a subscription relies
+    // on the calls being registered in order.
+    const withdrawn =
+      isProjectFileMcpConfig(server.config) &&
+      (await this.checkServerConfig(server));
+    if (withdrawn) throw new Error(withdrawn);
     let subscriptions = this.resourceSubscriptions.get(serverName);
     if (!subscriptions) {
       const manager = new McpResourceSubscriptions();
@@ -4411,6 +4496,11 @@ export class McpClientHub {
         ],
       };
     }
+    const refused = (error: string): ToolResult => ({
+      content: [{ type: "text", text: JSON.stringify({ error }) }],
+    });
+    const withdrawn = await this.checkProjectFileServer(server);
+    if (withdrawn) return refused(withdrawn);
     try {
       const result = await this.withInteractiveAuthForUse(serverName, () =>
         server.client.getPrompt({
@@ -4418,6 +4508,8 @@ export class McpClientHub {
           arguments: args,
         }),
       );
+      const withdrawnDuringUse = await this.checkProjectFileServer(server);
+      if (withdrawnDuringUse) return refused(withdrawnDuringUse);
       const text = result.messages
         .map((m) => {
           const content =
@@ -4449,6 +4541,8 @@ export class McpClientHub {
     if (!server || server.status !== "connected") {
       return { ok: false, error: `Server '${serverName}' not connected` };
     }
+    const withdrawn = await this.checkProjectFileServer(server);
+    if (withdrawn) return { ok: false, error: withdrawn };
     if (!server.prompts.some((prompt) => prompt.name === promptName)) {
       return {
         ok: false,
@@ -4464,6 +4558,8 @@ export class McpClientHub {
           ...(meta ? { _meta: meta } : {}),
         }),
       );
+      const withdrawnDuringUse = await this.checkProjectFileServer(server);
+      if (withdrawnDuringUse) return { ok: false, error: withdrawnDuringUse };
       return {
         ok: true,
         ...(typeof result.description === "string"
@@ -4506,6 +4602,7 @@ export class McpClientHub {
     if (!server.prompts.some((prompt) => prompt.name === promptName)) {
       return empty;
     }
+    if (await this.checkProjectFileServer(server)) return empty;
     const meta = sessionContextMeta(server.client, options?.sessionContext);
     try {
       const result = await server.client.complete(
@@ -4519,6 +4616,7 @@ export class McpClientHub {
         },
         { timeout: MCP_COMPLETION_TIMEOUT_MS },
       );
+      if (await this.checkProjectFileServer(server)) return empty;
       const values = result.completion.values
         .filter(
           (value): value is string =>

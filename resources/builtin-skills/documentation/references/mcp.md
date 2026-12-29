@@ -31,11 +31,49 @@ Native Desktop MCP connections follow VS Code's HTTP(S) networking, including lo
 
 Desktop's native HTTP/SSE connections can refresh tokens silently while idle. Browser-owning `mcp-remote` proxies are started or relaunched in the background only when their cache has a usable, unexpired access token; otherwise they wait for targeted use or an explicit connection action. This avoids treating a refresh token alone as proof that a proxy will stay noninteractive. A proxy with a revoked but unexpired token, or another local process that opens its own browser, is outside AgentLink's native OAuth browser gate.
 
+## Use servers from a project's `.mcp.json`
+
+VS Code workspace chats and the CLI read `.mcp.json` from the root of each project and follow later edits. No copy is needed. Nothing in the file starts, connects or opens sign-in until you approve that server on this computer.
+
+In a trusted local VS Code workspace:
+
+1. Open `/mcp`. Servers from the file are listed under **From this project's .mcp.json** as **Needs review**.
+2. Choose **Review**. The dialog shows the command and arguments or the server address, the working directory, the names of environment variables and headers, and any ignored settings. Use **Inspect Source** to read the full definition.
+3. Choose **Approve and Connect**, or **Ignore This Version** to stop being asked about that definition. Closing the dialog decides nothing.
+
+Approval covers the definition, not the scripts or packages it runs. An approved server starts again by itself in later sessions. **Revoke** stops it and returns it to review.
+
+**What resets an approval**
+
+- Any change to that server's settings, including ignored ones. Formatting, comments and edits to other servers do not count.
+- Removing the server or the file, or giving another MCP configuration the same name. Restoring the old content asks again.
+- Turning the feature off.
+
+A running server stops when its approval ends. Approvals are stored outside the project and are never shared through the repository. VS Code and the CLI keep separate approvals.
+
+**Priority.** `.mcp.json` comes last. If any file listed under [Config files and precedence](#config-files-and-precedence) mentions the same server name, even to disable it, that entry wins as a whole and the `.mcp.json` server shows as **Not used**. The two are never merged. If one of the project's own files is just a link to `.mcp.json`, the link is ignored and its servers need approval like any others.
+
+In a multi-project workspace, a server from another folder or a plugin can also hold the name. The `.mcp.json` server then waits, but keeps its approval and can start again once the name is free.
+
+**Limits**
+
+- Only connection settings are read: `type`, `command`, `args`, `cwd`, `url`, `env`, `headers`, `timeout` and `disabled`. Settings such as `toolPolicy` and `allowedTools` are ignored, so a repository cannot approve its own tools. Tool and prompt approvals are offered once or for the session only.
+- `${NAME}` works only in `env` and `headers`. A missing variable keeps the server stopped and names what to set.
+- Entries are rejected when their arguments appear to contain a credential, their URL has a query or fragment, their working directory is outside the project, or they use `oauth`, `auth` or `headersHelper`. The reason is shown on the row.
+- The file must be a regular file under 1 MB with at most 256 servers, not a link.
+- Nothing starts while saved approvals cannot be read or updated.
+- Startup errors can include the server's own output. `headers` values and all but very short `env` values are removed, but command arguments may appear.
+- The browser view, including through Desktop, shows the same rows but cannot approve them: review in VS Code. Standalone Desktop and Ask Agent have no project, so they do not read `.mcp.json`.
+- For the CLI, see [MCP commands](standalone-cli.md#mcp-servers-from-mcpjson).
+
+To stop reading `.mcp.json`, turn off `agentlink.mcp.readProjectRootConfig` in your user settings. This stops its servers and clears their approvals as each project is checked. Other MCP configuration is unaffected.
+
 ## Import portable MCP servers in VS Code
 
-In a trusted local workspace, run **AgentLink: Review and Import MCP Servers** from the Command Palette. Select the project and review the source, server names, executable or URL origin, and any skipped fields. Select the servers you want and confirm **Import Disabled**. Cancelling leaves the configuration unchanged.
+Import when you want your own editable copy, for example to change a server's settings or save tool approvals. In a trusted local workspace, run **AgentLink: Review and Import MCP Servers** from the Command Palette. Select the project and review the source, server names, executable or URL origin, and any skipped fields. Select the servers you want and confirm **Copy Disabled to .agentlink/mcp.json** for a project, or **Import Disabled** for Copilot's global servers. Cancelling leaves the configuration unchanged.
 
-- The project's `.mcp.json` imports into `<workspace>/.agentlink/mcp.json`. Copilot's `$COPILOT_HOME/mcp-config.json` (by default `~/.copilot/mcp-config.json`) imports into `~/.agentlink/mcp.json`. This is a one-time copy, not ongoing discovery or sync.
+- The project's `.mcp.json` is copied into `<workspace>/.agentlink/mcp.json`. The copy takes over the name, so the `.mcp.json` server stops and its approval ends. Later `.mcp.json` edits do not reach the copy.
+- Copilot's `$COPILOT_HOME/mcp-config.json` (by default `~/.copilot/mcp-config.json`) imports once into `~/.agentlink/mcp.json`. It is not read live.
 - Existing names are skipped. The importer does not copy approval settings, literal environment values or literal header credentials. Check the warnings for unsupported variables and fields. Arguments and URL paths are hidden in the picker, so inspect the source before importing.
 - Review the saved definition, supply missing credentials and enable the server in `/mcp` when ready. Importing does not start a server.
 
@@ -49,6 +87,8 @@ For each project, server definitions merge from these files in ascending priorit
 4. `<workspace>/.agents/mcp.json`
 5. `<workspace>/.claude/mcp.json`
 6. `<workspace>/.agentlink/mcp.json`
+
+A project's root `.mcp.json` is not part of this merge. Its approved servers are added only under names that none of these files use. See [Use servers from a project's `.mcp.json`](#use-servers-from-a-projects-mcpjson).
 
 AgentLink writes structured changes only to `.agentlink/mcp.json` sources (project or global). To change an inherited `.agents`/`.claude` server, create an AgentLink-owned override instead of editing those files. Projectless Ask Agent loads global compatibility sources followed by `~/.agentlink/ask-agent/mcp.json`; the standalone Desktop preview uses this same configuration without requiring VS Code. On macOS and Linux, Desktop starts its helper with the login shell's `PATH` (zsh on macOS and bash on Linux when `SHELL` is unset) so global stdio servers using commands such as `npx` can resolve even when the app is launched from Finder or a desktop launcher. Desktop on Linux cannot sign in to OAuth MCP servers yet. If shell startup fails, it keeps the inherited `PATH`; an unavailable executable is omitted from the Desktop turn rather than failing the question. Restart Desktop after changing your shell's executable paths.
 

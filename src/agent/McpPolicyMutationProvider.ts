@@ -77,6 +77,7 @@ export class DefaultMcpPolicyMutationProvider implements McpPolicyMutationProvid
       });
       return;
     }
+    assertPersistable(request.provenance);
     await persistMcpToolApproval(
       request.provenance.sourceServerName,
       request.bareToolName,
@@ -99,6 +100,7 @@ export class DefaultMcpPolicyMutationProvider implements McpPolicyMutationProvid
       });
       return;
     }
+    assertPersistable(request.provenance);
     await persistMcpServerApproval(
       request.provenance.sourceServerName,
       nativePolicyPath(request.scope, request.requestingScope),
@@ -249,6 +251,15 @@ function requirePluginRevision(value: string): number {
     "registry_revision_conflict",
     "The plugin registry revision is missing or invalid.",
   );
+}
+
+/** A saved policy entry would take over the name and stop the server. */
+function assertPersistable(provenance: McpConfigProvenance): void {
+  if (provenance.kind === "project-file") {
+    throw new Error(
+      "Permissions for a .mcp.json server last only for this session.",
+    );
+  }
 }
 
 function assertPluginApprovalScope(

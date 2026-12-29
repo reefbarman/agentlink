@@ -9,6 +9,9 @@ import type {
   McpManagerServerWriteDraft,
   McpManagerStatusInfo,
   McpManagerView,
+  McpProjectFileReviewAction,
+  McpProjectFileServerState,
+  McpProjectFileSummary,
   McpSecretMutationMode,
   McpSecretRecordMutation,
 } from "@agentlink/protocol/mcp-manager";
@@ -49,6 +52,114 @@ export interface McpManagerPanelProps {
     server: McpManagerServerDraft,
   ) => void;
   onRemoveServer?: (scope: McpManagerScope, serverName: string) => void;
+  /** Provided only where `.mcp.json` servers can be approved locally. */
+  onProjectFileAction?: (
+    action: McpProjectFileReviewAction,
+    serverName?: string,
+  ) => void;
+}
+
+const PROJECT_FILE_STATE_LABELS: Record<McpProjectFileServerState, string> = {
+  pending: "Needs review",
+  changed: "Changed, review again",
+  approved: "Approved",
+  ignored: "Ignored",
+  disabled: "Disabled",
+  shadowed: "Not used",
+  blocked: "Blocked",
+  invalid: "Invalid",
+};
+
+/** Servers from the project's `.mcp.json`, which start only once approved. */
+function ProjectFileServers({
+  projectFile,
+  onAction,
+}: {
+  projectFile: McpProjectFileSummary;
+  onAction?: McpManagerPanelProps["onProjectFileAction"];
+}) {
+  if (projectFile.servers.length === 0 && !projectFile.message) return null;
+  return (
+    <section
+      class="mcp-manager-project-file"
+      aria-labelledby="mcp-project-file-heading"
+    >
+      <div class="mcp-manager-section-heading">
+        <div>
+          <h2 id="mcp-project-file-heading">From this project's .mcp.json</h2>
+          <p>
+            {onAction
+              ? "These servers start only after you approve them."
+              : "These servers start only after you approve them. Review in VS Code."}
+          </p>
+        </div>
+        {onAction && (
+          <button
+            class="mcp-manager-button"
+            type="button"
+            onClick={() => onAction("open")}
+          >
+            Open .mcp.json
+          </button>
+        )}
+      </div>
+      {projectFile.message && (
+        <p class="mcp-manager-diagnostic mcp-manager-diagnostic-error">
+          {projectFile.message}
+        </p>
+      )}
+      <ul class="mcp-manager-sources">
+        {projectFile.servers.map((server) => {
+          const needsReview =
+            server.state === "pending" || server.state === "changed";
+          return (
+            <li
+              key={server.name}
+              class="mcp-manager-source-row mcp-manager-project-file-row"
+            >
+              <div class="mcp-manager-source-heading">
+                <div>
+                  <strong>{server.name}</strong>
+                  <span class="mcp-manager-source-health">
+                    {PROJECT_FILE_STATE_LABELS[server.state]}
+                  </span>
+                </div>
+                <span class="mcp-manager-source-badges">
+                  {server.transport && <code>{server.transport}</code>}
+                  {server.target && <code>{server.target}</code>}
+                  {onAction && (needsReview || server.state === "ignored") && (
+                    <button
+                      class={`mcp-manager-button${needsReview ? " mcp-manager-button-primary" : ""}`}
+                      type="button"
+                      aria-label={`Review ${server.name}`}
+                      onClick={() => onAction("review", server.name)}
+                    >
+                      {needsReview ? "Review" : "Review again"}
+                    </button>
+                  )}
+                  {onAction && server.state === "approved" && (
+                    <button
+                      class="mcp-manager-button"
+                      type="button"
+                      aria-label={`Revoke approval for ${server.name}`}
+                      onClick={() => onAction("revoke", server.name)}
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </span>
+              </div>
+              {[server.reason, ...server.notes].filter(Boolean).map((text) => (
+                <small key={text} class="mcp-manager-project-file-note">
+                  {text}
+                </small>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function normalizeView(view: McpManagerView | PanelView): PanelView {
@@ -1146,6 +1257,7 @@ export function McpManagerPanel({
   onMutateConfig,
   onSaveServer,
   onRemoveServer,
+  onProjectFileAction,
 }: McpManagerPanelProps) {
   const [view, setView] = useState<PanelView>(normalizeView(initialView));
   const [expandedServers, setExpandedServers] = useState<Set<string>>(
@@ -1185,6 +1297,10 @@ export function McpManagerPanel({
       setEditingServer(null);
     }
   }, [editingServer, entryByName]);
+  const projectFileServers = snapshot.projectFile?.servers ?? [];
+  const projectFileReviewCount = projectFileServers.filter(
+    (server) => server.state === "pending" || server.state === "changed",
+  ).length;
   const configuredCount = snapshot.entries.length;
   const connectedCount = snapshot.statusInfos.filter(
     (info) => info.status === "connected",
@@ -1203,6 +1319,13 @@ export function McpManagerPanel({
   }).length;
   const canEdit =
     snapshot.capabilities.canEditConfig && editableScopes(snapshot).length > 0;
+
+  const runtimeSourceLabel = (name: string) =>
+    projectFileServers.some(
+      (server) => server.name === name && server.state === "approved",
+    )
+      ? ".mcp.json"
+      : "runtime only";
 
   const navigate = (next: PanelView) => {
     setView(next);
@@ -1440,7 +1563,7 @@ export function McpManagerPanel({
               <span>Connected</span>
             </div>
             <div class="mcp-manager-summary-card mcp-manager-summary-attention">
-              <strong>{attentionCount}</strong>
+              <strong>{attentionCount + projectFileReviewCount}</strong>
               <span>Need attention</span>
             </div>
             <div class="mcp-manager-summary-card mcp-manager-summary-disabled">
@@ -1449,7 +1572,13 @@ export function McpManagerPanel({
             </div>
           </div>
           <Feedback state={submission} />
-          {serverNames.length === 0 ? (
+          {snapshot.projectFile && (
+            <ProjectFileServers
+              projectFile={snapshot.projectFile}
+              onAction={onProjectFileAction}
+            />
+          )}
+          {serverNames.length === 0 && projectFileServers.length === 0 ? (
             <div class="mcp-manager-empty-state">
               <p>No MCP servers are configured.</p>
               {canEdit && (
@@ -1479,7 +1608,9 @@ export function McpManagerPanel({
                 const summary = [
                   statusLabel(effectiveStatus),
                   detail,
-                  entry ? (entry.config.type ?? "stdio") : "runtime only",
+                  entry
+                    ? (entry.config.type ?? "stdio")
+                    : runtimeSourceLabel(name),
                   entry?.inherited && "inherited",
                   entry?.hasSecrets && "secrets",
                 ]
@@ -1537,7 +1668,7 @@ export function McpManagerPanel({
                         {entry && <code>{entry.config.type ?? "stdio"}</code>}
                         {entry?.inherited && <code>inherited</code>}
                         {entry?.hasSecrets && <code>secrets</code>}
-                        {!entry && <code>runtime only</code>}
+                        {!entry && <code>{runtimeSourceLabel(name)}</code>}
                       </span>
                       <span class="mcp-status-actions">
                         {snapshot.capabilities.canReconnect &&

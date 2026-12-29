@@ -116,6 +116,56 @@ function successfulResult(
 afterEach(cleanup);
 
 describe("McpManagerPanel", () => {
+  const projectFile: McpConfigSnapshot["projectFile"] = {
+    path: "/workspace/.mcp.json",
+    status: "available",
+    servers: [
+      {
+        name: "fresh",
+        state: "pending",
+        transport: "stdio",
+        target: "node",
+        notes: ["Ignored settings: description."],
+      },
+      { name: "running", state: "approved", transport: "stdio", notes: [] },
+      {
+        name: "taken",
+        state: "shadowed",
+        reason: "Another MCP configuration already uses this name.",
+        notes: [],
+      },
+    ],
+  };
+
+  it("reviews and revokes .mcp.json servers where approval is possible", () => {
+    const onProjectFileAction = vi.fn();
+    render(
+      <McpManagerPanel
+        snapshot={snapshot({ projectFile })}
+        onProjectFileAction={onProjectFileAction}
+      />,
+    );
+    expect(screen.getByText("Needs review")).toBeTruthy();
+    expect(screen.getByText("Ignored settings: description.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Review fresh"));
+    fireEvent.click(screen.getByLabelText("Revoke approval for running"));
+    fireEvent.click(screen.getByText("Open .mcp.json"));
+    expect(onProjectFileAction.mock.calls).toEqual([
+      ["review", "fresh"],
+      ["revoke", "running"],
+      ["open"],
+    ]);
+    expect(screen.queryByLabelText("Review taken")).toBeNull();
+  });
+
+  it("shows .mcp.json servers without approval controls in other views", () => {
+    render(<McpManagerPanel snapshot={snapshot({ projectFile })} />);
+    expect(screen.getByText("Needs review")).toBeTruthy();
+    expect(screen.getByText(/Review in VS Code\./)).toBeTruthy();
+    expect(screen.queryByLabelText("Review fresh")).toBeNull();
+    expect(screen.queryByLabelText("Revoke approval for running")).toBeNull();
+  });
+
   it("switches projects in one manager and pins mutations to the selected project", async () => {
     const onSelectProject = vi.fn();
     const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>

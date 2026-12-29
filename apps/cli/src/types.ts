@@ -42,6 +42,8 @@ export interface CliConfig {
   readonly codexModels: readonly string[];
   readonly codexUseWebSocket?: boolean;
   readonly compatibleProviders: readonly CliCompatibleProvider[];
+  /** Offer servers from a project's root `.mcp.json` for review. Default on. */
+  readonly readProjectMcpConfig?: boolean;
   /** Absent in older configs; read with {@link cliWebConfig}. */
   readonly web?: CliWebConfig;
 }

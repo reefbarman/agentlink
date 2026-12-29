@@ -246,13 +246,16 @@ export async function reviewPortableMcpImport(): Promise<void> {
       );
       return;
     }
-    const action = "Import Disabled";
+    const project = source.scope === "project";
+    const action = project
+      ? "Copy Disabled to .agentlink/mcp.json"
+      : "Import Disabled";
     if (
       (await vscode.window.showWarningMessage(
-        `Import ${selected.length} MCP server(s) into the ${source.scope === "global" ? "global" : "workspace"} AgentLink configuration?`,
+        `${project ? "Copy" : "Import"} ${selected.length} MCP server(s) into the ${project ? "workspace" : "global"} AgentLink configuration?`,
         {
           modal: true,
-          detail: `Destination: ${target}\n\nImported servers stay disabled until you enable them. Review the source arguments and full endpoint before sharing this file or enabling a server.`,
+          detail: `Destination: ${target}\n\n${project ? "Copied servers replace the live .mcp.json entries of the same name, so later changes to .mcp.json no longer apply to them. To use .mcp.json directly, review its servers in the MCP Manager instead.\n\nCopied" : "Imported"} servers stay disabled until you enable them. Review the source arguments and full endpoint before sharing this file or enabling a server.`,
         },
         action,
       )) !== action

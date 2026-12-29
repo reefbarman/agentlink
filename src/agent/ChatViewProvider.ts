@@ -140,6 +140,7 @@ import type {
   McpManagerScope,
   McpManagerServerDraft,
   McpManagerView,
+  McpProjectFileReviewAction,
   McpServerConnectionOutcome,
 } from "@agentlink/protocol/mcp-manager";
 import type { McpUrlElicitationRequest } from "@agentlink/protocol/mcp-url-elicitation";
@@ -171,12 +172,25 @@ import type { AgentPluginInstallCandidate } from "./AgentPluginInstaller.js";
 import { parsePluginCommandArgs } from "./agentPluginSources.js";
 import { getSkillDiscoveryRoots } from "./skillLoader.js";
 import { ProjectMcpHubRegistry } from "./ProjectMcpHubRegistry.js";
+import { askProjectMcpReview } from "../integrations/projectMcpReview.js";
+import {
+  decideProjectMcpServer,
+  isProjectFileMcpConfig,
+  mcpGrantServerName,
+  PROJECT_MCP_FILENAME,
+  ProjectMcpApprovalStore,
+  resolveProjectMcpConfigs,
+  revokeProjectMcpServer,
+  summarizeProjectMcpResolution,
+} from "@agentlink/node-host";
 import type { AgentPluginCatalogProvider } from "./AgentPluginCatalog.js";
 import {
   agentPluginMcpRuntimeServerName,
   authorizeAgentPluginMcpTool,
   isWorkspaceMcpRuntimeConfigCurrent,
+  type LoadWorkspaceMcpRuntimeConfigsRequest,
   loadWorkspaceMcpRuntimeConfigs,
+  projectMcpFileRequest,
 } from "./agentPluginMcpRuntime.js";
 import {
   DefaultMcpPolicyMutationProvider,
@@ -220,7 +234,6 @@ import {
   getMcpConfigFilePaths,
   getMcpConfigSources,
   loadAskAgentMcpConfigs,
-  loadWorkspaceMcpConfigs,
   mutateMcpConfigBatch,
   persistMcpPromptApproval,
   persistMcpToolApproval,
@@ -1353,6 +1366,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly projectCustomizationRegistry: ProjectCustomizationRegistry;
   private readonly projectMcpHubRegistry: ProjectMcpHubRegistry;
   private readonly mcpAuthCoordinator: McpAuthCoordinator;
+  private readonly projectMcpApprovals: ProjectMcpApprovalStore | undefined;
+  private projectMcpWatchersInitialized = false;
   private initialProjectScope: SessionProjectScope | undefined;
   /** Compatibility-only fallback for tests/pre-initialization; production requests lease project hubs. */
   private mcpHub: McpClientHub;
@@ -1617,7 +1632,13 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     projectCustomizationRegistry?: ProjectCustomizationRegistry,
     extensionVersion = "unknown",
     private readonly mcpSkillState?: vscode.Memento,
+    /** Enables reading each project's root `.mcp.json` when provided. */
+    globalStoragePath?: string,
   ) {
+    if (globalStoragePath)
+      this.projectMcpApprovals = new ProjectMcpApprovalStore(
+        path.join(globalStoragePath, "project-mcp-approvals.json"),
+      );
     this.projectCustomizationRegistry =
       projectCustomizationRegistry ?? new ProjectCustomizationRegistry();
     this.outputChannel = vscode.window.createOutputChannel("AgentLink Agent");
@@ -1709,11 +1730,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           hubGeneration: generation,
           enableSkills: !!mcpSkillState,
           isConfigCurrent: (config) =>
-            isWorkspaceMcpRuntimeConfigCurrent(config, {
-              requestingScope: scope,
-              workspaceProjects: this.getWorkspaceMcpProjects(),
-              pluginCatalog: this.agentPluginCatalogProvider,
-            }),
+            isWorkspaceMcpRuntimeConfigCurrent(
+              config,
+              this.mcpRuntimeRequest(scope),
+            ),
           onBeforeToolCall: (request) =>
             authorizeAgentPluginMcpTool({
               bareToolName: request.bareToolName,
@@ -1722,13 +1742,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             }),
         }),
       loadConfigs: (scope) =>
-        this.agentPluginCatalogProvider
-          ? loadWorkspaceMcpRuntimeConfigs({
-              requestingScope: scope,
-              workspaceProjects: this.getWorkspaceMcpProjects(),
-              pluginCatalog: this.agentPluginCatalogProvider,
-            })
-          : loadWorkspaceMcpConfigs(this.getWorkspaceMcpProjects()),
+        loadWorkspaceMcpRuntimeConfigs(this.mcpRuntimeRequest(scope)),
       configureHub: (hub, scope) => {
         this.bindMcpSkills(hub);
         hub.onElicitation = handleMcpElicitation;
@@ -3023,13 +3037,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       );
       const configs =
         options?.trigger === "manual-reconnect" && options.userInitiated
-          ? this.agentPluginCatalogProvider
-            ? await loadWorkspaceMcpRuntimeConfigs({
-                requestingScope: scope,
-                workspaceProjects: this.getWorkspaceMcpProjects(),
-                pluginCatalog: this.agentPluginCatalogProvider,
-              })
-            : await loadWorkspaceMcpConfigs(this.getWorkspaceMcpProjects())
+          ? await loadWorkspaceMcpRuntimeConfigs(this.mcpRuntimeRequest(scope))
           : [];
       const generation = await this.projectMcpHubRegistry.reload(scope, {
         ...options,
@@ -3093,9 +3101,125 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
+  private mcpRuntimeRequest(
+    scope: Readonly<SessionProjectScope>,
+  ): LoadWorkspaceMcpRuntimeConfigsRequest {
+    return {
+      requestingScope: scope,
+      workspaceProjects: this.getWorkspaceMcpProjects(),
+      ...(this.agentPluginCatalogProvider
+        ? { pluginCatalog: this.agentPluginCatalogProvider }
+        : {}),
+      ...(this.projectMcpApprovals
+        ? {
+            projectFiles: {
+              store: this.projectMcpApprovals,
+              isEligible: () =>
+                vscode.workspace.isTrusted &&
+                vscode.workspace
+                  .getConfiguration("agentlink")
+                  .get<boolean>("mcp.readProjectRootConfig", true),
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Handle a decision about a `.mcp.json` server made in this window. Browser
+   * and Desktop views have no route here, so they cannot grant startup.
+   */
+  private async handleProjectMcpFileAction(
+    action: McpProjectFileReviewAction,
+    serverName: string,
+    scope: SessionProjectScope,
+  ): Promise<void> {
+    const request = await projectMcpFileRequest(this.mcpRuntimeRequest(scope));
+    if (!request) return;
+    const resolution = await resolveProjectMcpConfigs(request);
+    const inspect = async () => {
+      const document = await vscode.workspace.openTextDocument(
+        vscode.Uri.file(resolution.path),
+      );
+      await vscode.window.showTextDocument(document, withPrimaryEditorColumn());
+    };
+    if (action === "open") {
+      if (resolution.status !== "missing") await inspect();
+      return;
+    }
+
+    let saved: boolean;
+    if (action === "revoke") {
+      saved = await revokeProjectMcpServer(request, serverName);
+    } else {
+      const row = resolution.rows.find(
+        (candidate) => candidate.name === serverName,
+      );
+      const review = row?.review;
+      if (!row || !review || row.state === "approved") {
+        void vscode.window.showWarningMessage(
+          `"${serverName}" can no longer be reviewed. Check its status in the MCP Manager.`,
+        );
+        return;
+      }
+      const choice = await askProjectMcpReview(row, scope.displayName);
+      if (!choice) return;
+      if (choice === "inspect") return inspect();
+      // Trust, settings and competing names may have changed while asking.
+      const current = await projectMcpFileRequest(
+        this.mcpRuntimeRequest(scope),
+      );
+      saved =
+        current !== undefined &&
+        (await decideProjectMcpServer(
+          current,
+          review,
+          choice === "approve" ? "approved" : "ignored",
+        ));
+    }
+    if (!saved)
+      void vscode.window.showWarningMessage(
+        `Nothing was saved because "${serverName}" or its approval changed. Review it again.`,
+      );
+    await this.refreshAllWorkspaceMcpConnections({
+      trigger: "config-mutation",
+      userInitiated: true,
+    });
+  }
+
+  private setupProjectMcpWatchers(): void {
+    const store = this.projectMcpApprovals;
+    if (!store || this.projectMcpWatchersInitialized) return;
+    this.projectMcpWatchersInitialized = true;
+    const refresh = () =>
+      void this.refreshAllWorkspaceMcpConnections({
+        trigger: "config-watcher",
+      });
+    // Another window may approve or revoke a server this one is running.
+    const approvals = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(
+        vscode.Uri.file(path.dirname(store.filePath)),
+        path.basename(store.filePath),
+      ),
+    );
+    approvals.onDidChange(refresh);
+    approvals.onDidCreate(refresh);
+    approvals.onDidDelete(refresh);
+    this.fileWatchers.push(
+      approvals,
+      vscode.workspace.onDidGrantWorkspaceTrust(refresh),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration("agentlink.mcp.readProjectRootConfig"))
+          refresh();
+      }),
+    );
+  }
+
   private async refreshAllWorkspaceMcpConnections(
     options?: McpConnectOptions,
   ): Promise<boolean> {
+    // Running turns keep their old hub, so stop withdrawn servers there first.
+    await this.projectMcpHubRegistry.disconnectWithdrawnServers();
     const results = await Promise.all(
       this.getWorkspaceProjects().flatMap((project) => {
         if (!project.rootPath || project.availability.status !== "available")
@@ -3297,6 +3421,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         ? await this.buildAgentPluginMcpManagerEntries(projectScope)
         : [];
     const entries = [...nativeEntries, ...pluginEntries];
+    const projectFileRequest =
+      profile === "main" && projectScope
+        ? await projectMcpFileRequest(this.mcpRuntimeRequest(projectScope))
+        : undefined;
+    const projectFile = projectFileRequest?.eligible
+      ? summarizeProjectMcpResolution(
+          await resolveProjectMcpConfigs(projectFileRequest),
+        )
+      : undefined;
 
     return {
       profile,
@@ -3322,6 +3455,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       sources,
       entries,
       statusInfos: infos,
+      ...(projectFile && projectFile.status !== "missing"
+        ? { projectFile }
+        : {}),
       capabilities: {
         canEditConfig: true,
         canOpenRawConfig: true,
@@ -6244,13 +6380,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       ) {
         return { ok: false };
       }
-      const configs = this.agentPluginCatalogProvider
-        ? await loadWorkspaceMcpRuntimeConfigs({
-            requestingScope: projectScope,
-            workspaceProjects: this.getWorkspaceMcpProjects(),
-            pluginCatalog: this.agentPluginCatalogProvider,
-          })
-        : await loadWorkspaceMcpConfigs(this.getWorkspaceMcpProjects());
+      const configs = await loadWorkspaceMcpRuntimeConfigs(
+        this.mcpRuntimeRequest(projectScope),
+      );
       const config = configs.find(
         (candidate) =>
           (candidate.provenance?.kind === "agent-plugin"
@@ -7496,10 +7628,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     const projectRoot =
       config?.sourceProjectRoots?.[0] ?? target.scope.rootPath;
     const configPaths = getMcpConfigFilePaths(projectRoot ?? os.homedir());
+    const projectFile = isProjectFileMcpConfig(config);
+    const grantName = mcpGrantServerName(
+      invocation.serverName,
+      config?.provenance,
+    );
     return prepareMcpPrompt(
       {
-        getPromptMessages: (serverName, promptName, args, options) =>
-          hub.getPromptMessages(serverName, promptName, args, options),
+        getPromptMessages: async (serverName, promptName, args, options) =>
+          mcpGrantServerName(
+            serverName,
+            hub.getServerConfig(serverName)?.provenance,
+          ) === grantName
+            ? hub.getPromptMessages(serverName, promptName, args, options)
+            : {
+                ok: false,
+                error: `MCP server '${serverName}' changed. Run the prompt again.`,
+              },
         getPromptArguments: (serverName, promptName) => {
           const prompt = hub
             .getAllPrompts()
@@ -7511,22 +7656,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           return prompt ? (prompt.arguments ?? []) : undefined;
         },
         getServerPolicy: (serverName) => hub.getServerConfig(serverName),
-        isSessionApproved: (serverName, promptName) =>
+        isSessionApproved: (_serverName, promptName) =>
           this.approvalManager?.isMcpPromptApproved(
             session.id,
-            serverName,
+            grantName,
             promptName,
           ) ?? false,
-        approveForSession: (serverName, promptName) =>
+        approveForSession: (_serverName, promptName) =>
           this.approvalManager?.approveMcpPrompt(
             session.id,
-            serverName,
+            grantName,
             promptName,
           ),
-        // Plugin-provided servers keep their policy in the plugin, so only
+        // Plugin-provided servers keep their policy in the plugin, and a saved
+        // rule for a .mcp.json server would take over its name, so only
         // session rules are offered for them.
         persistScopes:
-          config?.provenance?.kind === "agent-plugin"
+          projectFile || config?.provenance?.kind === "agent-plugin"
             ? []
             : projectRoot
               ? ["project", "global"]
@@ -7758,6 +7904,21 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     configWatcher.onDidCreate(reloadConfig);
     configWatcher.onDidDelete(reloadConfig);
     this.fileWatchers.push(configWatcher);
+
+    if (refreshMainMcp && this.projectMcpApprovals) {
+      const projectMcpWatcher = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(cwd, PROJECT_MCP_FILENAME),
+      );
+      const reloadProjectMcp = () =>
+        void this.refreshAllWorkspaceMcpConnections({
+          trigger: "config-watcher",
+        });
+      projectMcpWatcher.onDidChange(reloadProjectMcp);
+      projectMcpWatcher.onDidCreate(reloadProjectMcp);
+      projectMcpWatcher.onDidDelete(reloadProjectMcp);
+      this.fileWatchers.push(projectMcpWatcher);
+      this.setupProjectMcpWatchers();
+    }
 
     const refreshSkills = () => {
       this.promptRebuildDebouncer.schedule(`skills:${scope.projectId}`, () => {
@@ -10098,6 +10259,21 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           mutationTarget?.kind === "agent-plugin-overlay"
             ? mutationTarget.runtimeServerName
             : serverName;
+        const promotionScope =
+          this.sessionManager?.getSession(sessionId)?.projectScope;
+        if (
+          promotionScope &&
+          isProjectFileMcpConfig(
+            this.getCurrentProjectMcpHub(promotionScope)?.getServerConfig(
+              runtimeServerName,
+            ),
+          )
+        ) {
+          void vscode.window.showWarningMessage(
+            `"${serverName}" comes from .mcp.json, so its tools can only be allowed from an approval prompt, for one session at a time.`,
+          );
+          break;
+        }
         const toolName = `${runtimeServerName}__${bareToolName}`;
         this.approvalManager.approveMcpTool(sessionId, toolName);
 
@@ -10216,6 +10392,36 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         if (!result.ok) {
           vscode.window.showErrorMessage(
             `Failed to ${action} MCP server: ${result.errors?.[0]?.message ?? "server is not available"}`,
+          );
+        }
+        await this.postMcpManagerSnapshot({
+          profile: "main",
+          projectScope,
+          connection: context?.connection,
+        });
+        break;
+      }
+
+      case "agentMcpProjectFileAction": {
+        const action = msg.action;
+        const projectScope = this.resolveMcpProjectScope(
+          typeof msg.projectId === "string" ? msg.projectId : undefined,
+        );
+        if (
+          !projectScope?.rootPath ||
+          (action !== "review" && action !== "revoke" && action !== "open")
+        )
+          break;
+        try {
+          await this.handleProjectMcpFileAction(
+            action,
+            String(msg.serverName ?? ""),
+            projectScope,
+          );
+        } catch (error) {
+          this.log(`[mcp] .mcp.json ${action} failed: ${error}`);
+          void vscode.window.showErrorMessage(
+            `Could not ${action} the .mcp.json server. No approval was added. See the AgentLink Agent output for details.`,
           );
         }
         await this.postMcpManagerSnapshot({

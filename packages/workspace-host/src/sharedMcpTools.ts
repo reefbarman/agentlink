@@ -8,6 +8,7 @@ import {
 } from "@agentlink/core";
 import {
   authorizeMcpToolCall,
+  isProjectFileMcpConfig,
   McpClientHub,
   McpOperationRegistry,
   type McpServerInfo,
@@ -105,6 +106,12 @@ export interface CreateWorkspaceSharedMcpToolsOptions {
    * authorizes user-configured launches and destinations without interaction.
    */
   readonly connectUserServersInBackground?: boolean;
+  /**
+   * Report possible changes to project `.mcp.json` servers or their approvals,
+   * so running ones whose approval ended stop between turns. Every use is
+   * re-checked regardless. Returns a function that stops watching.
+   */
+  readonly watchProjectFile?: (onChange: () => void) => () => void;
   readonly onStatus?: (message: string) => void;
   readonly onServerStatus?: (
     sessionId: string,
@@ -177,7 +184,14 @@ export function createWorkspaceSharedMcpTools(
     session.active = undefined;
     await session.hub.disconnectAll();
   };
+  let stopWatching: (() => void) | undefined;
+  const stopWithdrawnServers = () => {
+    for (const { hub } of sessions.values())
+      void hub.disconnectWithdrawnServers().catch(() => undefined);
+  };
   const close = async () => {
+    stopWatching?.();
+    stopWatching = undefined;
     await Promise.all([...sessions.keys()].map(closeSession));
   };
   const toolApproval = async (
@@ -579,12 +593,24 @@ export function createWorkspaceSharedMcpTools(
         );
     };
     try {
+      // Servers from a project's .mcp.json start only when named, so opening
+      // a chat never launches repository-declared programs.
+      const deferredServerNames = new Set(
+        configs.filter(isProjectFileMcpConfig).map((config) => config.name),
+      );
+      if (deferredServerNames.size > 0)
+        stopWatching ??= options.watchProjectFile?.(stopWithdrawnServers);
       const startup = operations.run(request, () =>
-        hub.connect(configs, { trigger: "startup" }),
+        hub.connect(configs, { trigger: "startup", deferredServerNames }),
       );
       if (
         options.connectUserServersInBackground &&
-        configs.every((config) => config.disabled || isUserConfigured(config))
+        configs.every(
+          (config) =>
+            config.disabled ||
+            isUserConfigured(config) ||
+            deferredServerNames.has(config.name),
+        )
       ) {
         void startup.catch((error: unknown) =>
           options.onStatus?.(
@@ -884,6 +910,10 @@ export function createWorkspaceSharedMcpTools(
                 modelContent: `MCP server '${server}' is not connected`,
                 isError: true,
               };
+            const pendingNames = hub.getPendingServerNames();
+            const startsOnUse = pendingNames.filter((name) =>
+              deferredServerNames.has(name),
+            );
             return {
               modelContent: JSON.stringify({
                 tools: hub
@@ -892,7 +922,10 @@ export function createWorkspaceSharedMcpTools(
                     (definition) =>
                       !server || definition.name.startsWith(`${server}__`),
                   ),
-                signInNeeded: hub.getPendingServerNames(),
+                signInNeeded: pendingNames.filter(
+                  (name) => !deferredServerNames.has(name),
+                ),
+                ...(startsOnUse.length > 0 ? { startsOnUse } : {}),
               }).slice(0, MAX_RESULT_CHARS),
             };
           },

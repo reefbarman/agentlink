@@ -14,6 +14,7 @@ class FakeHub implements ManagedProjectMcpHub {
       undefined,
   );
   readonly disconnectAll = vi.fn(async () => undefined);
+  readonly disconnectWithdrawnServers = vi.fn(async () => undefined);
 
   constructor(
     readonly projectId: string,
@@ -225,6 +226,35 @@ describe("ProjectMcpHubRegistry", () => {
     expect(
       hubs[1].connect.mock.calls[0]?.[1]?.interactiveServerNames,
     ).toBeUndefined();
+  });
+
+  it("stops withdrawn servers in retired hubs a running turn still holds", async () => {
+    const project = scope("project-a", "/workspace/a");
+    const hubs: FakeHub[] = [];
+    const registry = new ProjectMcpHubRegistry<FakeHub>({
+      createHub: (p, generation) => {
+        const hub = new FakeHub(p.projectId, generation);
+        hubs.push(hub);
+        return hub;
+      },
+      loadConfigs: async () => [],
+    });
+    registry.ensure(project);
+    const lease = registry.acquire(project);
+    await registry.reload(project);
+    expect(hubs).toHaveLength(2);
+
+    await registry.disconnectWithdrawnServers();
+    expect(hubs[0].disconnectWithdrawnServers).toHaveBeenCalledOnce();
+    expect(hubs[1].disconnectWithdrawnServers).toHaveBeenCalledOnce();
+
+    lease.release();
+    await vi.waitFor(async () => {
+      hubs[0].disconnectWithdrawnServers.mockClear();
+      await registry.disconnectWithdrawnServers();
+      expect(hubs[0].disconnectWithdrawnServers).not.toHaveBeenCalled();
+    });
+    expect(hubs[0].disconnectAll).toHaveBeenCalledOnce();
   });
 
   it("configures replacement hubs before loading and connecting", async () => {

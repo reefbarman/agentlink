@@ -1,13 +1,21 @@
 import {
+  decideProjectMcpServer,
+  resolveProjectMcpConfigs,
+  revokeProjectMcpServer,
+} from "@agentlink/node-host";
+import {
   cliMcpGlobalConfigPath,
   cliMcpProjectConfigPath,
+  cliProjectMcpFileRequest,
   ensureCliMcpGlobalConfig,
+  guardCliMcpSignIn,
   inspectCliMcpProjectConfig,
   loadCliMcpConfiguration,
+  loadCliMcpServerConfigs,
   loadCliSharedMcpServerConfigs,
   trustCliProjectMcpServer,
 } from "./mcpConfig.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -55,6 +63,93 @@ describe("CLI MCP configuration", () => {
         }),
       ]);
       expect(JSON.stringify(trusted)).not.toContain("secret-value");
+    } finally {
+      await fs.rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("adds approved .mcp.json servers behind shared and legacy names", async () => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), "cli-mcp-config-"));
+    const projectRoot = path.join(parent, "project");
+    const dataRoot = path.join(parent, "data");
+    const options = { dataRoot, projectRoot, environment: {}, enabled: true };
+    try {
+      await fs.mkdir(projectRoot);
+      await fs.writeFile(
+        path.join(projectRoot, ".mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            local: { command: "node" },
+            legacy: { command: "node" },
+          },
+        }),
+      );
+      expect(await loadCliMcpServerConfigs(options)).toEqual([]);
+
+      const request = await cliProjectMcpFileRequest(options);
+      for (const name of ["local", "legacy"]) {
+        const { rows } = await resolveProjectMcpConfigs(request);
+        const row = rows.find((candidate) => candidate.name === name)!;
+        await decideProjectMcpServer(request, row.review!, "approved");
+      }
+      const names = async (overrides: Partial<typeof options> = {}) =>
+        (await loadCliMcpServerConfigs({ ...options, ...overrides })).map(
+          ({ name }) => name,
+        );
+      expect(await names()).toEqual(["local", "legacy"]);
+
+      const globalPath = await ensureCliMcpGlobalConfig(dataRoot);
+      await fs.writeFile(
+        globalPath,
+        JSON.stringify({
+          schemaVersion: 1,
+          trustedProjectServerIds: [],
+          servers: [{ id: "legacy" }],
+        }),
+      );
+      expect(await names()).toEqual(["local"]);
+
+      await fs.writeFile(globalPath, "{");
+      expect(await names()).toEqual([]);
+      expect(await names({ enabled: false })).toEqual([]);
+    } finally {
+      await fs.rm(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("stops an open sign-in once its .mcp.json approval is revoked", async () => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), "cli-mcp-config-"));
+    const projectRoot = path.join(parent, "project");
+    const options = {
+      dataRoot: path.join(parent, "data"),
+      projectRoot,
+      environment: {},
+      enabled: true,
+    };
+    try {
+      await fs.mkdir(projectRoot);
+      await fs.writeFile(
+        path.join(projectRoot, ".mcp.json"),
+        JSON.stringify({
+          mcpServers: { remote: { url: "https://example.test/mcp" } },
+        }),
+      );
+      const request = await cliProjectMcpFileRequest(options);
+      const { rows } = await resolveProjectMcpConfigs(request);
+      await decideProjectMcpServer(request, rows[0]!.review!, "approved");
+      const [server] = await loadCliMcpServerConfigs(options);
+      const baseFetch = vi.fn(async () => new Response("ok"));
+      const signIn = guardCliMcpSignIn(options, server!, baseFetch);
+      await signIn.assertCurrent();
+      await signIn.fetch("https://example.test/token");
+      expect(baseFetch).toHaveBeenCalledOnce();
+
+      await revokeProjectMcpServer(request, "remote");
+      await expect(signIn.assertCurrent()).rejects.toThrow("Sign-in stopped");
+      await expect(signIn.fetch("https://example.test/token")).rejects.toThrow(
+        "Sign-in stopped",
+      );
+      expect(baseFetch).toHaveBeenCalledOnce();
     } finally {
       await fs.rm(parent, { recursive: true, force: true });
     }

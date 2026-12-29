@@ -20,6 +20,17 @@ export type McpConfigProvenance =
       readonly packageDigest: string;
       readonly portableServerName: string;
       readonly runtimeServerName: string;
+    }
+  | {
+      /**
+       * Declared by a project's root `.mcp.json`. Only the project resolver
+       * creates this, after a user approved that exact definition.
+       */
+      readonly kind: "project-file";
+      readonly projectRoot: string;
+      readonly sourceServerName: string;
+      readonly fingerprint: string;
+      readonly grantId: string;
     };
 
 export interface McpServerConfig {
@@ -104,6 +115,7 @@ export function isMcpConfigDocument(value: unknown): value is McpConfigFile {
 export async function readMcpConfig(
   filePath: string,
 ): Promise<McpConfigReadResult> {
+  if (await isLinkToProjectMcpFile(filePath)) return { status: "missing" };
   let raw: string;
   try {
     raw = await fs.readFile(filePath, "utf-8");
@@ -130,6 +142,30 @@ export async function readMcpConfig(
     return { status: "available", config, raw };
   } catch {
     return { status: "invalid", error: "invalid_json", raw };
+  }
+}
+
+/**
+ * True when a project's `.agentlink/mcp.json` (or `.claude`, `.agents`) is only
+ * a link to its root `.mcp.json`. Those servers need approval, so the link must
+ * not load them as already trusted. The home folder's own files are personal.
+ */
+async function isLinkToProjectMcpFile(filePath: string): Promise<boolean> {
+  const directory = path.dirname(path.resolve(filePath));
+  const owner = path.dirname(directory);
+  if (
+    !MCP_CONFIG_DIRECTORIES.has(path.basename(directory)) ||
+    owner === path.resolve(os.homedir())
+  )
+    return false;
+  try {
+    const [target, projectFile] = await Promise.all([
+      fs.realpath(filePath),
+      fs.realpath(path.join(owner, ".mcp.json")),
+    ]);
+    return target === projectFile;
+  } catch {
+    return false;
   }
 }
 

@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import {
   McpClientHub as NodeMcpClientHub,
+  mcpCredentialServerName,
   type McpClientHubOptions,
   type McpHubHost,
 } from "@agentlink/node-host";
@@ -43,8 +44,14 @@ export class McpClientHub extends NodeMcpClientHub {
     const host: McpHubHost = {
       authorizeNativeConnection: () => true,
       createOAuthProvider: globalState
-        ? (name, url, forceDcr) =>
-            new McpOAuthProvider(name, url, globalState, forceDcr)
+        ? (name, url, forceDcr, config) =>
+            new McpOAuthProvider(
+              name,
+              url,
+              globalState,
+              forceDcr,
+              config ? mcpCredentialServerName(config) : name,
+            )
         : undefined,
       notify: async (level, message, action) =>
         level === "error"

@@ -141,6 +141,40 @@ export interface McpConfigEntrySummary {
   headerKeys?: string[];
 }
 
+/**
+ * Startup decision for a server declared in a project's root `.mcp.json`.
+ * Separate from connection status: only `approved` servers may connect.
+ */
+export type McpProjectFileServerState =
+  | "pending"
+  | "changed"
+  | "approved"
+  | "ignored"
+  | "disabled"
+  | "shadowed"
+  | "blocked"
+  | "invalid";
+
+export interface McpProjectFileServerSummary {
+  name: string;
+  state: McpProjectFileServerState;
+  reason?: string;
+  transport?: "stdio" | "http" | "sse";
+  /** Executable name or remote origin only. */
+  target?: string;
+  notes: string[];
+}
+
+/** Read-only view of a project's root `.mcp.json`. AgentLink never writes it. */
+export interface McpProjectFileSummary {
+  path: string;
+  status: "available" | "missing" | "invalid" | "unavailable";
+  message?: string;
+  servers: McpProjectFileServerSummary[];
+}
+
+export type McpProjectFileReviewAction = "review" | "revoke" | "open";
+
 export type McpConfigConflictAction = "skip" | "replace" | "rename";
 
 export interface McpConfigUpsertOperation {
@@ -220,6 +254,8 @@ export interface McpConfigSnapshot {
   sources: McpConfigSourceSummary[];
   entries: McpConfigEntrySummary[];
   statusInfos: McpManagerStatusInfo[];
+  /** The selected project's `.mcp.json`, when this host reads it. */
+  projectFile?: McpProjectFileSummary;
   capabilities: {
     canEditConfig: boolean;
     canOpenRawConfig: boolean;

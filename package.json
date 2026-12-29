@@ -373,6 +373,12 @@
           "default": true,
           "description": "Check GitHub release metadata at most once a day for AgentLink updates. Notifications only: never download installers, install, or restart automatically. Manual checks remain available when disabled."
         },
+        "agentlink.mcp.readProjectRootConfig": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "description": "Experimental: Read the project's .mcp.json for review. Turn off to use existing sources only."
+        },
         "agentlink.compose.enabled": {
           "type": "boolean",
           "scope": "machine",

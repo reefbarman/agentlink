@@ -207,7 +207,7 @@ function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[^a-z0-9]/gu, "");
 }
 
-function isHighConfidenceSecretKey(key: string): boolean {
+export function isHighConfidenceSecretKey(key: string): boolean {
   const normalized = normalizeKey(key);
   return (
     EXACT_SECRET_KEYS.has(normalized) ||

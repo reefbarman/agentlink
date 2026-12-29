@@ -499,6 +499,26 @@ describe("McpOAuthProvider credential storage", () => {
     token_type: "bearer",
   };
 
+  it("keeps a .mcp.json server apart from a same-named server's credentials", async () => {
+    const storage = new FakeMemento();
+    await storage.update("mcp_oauth_records_tokens", tokens);
+    const separate = new McpOAuthProvider(
+      "records",
+      serverUrl,
+      storage,
+      false,
+      "records@project",
+    );
+    expect(await separate.tokens()).toBeUndefined();
+    const other = { ...tokens, access_token: "project-token" };
+    await separate.saveTokens(other);
+
+    const plain = new McpOAuthProvider("records", serverUrl, storage);
+    expect(await plain.tokens()).toMatchObject({ access_token: "at" });
+    await separate.invalidateCredentials("all");
+    expect(await plain.tokens()).toMatchObject({ access_token: "at" });
+  });
+
   it("can retry with DCR after the SDK saved a CIMD client", async () => {
     const storage = new FakeMemento();
     const automatic = new McpOAuthProvider("records", serverUrl, storage);

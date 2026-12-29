@@ -4460,6 +4460,14 @@ export function App({
                       projectId: mcpManagerSnapshot.project?.projectId,
                     })
                   }
+                  onProjectFileAction={(action, serverName) =>
+                    vscodeApi.postMessage({
+                      command: "agentMcpProjectFileAction",
+                      action,
+                      serverName,
+                      projectId: mcpManagerSnapshot.project?.projectId,
+                    })
+                  }
                   onOpenRawConfig={(scope: McpManagerScope) =>
                     vscodeApi.postMessage({
                       command: "agentMcpConfigOpenRaw",

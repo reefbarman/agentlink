@@ -60,8 +60,7 @@ beforeEach(async () => {
     async (items: QuickPickItem[]) => items,
   );
   vscode.window.showWarningMessage.mockImplementation(
-    async (_message, options) =>
-      options?.modal ? "Import Disabled" : undefined,
+    async (_message, options, action) => (options?.modal ? action : undefined),
   );
 });
 
@@ -143,7 +142,7 @@ describe("reviewPortableMcpImport", () => {
     expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
       expect.stringContaining("workspace AgentLink"),
       expect.objectContaining({ detail: expect.stringContaining(destination) }),
-      "Import Disabled",
+      "Copy Disabled to .agentlink/mcp.json",
     );
 
     vscode.window.showQuickPick
@@ -238,7 +237,7 @@ describe("reviewPortableMcpImport", () => {
       async (_message, options) => {
         if (!options?.modal) return undefined;
         await writeJson(destination, concurrent);
-        return "Import Disabled";
+        return "Copy Disabled to .agentlink/mcp.json";
       },
     );
     await reviewPortableMcpImport();
@@ -262,7 +261,7 @@ describe("reviewPortableMcpImport", () => {
         async (_message, options) => {
           if (!options?.modal) return undefined;
           await fs.symlink(outside, path.dirname(destination));
-          return "Import Disabled";
+          return "Copy Disabled to .agentlink/mcp.json";
         },
       );
       await reviewPortableMcpImport();

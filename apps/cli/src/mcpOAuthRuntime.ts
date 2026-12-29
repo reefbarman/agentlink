@@ -102,11 +102,13 @@ export class CliMcpOAuthRuntime {
   async resolveOAuthProvider(
     request: NodeHostMcpRemoteOAuthRequest,
     confirmAuthorization = this.options.confirmAuthorization,
+    /** Storage identity, when it must differ from the displayed server name. */
+    credentialName = request.server.id,
   ): Promise<ReturnType<typeof createNodeHostMcpOAuthProvider>> {
     // The SDK caches the client before browser authorization completes.
     const forceDcr = request.server.oauthForceDcr === true;
     const identity = serverIdentity(
-      request.server.id,
+      credentialName,
       forceDcr ? `${request.url.href}\0dcr` : request.url.href,
     );
     const callbackId = createHash("sha256")
