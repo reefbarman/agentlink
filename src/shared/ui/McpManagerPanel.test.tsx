@@ -885,6 +885,31 @@ describe("McpManagerPanel", () => {
         ).disabled,
       ).toBe(true),
     );
+    const saved = structuredClone(importedSnapshot);
+    const original = saved.entries[0];
+    saved.entries.push({
+      ...original,
+      name: "configured-copy",
+      config: { ...original.config, name: "configured-copy" },
+    });
+    rerender(
+      <McpManagerPanel
+        snapshot={saved}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />,
+    );
+    expect(
+      screen.queryByText("A server named configured-copy already exists."),
+    ).toBeNull();
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Apply selected",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 
   it("requires explicit removal instead of allowing an empty secret replacement", async () => {

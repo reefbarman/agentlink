@@ -1210,6 +1210,7 @@ function ImportReview({
           }
           onClick={() => {
             if (!review || !onMutateConfig || !selectedRows?.length) return;
+            const submitted = new Set<number>();
             const operations = review.rows.flatMap((row, index) => {
               if (
                 !row.valid ||
@@ -1218,6 +1219,7 @@ function ImportReview({
                 importCapabilityDiagnostics(snapshot, row.draft).length > 0
               )
                 return [];
+              submitted.add(index);
               const conflictAction = actionFor(index);
               return [
                 {
@@ -1255,6 +1257,19 @@ function ImportReview({
                   });
                   return;
                 }
+                // A saved rename now exists in the refreshed configuration.
+                const unsubmitted = ([index]: [string, unknown]) =>
+                  !submitted.has(Number(index));
+                setActions((current) =>
+                  Object.fromEntries(
+                    Object.entries(current).filter(unsubmitted),
+                  ),
+                );
+                setRenames((current) =>
+                  Object.fromEntries(
+                    Object.entries(current).filter(unsubmitted),
+                  ),
+                );
                 setSubmission({
                   kind: "success",
                   message: `Applied ${operations.length} server${operations.length === 1 ? "" : "s"}.`,
