@@ -577,6 +577,9 @@ describe("McpManagerPanel", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Edit configured-only" }),
     );
+    if (!args.length) {
+      expect(screen.getByLabelText(/^Arguments/)).toHaveProperty("value", "");
+    }
     fireEvent.click(screen.getByText("Advanced settings"));
     fireEvent.input(screen.getByLabelText("Timeout (ms)"), {
       target: { value: "30000" },

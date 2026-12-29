@@ -275,9 +275,8 @@ function Feedback({ state }: { state: SubmissionState }) {
 }
 
 function formatArguments(args?: readonly string[]): string {
-  if (!args) return "";
+  if (!args?.length) return "";
   if (
-    !args.length ||
     args[0].startsWith("[") ||
     args.some((arg) => !arg || arg.trim() !== arg || /[\r\n]/.test(arg))
   ) {
@@ -520,6 +519,7 @@ function GuidedEditor({
       onSubmit={(event) => {
         event.preventDefault();
         const parsedArgs = parseStringList(args, "Arguments");
+        if (!args && entry?.config.args?.length === 0) parsedArgs.value = [];
         const parsedAllowedTools = parseStringList(
           allowedTools,
           "Allowed tools",
