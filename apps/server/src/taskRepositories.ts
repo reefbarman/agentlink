@@ -64,6 +64,26 @@ export interface FindingsPermission {
   readonly grantedAt: number;
 }
 
+/**
+ * Standing permission to start a backlog task for a feature idea from the
+ * owner's idea jobs, under the same conditions as feedback triage.
+ */
+export interface IdeasPermission {
+  readonly grantedAt: number;
+}
+
+/**
+ * Standing permission to review Dependabot's open pull requests: comment on
+ * each one, and open a separate draft pull request when an update needs a
+ * fix. Merging and approving can never be granted.
+ */
+export interface UpdatesPermission {
+  readonly grantedAt: number;
+}
+
+/** What may start tasks without the owner. */
+export type AutomaticPermission = "triage" | "findings" | "ideas" | "updates";
+
 export interface RepositorySettings {
   /** As given, normalized: `https://host/owner/name` without `.git`. */
   readonly repository: string;
@@ -79,6 +99,8 @@ export interface RepositorySettings {
   readonly followUp?: FollowUpPermission;
   readonly triage?: TriagePermission;
   readonly findings?: FindingsPermission;
+  readonly ideas?: IdeasPermission;
+  readonly updates?: UpdatesPermission;
   readonly updatedAt: number;
 }
 
@@ -128,6 +150,18 @@ export interface RepositorySettingsStore {
   ): Promise<RepositorySettings | undefined>;
   /** The same, for building code review findings. */
   setFindings(
+    repository: string,
+    allowed: boolean,
+    now: number,
+  ): Promise<RepositorySettings | undefined>;
+  /** The same, for building feature ideas. */
+  setIdeas(
+    repository: string,
+    allowed: boolean,
+    now: number,
+  ): Promise<RepositorySettings | undefined>;
+  /** The same, for reviewing Dependabot's pull requests. */
+  setUpdates(
     repository: string,
     allowed: boolean,
     now: number,
@@ -241,6 +275,8 @@ export async function openRepositorySettings(options: {
       followUp,
       triage,
       findings,
+      ideas,
+      updates,
     } = { ...entries.get(key), ...change };
     if (validation.length === 0 && !publish) {
       if (entries.delete(key)) await persist();
@@ -261,6 +297,8 @@ export async function openRepositorySettings(options: {
       ...(unattended && followUp?.accounts ? { followUp } : {}),
       ...(unattended && triage ? { triage } : {}),
       ...(unattended && findings ? { findings } : {}),
+      ...(unattended && ideas ? { ideas } : {}),
+      ...(unattended && updates ? { updates } : {}),
       updatedAt: now,
     };
     entries.set(key, entry);
@@ -269,7 +307,7 @@ export async function openRepositorySettings(options: {
   };
   /** Allow or stop starting backlog tasks without asking. */
   const setAutomatic = async (
-    permission: "triage" | "findings",
+    permission: AutomaticPermission,
     repository: string,
     allowed: boolean,
     now: number,
@@ -349,6 +387,10 @@ export async function openRepositorySettings(options: {
       setAutomatic("triage", repository, allowed, now),
     setFindings: (repository, allowed, now) =>
       setAutomatic("findings", repository, allowed, now),
+    setIdeas: (repository, allowed, now) =>
+      setAutomatic("ideas", repository, allowed, now),
+    setUpdates: (repository, allowed, now) =>
+      setAutomatic("updates", repository, allowed, now),
     async revokeConnection(connectionId, now) {
       // Collected first: storing changes the map being read.
       const granted = Array.from(entries.values()).filter(
@@ -405,6 +447,10 @@ async function readSettings(file: string): Promise<RepositorySettings[]> {
           typeof entry.triage?.grantedAt === "number") &&
         (entry.findings === undefined ||
           typeof entry.findings?.grantedAt === "number") &&
+        (entry.ideas === undefined ||
+          typeof entry.ideas?.grantedAt === "number") &&
+        (entry.updates === undefined ||
+          typeof entry.updates?.grantedAt === "number") &&
         typeof entry.updatedAt === "number",
     );
   if (!valid) {

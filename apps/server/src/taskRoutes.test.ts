@@ -539,6 +539,8 @@ describe("task routes", () => {
   it.each([
     ["triage", "triageFeedback", "triage_feedback_invalid"],
     ["findings", "buildFindings", "build_findings_invalid"],
+    ["ideas", "buildIdeas", "build_ideas_invalid"],
+    ["updates", "reviewUpdates", "review_updates_invalid"],
   ])(
     "allows %s only for AgentLink, with publishing and validation",
     async (permission, field, invalid) => {

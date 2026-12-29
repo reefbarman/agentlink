@@ -1,10 +1,10 @@
-import { createPrivateKey, sign } from "node:crypto";
+import { createHash, createPrivateKey, sign } from "node:crypto";
 
 /**
  * The few GitHub calls the publisher makes: the GitHub App device flow and
  * its token refresh, the app's own (bot) tokens, the signed-in user, the
- * repositories a connection can reach, and finding, opening, updating and
- * commenting on a task's draft pull request.
+ * repositories a connection can reach, finding, opening, updating and
+ * commenting on a task's draft pull request, and listing Dependabot's.
  * Only `github.com` and `api.github.com` are ever contacted. Errors carry
  * GitHub's message but never a token.
  */
@@ -139,6 +139,91 @@ export interface PullRequest {
 export interface OpenPullRequest extends PullRequest {
   readonly title: string;
   readonly body: string;
+  /** The GitHub login that opened it. */
+  readonly author?: string;
+}
+
+/** Dependabot's own account; nobody else can have this login. */
+export const DEPENDABOT = "dependabot[bot]";
+export const DEPENDABOT_BRANCH_PREFIX = "dependabot/";
+/** Dependabot pull requests looked at in one go. */
+const MAX_UPDATES = 100;
+const MAX_UPDATE_BODY_LENGTH = 6_000;
+
+/** An open pull request that Dependabot opened in the repository itself. */
+export interface DependencyUpdate {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  readonly branch: string;
+  readonly head: string;
+  /** The same while it proposes the same versions, also after a rebase. */
+  readonly fingerprint: string;
+  /** Release notes and commits, shortened. Written by others: untrusted. */
+  readonly body: string;
+  /** ISO time of its last change of any kind. */
+  readonly updatedAt: string;
+}
+
+/** One pull request from GitHub's JSON, or undefined when not Dependabot's. */
+function dependencyUpdate(
+  item: unknown,
+  repository: GitHubRepository,
+): DependencyUpdate | undefined {
+  const pull = item as {
+    number?: unknown;
+    html_url?: unknown;
+    title?: unknown;
+    body?: unknown;
+    updated_at?: unknown;
+    user?: { login?: unknown } | null;
+    head?: {
+      ref?: unknown;
+      sha?: unknown;
+      repo?: { full_name?: unknown } | null;
+    } | null;
+  } | null;
+  const { ref, sha, repo } = pull?.head ?? {};
+  if (
+    pull?.user?.login !== DEPENDABOT ||
+    typeof pull.number !== "number" ||
+    typeof pull.html_url !== "string" ||
+    typeof pull.title !== "string" ||
+    typeof pull.updated_at !== "string" ||
+    typeof ref !== "string" ||
+    !ref.startsWith(DEPENDABOT_BRANCH_PREFIX) ||
+    typeof sha !== "string" ||
+    !/^[0-9a-f]{40}$/u.test(sha) ||
+    typeof repo?.full_name !== "string" ||
+    repo.full_name.toLowerCase() !==
+      `${repository.owner}/${repository.name}`.toLowerCase()
+  ) {
+    return undefined;
+  }
+  // Dependabot says at the top while it rebases, which changes nothing else.
+  const body = (typeof pull.body === "string" ? pull.body : "")
+    .replace(/\r\n?/gu, "\n")
+    .replace(
+      /\[\/\/\]: # \(dependabot-start\)[\s\S]*?\[\/\/\]: # \(dependabot-end\)/gu,
+      "",
+    )
+    .trim();
+  // The versions it proposes. Release notes may change without them.
+  const versions = body.match(
+    /^(?:(?:Bumps|Updates) .+ from \S+ to \S+|\|.+\| `.+` \| `.+` \|)$/gmu,
+  );
+  return {
+    number: pull.number,
+    url: pull.html_url,
+    title: pull.title.slice(0, 300),
+    branch: ref,
+    head: sha,
+    fingerprint: createHash("sha256")
+      .update(JSON.stringify([pull.title, versions ?? body]))
+      .digest("hex"),
+    body: body.slice(0, MAX_UPDATE_BODY_LENGTH),
+    updatedAt: pull.updated_at,
+  };
 }
 
 export interface PullComment {
@@ -240,6 +325,11 @@ export interface GitHubApi {
     repository: GitHubRepository,
     branch: string,
   ): Promise<OpenPullRequest | undefined>;
+  /** Dependabot's open pull requests here, oldest first. */
+  dependencyUpdates(
+    token: string,
+    repository: GitHubRepository,
+  ): Promise<readonly DependencyUpdate[]>;
   createDraftPull(
     token: string,
     repository: GitHubRepository,
@@ -656,8 +746,31 @@ export function createGitHubApi(
             ...pullRequest(first),
             title: typeof first.title === "string" ? first.title : "",
             body: typeof first.body === "string" ? first.body : "",
+            ...(typeof (first.user as { login?: unknown } | null | undefined)
+              ?.login === "string"
+              ? { author: (first.user as { login: string }).login }
+              : {}),
           }
         : undefined;
+    },
+    async dependencyUpdates(token, repository) {
+      const found: DependencyUpdate[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const result = await send(
+          `${repoPath(repository)}/pulls?state=open&sort=created&direction=asc&per_page=${PAGE_SIZE}&page=${page}`,
+          { method: "GET", token },
+        );
+        const list = result.body.items;
+        if (result.status !== 200 || !Array.isArray(list)) {
+          return fail("github_pulls_failed", result);
+        }
+        for (const item of list) {
+          const update = dependencyUpdate(item, repository);
+          if (update) found.push(update);
+        }
+        if (list.length < PAGE_SIZE || found.length >= MAX_UPDATES) break;
+      }
+      return found.slice(0, MAX_UPDATES);
     },
     async createDraftPull(token, repository, request) {
       const result = await send(`${repoPath(repository)}/pulls`, {

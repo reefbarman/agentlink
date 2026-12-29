@@ -31,6 +31,8 @@ export interface FeedbackDestination {
   queueId: string;
   node?: FeedbackNode;
   lanHttp?: true;
+  /** Also send reports recorded in other projects, and look up their status. */
+  allProjects?: true;
 }
 
 export function feedbackOrigin(value: string): string | undefined {
@@ -176,6 +178,8 @@ const uuid =
 
 /** Marker content for a report the user picked, whatever project it is from. */
 const CHOSEN = "chosen";
+/** The same, for one queued only because all projects are forwarded. */
+const OTHER_PROJECT = "other-project";
 
 /** What would be sent for a report: the verified original, filtered. */
 function outboundReport(full: FeedbackFullContent, projectId?: string) {
@@ -283,6 +287,7 @@ export function startFeedbackForwarder(options: {
   ) => Promise<string>;
 }) {
   const { destination, projectId } = options;
+  const allProjects = destination.allProjects === true;
   if (
     !uuid.test(destination.queueId) ||
     !destination.origin ||
@@ -293,8 +298,11 @@ export function startFeedbackForwarder(options: {
   const directory = path.join(options.root, destination.queueId);
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   // Historical automatic deliveries have no receipts on disk. Look up this
-  // project's IDs, plus only explicitly forwarded IDs from other projects.
+  // project's IDs, plus only forwarded IDs from other projects (or every ID
+  // once the user forwards all projects).
   const chosenDirectory = `${directory}.sent`;
+  /** Other projects' reports with nothing to send, until the next start. */
+  const skipped = new Set<string>();
   const stop = new AbortController();
   const active = () => !stop.signal.aborted && options.active();
   let pending: Promise<void> | undefined;
@@ -339,8 +347,28 @@ export function startFeedbackForwarder(options: {
     });
     return result;
   };
+  /**
+   * Queue other projects' reports. Their windows save them to the shared
+   * store without telling this one, so they are looked for on each delivery.
+   */
+  const queueOtherProjects = () => {
+    const known = new Set([
+      ...skipped,
+      ...fs.readdirSync(directory),
+      ...(fs.existsSync(chosenDirectory)
+        ? fs.readdirSync(chosenDirectory)
+        : []),
+    ]);
+    for (const { id, workspace } of readFeedback()) {
+      if (workspace === projectId || !uuid.test(id) || known.has(id)) continue;
+      fs.writeFileSync(path.join(directory, id), OTHER_PROJECT, {
+        mode: 0o600,
+      });
+    }
+  };
   const deliver = async () => {
     if (!active()) return;
+    if (allProjects) queueOtherProjects();
     const names = await fs.promises.readdir(directory);
     for (const id of names) {
       if (!active()) return;
@@ -349,8 +377,9 @@ export function startFeedbackForwarder(options: {
       let payload: FeedbackPayload | undefined;
       let foreign = false;
       try {
-        const chosen =
-          (await fs.promises.readFile(marker, "utf8")).trim() === CHOSEN;
+        const why = (await fs.promises.readFile(marker, "utf8")).trim();
+        // Turned off since it was queued: the project check below drops it.
+        const chosen = why === CHOSEN || (allProjects && why === OTHER_PROJECT);
         const full = readFeedbackContent(id);
         foreign = chosen && full.record.workspace !== projectId;
         payload = outboundReport(full, chosen ? undefined : projectId);
@@ -370,8 +399,9 @@ export function startFeedbackForwarder(options: {
           fs.mkdirSync(chosenDirectory, { recursive: true, mode: 0o700 });
           fs.writeFileSync(path.join(chosenDirectory, id), "", { mode: 0o600 });
         }
+        if (result === "rejected") skipped.add(id);
         warned = false;
-      }
+      } else skipped.add(id);
       await fs.promises.rm(marker, { force: true });
     }
   };
@@ -424,7 +454,8 @@ export function startFeedbackForwarder(options: {
     const ids = records
       .filter(
         (r) =>
-          uuid.test(r.id) && (r.workspace === projectId || chosen.has(r.id)),
+          uuid.test(r.id) &&
+          (allProjects || r.workspace === projectId || chosen.has(r.id)),
       )
       .map((r) => r.id);
     const live = new Set(ids);

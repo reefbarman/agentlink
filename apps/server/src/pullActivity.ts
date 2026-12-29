@@ -33,6 +33,8 @@ export interface PullActivity {
   head: string;
   branch: string;
   events: PullEvent[];
+  /** Checks on the head that have not finished. Absent on older publishers. */
+  pendingChecks?: number;
 }
 
 type Row = Record<string, unknown>;
@@ -122,10 +124,11 @@ export async function readPullActivity(
       ...detail,
     });
   }
-  for (const check of await pages(
-    `/commits/${head}/check-runs`,
-    "check_runs",
-  )) {
+  const checks = await pages(`/commits/${head}/check-runs`, "check_runs");
+  result.pendingChecks = checks.filter(
+    (check) => check.status !== "completed",
+  ).length;
+  for (const check of checks) {
     if (
       check.status === "completed" &&
       ["failure", "timed_out", "action_required", "startup_failure"].includes(

@@ -136,16 +136,54 @@ export async function registerFeedbackForwarding(
     }
     chosenWorker.send(picked.map((report) => report.id));
   };
+  const setAllProjects = async (
+    { allProjects: _allProjects, ...previous }: FeedbackDestination,
+    enable: boolean,
+  ) => {
+    const expected = revision;
+    if (enable) {
+      const accept = "Send from every project";
+      const consent = await vscode.window.showWarningMessage(
+        `Send feedback from every project on this computer to ${previous.origin}?`,
+        {
+          modal: true,
+          detail:
+            "HTTP is unencrypted. Includes reports already recorded, and new ones while this folder is open. File paths, addresses and secrets are filtered out, but the filter cannot recognise everything, such as a client or product name in a sentence. Raw tool inputs and results stay local. Status checks send every report’s ID and clear reports when pull requests merge or close.",
+        },
+        accept,
+      );
+      if (consent !== accept) return;
+    }
+    if (expected !== revision || !active()) {
+      warn("The feedback connection changed. Nothing was saved.");
+      return;
+    }
+    await context.secrets.store(
+      key,
+      JSON.stringify({ ...previous, ...(enable ? { allProjects: true } : {}) }),
+    );
+    await reload();
+  };
   const configure = async () => {
     if (!active()) return;
     const previous = current;
     if (previous?.lanHttp) {
+      const allProjects = previous.allProjects
+        ? "Send only this project's reports"
+        : "Send reports from every project";
       const action = await vscode.window.showQuickPick(
-        ["Send earlier reports", "Update connection", "Disable forwarding"],
+        [
+          "Send earlier reports",
+          allProjects,
+          "Update connection",
+          "Disable forwarding",
+        ],
         { title: `Feedback for ${selected.name}: ${previous.origin}` },
       );
       if (!action || previous !== current || !active()) return;
       if (action === "Send earlier reports") return sendEarlier();
+      if (action === allProjects)
+        return setAllProjects(previous, !previous.allProjects);
       if (action === "Disable forwarding") {
         stop();
         await context.secrets.delete(key);
@@ -198,6 +236,8 @@ export async function registerFeedbackForwarding(
       token,
       lanHttp: true,
       queueId: reuse ? previous.queueId : randomUUID(),
+      // Consent was for that address only.
+      ...(reuse && previous.allProjects ? { allProjects: true } : {}),
     };
     await context.secrets.store(key, JSON.stringify(destination));
     await reload();

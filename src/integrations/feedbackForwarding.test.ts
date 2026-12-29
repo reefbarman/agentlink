@@ -130,9 +130,38 @@ it("only starts after interactive consent, retains the queue for token rotation 
   ui.showWarningMessage.mockResolvedValueOnce(accept);
   await configure();
   expect(JSON.parse(secrets.get(key)!).queueId).toBe(saved.queueId);
+  // Every project needs its own consent, and stays with this address only.
+  for (const consent of [undefined, "Send from every project"]) {
+    ui.showQuickPick.mockResolvedValueOnce("Send reports from every project");
+    ui.showWarningMessage.mockResolvedValueOnce(consent);
+    await configure();
+    expect(JSON.parse(secrets.get(key)!).allProjects).toBe(
+      consent ? true : undefined,
+    );
+  }
+  expect(ui.start.mock.calls.at(-1)![0].destination).toMatchObject({
+    queueId: saved.queueId,
+    allProjects: true,
+  });
+  const updateTo = async (address: string) => {
+    ui.showQuickPick.mockResolvedValueOnce("Update connection");
+    ui.showInputBox.mockResolvedValueOnce(address).mockResolvedValueOnce(token);
+    ui.showWarningMessage.mockResolvedValueOnce(accept);
+    await configure();
+    return JSON.parse(secrets.get(key)!).allProjects;
+  };
+  expect(await updateTo(origin)).toBe(true);
+  ui.showQuickPick.mockResolvedValueOnce("Send only this project's reports");
+  await configure();
+  expect(JSON.parse(secrets.get(key)!)).not.toHaveProperty("allProjects");
+  ui.showQuickPick.mockResolvedValueOnce("Send reports from every project");
+  ui.showWarningMessage.mockResolvedValueOnce("Send from every project");
+  await configure();
+  expect(await updateTo("http://192.168.50.161:8445")).toBeUndefined();
+  dispose.mockClear();
   ui.showQuickPick.mockResolvedValueOnce("Disable forwarding");
   await configure();
-  expect(dispose).toHaveBeenCalledTimes(2);
+  expect(dispose).toHaveBeenCalledOnce();
   expect(secrets.size).toBe(0);
   const legacy = {
     origin: "https://192.168.50.160:8443",

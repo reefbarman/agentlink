@@ -1,6 +1,7 @@
 import {
   TRIAGE_STARTED,
   FINDING_STARTED,
+  IDEA_STARTED,
   type ImprovementBacklog,
 } from "./improvementBacklog.js";
 import { isOverTask, type TaskStore } from "./taskStore.js";
@@ -27,7 +28,7 @@ export function feedbackState(
     case "investigate":
       // Automatic triage reserves a task with a provisional investigate decision.
       return !stopped &&
-        (latest.reason === TRIAGE_STARTED || latest.reason === FINDING_STARTED)
+        [TRIAGE_STARTED, FINDING_STARTED, IDEA_STARTED].includes(latest.reason)
         ? "working"
         : "on_hold";
     case "defer":

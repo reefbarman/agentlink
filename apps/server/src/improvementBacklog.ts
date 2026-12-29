@@ -82,6 +82,8 @@ export const TRIAGE_STARTED =
 /** The same, for a code review finding. */
 export const FINDING_STARTED =
   "Automatic work on this code review finding has started.";
+/** The same, for a feature idea. */
+export const IDEA_STARTED = "Automatic work on this idea has started.";
 
 /** Nothing decided yet, or not since the owner reopened it. */
 export function isUndecided(candidate: Pick<Candidate, "decisions">): boolean {

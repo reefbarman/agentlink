@@ -55,6 +55,8 @@ export interface RepositorySettings {
   followUp?: { accounts: string[]; grantedAt: number; replies?: boolean };
   triage?: { grantedAt: number };
   findings?: { grantedAt: number };
+  ideas?: { grantedAt: number };
+  updates?: { grantedAt: number };
 }
 
 /** The improvement backlog is only about AgentLink. */
@@ -459,6 +461,9 @@ export function GitHubPanel({
                         {settings.triage && " · Triages feedback automatically"}
                         {settings.findings &&
                           " · Builds code review findings automatically"}
+                        {settings.ideas &&
+                          " · Builds feature ideas automatically"}
+                        {settings.updates && " · Reviews Dependabot PRs"}
                       </span>
                     </div>
                     <div class="assistant-job-actions">
@@ -987,6 +992,8 @@ function RepositoryForm({
   const [replies, setReplies] = useState(settings?.followUp?.replies === true);
   const [triage, setTriage] = useState(settings?.triage !== undefined);
   const [findings, setFindings] = useState(settings?.findings !== undefined);
+  const [ideas, setIdeas] = useState(settings?.ideas !== undefined);
+  const [updates, setUpdates] = useState(settings?.updates !== undefined);
   const hasBacklog = BACKLOG_REPOSITORY.test(repository.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1013,6 +1020,8 @@ function RepositoryForm({
             ? {
                 triageFeedback: triage && canFollowUp,
                 buildFindings: findings && canFollowUp,
+                buildIdeas: ideas && canFollowUp,
+                reviewUpdates: updates && canFollowUp,
               }
             : {}),
         },
@@ -1147,7 +1156,43 @@ function RepositoryForm({
             <strong>Build code review findings automatically</strong>
             <small>
               {canFollowUp
-                ? "Each bug, performance problem, missing test or refactor the code review job finds starts a task that checks it against the code. A small change that passes validation and another model's review opens a draft pull request without asking. One at a time, up to 5 a day, separately from feedback. Feature ideas wait for you. You still merge."
+                ? "Each bug, performance problem, missing test or refactor the code review job finds starts a task that checks it against the code. A small change that passes validation and another model's review opens a draft pull request without asking. One at a time, up to 5 a day, separately from feedback. You still merge."
+                : "Needs validation commands and a publishing account."}
+            </small>
+          </span>
+        </label>
+      )}
+      {hasBacklog && (
+        <label class="assistant-project-choice">
+          <input
+            type="checkbox"
+            checked={ideas && canFollowUp}
+            disabled={!canFollowUp}
+            onChange={(event) => setIdeas(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Build feature ideas automatically</strong>
+            <small>
+              {canFollowUp
+                ? "Each idea from the jobs chosen in the improvement backlog starts a task that decides whether it is worth building. If so, its smallest useful version opens a draft pull request once it passes validation and another model's review; otherwise the reason is recorded in the backlog. One at a time, up to 3 a day. You still merge."
+                : "Needs validation commands and a publishing account."}
+            </small>
+          </span>
+        </label>
+      )}
+      {hasBacklog && (
+        <label class="assistant-project-choice">
+          <input
+            type="checkbox"
+            checked={updates && canFollowUp}
+            disabled={!canFollowUp}
+            onChange={(event) => setUpdates(event.currentTarget.checked)}
+          />
+          <span>
+            <strong>Review Dependabot pull requests</strong>
+            <small>
+              {canFollowUp
+                ? "Each update is tried in a task, major versions included. The Assistant comments on Dependabot's pull request with what changed, what to watch out for and whether it would merge it. If the update breaks something it can fix, it opens a separate draft pull request with the update and the fix. Up to 5 a day. It never approves or merges."
                 : "Needs validation commands and a publishing account."}
             </small>
           </span>

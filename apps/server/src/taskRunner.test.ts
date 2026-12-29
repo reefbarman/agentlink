@@ -366,6 +366,7 @@ function createFakeWorkspaces() {
     fetchBase: vi.fn<TaskWorkspaces["fetchBase"]>(
       async (task) => task.baseCommit!,
     ),
+    fetchBranch: vi.fn<TaskWorkspaces["fetchBranch"]>(async () => UPDATE_HEAD),
     mergeBase: vi.fn<TaskWorkspaces["mergeBase"]>(
       async (task) => task.baseCommit!,
     ),
@@ -435,6 +436,8 @@ async function setup(
     followUp?: readonly string[] | undefined;
     /** When automatic feedback triage was allowed; read each time. */
     triage?: number | undefined;
+    /** The same, for reviewing Dependabot's pull requests. */
+    updates?: number | undefined;
     /** The same for code review findings. */
     findings?: number | undefined;
     /** When that was allowed; changed whenever the accounts change. */
@@ -533,6 +536,9 @@ async function setup(
               ...(options.findings === undefined
                 ? {}
                 : { findings: { grantedAt: options.findings } }),
+              ...(options.updates === undefined
+                ? {}
+                : { updates: { grantedAt: options.updates } }),
               ...(options.followUp
                 ? {
                     followUp: {
@@ -593,6 +599,8 @@ async function setup(
     waitFor,
   };
 }
+
+const UPDATE_HEAD = "d".repeat(40);
 
 const CONNECTION: GitHubConnection = {
   id: "c0ffee000001",
@@ -2057,6 +2065,60 @@ describe("publishing tasks", () => {
     });
     expect(test.reviewTurns).toHaveLength(0);
     expect(test.publisher.publish).not.toHaveBeenCalled();
+  });
+
+  it("reviews a dependency update, and opens a pull request only for a fix", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      updates: 5,
+    });
+    const start = async () =>
+      test.runner.create(REQUEST, {
+        improvementTaskId: newTaskId(),
+        triage: {
+          grantedAt: 5,
+          update: {
+            number: 69,
+            url: "https://github.com/reefbarman/demo/pull/69",
+            branch: "dependabot/npm_and_yarn/x-2",
+            head: "listed",
+          },
+        },
+      });
+    const answer = (recommendation: string) =>
+      `\`\`\`json\n${JSON.stringify({ recommendation, summary: "Tried it." })}\n\`\`\``;
+    const fine = await start();
+    await test.waitForTurns(1);
+    expect(test.workspaces.fetchBranch.mock.calls[0]![1]).toBe(
+      "dependabot/npm_and_yarn/x-2",
+    );
+    expect(JSON.stringify(test.turns[0])).toContain("leave no commits");
+    // Left committed from trying it: still not a second pull request.
+    test.endTurn("completed", { text: "Done.", closing: answer("merge") });
+    await test.waitFor(fine.id, "cancelled");
+    expect(test.store.get(fine.id)).toMatchObject({
+      error: "triage_no_change",
+      triage: {
+        update: { number: 69, head: UPDATE_HEAD },
+        review: { recommendation: "merge", summary: "Tried it." },
+      },
+    });
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+
+    const broken = await start();
+    await test.waitForTurns(2);
+    // Commits without a review may be from trying it: asked for one first.
+    test.endTurn("completed", { text: "All good." });
+    await test.waitForTurns(3);
+    expect(JSON.stringify(test.turns[2])).toContain("valid review");
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+    test.endTurn("completed", { text: answer("fix") });
+    await test.waitFor(broken.id, "published");
+    expect(test.store.get(broken.id)?.triage?.review?.recommendation).toBe(
+      "fix",
+    );
+    expect(test.publisher.publish).toHaveBeenCalledOnce();
   });
 
   it("stays ready without a permission, or with open findings", async () => {

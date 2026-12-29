@@ -504,6 +504,11 @@ describe("GitHubPanel", () => {
       /Build code review findings/u,
       { triageFeedback: false, buildFindings: true },
     ],
+    [
+      /Build feature ideas/u,
+      { buildFindings: false, buildIdeas: true, reviewUpdates: false },
+    ],
+    [/Review Dependabot/u, { buildIdeas: false, reviewUpdates: true }],
   ])(
     "offers %s for AgentLink's repository, off by default",
     async (name, saved) => {

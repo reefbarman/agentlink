@@ -386,14 +386,28 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
         body: "The server restarted while it worked. Resume it to continue in the same chat and clone.",
       };
     case "cancelled":
-      if (task.error === "triage_no_change") {
+      if (task.error === "triage_no_change" && task.triage?.update) {
         return {
           ...base,
           kind: "task_blocked",
-          title: `${task.triage?.finding ? "Finding" : "Feedback"} needs no change: ${name}`,
+          title: `Dependency update reviewed: #${task.triage.update.number}`,
           body: joinLines(
-            task.triage?.verdict?.reason,
-            `To have it ${task.triage?.finding ? "done" : "fixed"} anyway, say so in the task chat.`,
+            task.triage.review?.summary,
+            "The whole review is a comment on the pull request. Merging it is up to you.",
+          ),
+        };
+      }
+      if (task.error === "triage_no_change") {
+        const { finding, idea, verdict } = task.triage ?? {};
+        return {
+          ...base,
+          kind: "task_blocked",
+          title: idea
+            ? `Idea not built: ${name}`
+            : `${finding ? "Finding" : "Feedback"} needs no change: ${name}`,
+          body: joinLines(
+            verdict?.reason,
+            `To have it ${idea ? "built" : finding ? "done" : "fixed"} anyway, say so in the task chat.`,
           ),
         };
       }

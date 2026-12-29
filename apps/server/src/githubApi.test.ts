@@ -303,6 +303,50 @@ describe("GitHub API", () => {
     ).rejects.toMatchObject({ code: "pull_comment_thread_missing" });
   });
 
+  it("lists only what Dependabot opened in the repository, the same after a rebase", async () => {
+    const pull = (number: number, change: Record<string, unknown> = {}) => ({
+      number,
+      html_url: `https://github.com/octo/hello/pull/${number}`,
+      title: "build(deps): bump mermaid from 12 to 13",
+      body: "Bumps [mermaid](https://x.test) from 12.0.0 to 13.0.0.\nRelease notes",
+      updated_at: "2026-12-28T00:00:00Z",
+      user: { login: "dependabot[bot]" },
+      head: {
+        ref: "dependabot/npm_and_yarn/mermaid-13",
+        sha: "a".repeat(40),
+        repo: { full_name: "Octo/hello" },
+      },
+      ...change,
+    });
+    const { head } = pull(1);
+    const api = createGitHubApi({
+      fetch: async () =>
+        respond(200, [
+          pull(1),
+          pull(2, {
+            head: { ...head, sha: "b".repeat(40) },
+            body: "[//]: # (dependabot-start)\r\nRebasing\r\n[//]: # (dependabot-end)\r\n\r\nBumps [mermaid](https://x.test) from 12.0.0 to 13.0.0.\r\nNewer notes",
+          }),
+          pull(3, { user: { login: "someone" } }),
+          pull(4, { head: { ...head, repo: { full_name: "fork/hello" } } }),
+          pull(5, { head: { ...head, ref: "main" } }),
+          pull(6, { user: null }),
+          pull(7, {
+            body: "Bumps [mermaid](https://x.test) from 12.0.0 to 13.0.1.\nRelease notes",
+          }),
+          pull(8, { body: "| [a](https://x.test) | `1.0.0` | `1.0.1` |" }),
+          pull(9, { body: "| [a](https://x.test) | `1.0.0` | `1.0.2` |" }),
+        ]),
+    });
+    const updates = await api.dependencyUpdates("ghs_x", {
+      owner: "octo",
+      name: "hello",
+    });
+    expect(updates.map(({ number }) => number)).toEqual([1, 2, 7, 8, 9]);
+    expect(updates[1]!.fingerprint).toBe(updates[0]!.fingerprint);
+    expect(new Set(updates.map(({ fingerprint }) => fingerprint)).size).toBe(4);
+  });
+
   it("lists every installation's repositories for an app token, page by page", async () => {
     const urls: string[] = [];
     const page = Array.from({ length: 100 }, (_, index) =>

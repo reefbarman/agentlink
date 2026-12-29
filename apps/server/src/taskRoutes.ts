@@ -59,15 +59,16 @@ import {
  * - `GET /api/tasks/repositories`, `PUT /api/tasks/repositories`
  *   (`{ repository, validation?, quickValidation?, connectionId?,
  *   followUpAccounts?, followUpReplies?, triageFeedback?,
- *   buildFindings? }`): each
+ *   buildFindings?, buildIdeas?, reviewUpdates? }`): each
  *   repository's validation commands, the quicker ones run before each
  *   review instead, and the GitHub connection its tasks publish with
  *   (`null` revokes the permission), the accounts whose pull request
  *   comments may start an automatic follow-up (`null` turns them off),
  *   whether the Assistant comments there with how each one ended, and
- *   whether forwarded feedback is triaged and fixed, and code review
- *   findings that fit a small change are built, without asking (both
- *   only for the improvement backlog's repository)
+ *   whether forwarded feedback is triaged and fixed, code review
+ *   findings that fit a small change and feature ideas are built, and
+ *   Dependabot's pull requests are reviewed, without asking (all only for
+ *   the improvement backlog's repository)
  *
  * Unsafe methods have already passed the server's Host, Origin and
  * fetch-site checks; mutations re-check the sign-in before they apply.
@@ -77,15 +78,41 @@ const MAX_TASK_BODY_BYTES = 64 * 1024;
 const TASK_ROUTE =
   /^\/api\/tasks\/([^/]+)(?:\/(stop|resume|publish|audit|editor))?$/u;
 const EDITOR_ACTIONS = new Set(["open", "take_over", "hand_back"]);
-const REPOSITORY_FIELDS = new Set([
+/** Permissions to start tasks without the owner, by their body field. */
+const AUTOMATIC_FIELDS = [
+  {
+    field: "triageFeedback",
+    permission: "triage",
+    invalid: "triage_feedback_invalid",
+    set: "setTriage",
+  },
+  {
+    field: "buildFindings",
+    permission: "findings",
+    invalid: "build_findings_invalid",
+    set: "setFindings",
+  },
+  {
+    field: "buildIdeas",
+    permission: "ideas",
+    invalid: "build_ideas_invalid",
+    set: "setIdeas",
+  },
+  {
+    field: "reviewUpdates",
+    permission: "updates",
+    invalid: "review_updates_invalid",
+    set: "setUpdates",
+  },
+] as const;
+const REPOSITORY_FIELDS = new Set<string>([
   "repository",
   "validation",
   "quickValidation",
   "connectionId",
   "followUpAccounts",
   "followUpReplies",
-  "triageFeedback",
-  "buildFindings",
+  ...AUTOMATIC_FIELDS.map(({ field }) => field),
 ]);
 const PUBLISH_FIELDS = new Set(["allowUnreviewed"]);
 
@@ -104,7 +131,7 @@ export interface TaskRoutesOptions {
   readonly models: ModelChoices;
   /** Browser editors for task folders, when configured. */
   readonly editors?: TaskEditorRoutes;
-  /** Automatic triage or building findings was allowed or stopped. */
+  /** Automatic work of any kind was allowed or stopped. */
   readonly onTriageChanged?: () => void;
   readonly now?: () => number;
 }
@@ -207,8 +234,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         body.connectionId === undefined &&
         body.followUpAccounts === undefined &&
         body.followUpReplies === undefined &&
-        body.triageFeedback === undefined &&
-        body.buildFindings === undefined
+        AUTOMATIC_FIELDS.every(({ field }) => body[field] === undefined)
       ) {
         throw new HttpError(400, "repository_change_required");
       }
@@ -228,23 +254,22 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
       if (replies !== undefined && typeof replies !== "boolean") {
         throw new HttpError(400, "follow_up_replies_invalid");
       }
-      const triage = body.triageFeedback;
-      if (triage !== undefined && typeof triage !== "boolean") {
-        throw new HttpError(400, "triage_feedback_invalid");
-      }
-      const findings = body.buildFindings;
-      if (findings !== undefined && typeof findings !== "boolean") {
-        throw new HttpError(400, "build_findings_invalid");
-      }
+      const automatic = AUTOMATIC_FIELDS.flatMap((entry) => {
+        const allowed = body[entry.field];
+        if (allowed === undefined) return [];
+        if (typeof allowed !== "boolean") {
+          throw new HttpError(400, entry.invalid);
+        }
+        return [{ ...entry, allowed }];
+      });
+      const granted = automatic.find(({ allowed }) => allowed);
       if (
-        (triage || findings) &&
+        granted &&
         repositoryKey(body.repository) !== repositoryKey(IMPROVEMENT_REPOSITORY)
       ) {
         throw new HttpError(
           400,
-          triage
-            ? "triage_repository_unsupported"
-            : "findings_repository_unsupported",
+          `${granted.permission}_repository_unsupported`,
         );
       }
       let connectionId: string | null | undefined;
@@ -280,7 +305,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
         throw new HttpError(409, "follow_up_replies_need_follow_up");
       }
       if (
-        (accounts || triage || findings) &&
+        (accounts || granted) &&
         (!(validation ?? saved?.validation)?.length ||
           !(connectionId === undefined ? saved?.publish : connectionId))
       ) {
@@ -289,9 +314,7 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
           409,
           accounts
             ? "follow_up_needs_publish_and_validation"
-            : triage
-              ? "triage_needs_publish_and_validation"
-              : "findings_needs_publish_and_validation",
+            : `${granted!.permission}_needs_publish_and_validation`,
         );
       }
       if (
@@ -325,19 +348,10 @@ export function createTaskRoutes(options: TaskRoutesOptions): TaskRoutes {
           replies,
         );
       }
-      if (triage !== undefined) {
-        saved = await repositories.setTriage(body.repository, triage, now());
+      for (const { set, allowed } of automatic) {
+        saved = await repositories[set](body.repository, allowed, now());
       }
-      if (findings !== undefined) {
-        saved = await repositories.setFindings(
-          body.repository,
-          findings,
-          now(),
-        );
-      }
-      if (triage !== undefined || findings !== undefined) {
-        options.onTriageChanged?.();
-      }
+      if (automatic.length > 0) options.onTriageChanged?.();
       sendJson(response, 200, { repository: saved ?? null });
       return true;
     }

@@ -126,8 +126,8 @@ export interface TaskRun extends TaskRequest {
   /** Server-only policy: do not publish without an explicit owner request. */
   readonly manualPublishOnly?: boolean;
   /**
-   * Started without the owner, for feedback or a code review finding: its
-   * first pull request is opened by itself while that permission stands.
+   * Started without the owner, for feedback, a code review finding, a
+   * feature idea or a Dependabot pull request: its first pull request is opened by itself while that permission stands.
    */
   readonly triage?: TaskTriage;
   /** Its backlog item was reopened: another task may have it, so it stays over. */
@@ -556,7 +556,9 @@ function isStoredTask(value: unknown): value is TaskRun {
     (task.triage === undefined ||
       (typeof (task.triage as TaskTriage | null)?.grantedAt === "number" &&
         ((task.triage as TaskTriage).finding === undefined ||
-          isBuildableFinding((task.triage as TaskTriage).finding)))) &&
+          isBuildableFinding((task.triage as TaskTriage).finding)) &&
+        ((task.triage as TaskTriage).update === undefined ||
+          typeof (task.triage as TaskTriage).update?.branch === "string"))) &&
     typeof task.projectId === "string" &&
     typeof task.repository === "string" &&
     typeof task.objective === "string" &&

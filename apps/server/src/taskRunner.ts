@@ -5,6 +5,7 @@ import type { TodoItem } from "@agentlink/protocol/chat-transcript";
 import type { AssistantServerAuth } from "./assistantServer.js";
 import type { GitHubConnectionStore } from "./githubConnections.js";
 import { HttpError } from "./httpJson.js";
+import { parseUpdateReview } from "./dependencyUpdates.js";
 import {
   parseTriageVerdict,
   triageGrantedAt,
@@ -220,7 +221,7 @@ export interface TaskRunner {
       /** Server-only ID reserved by the improvement workflow using newTaskId. */
       readonly improvementTaskId?: string;
       /** Started without the owner, under this permission. */
-      readonly triage?: Pick<TaskTriage, "grantedAt" | "finding">;
+      readonly triage?: Omit<TaskTriage, "review" | "verdict">;
     },
   ): Promise<TaskRun>;
   /**
@@ -912,10 +913,24 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         headCommit: inspection.head,
         commits: inspection.commits,
       });
+      const { triage } = entry.task;
+      const updateReview =
+        triage?.update && !entry.task.pullRequest
+          ? (parseUpdateReview(answer?.closing) ??
+            parseUpdateReview(answer?.text))
+          : undefined;
+      if (updateReview) {
+        await save(entry, { triage: { ...triage!, review: updateReview } });
+        // Dependabot's pull request is enough: whatever was tried in the
+        // clone is not for a second one.
+        if (updateReview.recommendation !== "fix") {
+          return { state: "cancelled", error: "triage_no_change" };
+        }
+      }
       const problem = workProblem(entry.task, inspection);
       if (problem) {
         const verdict =
-          entry.task.triage && problem === "no_commits"
+          triage && !triage.update && problem === "no_commits"
             ? (parseTriageVerdict(answer?.closing) ??
               parseTriageVerdict(answer?.text))
             : undefined;
@@ -1340,6 +1355,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   const mayOpenTriagePull = (task: TaskRun) =>
     task.triage !== undefined &&
     task.pullRequest === undefined &&
+    (!task.triage.update || task.triage.review?.recommendation === "fix") &&
     triageGrantedAt(options.repositories?.get(task.repository), task.triage) ===
       task.triage.grantedAt;
 
@@ -1755,6 +1771,25 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
               }
             : {}),
         });
+        const update = task.triage?.update;
+        if (update) {
+          const head = await workspaces.fetchBranch(
+            task,
+            update.branch,
+            connection && publisher
+              ? {
+                  snapshot: publisherSnapshot(
+                    connection.id,
+                    task.repository,
+                    update.branch,
+                  ),
+                }
+              : {},
+          );
+          await save(entry, {
+            triage: { ...task.triage!, update: { ...update, head } },
+          });
+        }
         await save(entry, { ...prepared, headCommit: prepared.baseCommit });
       }
       assertNotStopping(entry);
@@ -2197,16 +2232,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         ...(extras.origin && extras.here ? { here: true } : {}),
         id,
         manualPublishOnly: improvementTaskId === undefined ? undefined : true,
-        ...(extras.triage
-          ? {
-              triage: {
-                grantedAt: extras.triage.grantedAt,
-                ...(extras.triage.finding
-                  ? { finding: extras.triage.finding }
-                  : {}),
-              },
-            }
-          : {}),
+        ...(extras.triage ? { triage: { ...extras.triage } } : {}),
         projectId: taskProjectId(id),
         branch: taskBranchName(request.objective, id),
         workspace: workspaces.workspaceFor(id, request.repository),
@@ -2473,10 +2499,19 @@ function followUpResult(
 function workProblem(
   task: TaskRun,
   inspection: WorkspaceInspection,
-): "wrong_branch" | "uncommitted_changes" | "no_commits" | undefined {
+):
+  | "wrong_branch"
+  | "uncommitted_changes"
+  | "no_commits"
+  | "no_review"
+  | undefined {
   if (inspection.branch !== task.branch) return "wrong_branch";
   if (!inspection.clean) return "uncommitted_changes";
   if (inspection.commits.length === 0) return "no_commits";
+  // Commits left from trying an update do not say that it needs a fix.
+  if (task.triage?.update && !task.triage.review && !task.pullRequest) {
+    return "no_review";
+  }
   return undefined;
 }
 
@@ -2580,6 +2615,11 @@ export function taskPrompt(task: TaskRun): string {
 
 /** Triage may rightly change nothing, which the other rules do not expect. */
 function triageRule(task: TaskRun): string[] {
+  if (task.triage?.update) {
+    return [
+      "- End your final message with the JSON block the objective describes, whether or not you commit a fix. With no fix to commit, leave no commits: that is a finished task.",
+    ];
+  }
   return task.triage
     ? [
         "- If you decide on no change, commit nothing and end with the JSON block the objective describes, instead of a commit and summary.",
@@ -2747,7 +2787,12 @@ function followUpPrompt(
         "",
         `Commit what belongs to the change on ${task.branch} and delete anything that does not, so git status is clean.`,
       ].join("\n");
+    case "no_review":
+      return "The task is not finished: your last message did not end with a valid review. End your next message with the JSON block the objective describes. Recommend `fix` only if the update needs the fix you committed.";
     case "no_commits":
+      if (task.triage?.update) {
+        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid review that says no fix is needed. Either commit the update with its fix on ${task.branch}, or recommend \`merge\`, \`check\` or \`hold\`. End your next message with the JSON block the objective describes.`;
+      }
       if (task.triage) {
         return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | "investigate" | "defer","reason":"why, in one or two plain sentences"}.`;
       }

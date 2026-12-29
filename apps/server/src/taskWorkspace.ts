@@ -9,6 +9,7 @@ import {
 } from "./gitCommand.js";
 import { planRepositories } from "./projectCatalog.js";
 import {
+  isSafeBranchName,
   referenceFolder,
   TASK_REFERENCES_FOLDER,
   type TaskRun,
@@ -180,6 +181,15 @@ export interface TaskWorkspaces {
     task: TaskRun,
     options?: { readonly snapshot?: BaseSnapshot },
   ): Promise<string>;
+  /**
+   * Fetch another branch of the repository into the clone, as
+   * `origin/<branch>`, for the task to read. Returns its latest commit.
+   */
+  fetchBranch(
+    task: TaskRun,
+    branch: string,
+    options?: { readonly snapshot?: BaseSnapshot },
+  ): Promise<string>;
   /** The commit where the task branch and `commit` last met. */
   mergeBase(task: TaskRun, commit: string): Promise<string>;
   /** Move the task branch from `headCommit` to `commit`, keeping no changes. */
@@ -336,9 +346,19 @@ export function createTaskWorkspaces(options: {
     task: TaskRun,
     snapshot: BaseSnapshot | undefined,
   ): Promise<string> => {
-    const folder = taskFolder(task);
-    const { workspace, baseCommit, resolvedBaseBranch: branch } = task;
+    const { baseCommit, resolvedBaseBranch: branch } = task;
     if (!baseCommit || !branch) throw new TaskWorkspaceError("base_unknown");
+    return fetchHead(task, branch, snapshot);
+  };
+
+  /** A branch's latest commit in the repository, now also in the clone. */
+  const fetchHead = async (
+    task: TaskRun,
+    branch: string,
+    snapshot: BaseSnapshot | undefined,
+  ): Promise<string> => {
+    const folder = taskFolder(task);
+    const { workspace } = task;
     const fetchFrom = (from: string) =>
       run(
         ["fetch", "-q", "--no-tags", "--", from, `refs/heads/${branch}`],
@@ -658,6 +678,18 @@ export function createTaskWorkspaces(options: {
         "branch_failed",
       );
       return latest;
+    },
+    async fetchBranch(task, branch, fetchOptions = {}) {
+      if (!isSafeBranchName(branch)) {
+        throw new TaskWorkspaceError("branch_invalid");
+      }
+      const head = await fetchHead(task, branch, fetchOptions.snapshot);
+      await run(
+        ["update-ref", `refs/remotes/origin/${branch}`, head],
+        task.workspace,
+        "branch_failed",
+      );
+      return head;
     },
     async mergeBase(task, commit) {
       taskFolder(task);

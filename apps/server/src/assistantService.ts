@@ -185,7 +185,11 @@ import { validateFeedbackToken } from "./feedbackIntake.js";
 import { feedbackStatuses } from "./feedbackStatus.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 import { createImprovementRoutes } from "./improvementRoutes.js";
-import { createImprovementTriage } from "./improvementTriage.js";
+import { openDependencyUpdates } from "./dependencyUpdates.js";
+import {
+  createImprovementTriage,
+  IMPROVEMENT_REPOSITORY,
+} from "./improvementTriage.js";
 import { createPublisherClient } from "./publisherClient.js";
 import { takeRestoredMarker } from "./backup.js";
 import { createBackupMonitor } from "./backupMonitor.js";
@@ -2530,6 +2534,16 @@ export async function startAssistantService(
             runner: tasks.runner,
             repositories: repositorySettings,
             audit: taskAudit,
+            updates: await openDependencyUpdates({
+              file: path.join(config.dataRoot, "tasks", "updates.json"),
+              repository: IMPROVEMENT_REPOSITORY,
+              publisher,
+              tasks: taskStore,
+              runner: tasks.runner,
+              repositories: repositorySettings,
+              audit: taskAudit,
+              log,
+            }),
             paused: workPaused,
             log,
           })

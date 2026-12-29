@@ -8,10 +8,13 @@ import { pipeline } from "node:stream/promises";
 import { tokensMatch } from "./commandWorkerProtocol.js";
 import { SERVER_BUILD } from "./serverBuild.js";
 import {
+  DEPENDABOT,
+  DEPENDABOT_BRANCH_PREFIX,
   GitHubError,
   createGitHubApi,
   isAppPrivateKey,
   parseGitHubRepository,
+  type DependencyUpdate,
   type GitHubApi,
   type GitHubAppKey,
   type GitHubRepository,
@@ -35,7 +38,9 @@ import { TASK_BRANCH_PREFIX, isSafeBranchName } from "./taskStore.js";
  * The publisher holds every GitHub connection's token and makes the only
  * GitHub effects a task can have: push its commit to its own `agentlink/*`
  * branch (never forced), open or update its draft pull request, and comment
- * on that pull request. It runs in its own container with the task workspaces mounted read-only, and
+ * on that pull request. It also lists Dependabot's open pull requests, and
+ * may comment on those: it never pushes to, approves or merges them.
+ * It runs in its own container with the task workspaces mounted read-only, and
  * answers only the assistant server, which authenticates with a shared
  * token over a private network. Tokens never leave this process.
  *
@@ -144,12 +149,18 @@ export interface PublishRequest {
   readonly update?: { readonly number: number; readonly head: string };
 }
 
-/** A comment on the open pull request of a task's branch, and no other. */
+/**
+ * A comment on the open pull request of a task's branch, or on one that
+ * Dependabot opened, and no other.
+ */
 export interface PullCommentRequest extends PullComment {
   /** `https://github.com/<owner>/<name>`. */
   readonly repository: string;
   readonly number: number;
-  /** `agentlink/...`: the pull request must be from this branch. */
+  /**
+   * `agentlink/...` or `dependabot/...`: the pull request must be from this
+   * branch, and the latter also opened by Dependabot.
+   */
   readonly branch: string;
 }
 
@@ -354,7 +365,7 @@ export async function startPublisher(
       return;
     }
     const match =
-      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity|\/pull-comment)?$/u.exec(
+      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity|\/pull-comment|\/dependency-updates)?$/u.exec(
         url.pathname,
       );
     if (match) {
@@ -394,6 +405,16 @@ export async function startPublisher(
       if (action === "/pull-comment" && method === "POST") {
         const comment = parsePullComment(await readBody(request));
         sendJson(response, 200, await service.commentOnPull(id, comment));
+        return;
+      }
+      if (action === "/dependency-updates" && method === "POST") {
+        const { repository, ...rest } = await readBody(request);
+        if (typeof repository !== "string" || Object.keys(rest).length > 0) {
+          throw new PublisherError(400, "repository_invalid");
+        }
+        sendJson(response, 200, {
+          updates: await service.dependencyUpdates(id, repository),
+        });
         return;
       }
       if (action === "/repositories" && method === "GET") {
@@ -810,7 +831,21 @@ export function createPublisherService(dependencies: {
         .pullActivity(await usableToken(id, repository), repository, number)
         .catch(rethrowGitHub);
     },
-    /** Comment on a task's own open pull request, at most once per key. */
+    /** Dependabot's open pull requests in a repository. */
+    async dependencyUpdates(
+      id: string,
+      url: string,
+    ): Promise<readonly DependencyUpdate[]> {
+      const repository = parseGitHubRepository(url);
+      if (!repository) throw new PublisherError(400, "repository_invalid");
+      return github
+        .dependencyUpdates(await usableToken(id, repository), repository)
+        .catch(rethrowGitHub);
+    },
+    /**
+     * Comment on a task's own open pull request, or one of Dependabot's, at
+     * most once per key.
+     */
     async commentOnPull(id: string, request: PullCommentRequest) {
       const { key, body, thread } = request;
       const post = async () => {
@@ -820,7 +855,11 @@ export function createPublisherService(dependencies: {
         const open = await github
           .findOpenPull(token, repository, request.branch)
           .catch(rethrowGitHub);
-        if (open?.number !== request.number) {
+        if (
+          open?.number !== request.number ||
+          (request.branch.startsWith(DEPENDABOT_BRANCH_PREFIX) &&
+            open.author !== DEPENDABOT)
+        ) {
           throw new PublisherError(409, "pull_request_changed");
         }
         return github
@@ -1381,9 +1420,11 @@ export function parsePullComment(
     throw new PublisherError(400, "repository_invalid");
   }
   if (!isId(number)) throw new PublisherError(400, "pull_invalid");
+  const update =
+    typeof branch === "string" && branch.startsWith(DEPENDABOT_BRANCH_PREFIX);
   if (
     typeof branch !== "string" ||
-    !branch.startsWith(TASK_BRANCH_PREFIX) ||
+    !(update || branch.startsWith(TASK_BRANCH_PREFIX)) ||
     !isSafeBranchName(branch)
   ) {
     throw new PublisherError(400, "branch_not_allowed");
@@ -1394,7 +1435,9 @@ export function parsePullComment(
   if (
     typeof body !== "string" ||
     !body.trim() ||
-    body.length > MAX_PR_BODY_LENGTH
+    body.length > MAX_PR_BODY_LENGTH ||
+    // Dependabot takes orders in comments, including to merge.
+    (update && /@\W*dependabot/iu.test(body))
   ) {
     throw new PublisherError(400, "body_invalid");
   }

@@ -730,6 +730,26 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
     expect(await workspaces.mergeBase(task, latest)).toBe(task.baseCommit);
   });
 
+  it("fetches another branch beside the task's own, and only by a safe name", async () => {
+    const { source, workspaces, taskFor, run } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    const before = await workspaces.inspect(task);
+    const branch = "dependabot/npm_and_yarn/x-2";
+    run(source, "checkout", "-qb", branch);
+    await fs.writeFile(path.join(source, "README.md"), "updated\n");
+    run(source, "commit", "-qam", "build(deps): bump x");
+    const head = run(source, "rev-parse", "HEAD");
+    run(source, "checkout", "-q", "main");
+
+    expect(await workspaces.fetchBranch(task, branch)).toBe(head);
+    expect(run(task.workspace, "rev-parse", `origin/${branch}`)).toBe(head);
+    expect(await workspaces.inspect(task)).toEqual(before);
+    await expect(
+      workspaces.fetchBranch(task, "--upload-pack=x"),
+    ).rejects.toThrow("branch_invalid");
+  });
+
   it("notices when the newer base changed what surrounds the change", async () => {
     const { source, workspaces, taskFor, run } = await setup();
     const lines = (...changed: [number, string][]) => {

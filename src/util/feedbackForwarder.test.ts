@@ -365,6 +365,81 @@ it("polls scoped IDs once per five minutes and clears only matching completed re
   }
 });
 
+it("sends other projects' reports saved elsewhere once each, and clears them, only when all projects are on", async () => {
+  // Saved before this window started, or by another one: no event here.
+  const foreign = appendFeedback({ ...entry, workspace: "other" }).id;
+  const unsendable = appendFeedback({
+    ...entry,
+    workspace: "other",
+    feedback: "password: private",
+  }).id;
+  const own = appendFeedback(entry).id;
+  const send = vi.fn<typeof postFeedback>().mockResolvedValue(true);
+  const status = vi.fn(async () =>
+    JSON.stringify({ statuses: [{ id: foreign, state: "merged" }] }),
+  );
+  const options = {
+    root,
+    projectId,
+    destination: { ...destination, allProjects: true as const },
+    warn: vi.fn(),
+    active: () => true,
+    send,
+    status,
+  };
+  worker = startFeedbackForwarder({ ...options, destination });
+  await worker.flush();
+  worker.dispose();
+  expect(send).not.toHaveBeenCalled();
+
+  status.mockResolvedValueOnce(JSON.stringify({ statuses: [] }));
+  worker = startFeedbackForwarder(options);
+  await worker.flush();
+  await worker.poll();
+  await worker.flush();
+  worker.dispose();
+  expect(send.mock.calls.map((call) => call[1].id)).toEqual([foreign]);
+  expect(fs.readdirSync(path.join(root, destination.queueId))).toEqual([]);
+
+  // Its receipt survives a restart, and the finished report is cleared.
+  worker = startFeedbackForwarder(options);
+  await worker.flush();
+  await worker.poll();
+  expect(send).toHaveBeenCalledOnce();
+  expect(status).toHaveBeenLastCalledWith(
+    options.destination,
+    { ids: [foreign, unsendable, own] },
+    expect.any(AbortSignal),
+  );
+  expect(readFeedback().map((report) => report.id)).toEqual([unsendable, own]);
+});
+
+it("drops other projects' queued reports when all projects are turned off before delivery", async () => {
+  appendFeedback({ ...entry, workspace: "other" });
+  const send = vi.fn<typeof postFeedback>().mockResolvedValue(false);
+  const options = {
+    root,
+    projectId,
+    warn: vi.fn(),
+    active: () => true,
+    send,
+    status: async () => JSON.stringify({ statuses: [] }),
+  };
+  worker = startFeedbackForwarder({
+    ...options,
+    destination: { ...destination, allProjects: true },
+  });
+  await worker.flush();
+  worker.dispose();
+  expect(send).toHaveBeenCalledOnce();
+  const directory = path.join(root, destination.queueId);
+  expect(fs.readdirSync(directory)).toHaveLength(1);
+  worker = startFeedbackForwarder({ ...options, destination });
+  await worker.flush();
+  expect(send).toHaveBeenCalledOnce();
+  expect(fs.readdirSync(directory)).toEqual([]);
+});
+
 it.each([403, 404])(
   "ignores a missing status endpoint (%i) and rejects an entire malformed response",
   async (code) => {

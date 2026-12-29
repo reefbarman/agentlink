@@ -210,6 +210,7 @@ function fakeGitHub(overrides: Partial<GitHubApi> = {}) {
     commentOnPull: async (_token, _repository, number, comment) => ({
       url: `https://github.com/octo/hello/pull/${number}#${comment.key}`,
     }),
+    dependencyUpdates: async () => [],
     pullActivity: async () => ({
       state: "open",
       head: "a".repeat(40),
@@ -385,6 +386,54 @@ describe("commenting on a pull request", { timeout: 30_000 }, () => {
       1,
       { key: comment.key, body: "Done.", thread: 11 },
     ]);
+  });
+
+  it("comments on Dependabot's own pull requests only, and gives it no order", async () => {
+    const branch = "dependabot/npm_and_yarn/mermaid-13";
+    const { thread: _thread, ...plain } = comment;
+    const request = { ...plain, branch };
+    expect(parsePullComment(request)).toEqual(request);
+    for (const body of ["@dependabot merge", "@\u200bDependabot rebase"]) {
+      expect(() => parsePullComment({ ...request, body })).toThrow(
+        "body_invalid",
+      );
+    }
+    let author = "someone";
+    const github = fakeGitHub({
+      findOpenPull: async () => ({
+        number: 1,
+        url: "",
+        draft: false,
+        title: "",
+        body: "",
+        author,
+      }),
+    });
+    const { publisher } = await service({
+      fixture: await fixture(),
+      github: github.api,
+      withCredential: true,
+    });
+    await expect(
+      publisher.commentOnPull(CONNECTION, request),
+    ).rejects.toMatchObject({ code: "pull_request_changed" });
+    author = "dependabot[bot]";
+    await expect(
+      publisher.commentOnPull(CONNECTION, request),
+    ).resolves.toMatchObject({ url: expect.stringContaining(comment.key) });
+    // Commenting is all: its branch cannot be pushed to.
+    expect(() =>
+      parsePublish({
+        connectionId: CONNECTION,
+        repository: REPOSITORY,
+        workspace: "/x",
+        branch,
+        commit: "a".repeat(40),
+        baseBranch: "main",
+        title: "x",
+        body: "",
+      }),
+    ).toThrow("branch_not_allowed");
   });
 
   it("posts once when the same comment is asked for twice at the same time", async () => {
@@ -1401,6 +1450,9 @@ describe("publisher HTTP", { timeout: 30_000 }, () => {
         branch: "factory",
         events: [],
       });
+      await expect(
+        client.dependencyUpdates(CONNECTION, REPOSITORY),
+      ).resolves.toEqual([]);
       // Reaches the service: no such pull request is open.
       await expect(
         client.commentOnPull(CONNECTION, {

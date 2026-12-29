@@ -3,6 +3,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
+import type { DependencyUpdate } from "./githubApi.js";
 import {
   ARCHIVE_COMMIT_HEADER,
   MAX_ARCHIVE_BYTES,
@@ -60,7 +61,15 @@ export interface PublisherClient {
     number: number,
     signal?: AbortSignal,
   ): Promise<import("./pullActivity.js").PullActivity>;
-  /** Comment on a task's own open pull request, at most once per key. */
+  /** Dependabot's open pull requests in a repository, oldest first. */
+  dependencyUpdates(
+    connectionId: string,
+    repository: string,
+  ): Promise<readonly DependencyUpdate[]>;
+  /**
+   * Comment on a task's own open pull request, or one of Dependabot's, at
+   * most once per key.
+   */
   commentOnPull(
     connectionId: string,
     request: PullCommentRequest,
@@ -214,6 +223,14 @@ export function createPublisherClient(options: {
         { repository, number },
         signal,
       ),
+    dependencyUpdates: async (id, repository) =>
+      (
+        await call<{ updates: readonly DependencyUpdate[] }>(
+          "POST",
+          `${connection(id)}/dependency-updates`,
+          { repository },
+        )
+      ).updates,
     commentOnPull: (id, request, signal) =>
       call("POST", `${connection(id)}/pull-comment`, request, signal),
     publish: (request) => call("POST", "/v1/publish", request),
