@@ -36,6 +36,16 @@ export function ApiRequestBlock({
 }: ApiRequestBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
+  // The default browser relay omits the ledger; legacy snapshots can retain it.
+  const ledger = contextBreakdown?.contextLedger;
+  const omittedMemory = ledger?.layers.find(
+    (layer) =>
+      layer.layer === "retrieved_context" &&
+      layer.allocatedTokens === 0 &&
+      layer.omittedTokens > 0 &&
+      layer.requestedTokens <= layer.budgetTokens &&
+      layer.requestedTokens > ledger.remainingInputTokens,
+  );
   const totalTokens = inputTokens + outputTokens;
   const thinkingSummary = reasoningEffort
     ? ` · Thinking: ${reasoningEffort}`
@@ -64,7 +74,10 @@ export function ApiRequestBlock({
       <button class="api-request-header" onClick={() => setExpanded(!expanded)}>
         <i class={`codicon codicon-chevron-${expanded ? "down" : "right"}`} />
         <i class="codicon codicon-pulse" />
-        <span class="api-request-summary">{summary}</span>
+        <span class="api-request-summary">
+          {summary}
+          {omittedMemory && " · Retrieved memory omitted"}
+        </span>
       </button>
       {expanded && (
         <div class="api-request-content">
@@ -151,6 +164,18 @@ export function ApiRequestBlock({
               <td class="api-key">Time to first token</td>
               <td class="api-value">{(timeToFirstToken / 1000).toFixed(2)}s</td>
             </tr>
+            {omittedMemory && (
+              <tr>
+                <td class="api-key">Retrieved memory</td>
+                <td class="api-value">
+                  {omittedMemory.omittedTokens.toLocaleString()} estimated
+                  tokens omitted: the memory block did not fit in the remaining
+                  input space. When chat is idle, use <code>/condense</code> to
+                  free space or <code>/context-doctor</code> to inspect the
+                  latest completed request.
+                </td>
+              </tr>
+            )}
             {contextBreakdown && (
               <>
                 <tr>

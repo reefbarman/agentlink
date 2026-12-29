@@ -100,6 +100,14 @@ Each automatic Codex retry warning names its cause, the retry number, the schedu
 - A Codex response gets up to 11 retries: five over WebSocket, then a switch to HTTP (`WebSocket retries exhausted`) and five more. Authentication and content-policy rejections are never retried.
 - The AgentLink Agent output log keeps the provider's original error line (`[codex] stream() error: status=...`) before each warning.
 
+## Retrieved memory omitted
+
+The default browser relay omits the request ledger needed for this notice. VS Code chat and legacy browser snapshots can show it.
+
+Expand a request marked **Retrieved memory omitted** to see the estimated size of the memory block that did not fit in the remaining input space. The whole block was left out of that request. The notice does not cover individual records filtered out before the block was assembled.
+
+When the chat is idle, use `/condense` to summarize conversation history and free space for future requests. To inspect the latest completed request, run `/context-doctor`. It may describe a different request from the one you expanded.
+
 ## Fast or Ultrafast does not seem faster
 
 For new VS Code requests and their browser remote view, the request-info summary shows the speed evidence when Fast or Ultrafast was selected. **Fast (confirmed)** means the provider reported `service_tier: priority`; **Fast requested (unconfirmed)** means AgentLink sent `priority` but the provider did not report the tier used. **Standard (Fast not used)** means the final attempt omitted the premium tier, for example after a rejection or for an unsupported model. Expand request info to see the selected speed, sent wire tier and provider-reported tier separately. Older requests have no speed record. Confirmation identifies the service tier, not a guaranteed latency improvement.
