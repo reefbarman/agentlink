@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.146.1
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)
+
 ## 1.146.0
 
 - Use MCP servers from a project's root `.mcp.json` without copying them. They appear in `/mcp` as **Needs review** and start only after you approve them, and a changed definition asks again. Servers in your existing MCP files keep priority over the same name. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Turn off `agentlink.mcp.readProjectRootConfig` to stop reading the file.

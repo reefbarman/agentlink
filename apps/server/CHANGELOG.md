@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.120.1
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)
+
 ## 0.120.0
 
 - feat(mcp): use servers from a project's .mcp.json after approval

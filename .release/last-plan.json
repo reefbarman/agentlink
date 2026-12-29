@@ -1,206 +1,128 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-  "createdAt": "2026-12-29T07:34:59.883Z",
+  "sourceSha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+  "createdAt": "2026-12-29T12:21:09.210Z",
   "units": {
     "vscode": {
-      "published": "1.145.0",
-      "baselineRef": "v1.145.0",
+      "published": "1.146.0",
+      "baselineRef": "v1.146.0",
       "reserved": "1.146.0",
-      "commits": [
-        "79fe3b80a1d3c1205727a574512249b0b1211657",
-        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
-        "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
-        "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
-        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
-        "b326000ca21c2e899fe6057a8b63ae33cc823d06",
-        "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"
-      ],
-      "changes": [".release/changes/project-mcp-json.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "1.146.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": true,
-      "consumedIntent": false,
-      "tag": "v1.146.0",
-      "pendingBump": "minor",
-      "notes": [
-        {
-          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
-          "subject": "fix(mcp): connect url-only servers and show why a server failed",
-          "breaking": false
-        },
-        {
-          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
-          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
-          "breaking": false
-        },
-        {
-          "sha": "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
-          "subject": "perf: skip unchanged structural snapshots while waiting for a writer (#65)",
-          "breaking": false
-        },
-        {
-          "sha": "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
-          "subject": "perf: reuse the structural graph for full-project reads (#66)",
-          "breaking": false
-        },
-        {
-          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
-          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
-          "breaking": false
-        },
-        {
-          "sha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
-          "subject": "feat: explain omitted retrieved memory on API request cards (#76)",
-          "breaking": false
-        },
-        {
-          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/project-mcp-json.md",
-          "breaking": false,
-          "note": "- Use MCP servers from a project's root `.mcp.json` without copying them. They appear in `/mcp` as **Needs review** and start only after you approve them, and a changed definition asks again. Servers in your existing MCP files keep priority over the same name. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Turn off `agentlink.mcp.readProjectRootConfig` to stop reading the file."
-        }
-      ]
-    },
-    "desktop": {
-      "published": "0.144.0",
-      "baselineRef": "desktop-v0.144.0",
-      "reserved": "0.144.0",
-      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
+      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.145.0",
-      "effectiveBump": "minor",
+      "version": "1.146.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.145.0",
+      "tag": "v1.146.1",
       "notes": [
         {
-          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
+          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "desktop": {
+      "published": "0.145.0",
+      "baselineRef": "desktop-v0.145.0",
+      "reserved": "0.145.0",
+      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.145.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.145.1",
+      "notes": [
+        {
+          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.96.0",
-      "baselineRef": "cli-v0.96.0",
-      "reserved": "0.96.1",
-      "commits": [
-        "79fe3b80a1d3c1205727a574512249b0b1211657",
-        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
-        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
-        "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"
-      ],
-      "changes": [".release/changes/project-mcp-json-cli.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.97.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.97.0",
-      "pendingBump": "patch",
-      "notes": [
-        {
-          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
-          "subject": "fix(mcp): connect url-only servers and show why a server failed",
-          "breaking": false
-        },
-        {
-          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
-          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
-          "breaking": false
-        },
-        {
-          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
-          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
-          "breaking": false
-        },
-        {
-          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/project-mcp-json-cli.md",
-          "breaking": false,
-          "note": "- Use MCP servers from a project's root `.mcp.json`. `agentlink mcp status` lists them, `agentlink mcp review NAME` approves or ignores one, and `agentlink mcp revoke NAME` withdraws that decision. Approved servers start when an agent first uses them, and a changed definition asks again. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Set `readProjectMcpConfig` to `false` in the CLI config to stop reading the file."
-        }
-      ]
-    },
-    "sdk": {
-      "published": "0.76.1",
-      "baselineRef": "sdk-v0.76.1",
-      "reserved": "0.76.1",
-      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
-      "changes": [".release/changes/project-mcp-json-sdk.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.77.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.77.0",
-      "notes": [
-        {
-          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/project-mcp-json-sdk.md",
-          "breaking": false,
-          "note": "- Hosts can offer MCP servers from a project's root `.mcp.json` with approval for each server: `@agentlink/node-host` adds `resolveProjectMcpConfigs`, `decideProjectMcpServer`, `revokeProjectMcpServer` and `ProjectMcpApprovalStore`, and shared MCP tools accept `watchProjectFile`. Hosts that do not adopt it are unchanged."
-        }
-      ]
-    },
-    "assistant": {
-      "published": "0.119.0",
-      "baselineRef": "assistant-v0.119.0",
-      "reserved": "0.119.0",
-      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
+      "published": "0.97.0",
+      "baselineRef": "cli-v0.97.0",
+      "reserved": "0.97.0",
+      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.120.0",
-      "effectiveBump": "minor",
+      "version": "0.97.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.120.0",
+      "tag": "cli-v0.97.1",
       "notes": [
         {
-          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
-          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
+          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.77.0",
+      "baselineRef": "sdk-v0.77.0",
+      "reserved": "0.77.0",
+      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.77.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.77.1",
+      "notes": [
+        {
+          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.120.0",
+      "baselineRef": "assistant-v0.120.0",
+      "reserved": "0.120.0",
+      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.120.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.120.1",
+      "notes": [
+        {
+          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
+          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
           "breaking": false
         }
       ],

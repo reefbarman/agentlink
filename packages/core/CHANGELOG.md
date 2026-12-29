@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.77.1 — 2026-12-29
+
+- build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)
+
 ## 0.77.0 — 2026-12-29
 
 - Hosts can offer MCP servers from a project's root `.mcp.json` with approval for each server: `@agentlink/node-host` adds `resolveProjectMcpConfigs`, `decideProjectMcpServer`, `revokeProjectMcpServer` and `ProjectMcpApprovalStore`, and shared MCP tools accept `watchProjectFile`. Hosts that do not adopt it are unchanged.
