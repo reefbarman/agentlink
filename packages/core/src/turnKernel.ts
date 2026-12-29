@@ -439,7 +439,6 @@ interface HeadlessTurnSuspension {
   readonly sessionRevision: string;
 }
 
-
 async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
   options: HeadlessTurnKernelOptions<TPrincipal>,
   request: IssueTurnInteractionResponseTokenRequest<TPrincipal>,
