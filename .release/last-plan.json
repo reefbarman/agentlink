@@ -1,120 +1,232 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "a027f210f59db0a068cd7260348e4fb3da57ec0c",
-  "createdAt": "2026-12-29T00:22:27.707Z",
+  "sourceSha": "be48c39d7f963d944ee09fb350b63300b9245614",
+  "createdAt": "2026-12-29T06:06:10.847Z",
   "units": {
     "vscode": {
-      "published": "1.143.0",
-      "baselineRef": "v1.143.0",
-      "reserved": "1.143.0",
-      "commits": ["a027f210f59db0a068cd7260348e4fb3da57ec0c"],
-      "changes": [".release/changes/feedback-from-every-project.md"],
+      "published": "1.144.0",
+      "baselineRef": "v1.144.0",
+      "reserved": "1.144.0",
+      "commits": [
+        "4515f90c116d0bf10283e0970a421a1b59940049",
+        "56089428ebaeebafc7773094bf777ca73cd16eb0",
+        "be48c39d7f963d944ee09fb350b63300b9245614"
+      ],
+      "changes": [
+        ".release/changes/generate-audio-single-request.md",
+        ".release/changes/chat-audio-player.md",
+        ".release/changes/generate-audio.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.144.0",
+      "version": "1.145.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.144.0",
+      "tag": "v1.145.0",
       "notes": [
         {
-          "sha": "a027f210f59db0a068cd7260348e4fb3da57ec0c",
-          "subject": "feat: build feature ideas, review Dependabot PRs and forward all feedback",
+          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
+          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "breaking": false
+        },
+        {
+          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
+          "subject": "feat(chat): play local audio files in the transcript",
+          "breaking": false
+        },
+        {
+          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
+          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-from-every-project.md",
+          "file": ".release/changes/generate-audio-single-request.md",
           "breaking": false,
-          "note": "- VS Code development builds can now send feedback from every project to Assistant automatically. Run **AgentLink: Configure Assistant Feedback Forwarding** and choose **Send reports from every project**. Before, reports from other projects stayed in the sidebar until you picked them one by one. The same privacy filter applies, and the project a report came from is not sent."
+          "note": "- `generate_audio` sends each clip request to OpenAI only once, even after a misdirected-request response (HTTP 421), and reports that response clearly. Before, the network library sent a second, empty request by itself and the tool showed only \"fetch failed\"."
+        },
+        {
+          "file": ".release/changes/chat-audio-player.md",
+          "breaking": false,
+          "note": "- Agents can put sound files in the chat for you to play. Markdown such as `![Door slam](sfx/door.wav)` in a reply now shows an audio player with a download button, in the VS Code chat and its browser view. It works with WAV, MP3, Ogg, Opus and FLAC files up to 40 MiB in the workspace or the temporary folder, including clips made with `generate_audio`."
+        },
+        {
+          "file": ".release/changes/generate-audio.md",
+          "breaking": false,
+          "note": "- Agents can generate sound effects, ambience and instrumental music with the new `generate_audio` tool, in Code and Architect modes. It uses your ChatGPT/Codex sign-in (OpenAI API keys are not supported), asks before generating, and saves a WAV of up to 180 seconds plus OpenAI's matching `.dat` file to your workspace. OpenAI may keep the clip and its description in your private Sound history. Each clip is submitted once. If you stop the agent or the wait runs out, it can fetch the clip later by task ID instead of generating another. If OpenAI refuses your existing login, run **AgentLink: Re-sign In / Replace ChatGPT/Codex Account** once."
         }
       ]
     },
     "desktop": {
-      "published": "0.141.0",
-      "baselineRef": "desktop-v0.141.0",
-      "reserved": "0.141.0",
-      "commits": ["a027f210f59db0a068cd7260348e4fb3da57ec0c"],
-      "changes": [],
+      "published": "0.142.0",
+      "baselineRef": "desktop-v0.142.0",
+      "reserved": "0.142.0",
+      "commits": [
+        "4515f90c116d0bf10283e0970a421a1b59940049",
+        "56089428ebaeebafc7773094bf777ca73cd16eb0",
+        "be48c39d7f963d944ee09fb350b63300b9245614"
+      ],
+      "changes": [".release/changes/chatgpt-connector-permissions.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.142.0",
+      "version": "0.143.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.142.0",
+      "tag": "desktop-v0.143.0",
       "notes": [
         {
-          "sha": "a027f210f59db0a068cd7260348e4fb3da57ec0c",
-          "subject": "feat: build feature ideas, review Dependabot PRs and forward all feedback",
+          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
+          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "breaking": false
+        },
+        {
+          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
+          "subject": "feat(chat): play local audio files in the transcript",
+          "breaking": false
+        },
+        {
+          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
+          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "breaking": false,
+          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+        }
+      ]
     },
     "cli": {
       "published": "0.95.0",
       "baselineRef": "cli-v0.95.0",
       "reserved": "0.95.0",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.75.0",
-      "baselineRef": "sdk-v0.75.0",
-      "reserved": "0.75.0",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.116.0",
-      "baselineRef": "assistant-v0.116.0",
-      "reserved": "0.116.0",
-      "commits": ["a027f210f59db0a068cd7260348e4fb3da57ec0c"],
-      "changes": [".release/changes/factory-ideas-and-dependency-updates.md"],
+      "commits": [
+        "4515f90c116d0bf10283e0970a421a1b59940049",
+        "be48c39d7f963d944ee09fb350b63300b9245614"
+      ],
+      "changes": [".release/changes/chatgpt-connector-permissions.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.117.0",
+      "version": "0.96.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.117.0",
+      "tag": "cli-v0.96.0",
       "notes": [
         {
-          "sha": "a027f210f59db0a068cd7260348e4fb3da57ec0c",
-          "subject": "feat: build feature ideas, review Dependabot PRs and forward all feedback",
+          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
+          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "breaking": false
+        },
+        {
+          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
+          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-ideas-and-dependency-updates.md",
+          "file": ".release/changes/chatgpt-connector-permissions.md",
           "breaking": false,
-          "note": "- Two new settings for the AgentLink repository in **GitHub**, both off by default. **Build feature ideas automatically** turns ideas from the improvement backlog into draft pull requests, up to three a day; before, every idea waited for your approval. **Review Dependabot pull requests** tries each update, major versions included, and comments with what changed, what to watch out for and whether it would merge it. If an update breaks something it can fix, it opens a separate draft pull request with the update and the fix. Assistant still never approves or merges. Update the publisher together with the server."
+          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.75.0",
+      "baselineRef": "sdk-v0.75.0",
+      "reserved": "0.75.0",
+      "commits": [
+        "4515f90c116d0bf10283e0970a421a1b59940049",
+        "be48c39d7f963d944ee09fb350b63300b9245614"
+      ],
+      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.76.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.76.0",
+      "notes": [
+        {
+          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
+          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "breaking": false
+        },
+        {
+          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
+          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "breaking": false,
+          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.117.0",
+      "baselineRef": "assistant-v0.117.0",
+      "reserved": "0.117.0",
+      "commits": [
+        "4515f90c116d0bf10283e0970a421a1b59940049",
+        "56089428ebaeebafc7773094bf777ca73cd16eb0",
+        "be48c39d7f963d944ee09fb350b63300b9245614"
+      ],
+      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.118.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.118.0",
+      "notes": [
+        {
+          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
+          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "breaking": false
+        },
+        {
+          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
+          "subject": "feat(chat): play local audio files in the transcript",
+          "breaking": false
+        },
+        {
+          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
+          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "breaking": false,
+          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
         }
       ]
     }
