@@ -106,7 +106,9 @@ export async function readApprovedProposal(
       ok: false,
       reason: "restore_file_unknown",
       error:
-        "restore_file must be an approved_proposal_file returned by an earlier edit in this VS Code window.",
+        sessionId !== undefined
+          ? "restore_file must be an approved_proposal_file returned by an earlier edit in this agent's own session. If another session made the edit, ask that session to restore it."
+          : "restore_file must be an approved_proposal_file returned by an earlier edit in this VS Code window.",
     };
   }
   if (record.targetPath !== canonicalizePath(targetPath)) {

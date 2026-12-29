@@ -3430,6 +3430,7 @@ describe("spawn_background_agent tool", () => {
       });
       expect(await reads.mock.results[1].value).toMatchObject({
         reason: "restore_file_unknown",
+        error: expect.stringContaining("this agent's own session"),
       });
       await expect(
         runtime.executeTool({
