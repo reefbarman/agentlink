@@ -532,7 +532,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
    * Stop always wins. A turn that reaches a host's per-turn step limit is a
    * checkpoint, not a failure: the same chat is told to carry on, up to
    * `MAX_TURN_CONTINUATIONS` times, after which the task fails and can be
-   * resumed.
+   * resumed. The commands' temporary files go before each message, but stay
+   * while a chat carries on: it may still need them.
    */
   const runTurn = async (
     entry: LiveTask,
@@ -540,6 +541,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     text: string,
     role: "implement" | "review",
   ): Promise<Outcome> => {
+    await workspaces.clearTemporaryFiles(entry.task);
+    assertNotStopping(entry);
     let progress = new TurnProgress();
     let outcome = await runOneTurn(entry, sessionId, text, role, progress);
     let limitContinuations = 0;

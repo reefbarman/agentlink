@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.76.0 — 2026-12-29
+
+- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced.
+
 ## 0.75.0 — 2026-12-28
 
 - feat: sync Assistant feedback status to the VS Code sidebar (#64)

@@ -61,7 +61,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   find_native_tools: {
     label: "Discover deferred native tools",
     description:
-      "Discover native AgentLink tools deferred from the provider request. Use this only for tools named in the deferred catalog appended to this description. Direct tools must be called by name, not searched here. When exact requested names are direct or excluded from the current request, the result says so and gives actionable guidance. Searches only the immutable, request-authorized catalog and cannot broaden mode, profile, skill, background, web, or surface restrictions.",
+      "Discover native AgentLink tools deferred from the provider request. Use this only for tools named in the deferred catalog appended to this description. Direct tools must be called by name, not searched here. When exact requested names are direct or excluded from the current request, the result says so with guidance. Searches only the immutable, request-authorized catalog and cannot broaden mode, profile, skill, background, web, or surface restrictions.",
   },
   call_native_tool: {
     label: "Invoke deferred native tool",
@@ -151,10 +151,15 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
     description:
       "Generate or edit images with GPT-Image-2.6 (or 2.5) Flare or Sunburst, or the older gpt-image-2, and show them inline. Flare remains the fast default; use Sunburst when editing precision or final polish matters. Supports structured dimensions, quality through max, transparent backgrounds, PNG/JPEG/WebP output, compression, explicit edit targets, and PNG masks. On ChatGPT/Codex OAuth the backend chooses the image model, size and quality itself and ignores masks (the result's served_image_tool shows what ran); those options only apply with an OpenAI API key, which the agentlink.imageGeneration.credential setting can select for images while chat stays on OAuth. input_fidelity is not supported by the GPT-Image 2.5/2.6 models and fails before generation. complexity (low/medium/high) is GPT-Image-2.6 only. Generate for Session covers later calls, including edits and masks; xhigh/max quality and output sizes above 2560x1440 ask until Generate for Session is chosen on one of those calls. VS Code can save output files and use workspace images; Browser Ask Agent is display-only and uses session image IDs.",
   },
+  generate_audio: {
+    label: "Generate audio",
+    description:
+      "Generate a sound effect, ambience or instrumental music clip and save it to the workspace as a WAV, with the matching .dat file OpenAI returns beside it. Not for speech or voices. Needs a ChatGPT/Codex sign-in (API keys are not supported), uses the ChatGPT plan's allowance, and asks the user first unless they chose Generate for Session. Each clip is submitted once: if the result is pending, unknown, download_failed or do_not_resubmit, never call again with a description. Fetch the clip with task_id instead, or ask the user when there is none. If a call was interrupted, look for a .pending.json file beside output_path; it holds the task_id. Then show a player with Markdown ![description](path) in your reply.",
+  },
   present_images: {
     label: "Present images",
     description:
-      "Look at images yourself and show them in the chat in one step. Sources: session image IDs (image_N or recent images), public image URLs, inspect_page_images candidate_ids, or local image files. You do not need this tool just to show an image: Markdown ![description](source) in your reply shows web URLs, image_N IDs and file paths natively. Use present_images when you also need to see the image, for example to check it matches the request before describing it; then do not repeat it in Markdown. Web retrieval is public-only (PNG, JPEG or WebP up to 4 MiB) and follows agentlink.webAccess.imageRetrieval. Writes no files; use save_session_image for that. Never substitute a generated image for an existing one.",
+      "Look at images yourself and show them in the chat in one step. Sources: session image IDs (image_N or recent images), public image URLs, inspect_page_images candidate_ids, or local image files. You do not need this tool just to show an image: Markdown ![description](source) in your reply shows web URLs, image_N IDs and file paths natively, and plays local WAV, MP3, Ogg and FLAC files. Use present_images when you also need to see the image, for example to check it matches the request before describing it; then do not repeat it in Markdown. Web retrieval is public-only (PNG, JPEG or WebP up to 4 MiB) and follows agentlink.webAccess.imageRetrieval. Writes no files; use save_session_image for that. Never substitute a generated image for an existing one.",
   },
   inspect_page_images: {
     label: "Inspect page images",

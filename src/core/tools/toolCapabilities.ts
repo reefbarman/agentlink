@@ -348,6 +348,14 @@ const toolCapabilities = [
     false,
   ),
   metadata(
+    "generate_audio",
+    "media",
+    ["media.generate", "workspace.write"],
+    "write",
+    "always",
+    false,
+  ),
+  metadata(
     "present_images",
     "media",
     [

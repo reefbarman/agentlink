@@ -4,6 +4,7 @@ export * from "./sessionRecallTools.js";
 export * from "./workspaceSessionRecallTools.js";
 export * from "./codexOAuthManager.js";
 export * from "./codexOAuthRuntime.js";
+export * from "./codexSoundClient.js";
 export * from "./responsesWebSocket.js";
 export * from "./commandTools.js";
 export * from "./fileMemoryRepository.js";

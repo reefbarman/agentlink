@@ -361,6 +361,7 @@ function createFakeWorkspaces() {
       );
     }),
     exists: vi.fn(async (task: TaskRun) => existing.has(task.id)),
+    clearTemporaryFiles: vi.fn(async (_task: TaskRun) => undefined),
     // Up to date, unless a test says the base moved.
     rebase: vi.fn<TaskWorkspaces["rebase"]>(async () => undefined),
     fetchBase: vi.fn<TaskWorkspaces["fetchBase"]>(
@@ -920,6 +921,8 @@ describe("task runner", () => {
     expect(test.reviewTurns[1]!.sessionId).not.toBe(
       test.reviewTurns[0]!.sessionId,
     );
+    // Before each of the two work and two review turns.
+    expect(test.workspaces.clearTemporaryFiles).toHaveBeenCalledTimes(4);
     expect(evidenceFor(task, "c1").review?.verdict).toBe("changes_requested");
     expect(evidenceFor(task, "c2").review?.verdict).toBe("approve");
     expect(task.openFindings).toBe(0);
@@ -1228,6 +1231,8 @@ describe("task runner", () => {
       sessionId: test.turns[0]!.sessionId,
       text: AUTO_CONTINUE_PROMPT,
     });
+    // It may still need the temporary files it made.
+    expect(test.workspaces.clearTemporaryFiles).toHaveBeenCalledOnce();
     // A turn that changed nothing is not continued again, as in VS Code.
     test.completeTool("read_file", { path: "README.md" });
     test.endTurn("completed");

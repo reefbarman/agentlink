@@ -549,6 +549,16 @@ describe("loadMcpConfigs", () => {
     ).rejects.toThrow("mcp_config_read_failed");
   });
 
+  it("shows a server with only a url as HTTP in the manager", async () => {
+    await writeJson(join(cwd, ".agentlink", "mcp.json"), {
+      mcpServers: { remote: { url: "https://example.test/mcp" } },
+    });
+
+    expect(await buildMcpConfigEntries("main", cwd)).toMatchObject([
+      { name: "remote", config: { type: "http" } },
+    ]);
+  });
+
   it("offers writable override scopes for inherited-only entries", async () => {
     await writeJson(join(home, ".agents", "mcp.json"), {
       mcpServers: {

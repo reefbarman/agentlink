@@ -179,6 +179,31 @@ describe("createLocalMarkdownImageReader", () => {
     await expect(read("/etc/hosts.png")).rejects.toThrow();
   });
 
+  it("reads audio only for transcript display", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "md-audio-"));
+    dirs.push(root);
+    fs.writeFileSync(path.join(root, "door.wav"), "RIFF\0\0\0\0WAVEfmt ");
+    fs.writeFileSync(path.join(root, "tone.mp3"), "ID3\u0004");
+    fs.writeFileSync(path.join(root, "fake.wav"), "not audio");
+    const read = createLocalMarkdownImageReader(() => [root], {
+      allowAudio: true,
+    });
+    await expect(read("door.wav")).resolves.toMatchObject({
+      mimeType: "audio/wav",
+      name: "door.wav",
+    });
+    await expect(read("tone.mp3")).resolves.toMatchObject({
+      mimeType: "audio/mpeg",
+    });
+    await expect(read("fake.wav")).rejects.toThrow("not a supported audio");
+    await expect(read("missing.wav")).rejects.toThrow("Audio file not found");
+    await expect(read("/etc/hosts.wav")).rejects.toThrow();
+    // present_images sends bytes to the model, so it must not accept audio.
+    await expect(
+      createLocalMarkdownImageReader(() => [root])("door.wav"),
+    ).rejects.toThrow("Only PNG");
+  });
+
   it.skipIf(process.platform === "win32")(
     "reads images from the shared /tmp folder",
     async () => {

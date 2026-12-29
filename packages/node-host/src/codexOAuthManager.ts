@@ -19,7 +19,9 @@ const OAUTH_CONFIG = {
   tokenEndpoint: "https://auth.openai.com/oauth/token",
   clientId: "app_EMoamEEZ73f0CkXaXp7hrann",
   redirectUri: "http://localhost:1455/auth/callback",
-  scopes: "openid profile email offline_access",
+  // The api.connectors scopes match Codex and allow hosted ChatGPT tools.
+  scopes:
+    "openid profile email offline_access api.connectors.read api.connectors.invoke",
   callbackPort: 1455,
 } as const;
 

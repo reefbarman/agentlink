@@ -7,7 +7,15 @@ import { ImageSourceCaption, safeExternalHref } from "./ImageSourceCaption";
 import { createContext, type ComponentChildren } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import { classifyMarkdownImageSource } from "../../../shared/markdownImageSource";
+import {
+  classifyMarkdownImageSource,
+  isLocalAudioPath,
+} from "../../../shared/markdownImageSource";
+import { MarkdownAudio } from "./MarkdownAudio";
+import {
+  createMarkdownAudioStore,
+  type MarkdownAudioStore,
+} from "./markdownAudioStore";
 
 export type ResolveMarkdownImage = (
   request: MarkdownImageResolveRequest,
@@ -21,6 +29,7 @@ export interface MarkdownImageHost {
   /** Settled result for src, so remounted images render without flicker. */
   peek: (src: string) => MarkdownImageResolution | undefined;
   onOpenInEditor?: OpenImageInEditor;
+  audio: MarkdownAudioStore;
 }
 
 const MarkdownImageContext = createContext<MarkdownImageHost | null>(null);
@@ -85,11 +94,15 @@ export function MarkdownImageProvider({
         return request;
       },
       onOpenInEditor,
+      audio: createMarkdownAudioStore((src) =>
+        latest.current.resolve({ src, sessionId: latest.current.sessionId }),
+      ),
     };
     // A new scope (session or surface) starts a fresh cache; the latest
     // resolver is read through a ref so a re-created callback keeps it.
   }, [scopeKey]);
   host.onOpenInEditor = onOpenInEditor;
+  useEffect(() => () => host.audio.dispose(), [host]);
   return (
     <MarkdownImageContext.Provider value={host}>
       {children}
@@ -135,22 +148,39 @@ function dataUrlMimeType(src: string): string {
   return /^data:([^;,]+)/i.exec(src)?.[1]?.toLowerCase() ?? "image/png";
 }
 
+interface MarkdownImageProps {
+  src: string;
+  alt: string;
+  title?: string;
+  host: MarkdownImageHost | null;
+}
+
+/** Markdown `![alt](source)`: an audio player for local sound files, else an image. */
+export function MarkdownImage(props: MarkdownImageProps) {
+  const source = classifyMarkdownImageSource(props.src);
+  if (source?.kind === "file" && isLocalAudioPath(source.path)) {
+    return (
+      <MarkdownAudio
+        src={props.src}
+        label={
+          props.alt.trim() ||
+          props.title?.trim() ||
+          source.path.split(/[\\/]/).pop() ||
+          "Audio"
+        }
+        store={props.host?.audio}
+      />
+    );
+  }
+  return <ResolvedMarkdownImage {...props} />;
+}
+
 /**
  * One Markdown image: resolved through the host, then shown with the shared
  * viewer (lightbox, open in editor, copy, print, download) and, for web
  * images, a source caption.
  */
-export function MarkdownImage({
-  src,
-  alt,
-  title,
-  host,
-}: {
-  src: string;
-  alt: string;
-  title?: string;
-  host: MarkdownImageHost | null;
-}) {
+function ResolvedMarkdownImage({ src, alt, title, host }: MarkdownImageProps) {
   const source = useMemo(() => classifyMarkdownImageSource(src), [src]);
   const inline: MarkdownImageResolution | undefined =
     source?.kind === "data"

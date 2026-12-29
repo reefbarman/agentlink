@@ -1307,6 +1307,13 @@ export type BrowserGatewaySurfaceChangeKind =
   | "plugins"
   | "theme";
 
+interface McpActionResult {
+  ok: boolean;
+  infos?: ReturnType<McpClientHub["getServerInfos"]>;
+  configSnapshot?: McpConfigSnapshot;
+  errors?: McpConfigMutationResult["errors"];
+}
+
 export class ChatViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = "agentLink.chatView";
 
@@ -6181,16 +6188,26 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     );
   }
 
+  /** Run an MCP Manager action, reporting a thrown failure to the caller. */
   public async submitBrowserMcpAction(
     serverName: string,
     action: "connect" | "disable" | "reconnect" | "reauthenticate",
     projectId?: string,
-  ): Promise<{
-    ok: boolean;
-    infos?: ReturnType<McpClientHub["getServerInfos"]>;
-    configSnapshot?: McpConfigSnapshot;
-    errors?: McpConfigMutationResult["errors"];
-  }> {
+  ): Promise<McpActionResult> {
+    try {
+      return await this.runMcpAction(serverName, action, projectId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`[mcp:${serverName}] ${action} failed: ${message}`);
+      return { ok: false, errors: [{ code: "invalid_request", message }] };
+    }
+  }
+
+  private async runMcpAction(
+    serverName: string,
+    action: "connect" | "disable" | "reconnect" | "reauthenticate",
+    projectId?: string,
+  ): Promise<McpActionResult> {
     if (!serverName || !action) return { ok: false };
     const projectScope = this.resolveMcpProjectScope(projectId);
     if (!projectScope?.rootPath) return { ok: false };
@@ -6634,7 +6651,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           runtime: getVscodeWebImageRuntime(),
           policy: readVscodeWebImagePolicy(),
         },
-        readLocalImage: createLocalMarkdownImageReader(() => roots),
+        readLocalImage: createLocalMarkdownImageReader(() => roots, {
+          allowAudio: true,
+        }),
       });
     } catch (err) {
       this.log(`[markdown-image] Failed to resolve image: ${err}`);
@@ -15858,7 +15877,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'unsafe-eval'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:;">
+    content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' 'unsafe-eval'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:; media-src blob:;">
   <link rel="stylesheet" href="${codiconsUri}">
   <link rel="stylesheet" href="${styleUri}">
   <title>AgentLink Chat</title>

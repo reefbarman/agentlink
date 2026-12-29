@@ -12,6 +12,7 @@ import {
   isSafeBranchName,
   referenceFolder,
   TASK_REFERENCES_FOLDER,
+  taskTemporaryFolder,
   type TaskRun,
   type ValidationCommandResult,
 } from "./taskStore.js";
@@ -60,6 +61,13 @@ const MAX_VALIDATION_OUTPUT_TAIL = 4_000;
  */
 const MEMORY_EVENTS_FILE = "/sys/fs/cgroup/memory.events";
 const MEMORY_EVENTS_TIMEOUT_MS = 10_000;
+const TEMPORARY_FILES_TIMEOUT_MS = 5 * 60_000;
+/**
+ * Empties the folder `$0`. Tests leave read-only folders behind, which only
+ * delete once writable; links are removed, never followed.
+ */
+const DELETE_TEMPORARY_FILES =
+  '[ -L "$0" ] || chmod -R u+rwX "$0" 2>/dev/null; rm -rf "$0"';
 /** Commit messages read for a pull request's description. */
 const MAX_MESSAGES_BYTES = 64 * 1024;
 /** Diff given to the reviewer; longer ones are cut, with a note. */
@@ -214,6 +222,8 @@ export interface TaskWorkspaces {
   changes(task: TaskRun): Promise<readonly ChangedFile[]>;
   /** `baseCommit..HEAD`, for the reviewer. */
   diff(task: TaskRun): Promise<TaskDiff>;
+  /** Give the task's commands an empty folder for temporary files. */
+  clearTemporaryFiles(task: TaskRun): Promise<void>;
   /** Delete the task's folder. */
   remove(task: TaskRun): Promise<void>;
 }
@@ -289,6 +299,44 @@ export function createTaskWorkspaces(options: {
       // Only explains a failure; the check itself reports a broken worker.
       return undefined;
     }
+  };
+
+  /**
+   * Run where commands run, which sees no more than they do: what they left
+   * in the folder cannot lead the deletion anywhere else.
+   */
+  const deleteTemporaryFiles = async (
+    task: Pick<TaskRun, "id" | "workspace">,
+    then = "",
+  ) => {
+    const { exitCode, output } = await options.run({
+      executable: options.shell,
+      args: [
+        "-c",
+        `${DELETE_TEMPORARY_FILES}${then}`,
+        taskTemporaryFolder(task.workspace),
+      ],
+      cwd: taskFolder(task),
+      purpose: "task-workspace",
+      timeoutMs: TEMPORARY_FILES_TIMEOUT_MS,
+    });
+    if (exitCode !== 0) {
+      throw new TaskWorkspaceError(
+        "temporary_files_failed",
+        output.trim().slice(-MAX_DETAIL_LENGTH) || undefined,
+      );
+    }
+  };
+
+  /** Delete a task's folder, including its read-only parts. */
+  const removeFolder = async (task: Pick<TaskRun, "id" | "workspace">) => {
+    const folder = taskFolder(task);
+    const temporary = await fs
+      .lstat(taskTemporaryFolder(task.workspace))
+      .catch(() => undefined);
+    // Without it, removing the whole folder below still gets most of it.
+    if (temporary) await deleteTemporaryFiles(task).catch(() => undefined);
+    await removeTaskFolder(folder);
   };
 
   const isAncestor = async (cwd: string, commit: string, of: string) => {
@@ -389,7 +437,7 @@ export function createTaskWorkspaces(options: {
     async prepare(task, prepareOptions = {}) {
       const { coAuthor, snapshot } = prepareOptions;
       const folder = taskFolder(task);
-      await removeTaskFolder(folder);
+      await removeFolder(task);
       await fs.mkdir(tasksRoot, { recursive: true, mode: 0o755 });
       await fs.mkdir(folder, { mode: 0o755 });
       const workspace = task.workspace;
@@ -733,8 +781,12 @@ export function createTaskWorkspaces(options: {
       taskFolder(task);
       return isAncestor(task.workspace, commit, `refs/heads/${task.branch}`);
     },
+    async clearTemporaryFiles(task) {
+      // A file still being written may survive; the folder must exist.
+      await deleteTemporaryFiles(task, '; mkdir -p "$0"');
+    },
     async remove(task) {
-      await removeTaskFolder(taskFolder(task));
+      await removeFolder(task);
     },
     async validate(task, commands) {
       taskFolder(task);

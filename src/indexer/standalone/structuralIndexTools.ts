@@ -212,6 +212,9 @@ async function run(
   return { modelContent, ...(result.isError ? { isError: true } : {}) };
 }
 
+// Only a readable canonical root gets this predicate. Both handlers are read-only.
+const unrestricted = () => true;
+
 /** A provider over one read, showing only visible files. */
 export function createScopedProvider(
   workspaceRoot: string,
@@ -225,7 +228,10 @@ export function createScopedProvider(
       inWorkspace: projectRelativePath(workspaceRoot, inputPath) !== undefined,
     };
   };
-  const graph = projectVisibleGraph(read.graph, isVisible);
+  const graph =
+    isVisible === unrestricted
+      ? read.graph
+      : projectVisibleGraph(read.graph, isVisible);
   return {
     resolveWorkspaceRoot: (inputPath) =>
       !inputPath || resolvePath(inputPath).inWorkspace
@@ -316,7 +322,7 @@ export async function createVisibility(
     if ((scope.access ?? "read_write") === "write") continue;
     const relPath = projectRelativePath(workspaceRoot, scope.path);
     if (relPath === undefined) continue;
-    if (relPath === "" && scope.kind === "directory") return () => true;
+    if (relPath === "" && scope.kind === "directory") return unrestricted;
     rules.push({ relPath, kind: scope.kind });
   }
   return (relPath) =>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.118.0
+
+- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced.
+
 ## 0.117.0
 
 - Two new settings for the AgentLink repository in **GitHub**, both off by default. **Build feature ideas automatically** turns ideas from the improvement backlog into draft pull requests, up to three a day; before, every idea waited for your approval. **Review Dependabot pull requests** tries each update, major versions included, and comments with what changed, what to watch out for and whether it would merge it. If an update breaks something it can fix, it opens a separate draft pull request with the update and the fix. Assistant still never approves or merges. Update the publisher together with the server.

@@ -10,6 +10,9 @@ function ensureInitialized(): void {
     theme: "base",
     securityLevel: "loose",
     fontFamily: "var(--vscode-font-family)",
+    // Without a fixed width, Gantt charts are laid out wider than the chat and
+    // shrink to fit, which makes their text too small to read.
+    gantt: { useWidth: 640 },
     themeVariables: {
       primaryColor: "#2a5e58",
       primaryTextColor: "#e0e0e0",
@@ -21,6 +24,7 @@ function ensureInitialized(): void {
       tertiaryTextColor: "#e0e0e0",
       tertiaryBorderColor: "#2d7a72",
       lineColor: "#4EC9B0",
+      edgeLabelBackground: "#1e3a36",
       textColor: "#e0e0e0",
       mainBkg: "#2a5e58",
       nodeBorder: "#4EC9B0",
@@ -63,6 +67,8 @@ function ensureInitialized(): void {
       relationColor: "#4EC9B0",
       attributeBackgroundColorEven: "#1e3a36",
       attributeBackgroundColorOdd: "#2a5e58",
+      rowOdd: "#1e3a36",
+      rowEven: "#2a5e58",
     },
   });
 }

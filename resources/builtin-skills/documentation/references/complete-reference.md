@@ -1159,13 +1159,32 @@ Providers return masked edits at their own size (for example 1254x1254 for any s
 
 **Response includes:** requested versus observed image settings, helper `model`, `image_model`, billing, requested/generated counts, safe reference metadata, provider image-call IDs, revised prompts, response ID and documented usage when returned, event types, and inline final image blocks. `images[].path` appears only after a VS Code save. MIME type is derived from returned bytes when possible. Partial streaming frames are kept separate from final outputs and are never saved or reported as completed assets.
 
+### generate_audio
+
+Generate a sound effect, ambience or instrumental music clip with the ChatGPT/Codex sign-in and save it to the workspace. VS Code only. OpenAI API keys are not supported.
+
+| Parameter          | Type      | Description                                                                                                       |
+| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| `description`      | string?   | What to hear, up to 4000 characters. Required unless `task_id` is given.                                          |
+| `duration_seconds` | number?   | Clip length from 0.1 to 180 in 0.1-second steps. Required unless `task_id` is given.                              |
+| `output_path`      | string    | Workspace `.wav` file path or output directory. Existing files are never replaced; a numbered name is used.       |
+| `genres`           | string[]? | Up to five genres.                                                                                                |
+| `instruments`      | string[]? | Up to five instruments.                                                                                           |
+| `keywords`         | string[]? | Up to five style cues.                                                                                            |
+| `seed`             | integer?  | Reuse for similar takes. Random when omitted.                                                                     |
+| `task_id`          | string?   | Fetch a clip that was already submitted. Combine only with `output_path` and `timeout_seconds`.                   |
+| `timeout_seconds`  | number?   | How long to wait. Default: 300. Maximum: 900. When it runs out, the result has a `task_id` for fetching the clip. |
+
+**Response includes:** `status`, `path`, `state_path` (the `.dat` file), `duration_seconds`, `size_bytes`, `task_id`, `chatgpt_account` and `show_in_chat` (the Markdown that gives the user a player). `pending`, `unknown`, `unconfirmed`, `download_failed` and `save_failed` results set `do_not_resubmit: true` and, when a task ID is known, explain how to fetch the clip. `outcome_unknown` means the request may have reached OpenAI but no task ID came back; check the Sound history in ChatGPT before generating again. `not_generated` means nothing was submitted or OpenAI refused the request.
+
 ### Images in agent replies
 
 Agents show images with Markdown: `![description](source)`. Screenshots and other image tool results otherwise stay inside their collapsed tool calls, so this is how an agent puts an image in front of the user. `source` can be:
 
 - a web image URL, for example an `image_url` from `inspect_page_images` or a URL from search results;
 - a chat image ID such as `image_3` (attachments, screenshots, generated images, MCP image results; see [Session image IDs](#session-image-ids));
-- a local PNG, JPEG, GIF or WebP file, relative to the workspace or absolute, inside the workspace or the temporary folder (VS Code only).
+- a local PNG, JPEG, GIF or WebP file, relative to the workspace or absolute, inside the workspace or the temporary folder (VS Code only);
+- a local WAV, MP3, Ogg, Opus or FLAC file up to 40 MiB in the same places (VS Code only), which shows an audio player instead. The file is read when the user presses play. Web audio URLs are not played.
 
 Every chat surface renders the image with the standard viewer: click to enlarge, open in the editor, copy, print and download. Web images get a source caption linking to the page (or the image URL).
 

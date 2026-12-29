@@ -23,6 +23,7 @@ import { createHash, randomUUID } from "crypto";
 
 import {
   askAgentMcpConfigSources,
+  defaultMcpTransportType,
   globalMcpConfigSources,
   loadMcpConfigsFromSources,
   projectMcpConfigSources,
@@ -207,6 +208,7 @@ async function buildConfigEntries(
       headerKeys: string[];
     }
   >();
+  const explicitTypes = new Set<string>();
 
   for (let index = 0; index < definitions.length; index += 1) {
     const definition = definitions[index];
@@ -241,8 +243,10 @@ async function buildConfigEntries(
         disabled: existing?.config.disabled ?? false,
       };
 
-      if (raw.type !== undefined)
+      if (raw.type !== undefined) {
         next.type = raw.type as McpServerConfig["type"];
+        explicitTypes.add(name);
+      }
       if (raw.command !== undefined) next.command = raw.command;
       if (raw.args !== undefined) next.args = raw.args;
       if (typeof raw.cwd === "string") next.cwd = raw.cwd;
@@ -315,6 +319,10 @@ async function buildConfigEntries(
         ],
       });
     }
+  }
+
+  for (const [name, { config }] of merged) {
+    if (!explicitTypes.has(name)) config.type = defaultMcpTransportType(config);
   }
 
   return Array.from(merged.entries()).map(([name, entry]) => ({

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.145.0
+
+- `generate_audio` sends each clip request to OpenAI only once, even after a misdirected-request response (HTTP 421), and reports that response clearly. Before, the network library sent a second, empty request by itself and the tool showed only "fetch failed".
+- Agents can put sound files in the chat for you to play. Markdown such as `![Door slam](sfx/door.wav)` in a reply now shows an audio player with a download button, in the VS Code chat and its browser view. It works with WAV, MP3, Ogg, Opus and FLAC files up to 40 MiB in the workspace or the temporary folder, including clips made with `generate_audio`.
+- Agents can generate sound effects, ambience and instrumental music with the new `generate_audio` tool, in Code and Architect modes. It uses your ChatGPT/Codex sign-in (OpenAI API keys are not supported), asks before generating, and saves a WAV of up to 180 seconds plus OpenAI's matching `.dat` file to your workspace. OpenAI may keep the clip and its description in your private Sound history. Each clip is submitted once. If you stop the agent or the wait runs out, it can fetch the clip later by task ID instead of generating another. If OpenAI refuses your existing login, run **AgentLink: Re-sign In / Replace ChatGPT/Codex Account** once.
+
 ## 1.144.0
 
 - VS Code development builds can now send feedback from every project to Assistant automatically. Run **AgentLink: Configure Assistant Feedback Forwarding** and choose **Send reports from every project**. Before, reports from other projects stayed in the sidebar until you picked them one by one. The same privacy filter applies, and the project a report came from is not sent.

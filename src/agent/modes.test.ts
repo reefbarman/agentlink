@@ -30,9 +30,12 @@ describe("built-in modes", () => {
     }
   });
 
-  it("offers save_session_image wherever image generation is available", () => {
+  it("offers save_session_image and generate_audio wherever image generation is available", () => {
     for (const mode of BUILT_IN_MODES) {
       const tools = getToolsForMode(mode);
+      expect(tools.has("generate_audio"), mode.slug).toBe(
+        tools.has("generate_image"),
+      );
       expect(tools.has("save_session_image"), mode.slug).toBe(
         tools.has("generate_image"),
       );

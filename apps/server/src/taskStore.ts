@@ -82,6 +82,15 @@ export const MAX_TASK_REFERENCES = 3;
 /** The task folder's subfolder holding reference clones. */
 export const TASK_REFERENCES_FOLDER = "refs";
 
+/**
+ * Where a task's commands keep temporary files (`TMPDIR`): beside the clone,
+ * so on the same disk and never part of the change. A clone's folder name
+ * cannot start with a dot, so the two never clash.
+ */
+export function taskTemporaryFolder(workspace: string): string {
+  return path.join(path.dirname(workspace), ".tmp");
+}
+
 /** The latest evidence of each kind for exactly this commit. */
 export function evidenceFor(
   task: Pick<TaskRun, "evidence">,

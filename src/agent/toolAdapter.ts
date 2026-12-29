@@ -133,6 +133,7 @@ import { handleCloseTerminals } from "../tools/closeTerminals.js";
 import { handleDeleteFeedback } from "../tools/deleteFeedback.js";
 import { handleExecuteCommand } from "../tools/executeCommand.js";
 import { handleFindAndReplace } from "../tools/findAndReplace.js";
+import { handleGenerateAudio } from "../tools/generateAudio.js";
 import { handleGenerateImage } from "../tools/generateImage.js";
 import { presentImages } from "../tools/presentImages.js";
 import { createLocalMarkdownImageReader } from "../tools/markdownImageResolver.js";
@@ -393,6 +394,7 @@ const TOOL_SCHEMAS: Record<string, Record<string, z.ZodTypeAny>> = {
   get_diagnostics: schemas.getDiagnosticsSchema,
   write_file: schemas.writeFileSchema,
   generate_image: schemas.generateImageSchema,
+  generate_audio: schemas.generateAudioSchema,
   present_images: schemas.presentImagesSchema,
   inspect_page_images: schemas.inspectPageImagesSchema,
   save_session_image: schemas.saveSessionImageSchema,
@@ -2992,6 +2994,7 @@ const PATH_MUTATING_TOOLS = new Set([
   "apply_diff",
   "find_and_replace",
   "generate_image",
+  "generate_audio",
   "save_session_image",
   "execute_command",
   "rename_symbol",
@@ -3004,7 +3007,7 @@ function getMutationInputPaths(
   input: Record<string, unknown>,
 ): string[] {
   const keys =
-    toolName === "generate_image"
+    toolName === "generate_image" || toolName === "generate_audio"
       ? new Set(["output_path"])
       : toolName === "execute_command"
         ? new Set(["cwd"])
@@ -4494,6 +4497,19 @@ async function dispatchToolCallWithTrackedApprovals(
               : "auto",
         },
       );
+    case "generate_audio": {
+      const { toolCallId, onToolProgress } = ctx;
+      return handleGenerateAudio(params, {
+        approvalManager,
+        sessionId,
+        onApprovalRequest,
+        signal: toolAbortSignal,
+        onProgress:
+          toolCallId && onToolProgress
+            ? (progress) => onToolProgress({ toolCallId, ...progress })
+            : undefined,
+      });
+    }
     case "present_images": {
       const webImageContext = {
         sessionId,

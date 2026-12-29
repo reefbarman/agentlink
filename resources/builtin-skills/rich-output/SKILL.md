@@ -14,6 +14,7 @@ AgentLink responses are rendered in a rich Markdown view that supports:
 - GitHub-flavored Markdown for headings, lists, tables, code fences, and task lists.
 - Mermaid for architecture, data flow, schemas, relationships, and workflows.
 - Vega/Vega-Lite for quantitative comparisons, trends over time, distributions, and other data visualizations.
+- Images and, in the VS Code chat, a player for local WAV, MP3, Ogg, Opus or FLAC files: `![description](path)`.
 
 ## When to use visuals
 

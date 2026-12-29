@@ -593,6 +593,27 @@ describe.skipIf(process.platform !== "darwin")("Desktop release host", () => {
     ).rejects.toMatchObject({ code: "ENOENT" });
   });
 
+  it("keeps the previous app when the pending version fails startup verification", async () => {
+    const f = await fixture();
+    await f.installer.install();
+    const pending = await f.pending();
+    await rename(f.destination, pending.backup);
+    await rename(pending.staged, f.destination);
+    await bundle(f.destination, "1.1.0", "com.example.other");
+    const restarted = new DesktopReleaseInstaller({
+      ...f.options,
+      identity: { ...f.options.identity, version: "1.1.0" },
+    });
+    await restarted.reconcile();
+    expect(restarted.snapshot().phase).toBe("failed");
+    expect(
+      await readFile(path.join(pending.backup, "Contents/Info.plist"), "utf8"),
+    ).toContain("1.0.0");
+    expect(await f.pending()).toEqual(pending);
+    expect((await restarted.install()).phase).toBe("failed");
+    expect(f.options.download).toHaveBeenCalledOnce();
+  });
+
   it("clears a leftover applied update after a newer version is installed", async () => {
     const f = await fixture();
     await f.installer.install();

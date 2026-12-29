@@ -15,6 +15,7 @@ const PROGRESS_TOOL_NAMES = new Set([
   "call_mcp_tool",
   "execute_command",
   "find_and_replace",
+  "generate_audio",
   "generate_image",
   "propose_memory",
   "rename_symbol",
