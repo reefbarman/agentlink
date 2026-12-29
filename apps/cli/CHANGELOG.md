@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.97.2
+
+- build(deps): bump marked (#77)
+
 ## 0.97.1
 
 - build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)

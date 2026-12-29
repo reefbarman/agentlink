@@ -1,6 +1,6 @@
 {
   "name": "@agentlink/cli",
-  "version": "0.97.1",
+  "version": "0.97.2",
   "private": true,
   "description": "Standalone local AgentLink coding CLI",
   "license": "MIT",

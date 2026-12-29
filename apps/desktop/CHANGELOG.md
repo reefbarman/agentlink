@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.146.0
+
+- feat(assistant): let automatic improvement work do much more in a day
+- build(deps): bump marked (#77)
+
 ## 0.145.1
 
 - build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)

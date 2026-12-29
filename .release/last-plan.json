@@ -1,132 +1,151 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-  "createdAt": "2026-12-29T12:21:09.210Z",
+  "sourceSha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
+  "createdAt": "2026-12-29T13:04:19.694Z",
   "units": {
     "vscode": {
-      "published": "1.146.0",
-      "baselineRef": "v1.146.0",
-      "reserved": "1.146.0",
-      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "published": "1.146.1",
+      "baselineRef": "v1.146.1",
+      "reserved": "1.146.1",
+      "commits": [
+        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.146.1",
-      "effectiveBump": "patch",
+      "version": "1.147.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.146.1",
+      "tag": "v1.147.0",
       "notes": [
         {
-          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+          "subject": "feat(assistant): let automatic improvement work do much more in a day",
+          "breaking": false
+        },
+        {
+          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
+          "subject": "build(deps): bump marked (#77)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "desktop": {
-      "published": "0.145.0",
-      "baselineRef": "desktop-v0.145.0",
-      "reserved": "0.145.0",
-      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "published": "0.145.1",
+      "baselineRef": "desktop-v0.145.1",
+      "reserved": "0.145.1",
+      "commits": [
+        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.145.1",
-      "effectiveBump": "patch",
+      "version": "0.146.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.145.1",
+      "tag": "desktop-v0.146.0",
       "notes": [
         {
-          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+          "subject": "feat(assistant): let automatic improvement work do much more in a day",
+          "breaking": false
+        },
+        {
+          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
+          "subject": "build(deps): bump marked (#77)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.97.0",
-      "baselineRef": "cli-v0.97.0",
-      "reserved": "0.97.0",
-      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "published": "0.97.1",
+      "baselineRef": "cli-v0.97.1",
+      "reserved": "0.97.1",
+      "commits": ["518b6afcd1c7ce38c1d5b35ddb57d311cb657293"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.97.1",
+      "version": "0.97.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.97.1",
+      "tag": "cli-v0.97.2",
       "notes": [
         {
-          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
+          "subject": "build(deps): bump marked (#77)",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.77.0",
-      "baselineRef": "sdk-v0.77.0",
-      "reserved": "0.77.0",
-      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
+      "published": "0.77.1",
+      "baselineRef": "sdk-v0.77.1",
+      "reserved": "0.77.1",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.77.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.77.1",
-      "notes": [
-        {
-          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.120.0",
-      "baselineRef": "assistant-v0.120.0",
-      "reserved": "0.120.0",
-      "commits": ["7f67a2b39f860fbac9a474ad4621d9e87111fd88"],
-      "changes": [],
+      "published": "0.120.1",
+      "baselineRef": "assistant-v0.120.1",
+      "reserved": "0.120.1",
+      "commits": [
+        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
+      ],
+      "changes": [".release/changes/factory-higher-limits.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.120.1",
-      "effectiveBump": "patch",
+      "version": "0.121.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.120.1",
+      "tag": "assistant-v0.121.0",
       "notes": [
         {
-          "sha": "7f67a2b39f860fbac9a474ad4621d9e87111fd88",
-          "subject": "build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)",
+          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
+          "subject": "feat(assistant): let automatic improvement work do much more in a day",
+          "breaking": false
+        },
+        {
+          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
+          "subject": "build(deps): bump marked (#77)",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/factory-higher-limits.md",
+          "breaking": false,
+          "note": "- Automatic improvement work can do much more in a day. In any 24 hours it now starts up to 50 feedback tasks and 50 code review findings (5 each before), 20 feature ideas (3 before) and 20 Dependabot reviews (5 before). The size of a code review change is no longer limited, so a large refactor can open its draft pull request without asking; before, anything over 10 files or 500 lines waited for you. A finding can list up to 30 files (10 before), and the Assistant keeps up to 500 tasks (200 before). Tasks still run one at a time, and merging is still yours."
+        }
+      ]
     }
   }
 }
