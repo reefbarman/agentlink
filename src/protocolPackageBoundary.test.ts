@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 const ROOT = path.resolve(__dirname, "..");
 const PROTOCOL_SOURCE = path.join(ROOT, "packages", "protocol", "src");
 const requireFromBoundaryTest = createRequire(__filename);
-const typescriptAst = import("typescript/unstable/ast");
+const typescriptAst = import("typescript/ast");
 const LEGACY_SHIMS = [
   {
     path: "src/core/sessionProtocol.ts",
