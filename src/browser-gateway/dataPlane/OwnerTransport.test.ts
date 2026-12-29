@@ -947,7 +947,7 @@ describe("HttpBrowserGatewayOwnerTransport", () => {
       }
       if (pathname.endsWith("/acknowledgements")) {
         bodies.push(String(init?.body));
-        if (bodies.length === 2) throw new Error("connection lost");
+        if (bodies.length === 2) throw new TypeError("connection lost");
         return Response.json({ ok: true });
       }
       throw new Error(`unexpected ${pathname}`);
