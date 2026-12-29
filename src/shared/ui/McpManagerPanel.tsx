@@ -274,8 +274,9 @@ function Feedback({ state }: { state: SubmissionState }) {
   );
 }
 
-function formatArguments(args?: readonly string[]): string {
-  if (!args?.length) return "";
+function formatArguments(rawArgs?: readonly unknown[]): string {
+  if (!rawArgs?.length) return "";
+  const args = rawArgs.map(String);
   if (
     args[0].startsWith("[") ||
     args.some((arg) => !arg || arg.trim() !== arg || /[\r\n]/.test(arg))

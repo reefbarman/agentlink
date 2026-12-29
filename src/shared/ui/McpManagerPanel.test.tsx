@@ -564,9 +564,12 @@ describe("McpManagerPanel", () => {
     { args: [" padded "] },
     { args: ['["literal"]'] },
     { args: [] },
-  ])("preserves $args on timeout edits", async ({ args }) => {
+    { args: ["--port", "3000"], raw: ["--port", 3000] },
+    { args: ["3000", " padded "], raw: [3000, " padded "] },
+  ])("saves $args on timeout edits", async ({ args, raw }) => {
     const config = snapshot();
-    config.entries[0].config.args = args;
+    // Hand-written mcp.json entries can reach the snapshot without validation.
+    config.entries[0].config.args = (raw ?? args) as string[];
     const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
       successfulResult(batch),
     );
