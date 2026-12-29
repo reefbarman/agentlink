@@ -13,6 +13,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -49,14 +50,14 @@ import { sanitizeTerminalText } from "./terminalText.js";
 import { formatElapsed, tuiTheme } from "./theme.js";
 import { Wordmark } from "./Wordmark.js";
 import {
+  indexTurnActivity,
   initialTuiShellState,
-  maxTranscriptOffset,
+  layoutTranscript,
   reduceTuiShellState,
   selectedPickerItem,
   TUI_COMMANDS,
   type TuiPickerItem,
   type TuiShellState,
-  visibleTranscriptWindow,
 } from "./tuiShellState.js";
 
 export interface InkChatSubmitResult {
@@ -336,26 +337,34 @@ export function InkChatApp({
   // Body text sits at columns - 5 (rail, padding, indent); estimate two
   // columns narrower so word wrapping never outgrows the row budget.
   const transcriptWidth = Math.max(20, columns - 7);
-  const transcriptItems = visibleTranscriptWindow(
-    projection,
-    shell,
-    transcriptRows,
-    transcriptWidth,
+  const { transcript: messages, thinking, tools } = projection;
+  const { expandedToolTurnIds, transcriptOffset } = shell;
+  const turnActivity = useMemo(
+    () => indexTurnActivity(thinking, tools),
+    [thinking, tools],
   );
-  const transcriptMaxOffset = maxTranscriptOffset(
-    projection,
-    transcriptRows,
-    transcriptWidth,
-    shell.expandedToolTurnIds,
+  const { visible: transcriptItems, maxOffset: transcriptMaxOffset } = useMemo(
+    () =>
+      layoutTranscript(
+        messages,
+        turnActivity,
+        { expandedToolTurnIds, transcriptOffset },
+        transcriptRows,
+        transcriptWidth,
+      ),
+    [
+      messages,
+      turnActivity,
+      expandedToolTurnIds,
+      transcriptOffset,
+      transcriptRows,
+      transcriptWidth,
+    ],
   );
   const selectedToolTurnId = [...transcriptItems]
     .reverse()
     .map((item) => item.message.turnId)
-    .find(
-      (turnId) =>
-        turnId !== undefined &&
-        projection.tools.some((tool) => tool.turnId === turnId),
-    );
+    .find((turnId) => turnId !== undefined && turnActivity.tools.has(turnId));
   const selectedActivity = activityItems[shell.activitySelectedIndex];
   const selected = selectedPickerItem(shell);
 
@@ -778,8 +787,8 @@ export function InkChatApp({
                 />
                 {item.message.role === "user" && item.message.turnId ? (
                   <TurnActivityBlocks
-                    turnId={item.message.turnId}
-                    projection={projection}
+                    thinking={turnActivity.thinking.get(item.message.turnId)}
+                    tools={turnActivity.tools.get(item.message.turnId)}
                     spinner={
                       SPINNER_FRAMES[spinnerFrame % SPINNER_FRAMES.length]!
                     }
@@ -1085,22 +1094,16 @@ function finalStatusMeta(status: FinalMessageMarker["status"]): {
 }
 
 function TurnActivityBlocks({
-  turnId,
-  projection,
+  thinking = [],
+  tools = [],
   spinner,
   expanded,
 }: {
-  readonly turnId: string;
-  readonly projection: StandaloneSessionProjection;
+  readonly thinking?: readonly StandaloneThinkingActivity[];
+  readonly tools?: readonly StandaloneToolActivity[];
   readonly spinner: string;
   readonly expanded: boolean;
 }): React.JSX.Element {
-  const thinking = projection.thinking
-    .filter((item) => item.turnId === turnId)
-    .sort((left, right) => left.sequence - right.sequence);
-  const tools = projection.tools
-    .filter((item) => item.turnId === turnId)
-    .sort((left, right) => left.sequence - right.sequence);
   if (thinking.length === 0 && tools.length === 0) return <></>;
   return (
     <Box flexDirection="column" flexShrink={0} marginBottom={1} paddingLeft={2}>

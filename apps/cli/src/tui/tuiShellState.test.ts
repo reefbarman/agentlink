@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  indexTurnActivity,
   initialTuiShellState,
+  layoutTranscript,
   maxTranscriptOffset,
   reduceTuiShellState,
   selectedPickerItem,
@@ -126,6 +128,79 @@ describe("TUI shell state", () => {
     expect(
       visibleTranscript(projection, state, viewportRows, width).at(-1)?.id,
     ).toBe("fixture-message-1000");
+  });
+
+  it("remeasures replaced messages and width changes but reuses unchanged text", () => {
+    let reads = 0;
+    const user = {
+      id: "question",
+      role: "user" as const,
+      streaming: false,
+      get text() {
+        reads++;
+        return "12345678";
+      },
+    };
+    const reply = {
+      id: "reply",
+      role: "assistant" as const,
+      streaming: true,
+      text: "a",
+    };
+    const layout = (message: typeof reply, width: number) =>
+      layoutTranscript(
+        [user, message],
+        indexTurnActivity([], []),
+        initialTuiShellState(),
+        4,
+        width,
+      );
+    expect(layout(reply, 8).maxOffset).toBe(3);
+    const delta = { ...reply, text: "123456789" };
+    expect(layout(delta, 8).maxOffset).toBe(4);
+    expect(layout({ ...delta, streaming: false }, 8).maxOffset).toBe(3);
+    expect(reads).toBe(1);
+    expect(layout(delta, 4).maxOffset).toBe(6);
+    expect(reads).toBe(2);
+  });
+
+  it("orders activity by sequence and updates clipping on expansion and tool updates", () => {
+    const user = {
+      id: "user",
+      role: "user" as const,
+      turnId: "a",
+      streaming: false,
+      text: "hello",
+    };
+    const tool = {
+      turnId: "a",
+      toolCallId: "second",
+      sequence: 2,
+      toolName: "read_file",
+      effect: "read" as const,
+      status: "completed" as const,
+    };
+    const tools = [
+      tool,
+      { ...tool, turnId: "b", toolCallId: "other" },
+      { ...tool, sequence: 1, toolCallId: "first" },
+    ];
+    const activity = indexTurnActivity([], tools);
+    expect(activity.tools.get("a")).toEqual([tools[2], tool]);
+    const shell = initialTuiShellState();
+    expect(layoutTranscript([user], activity, shell, 4).maxOffset).toBe(1);
+    const expanded = { ...shell, expandedToolTurnIds: ["a"] };
+    const layout = layoutTranscript([user], activity, expanded, 4);
+    expect(layout.maxOffset).toBe(3);
+    expect(layout.visible[0]?.contentOffsetRows).toBe(3);
+    const updated = indexTurnActivity(
+      [],
+      [
+        ...tools,
+        { ...tool, toolCallId: "third", sequence: 3, displayContent: "ok" },
+      ],
+    );
+    expect(layoutTranscript([user], updated, expanded, 4).maxOffset).toBe(5);
   });
 
   it("scrolls within an oversized message one row at a time", () => {
