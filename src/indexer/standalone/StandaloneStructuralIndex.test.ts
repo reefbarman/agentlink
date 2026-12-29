@@ -1,7 +1,13 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { writeAtomicJsonFile } from "../atomicJsonFile.js";
+import {
+  acquireCodeIndexWriterLease,
+  releaseCodeIndexWriterLease,
+} from "../codeIndexWriterLease.js";
 
 import { StandaloneStructuralIndex } from "./StandaloneStructuralIndex.js";
 import {
@@ -166,6 +172,58 @@ describe("StandaloneStructuralIndex", () => {
     expect(two.state).toBe("fresh");
     expect(Object.keys(one.graph.files)).toHaveLength(40);
     expect(Object.keys(two.graph.files)).toHaveLength(40);
+  });
+
+  it.each(["fresh", "stale"])("held writer lease: %s", async (state) => {
+    const { project, indexRoot } = fixture({ "a.ts": "export const a = 1;" });
+    const first = await index(project, indexRoot).read();
+    const file = path.join(first.storePath, "snapshot.json");
+    const original = fs.readFileSync(file, "utf8");
+    const replacement = {
+      ...JSON.parse(original),
+      generation: "x".repeat(first.generation.length),
+    };
+    touch(path.join(project, "a.ts"), "export const a = 2;");
+    const lease = await acquireCodeIndexWriterLease({
+      storeRoot: path.join(first.storePath, "writer"),
+      workspaceScopeId: first.indexName,
+      ownerId: "other-writer",
+      protocolVersion: "structural-v1",
+    });
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      let tick = 0;
+      const reader = new StandaloneStructuralIndex({
+        projectRoot: project,
+        indexRoot,
+        listFiles: walk,
+        waitForWriterMs: state === "fresh" ? 1200 : 600,
+        now: () => {
+          // Advance only at deadline checks, independent of wall-clock time.
+          tick++;
+          if (state === "fresh" && tick === 5) {
+            writeAtomicJsonFile(file, replacement);
+          }
+          return tick * 200;
+        },
+      });
+      const result = await reader.read();
+      expect(result.state).toBe(state);
+      if (state === "stale") {
+        expect(result.generation).toBe(first.generation);
+        expect(result.graph.files).toEqual(first.graph.files);
+      } else {
+        expect(result.generation).toBe(replacement.generation);
+      }
+      const updated = fs.readFileSync(file, "utf8");
+      const snapshots = parse.mock.calls.filter(
+        ([text]) => text === original || text === updated,
+      );
+      expect(snapshots).toHaveLength(state === "fresh" ? 2 : 1);
+    } finally {
+      parse.mockRestore();
+      await releaseCodeIndexWriterLease(lease);
+    }
   });
 
   it("rebuilds an incompatible snapshot instead of trusting it", async () => {
