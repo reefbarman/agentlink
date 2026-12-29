@@ -3,6 +3,7 @@ import * as os from "os";
 import * as path from "path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hashContent } from "../../indexer/workerLib.js";
 import {
   createVscodeEditReviewProvider,
   createVscodeEditorRevealProvider,
@@ -2060,6 +2061,46 @@ describe("createVscodeMultiFileEditReviewProvider", () => {
       // path; the direct disk path is covered with a real file below.
       fakeDiskFiles.clear();
       autoSaveRecoveryTiming.documentReloadTimeoutMs = 0;
+    });
+
+    it("rejects a regex replacement when only its word boundary changed", async () => {
+      const tempDir = fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), "agentlink-find-replace-")),
+      );
+      try {
+        const filePath = path.join(tempDir, "example.ts");
+        const file = {
+          ...replacementFile(filePath, "example.ts", [["0:0", 2]]),
+          regexBaselineHash: hashContent("a old"),
+        };
+        fs.writeFileSync(filePath, "axold");
+        const doc = { ...textDocument(filePath, "axold"), encoding: "utf8" };
+        openTextDocument.mockResolvedValue(doc);
+        enableMasterBypass();
+        const provider = createVscodeMultiFileEditReviewProvider(
+          { isAgentWriteApproved: vi.fn(() => false) } as never,
+          {} as never,
+        );
+        const result = await provider.reviewAndApply({
+          find: "\\bold\\b",
+          replace: "new",
+          isRegex: true,
+          sessionId: "session-1",
+          totalMatches: 1,
+          saveWithoutFormatting: true,
+          files: [file],
+        });
+
+        expect(fs.readFileSync(filePath, "utf-8")).toBe("axold");
+        expect(payload(result)).toMatchObject({
+          status: "stale_proposal",
+          no_changes_applied: true,
+        });
+        expect(applyEdit).not.toHaveBeenCalled();
+        expect(doc.save).not.toHaveBeenCalled();
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     });
 
     it("writes clean, up-to-date replacement targets straight to disk without the editor", async () => {
