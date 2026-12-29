@@ -222,7 +222,12 @@ import {
   startAuditCheckpointer,
   type AuditCheckpointer,
 } from "./auditCheckpoint.js";
-import { isActiveTask, openTaskStore, type TaskRun } from "./taskStore.js";
+import {
+  isActiveTask,
+  openTaskStore,
+  taskTemporaryFolder,
+  type TaskRun,
+} from "./taskStore.js";
 import { combineApprovalHostTools, createTaskTools } from "./taskTools.js";
 import { openRepositorySnapshots } from "./repositorySnapshots.js";
 import { createTaskChatTracking } from "./taskChatTracking.js";
@@ -445,13 +450,17 @@ export const COMMAND_WORKER_ENVIRONMENT: Readonly<Record<string, string>> = {
 /**
  * The environment for one command: the fixed base, plus the egress gateway
  * as both spellings of each proxy variable (curl reads only lowercase
- * `http_proxy`; npm, pip and git read either).
+ * `http_proxy`; npm, pip and git read either), and a coding task's own
+ * folder for temporary files. `/tmp` is a small disk in memory, which a full
+ * test run fills.
  */
 export function commandWorkerEnvironment(
   egressProxy: string | undefined,
+  temporaryFolder?: string,
 ): Record<string, string> {
   return {
     ...COMMAND_WORKER_ENVIRONMENT,
+    ...(temporaryFolder ? { TMPDIR: temporaryFolder } : {}),
     ...(egressProxy
       ? {
           HTTPS_PROXY: egressProxy,
@@ -565,6 +574,8 @@ export function commandHostOptions(
    * read-only check clears run, others are refused.
    */
   reviewer?: (request: { readonly sessionId: string }) => boolean,
+  /** Where commands put temporary files, instead of the worker's `/tmp`. */
+  temporaryFolder?: string,
 ): Pick<CreateWorkspaceHostOptions, "executionBackend" | "commands"> {
   if (!client || !config.commandWorker) return {};
   return {
@@ -586,6 +597,7 @@ export function commandHostOptions(
           proxy && network
             ? egressProxyUrl(proxy, network.key, network.policy())
             : proxy,
+          temporaryFolder,
         );
       },
       // A call's env adds variables; it never replaces the proxy settings
@@ -1444,6 +1456,9 @@ export async function startAssistantService(
           key: policyKey,
         },
         (request) => approvalModes.isReviewer(project.id, request.sessionId),
+        kind === "task" && project.commandRoot
+          ? taskTemporaryFolder(project.commandRoot)
+          : undefined,
       );
       const webTools = projectWebTools(config, {
         policy: () => projectNetworkPolicy(catalog.get(project.id)),
@@ -2403,6 +2418,7 @@ export async function startAssistantService(
                           projectNetworkPolicy(catalog.get(task.projectId)),
                         )
                       : undefined,
+                    taskTemporaryFolder(task.workspace),
                   ),
                 },
                 path.dirname(task.workspace),

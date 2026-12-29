@@ -247,7 +247,7 @@ describe("command worker", () => {
   });
 
   it("gives commands the egress gateway as their proxy, and nothing else from the server", () => {
-    const options = (egressProxy?: string) =>
+    const options = (egressProxy?: string, temporaryFolder?: string) =>
       commandHostOptions(
         {
           commandWorker: {
@@ -259,6 +259,10 @@ describe("command worker", () => {
           },
         },
         { host: "command-worker", port: 7300, readToken: async () => TOKEN },
+        undefined,
+        undefined,
+        undefined,
+        temporaryFolder,
       ).commands!;
     const proxy = "http://egress-gateway:3128";
     expect(options(proxy).resolveEnvironment!()).toEqual({
@@ -269,6 +273,11 @@ describe("command worker", () => {
       http_proxy: proxy,
     });
     expect(options().resolveEnvironment!()).toEqual(COMMAND_WORKER_ENVIRONMENT);
+    // A coding task's commands keep temporary files off the worker's `/tmp`.
+    expect(options(undefined, "/tasks/t1/.tmp").resolveEnvironment!()).toEqual({
+      ...COMMAND_WORKER_ENVIRONMENT,
+      TMPDIR: "/tasks/t1/.tmp",
+    });
     // Nothing can answer a prompt: tools take their non-interactive path.
     expect(COMMAND_WORKER_ENVIRONMENT).toMatchObject({
       CI: "true",

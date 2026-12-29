@@ -7,7 +7,7 @@ import {
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { createGitCommand, createProcessRunner } from "./gitCommand.js";
 
-import type { TaskRun } from "./taskStore.js";
+import { taskTemporaryFolder, type TaskRun } from "./taskStore.js";
 import { createLocalWorkspaceExecutionBackend } from "@agentlink/workspace-host";
 import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
@@ -172,6 +172,42 @@ describe.skipIf(!git)("task workspaces", { timeout: 30_000 }, () => {
     });
     return { dir, source, projects, tasksRoot, workspaces, taskFor, run };
   };
+
+  it("gives commands an empty temporary folder outside the change, and deletes it with the task", async () => {
+    const { dir, workspaces, taskFor } = await setup();
+    const base = taskFor("aaaaaaaaaaaa");
+    const task = { ...base, ...(await workspaces.prepare(base)) };
+    const temporary = taskTemporaryFolder(task.workspace);
+    expect(path.dirname(temporary)).toBe(path.dirname(task.workspace));
+
+    const leaveFiles = async () => {
+      await fs.mkdir(path.join(temporary, "locked"));
+      await fs.writeFile(path.join(temporary, "locked", "file"), "x");
+      await fs.chmod(path.join(temporary, "locked"), 0o555);
+    };
+    await workspaces.clearTemporaryFiles(task);
+    await leaveFiles();
+    expect(await workspaces.inspect(task)).toMatchObject({ clean: true });
+    expect(await workspaces.changedSince(task, task.baseCommit)).toEqual([]);
+    await workspaces.clearTemporaryFiles(task);
+    expect(await fs.readdir(temporary)).toEqual([]);
+
+    // Replaced by a link: the link goes, not what it points at.
+    const outside = path.join(dir, "outside");
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, "keep"), "x");
+    await fs.rmdir(temporary);
+    await fs.symlink(outside, temporary);
+    await workspaces.clearTemporaryFiles(task);
+    expect((await fs.lstat(temporary)).isDirectory()).toBe(true);
+    expect(await fs.readdir(outside)).toEqual(["keep"]);
+
+    await leaveFiles();
+    await workspaces.remove(task);
+    await expect(fs.lstat(path.dirname(task.workspace))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
 
   it("clones each task at its base onto its own branch", async () => {
     const { source, tasksRoot, workspaces, taskFor, run } = await setup();
