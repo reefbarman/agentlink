@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.142.0
+
+- feat: build feature ideas, review Dependabot PRs and forward all feedback
+
 ## 0.141.0
 
 - feat: sync Assistant feedback status to the VS Code sidebar (#64)

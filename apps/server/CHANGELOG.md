@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.117.0
+
+- Two new settings for the AgentLink repository in **GitHub**, both off by default. **Build feature ideas automatically** turns ideas from the improvement backlog into draft pull requests, up to three a day; before, every idea waited for your approval. **Review Dependabot pull requests** tries each update, major versions included, and comments with what changed, what to watch out for and whether it would merge it. If an update breaks something it can fix, it opens a separate draft pull request with the update and the fix. Assistant still never approves or merges. Update the publisher together with the server.
+
 ## 0.116.0
 
 - Automatic fixes on pull requests now cover every coding task in a repository where you turned them on, including tasks you started yourself. A failed check or a comment from an account you trust continues the task, and Inbox shows that pull request's activity. Before, comments on a pull request from a task you started did nothing, because only improvement backlog tasks were watched. Failed checks and trusted comments added since you turned the setting on may start a fix after you update. The setting in **GitHub** is now called **Fix task pull requests automatically**.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.144.0
+
+- VS Code development builds can now send feedback from every project to Assistant automatically. Run **AgentLink: Configure Assistant Feedback Forwarding** and choose **Send reports from every project**. Before, reports from other projects stayed in the sidebar until you picked them one by one. The same privacy filter applies, and the project a report came from is not sent.
+
 ## 1.143.0
 
 - VS Code development builds now show Assistant’s decisions and pull requests beside forwarded feedback. Reports clear automatically when the pull request merges or closes, even if the task has moved out of Published or is deleted after Assistant records the outcome. Reports filed after a pull request closed stay for review, even when Assistant learns about the closure later. Declined and already covered reports also stay visible. Assistant refreshes the Inbox when closing a pull request clears unread activity.
