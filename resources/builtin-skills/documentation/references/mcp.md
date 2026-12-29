@@ -73,7 +73,8 @@ Standard `mcpServers` object:
 }
 ```
 
-- HTTP servers use `url` (`serverUrl` is normalized to `url`; `streamable-http` normalizes to `http`).
+- HTTP servers use `url` (on import, `serverUrl` is normalized to `url` and `streamable-http` to `http`). `type` is optional: a server with a `url` and no `command` is treated as `http`, anything else as `stdio`. Set `"type": "sse"` explicitly for SSE servers.
+- An incomplete entry (for example `stdio` without a `command`) shows its error on that server in the MCP manager; the other servers still connect.
 - JSONC, UTF-8 BOM, and a single complete ```json fence are accepted on import; unknown client-specific fields are reported as **Not imported**, not silently written.
 - Prefer `${VAR}` references for secrets in env values and headers — AgentLink expands them at runtime. Values are masked in the UI but stored plaintext in the file. URL userinfo is rejected; don't put credentials in args or query strings.
 - `disabled: true` persists across refresh/reload and removes the server's tools from the runtime.

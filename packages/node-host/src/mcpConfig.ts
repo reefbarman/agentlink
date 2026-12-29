@@ -152,12 +152,20 @@ export function askAgentMcpConfigSources(home = os.homedir()): string[] {
   ];
 }
 
+/** Transport for a server whose merged config never states a `type`. */
+export function defaultMcpTransportType(
+  config: Readonly<Pick<McpServerConfig, "command" | "url">>,
+): "stdio" | "http" {
+  return config.url && !config.command ? "http" : "stdio";
+}
+
 export async function loadMcpConfigsFromSources(
   sources: readonly string[],
   environment: NodeJS.ProcessEnv = process.env,
   project?: { readonly root: string; readonly sources: readonly string[] },
 ): Promise<McpServerConfig[]> {
   const merged = new Map<string, McpServerConfig>();
+  const explicitTypes = new Set<string>();
   const canonical = async (filePath: string) =>
     await fs.realpath(filePath).catch(() => path.resolve(filePath));
   const globalSourceCount = project
@@ -204,8 +212,10 @@ export async function loadMcpConfigsFromSources(
         protocol: existing?.protocol,
         cwd: existing?.cwd,
       };
-      if (raw.type !== undefined)
+      if (raw.type !== undefined) {
         next.type = raw.type as McpServerConfig["type"];
+        explicitTypes.add(name);
+      }
       if (raw.command !== undefined) next.command = raw.command;
       if (raw.args !== undefined) next.args = raw.args;
       if (typeof raw.cwd === "string" && raw.cwd.trim())
@@ -260,6 +270,9 @@ export async function loadMcpConfigsFromSources(
       }
       merged.set(name, next);
     }
+  }
+  for (const [name, config] of merged) {
+    if (!explicitTypes.has(name)) config.type = defaultMcpTransportType(config);
   }
   return Array.from(merged.values());
 }

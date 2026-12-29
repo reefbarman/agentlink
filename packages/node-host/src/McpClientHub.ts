@@ -512,6 +512,18 @@ interface McpRemoteInvocation {
   readonly args: readonly string[];
 }
 
+/** Why a native server config cannot be started, if it is incomplete. */
+function nativeConfigError(cfg: Readonly<McpServerConfig>): string | undefined {
+  const type = cfg.type ?? "stdio";
+  if (type === "stdio")
+    return cfg.command
+      ? undefined
+      : `Server '${cfg.name}' is stdio but missing 'command'`;
+  return cfg.url
+    ? undefined
+    : `Server '${cfg.name}' is ${type} but missing 'url'`;
+}
+
 function parseMcpRemoteInvocation(
   config: Readonly<McpServerConfig>,
 ): McpRemoteInvocation | undefined {
@@ -1970,6 +1982,33 @@ export class McpClientHub {
     // Cancel any pending retry
     if (existing?.retryTimer) clearTimeout(existing.retryTimer);
 
+    // Report an incomplete config on its own server. Throwing here would
+    // reject the whole connect() batch and take valid servers down with it.
+    const configError =
+      cfg.provenance?.kind === "agent-plugin"
+        ? undefined
+        : nativeConfigError(cfg);
+    if (configError) {
+      this.log(`[mcp:${cfg.name}] invalid configuration: ${configError}`);
+      this.servers.set(cfg.name, {
+        name: cfg.name,
+        config: cfg,
+        client: new Client({ name: "agentlink", version: this.clientVersion }),
+        connectionController: controller,
+        tools: [],
+        parallelSafeToolNames: new Set(),
+        outputValidators: new Map(),
+        resources: [],
+        prompts: [],
+        catalogRefresh: this.createCatalogRefreshState(),
+        status: "error",
+        error: configError,
+        retryCount,
+      });
+      this.onStatusChange?.(this.getServerInfos());
+      return;
+    }
+
     // Plugin boundary failures remain inside the established connection error path.
     const environment =
       cfg.provenance?.kind === "agent-plugin"
@@ -3116,14 +3155,14 @@ export class McpClientHub {
     environment: Readonly<Record<string, string>> | undefined,
   ): Promise<boolean> {
     if (cfg.provenance?.kind === "agent-plugin") return true;
+    const configError = nativeConfigError(cfg);
+    if (configError) throw new Error(configError);
     if ((cfg.type ?? "stdio") === "stdio") {
-      if (!cfg.command)
-        throw new Error(`Server '${cfg.name}' is stdio but missing 'command'`);
       return this.host.authorizeNativeConnection({
         context: this.host.getRequestContext?.() ?? this.host.requestContext,
         config: cfg,
         transport: "stdio",
-        command: cfg.command,
+        command: cfg.command!,
         args: cfg.args ?? [],
         cwd: cfg.cwd,
         env: environment ?? {},
@@ -3131,13 +3170,11 @@ export class McpClientHub {
         signal,
       });
     }
-    if (!cfg.url)
-      throw new Error(`Server '${cfg.name}' is ${cfg.type} but missing 'url'`);
     return this.host.authorizeNativeConnection({
       context: this.host.getRequestContext?.() ?? this.host.requestContext,
       config: cfg,
       transport: cfg.type as "sse" | "streamable-http" | "http",
-      url: cfg.url,
+      url: cfg.url!,
       signal,
     });
   }

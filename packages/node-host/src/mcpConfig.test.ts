@@ -178,6 +178,33 @@ describe("shared MCP config", () => {
     expect(config.oauthForceDcr).toBe(true);
   });
 
+  it("treats a server with a url and no type or command as HTTP", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-shared-"));
+    roots.push(root);
+    const global = await source(root, "global", {
+      mcpServers: {
+        remote: { url: "https://example.test/mcp" },
+        local: { command: "node" },
+        both: { command: "node", url: "https://example.test/mcp" },
+        explicit: { type: "stdio", url: "https://example.test/mcp" },
+        sse: { type: "sse", url: "https://example.test/sse" },
+      },
+    });
+    const project = await source(root, "project", {
+      mcpServers: { remote: { timeout: 10 } },
+    });
+    const configs = await loadMcpConfigsFromSources([global, project], {});
+    expect(
+      Object.fromEntries(configs.map((cfg) => [cfg.name, cfg.type])),
+    ).toEqual({
+      remote: "http",
+      local: "stdio",
+      both: "stdio",
+      explicit: "stdio",
+      sse: "sse",
+    });
+  });
+
   it("reads the per-server protocol override", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-shared-"));
     roots.push(root);

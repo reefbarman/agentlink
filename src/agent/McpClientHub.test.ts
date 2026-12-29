@@ -332,6 +332,32 @@ describe("McpClientHub protocol correctness", () => {
     });
   });
 
+  it("reports an incomplete server without blocking the valid ones", async () => {
+    const hub = new McpClientHub(new FakeMemento());
+    const incomplete: McpServerConfig = { name: "incomplete", type: "stdio" };
+    const error = "Server 'incomplete' is stdio but missing 'command'";
+    try {
+      await hub.connect([incomplete, config]);
+      expect(hub.getServerInfos()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: "incomplete",
+            status: "error",
+            error,
+          }),
+          expect.objectContaining({ name: "fixture", status: "connected" }),
+        ]),
+      );
+
+      await hub.reconnectServer("incomplete");
+      expect(
+        hub.getServerInfos().find((info) => info.name === "incomplete"),
+      ).toMatchObject({ status: "error", error });
+    } finally {
+      await hub.disconnectAll();
+    }
+  });
+
   it.each([true, false])(
     "fetches user prompts and completes arguments, session extension=%s",
     async (extension) => {

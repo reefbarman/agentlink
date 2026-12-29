@@ -8118,12 +8118,13 @@ export function BrowserGatewayApp({
       const body = (await response.json()) as {
         ok?: boolean;
         configSnapshot?: McpConfigSnapshot;
+        errors?: Array<{ message: string }>;
       };
       if (body.configSnapshot) setMcpManagerSnapshot(body.configSnapshot);
       setModeStatus(
         body.ok
           ? `MCP ${action} requested for ${serverName}.`
-          : `MCP ${action} failed for ${serverName}: ${response.status}`,
+          : `MCP ${action} failed for ${serverName}: ${body.errors?.[0]?.message ?? response.status}`,
       );
     })().catch((error) => {
       setModeStatus(`MCP ${action} failed for ${serverName}: ${String(error)}`);

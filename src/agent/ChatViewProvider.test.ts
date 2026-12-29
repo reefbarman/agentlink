@@ -3553,6 +3553,50 @@ describe("ChatViewProvider session state sync", () => {
     }
   });
 
+  it("shows the reason when an MCP Manager action throws", async () => {
+    const { ChatViewProvider } = await import("./ChatViewProvider.js");
+    const vscode = await import("vscode");
+    const provider = new ChatViewProvider(
+      { fsPath: "/tmp/ext" } as never,
+      { get: vi.fn(), update: vi.fn() } as never,
+    );
+    const internals = provider as unknown as {
+      resolveMcpProjectScope(): Record<string, unknown>;
+      getCurrentProjectMcpHub(): Record<string, unknown>;
+      resolveProjectMcpRuntimeServerName(): string;
+      postMcpManagerSnapshot(): Promise<void>;
+      handleWebviewMessage(message: Record<string, unknown>): Promise<void>;
+    };
+    internals.resolveMcpProjectScope = () => ({
+      projectId: "project-a",
+      rootPath: "/workspace/a",
+    });
+    internals.getCurrentProjectMcpHub = () => ({
+      reconnectServer: vi.fn(async () => {
+        throw new Error("denied by host policy");
+      }),
+      getServerInfos: () => [],
+    });
+    internals.resolveProjectMcpRuntimeServerName = () => "meshy";
+    internals.postMcpManagerSnapshot = vi.fn(async () => undefined);
+    provider.setSessionManager({
+      getForegroundSession: () => ({ id: "existing-chat" }),
+    } as never);
+    try {
+      await internals.handleWebviewMessage({
+        command: "agentMcpAction",
+        serverName: "meshy",
+        action: "reconnect",
+      });
+      expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+        "Failed to reconnect MCP server: denied by host policy",
+      );
+      expect(internals.postMcpManagerSnapshot).toHaveBeenCalled();
+    } finally {
+      provider.dispose();
+    }
+  });
+
   it("does not start a configured-only server absent from the selected project's runtime config", async () => {
     const { ChatViewProvider } = await import("./ChatViewProvider.js");
     const provider = new ChatViewProvider(
