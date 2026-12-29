@@ -107,11 +107,24 @@ describe("handleFindAndReplace", () => {
 
     expect(toolJson(result)).toMatchObject({
       error: expect.stringContaining("missing.ts"),
+      reason: "file_open_failed",
+      path: "missing.ts",
     });
     expect(result.isError).toBe(true);
   });
 
-  it("counts only readable glob files and reports skipped opens", async () => {
+  function reviewProvider() {
+    return vi.fn<MultiFileEditReviewProvider["reviewAndApply"]>(async () => ({
+      content: [{ type: "text", text: JSON.stringify({ status: "accepted" }) }],
+    }));
+  }
+
+  it.each([
+    { text: "unchanged", status: "no_matches" },
+    { text: "old", status: "accepted" },
+    { text: "old old", status: "too_many_matches" },
+  ])("reports skipped glob opens for $status", async ({ text, status }) => {
+    const reviewAndApply = reviewProvider();
     const readable = path.join(workspaceDir, "readable.ts");
     mockWorkspace.findFiles.mockResolvedValue([
       { fsPath: path.join(workspaceDir, "missing.ts") },
@@ -119,21 +132,26 @@ describe("handleFindAndReplace", () => {
     ]);
     mockWorkspace.openTextDocument
       .mockRejectedValueOnce(new Error("missing"))
-      .mockResolvedValueOnce(createDocument(readable, "unchanged"));
+      .mockResolvedValueOnce(createDocument(readable, text));
     const { handleFindAndReplace } = await import("./findAndReplace.js");
     const result = await handleFindAndReplace(
-      { glob: "**/*.ts", find: "old", replace: "new" },
+      { glob: "**/*.ts", find: "old", replace: "new", max_replacements: 1 },
       { isPathTrusted: vi.fn(() => true) } as never,
       {} as never,
       "session-1",
       {} as never,
+      undefined,
+      { multiFileEditReviewProvider: { reviewAndApply } },
     );
 
     expect(toolJson(result)).toMatchObject({
-      status: "no_matches",
-      files_searched: 1,
+      status,
       unreadable_files_skipped: 1,
     });
+    if (status === "no_matches") {
+      expect(toolJson(result)).toMatchObject({ files_searched: 1 });
+    }
+    expect(reviewAndApply).toHaveBeenCalledTimes(status === "accepted" ? 1 : 0);
   });
 
   it("returns explicit unavailable after match computation when no multi-file provider exists", async () => {
@@ -272,14 +290,6 @@ describe("handleFindAndReplace", () => {
         createDocument(uri.fsPath, "TRI_GPU"),
       );
       return { tracked, ignored };
-    }
-
-    function reviewProvider() {
-      return vi.fn<MultiFileEditReviewProvider["reviewAndApply"]>(async () => ({
-        content: [
-          { type: "text", text: JSON.stringify({ status: "accepted" }) },
-        ],
-      }));
     }
 
     it("skips ignored files by default and reports how many", async () => {
