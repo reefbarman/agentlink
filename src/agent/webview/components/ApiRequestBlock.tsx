@@ -36,11 +36,15 @@ export function ApiRequestBlock({
 }: ApiRequestBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
-  const omittedMemory = contextBreakdown?.contextLedger?.layers.find(
+  // Only VS Code chat carries the request ledger; remote projections omit it.
+  const ledger = contextBreakdown?.contextLedger;
+  const omittedMemory = ledger?.layers.find(
     (layer) =>
       layer.layer === "retrieved_context" &&
       layer.allocatedTokens === 0 &&
-      layer.omittedTokens > 0,
+      layer.omittedTokens > 0 &&
+      layer.requestedTokens <= layer.budgetTokens &&
+      layer.requestedTokens > ledger.remainingInputTokens,
   );
   const totalTokens = inputTokens + outputTokens;
   const thinkingSummary = reasoningEffort
@@ -165,13 +169,10 @@ export function ApiRequestBlock({
                 <td class="api-key">Retrieved memory</td>
                 <td class="api-value">
                   {omittedMemory.omittedTokens.toLocaleString()} estimated
-                  tokens omitted: the memory block exceeded{" "}
-                  {omittedMemory.requestedTokens > omittedMemory.budgetTokens
-                    ? `its ${omittedMemory.budgetTokens.toLocaleString()}-token budget`
-                    : "the remaining input space"}
-                  . Include essential details in your next message. Run{" "}
-                  <code>/context-doctor</code> in an idle workspace chat to
-                  inspect its latest completed request.
+                  tokens omitted: the memory block did not fit in the remaining
+                  input space. When chat is idle, use <code>/condense</code> to
+                  free space or <code>/context-doctor</code> to inspect the
+                  latest completed request.
                 </td>
               </tr>
             )}
