@@ -1013,10 +1013,6 @@ async function executeHeadlessTurn<TPrincipal extends AgentPrincipal>(
       }
     }
     let contextTooLongCondenseAttempted = false;
-    // Ids persisted by older continuations are ignored: an id alone does not
-    // say which call or input was approved, so every pending call is
-    // authorized again on its own input (the resumed call excepted).
-    const authorizedToolCallIds = new Set<string>();
     const resumedDecisions = new Map<string, ToolAuthorizationDecision>();
     const resumedCall = continuation?.state.pendingToolCalls[0];
     if (continuation && resumedCall) {
@@ -1275,7 +1271,6 @@ async function executeHeadlessTurn<TPrincipal extends AgentPrincipal>(
           execution,
           usage,
           stopReason,
-          authorizedToolCallIds,
           resumedDecisions,
           () => sequence,
           () => sessionRevision,
@@ -1412,7 +1407,6 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
   execution: TurnExecutionSnapshot,
   usage: CoreModelUsage | undefined,
   stopReason: CoreModelStopReason | undefined,
-  authorizedToolCallIds: Set<string>,
   resumedDecisions: Map<string, ToolAuthorizationDecision>,
   getSequence: () => number,
   getSessionRevision: () => string,
@@ -1472,8 +1466,7 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
     // A recorded authorization is single-use. Providers may reuse a tool call
     // id across iterations; a later call with the same id must be authorized
     // on its own input, never inherit an earlier call's approval.
-    const previouslyAuthorized = authorizedToolCallIds.delete(call.id);
-    if (resumedDecision !== "allow" && !previouslyAuthorized) {
+    if (resumedDecision !== "allow") {
       if (!options.authorizeToolCall) {
         return authorizationRequired(call, emit, tool);
       }
@@ -1513,7 +1506,6 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
           execution,
           usage,
           stopReason,
-          authorizedToolCallIds,
           authorization,
           displayInput,
           getSequence,
@@ -1609,7 +1601,6 @@ async function suspendToolAuthorization<TPrincipal extends AgentPrincipal>(
   execution: TurnExecutionSnapshot,
   usage: CoreModelUsage | undefined,
   stopReason: CoreModelStopReason | undefined,
-  authorizedToolCallIds: Set<string>,
   authorization: Extract<AuthorizeToolCallResult, { decision: "require_user" }>,
   displayInput: unknown,
   getSequence: () => number,
@@ -1669,7 +1660,7 @@ async function suspendToolAuthorization<TPrincipal extends AgentPrincipal>(
         reservedToolCalls: structuredClone(
           replaceToolCall(context.reservedToolCalls, call),
         ),
-        authorizedToolCallIds: [...authorizedToolCallIds],
+        authorizedToolCallIds: [],
         model,
         execution,
         usage,
