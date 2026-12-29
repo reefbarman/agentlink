@@ -19,7 +19,13 @@ import {
   canonicalDraftToWriteDraft,
   validateMcpServerDraft,
 } from "@agentlink/protocol/mcp-config-validation";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
 
 import type { ComponentChildren } from "preact";
 import { parseMcpConfigImport } from "@agentlink/protocol/mcp-config-import";
@@ -901,31 +907,44 @@ function ImportReview({
     [raw],
   );
 
-  useEffect(() => {
-    if (!review) {
-      setSelected({});
-      setActions({});
-      setRenames({});
-      return;
-    }
+  useLayoutEffect(() => {
     setSelected(
       Object.fromEntries(
-        review.rows.map((row, index) => [index, row.selected]),
+        (review?.rows ?? []).map((row, index) => [index, row.selected]),
       ),
     );
-    setActions(
-      Object.fromEntries(
-        review.rows.map((row, index) => [
-          index,
-          snapshot.entries.some((entry) => entry.name === row.name)
-            ? "skip"
-            : "replace",
-        ]),
-      ),
-    );
+    setActions({});
     setRenames({});
     setSubmission({ kind: "idle" });
+  }, [review]);
+
+  // Polls recreate entries. Invalidate only decisions about a changed target.
+  const conflicts = useMemo(() => {
+    const entries = new Map(
+      snapshot.entries.map((entry) => [entry.name, entry]),
+    );
+    return (review?.rows ?? []).map(({ name }) => {
+      const entry = entries.get(name);
+      return entry ? JSON.stringify(entry) : null;
+    });
   }, [review, snapshot.entries]);
+  const previousConflicts = useRef(conflicts);
+  useLayoutEffect(() => {
+    const previous = previousConflicts.current;
+    previousConflicts.current = conflicts;
+    if (!conflicts.some((entry, index) => entry !== previous[index])) return;
+    const unchanged = ([index]: [string, unknown]) =>
+      conflicts[Number(index)] === previous[Number(index)];
+    setActions((current) =>
+      Object.fromEntries(Object.entries(current).filter(unchanged)),
+    );
+    setRenames((current) =>
+      Object.fromEntries(Object.entries(current).filter(unchanged)),
+    );
+  }, [conflicts]);
+
+  const actionFor = (index: number) =>
+    actions[index] ?? (conflicts[index] ? "skip" : "replace");
 
   const selectedRows = review?.rows.filter(
     (row, index) =>
@@ -1031,10 +1050,8 @@ function ImportReview({
             <span>Review</span>
           </div>
           {review.rows.map((row, index) => {
-            const conflict = snapshot.entries.some(
-              (entry) => entry.name === row.name,
-            );
-            const action = actions[index] ?? (conflict ? "skip" : "replace");
+            const conflict = conflicts[index];
+            const action = actionFor(index);
             const capabilityDiagnostics = importCapabilityDiagnostics(
               snapshot,
               row.draft,
@@ -1184,7 +1201,7 @@ function ImportReview({
                 importCapabilityDiagnostics(snapshot, row.draft).length > 0
               )
                 return [];
-              const conflictAction = actions[index] ?? "replace";
+              const conflictAction = actionFor(index);
               return [
                 {
                   kind: "upsert" as const,

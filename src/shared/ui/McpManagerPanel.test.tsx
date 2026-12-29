@@ -694,6 +694,34 @@ describe("McpManagerPanel", () => {
     });
   });
 
+  it("resets a changed import conflict without reselecting other rows", () => {
+    const { rerender } = render(
+      <McpManagerPanel snapshot={snapshot()} initialView="import" />,
+    );
+    fireEvent.input(screen.getByLabelText("MCP configuration JSON"), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "configured-only": { command: "replacement" },
+            excluded: { command: "excluded-command" },
+          },
+        }),
+      },
+    });
+    const action = screen.getByLabelText(
+      "Conflict action for configured-only",
+    ) as HTMLSelectElement;
+    fireEvent.input(action, { target: { value: "replace" } });
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    const changed = snapshot();
+    changed.entries[0].config.command = "changed";
+    rerender(<McpManagerPanel snapshot={changed} initialView="import" />);
+    expect(action.value).toBe("skip");
+    expect(
+      (screen.getByLabelText("Import excluded") as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
   it("parses import rows locally and submits selected conflict actions as one batch", async () => {
     const importedSnapshot = snapshot({
       entries: [
@@ -715,7 +743,7 @@ describe("McpManagerPanel", () => {
     const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
       successfulResult(batch),
     );
-    render(
+    const { rerender } = render(
       <McpManagerPanel
         snapshot={importedSnapshot}
         initialView="import"
@@ -732,6 +760,7 @@ describe("McpManagerPanel", () => {
               url: "https://example.com/mcp",
               headers: { Authorization: "Bearer secret" },
             },
+            excluded: { command: "excluded-command" },
             broken: { args: ["missing endpoint"] },
           },
         }),
@@ -771,6 +800,14 @@ describe("McpManagerPanel", () => {
     fireEvent.input(screen.getByLabelText("New name for configured-only"), {
       target: { value: "configured-copy" },
     });
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    rerender(
+      <McpManagerPanel
+        snapshot={structuredClone(importedSnapshot)}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
 
     await waitFor(() => expect(onMutateConfig).toHaveBeenCalledTimes(1));
