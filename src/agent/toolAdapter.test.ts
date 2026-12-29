@@ -3380,6 +3380,69 @@ describe("spawn_background_agent tool", () => {
     }
   });
 
+  it("scopes delegated restores to the issuing session and the owned destination", async () => {
+    const { handleWriteFile } = await import("../tools/writeFile.js");
+    const { saveApprovedProposal, readApprovedProposal } =
+      await import("../util/approvedProposalArtifacts.js");
+    const projectRoot = path.join(os.tmpdir(), "restore-project");
+    const target = path.join(projectRoot, "owned.ts");
+    const runtime = createAgentToolRuntime({
+      ...mockCtx,
+      projectRoot,
+      workspaceProjectRoots: [projectRoot],
+      delegationPolicy: { ownedPaths: ["owned.ts"] },
+    });
+    let artifact: string | undefined;
+    const reads = vi.fn(readApprovedProposal);
+    const restore = async (params: Parameters<typeof handleWriteFile>[0]) => {
+      await reads(params.restore_file!, target);
+      return { content: [] };
+    };
+    vi.mocked(handleWriteFile)
+      .mockImplementationOnce(async () => {
+        artifact = await saveApprovedProposal(target, "approved");
+        return { content: [] };
+      })
+      .mockImplementationOnce(restore)
+      .mockImplementationOnce(restore);
+    const context = { sessionId: "child", mode: "code" as const };
+    await runtime.executeTool({
+      name: "write_file",
+      input: { path: target, content: "approved" },
+      context,
+    });
+    expect(artifact).toBeDefined();
+    try {
+      const input = {
+        path: target,
+        restore_file: artifact,
+        expected_content_hash: "a".repeat(64),
+      };
+      await runtime.executeTool({ name: "write_file", input, context });
+      expect(await reads.mock.results[0].value).toEqual({
+        ok: true,
+        content: "approved",
+      });
+      await runtime.executeTool({
+        name: "write_file",
+        input,
+        context: { ...context, sessionId: "sibling" },
+      });
+      expect(await reads.mock.results[1].value).toMatchObject({
+        reason: "restore_file_unknown",
+      });
+      await expect(
+        runtime.executeTool({
+          name: "write_file",
+          input: { ...input, path: "other.ts" },
+          context,
+        }),
+      ).rejects.toThrow(/outside owned paths/);
+    } finally {
+      fs.rmSync(artifact!, { force: true });
+    }
+  });
+
   it("denies and audits delegated writes outside workspace roots", async () => {
     const onDecision = vi.fn();
     const runtime = createAgentToolRuntime({

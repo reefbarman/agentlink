@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -16,7 +17,18 @@ export const APPROVED_PROPOSAL_DIR_PREFIX = "agentlink-proposals-";
 const MAX_TRACKED_PROPOSALS = 32;
 const MAX_PROPOSAL_BYTES = 8 * 1024 * 1024;
 
+// Keep concurrent delegated edits isolated across review and save callbacks.
+const delegatedSession = new AsyncLocalStorage<string>();
+
+export function withDelegatedProposalSession<T>(
+  sessionId: string,
+  run: () => T,
+): T {
+  return delegatedSession.run(sessionId, run);
+}
+
 interface ApprovedProposalRecord {
+  delegatedSessionId: string | undefined;
   targetPath: string;
   sha256: string;
 }
@@ -53,6 +65,7 @@ export async function saveApprovedProposal(
     const artifactPath = path.join(dir, name);
     await fs.writeFile(artifactPath, content, { encoding: "utf8", flag: "wx" });
     proposals.set(canonicalizePath(artifactPath), {
+      delegatedSessionId: delegatedSession.getStore(),
       targetPath: canonicalizePath(targetPath),
       sha256: sha256(content),
     });
@@ -84,7 +97,11 @@ export async function readApprovedProposal(
   targetPath: string,
 ): Promise<ApprovedProposalReadResult> {
   const record = proposals.get(canonicalizePath(artifactPath));
-  if (!record) {
+  const sessionId = delegatedSession.getStore();
+  if (
+    !record ||
+    (sessionId !== undefined && record.delegatedSessionId !== sessionId)
+  ) {
     return {
       ok: false,
       reason: "restore_file_unknown",

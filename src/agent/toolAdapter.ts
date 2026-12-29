@@ -296,6 +296,7 @@ import {
   resolveAndValidatePath,
   withWorkspaceRoots,
 } from "../util/paths.js";
+import { withDelegatedProposalSession } from "../util/approvedProposalArtifacts.js";
 import { isAgentInstructionReadPath } from "../approvals/protectedPaths.js";
 import {
   findMissingAgentlinkTmpArtifact,
@@ -2789,9 +2790,13 @@ export function createAgentToolRuntime(
                   pendingQuestionRecovery:
                     request.context.pendingQuestionRecovery,
                 });
-        let result = operationRoots
-          ? await withWorkspaceRoots(operationRoots, execute)
-          : await execute();
+        const run = () =>
+          operationRoots
+            ? withWorkspaceRoots(operationRoots, execute)
+            : execute();
+        let result = ctx.delegationPolicy
+          ? await withDelegatedProposalSession(request.context.sessionId, run)
+          : await run();
         if (hookRuntime) {
           const postHook = await hookRuntime.postToolUse(
             {
@@ -3103,11 +3108,12 @@ function enforceDelegatedPathPolicy(
   // generate_image only reads its edit, mask and reference inputs; ownership
   // applies to the output destination it writes.
   const paths = Object.entries(input)
-    .filter(([key]) =>
-      toolName === "generate_image"
-        ? key === "output_path"
-        : /(^|_)(path|file|directory)$/i.test(key),
-    )
+    .filter(([key]) => {
+      if (toolName === "generate_image") return key === "output_path";
+      // readApprovedProposal verifies this input's session, target and digest.
+      if (toolName === "write_file" && key === "restore_file") return false;
+      return /(^|_)(path|file|directory)$/i.test(key);
+    })
     .flatMap(([, value]) =>
       typeof value === "string"
         ? [resolveInputPath(value)]
