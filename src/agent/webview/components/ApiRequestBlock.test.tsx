@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { buildContextLedger } from "@agentlink/protocol/context-ledger";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 
@@ -87,6 +88,55 @@ describe("ApiRequestBlock", () => {
       fireEvent.click(screen.getByRole("button"));
       expect(screen.getByText("Transport")).toBeTruthy();
       expect(screen.getByText(label)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    [101, 500, "100-token budget"],
+    [90, 80, "remaining input space"],
+    [90, 500, ""],
+  ] as const)(
+    "explains only recorded memory omissions (%i requested, %i available)",
+    (requestedTokens, contextWindow, reason) => {
+      const contextLedger = buildContextLedger({
+        capabilities: { contextWindow, maxOutputTokens: 0 },
+        safetyBufferRatio: 0,
+        layers: [
+          {
+            layer: "retrieved_context",
+            requestedTokens,
+            required: false,
+            budgetTokens: 100,
+            allOrNothing: true,
+          },
+        ],
+      });
+      render(
+        <ApiRequestBlock
+          requestId="memory"
+          model="test"
+          inputTokens={1}
+          outputTokens={1}
+          durationMs={1}
+          timeToFirstToken={1}
+          contextBreakdown={{
+            prompt: { totalChars: 0, estimatedTokens: 0, sections: [] },
+            contextLedger,
+          }}
+        />,
+      );
+      const header = screen.getByRole("button");
+      expect(header.textContent?.includes("Retrieved memory omitted")).toBe(
+        Boolean(reason),
+      );
+      fireEvent.click(header);
+      if (reason) {
+        const detail = screen.getByText("/context-doctor").parentElement;
+        expect(detail?.textContent).toContain(reason);
+        expect(detail?.textContent).toContain(`${requestedTokens} estimated`);
+      } else {
+        expect(screen.queryByText("/context-doctor")).toBeNull();
+      }
     },
   );
 

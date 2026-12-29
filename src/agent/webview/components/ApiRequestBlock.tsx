@@ -36,6 +36,12 @@ export function ApiRequestBlock({
 }: ApiRequestBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
+  const omittedMemory = contextBreakdown?.contextLedger?.layers.find(
+    (layer) =>
+      layer.layer === "retrieved_context" &&
+      layer.allocatedTokens === 0 &&
+      layer.omittedTokens > 0,
+  );
   const totalTokens = inputTokens + outputTokens;
   const thinkingSummary = reasoningEffort
     ? ` · Thinking: ${reasoningEffort}`
@@ -64,7 +70,10 @@ export function ApiRequestBlock({
       <button class="api-request-header" onClick={() => setExpanded(!expanded)}>
         <i class={`codicon codicon-chevron-${expanded ? "down" : "right"}`} />
         <i class="codicon codicon-pulse" />
-        <span class="api-request-summary">{summary}</span>
+        <span class="api-request-summary">
+          {summary}
+          {omittedMemory && " · Retrieved memory omitted"}
+        </span>
       </button>
       {expanded && (
         <div class="api-request-content">
@@ -151,6 +160,21 @@ export function ApiRequestBlock({
               <td class="api-key">Time to first token</td>
               <td class="api-value">{(timeToFirstToken / 1000).toFixed(2)}s</td>
             </tr>
+            {omittedMemory && (
+              <tr>
+                <td class="api-key">Retrieved memory</td>
+                <td class="api-value">
+                  {omittedMemory.omittedTokens.toLocaleString()} estimated
+                  tokens omitted: the memory block exceeded{" "}
+                  {omittedMemory.requestedTokens > omittedMemory.budgetTokens
+                    ? `its ${omittedMemory.budgetTokens.toLocaleString()}-token budget`
+                    : "the remaining input space"}
+                  . Include essential details in your next message. Run{" "}
+                  <code>/context-doctor</code> in an idle workspace chat to
+                  inspect its latest completed request.
+                </td>
+              </tr>
+            )}
             {contextBreakdown && (
               <>
                 <tr>
