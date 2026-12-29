@@ -57,8 +57,8 @@ export interface TriagePermission {
 /**
  * Standing permission to start a backlog task for a code review finding (a
  * test, refactor, bug or performance problem), and publish its approved,
- * validated, small change as a draft pull request. Kept only while the repository can publish
- * and has validation commands.
+ * validated change as a draft pull request. Kept only while the repository
+ * can publish and has validation commands.
  */
 export interface FindingsPermission {
   readonly grantedAt: number;

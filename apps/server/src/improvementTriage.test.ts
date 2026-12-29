@@ -17,7 +17,7 @@ import {
 } from "./improvementTriage.js";
 import type { RepositorySettings } from "./taskRepositories.js";
 import type { TaskRunner } from "./taskRunner.js";
-import { MAX_FINDING_CHANGED_LINES } from "./findingScope.js";
+
 import { MAX_OBJECTIVE_LENGTH, type TaskRun } from "./taskStore.js";
 
 const DAY = 24 * 60 * 60_000;
@@ -173,7 +173,7 @@ it("does nothing without the permission, its gates, or while paused", async () =
 
 it("carries on while its pull requests are open, up to the daily limit", async () => {
   const test = await setup();
-  for (let index = 1; index <= 9; index++)
+  for (let index = 1; index <= MAX_DAILY_TRIAGE + 1; index++)
     await test.backlog.feedback(feedback(index), index);
   for (let index = 1; index <= MAX_DAILY_TRIAGE; index++) {
     await test.triage.check();
@@ -398,11 +398,13 @@ async function withFindings(
 it("builds every type of finding, one at a time, up to the daily limit", async () => {
   const test = await withFindings();
   const types = ["bug", "performance", "test", "refactor"];
-  await test.report(
-    ...types.map((type) => ({ type, title: `A ${type}` })),
-    { type: "bug", title: "Fifth" },
-    { type: "bug", title: "Sixth" },
+  // One more than a day's limit, in two reports: one takes at most 50.
+  const more = Array.from(
+    { length: MAX_DAILY_FINDINGS + 1 - types.length },
+    (_, index) => ({ type: "bug", title: `Bug ${index}` }),
   );
+  await test.report(...types.map((type) => ({ type, title: `A ${type}` })));
+  await test.report(...more);
   await test.backlog.report(
     "review",
     "run",
@@ -420,11 +422,14 @@ it("builds every type of finding, one at a time, up to the daily limit", async (
     await test.triage.check();
   }
   expect(test.runner.create.mock.calls.map((call) => call[1]!.triage)).toEqual(
-    [...types, "bug"].map((finding) => ({ grantedAt: 7, finding })),
+    [...types, ...more.slice(1).map(({ type }) => type)].map((finding) => ({
+      grantedAt: 7,
+      finding,
+    })),
   );
   test.advance(DAY + 1);
   await test.triage.check();
-  test.end(pull(6));
+  test.end(pull(MAX_DAILY_FINDINGS + 1));
   await test.triage.check();
   expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_FINDINGS + 1);
   const undecided = test.backlog
@@ -549,7 +554,7 @@ it("quotes a finding and tells the task what it may change", async () => {
   expect(bug).toContain("with a release change file");
   expect(bug).not.toContain("or release change files");
   expect(performance).toContain("Measure before and after");
-  expect(refactor).toContain(`${MAX_FINDING_CHANGED_LINES} lines`);
+  expect(refactor).toContain("as large as the finding needs");
 });
 
 it("builds feature ideas only with their own permission, up to their daily limit", async () => {

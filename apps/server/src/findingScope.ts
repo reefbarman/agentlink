@@ -1,7 +1,8 @@
 /**
  * What a code review finding may change without the owner. The finding's
- * type is a model's claim, so the server measures the commit itself before
- * it opens a pull request nobody asked for.
+ * type is a model's claim, so the server checks the commit's files itself
+ * before it opens a pull request nobody asked for. Its size is not limited:
+ * the owner's merge is the gate.
  */
 
 /** The types that may be built without asking, with that permission. */
@@ -15,10 +16,6 @@ export type BuildableFinding = (typeof BUILDABLE_FINDINGS)[number];
 export function isBuildableFinding(type: unknown): type is BuildableFinding {
   return BUILDABLE_FINDINGS.some((buildable) => buildable === type);
 }
-
-/** Files, and lines added plus removed, that still count as small. */
-export const MAX_FINDING_CHANGED_FILES = 10;
-export const MAX_FINDING_CHANGED_LINES = 500;
 
 export interface ChangedFile {
   readonly path: string;
@@ -71,12 +68,5 @@ export function findingScopeProblem(
     ({ path, lines }) =>
       lines === undefined || CONFIG.test(path) || !fits(path),
   );
-  if (outside) {
-    return `It changes ${outside.path}, which is not ${what}.`;
-  }
-  const lines = files.reduce((sum, file) => sum + (file.lines ?? 0), 0);
-  return files.length > MAX_FINDING_CHANGED_FILES ||
-    lines > MAX_FINDING_CHANGED_LINES
-    ? `It changes ${files.length} files and ${lines} lines; at most ${MAX_FINDING_CHANGED_FILES} files and ${MAX_FINDING_CHANGED_LINES} lines are published without asking.`
-    : undefined;
+  return outside && `It changes ${outside.path}, which is not ${what}.`;
 }

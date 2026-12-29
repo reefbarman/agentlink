@@ -66,7 +66,7 @@ import {
  *   comments may start an automatic follow-up (`null` turns them off),
  *   whether the Assistant comments there with how each one ended, and
  *   whether forwarded feedback is triaged and fixed, code review
- *   findings that fit a small change and feature ideas are built, and
+ *   findings and feature ideas are built, and
  *   Dependabot's pull requests are reviewed, without asking (all only for
  *   the improvement backlog's repository)
  *

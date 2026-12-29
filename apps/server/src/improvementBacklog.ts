@@ -74,7 +74,8 @@ interface Backlog {
 }
 
 const MAX_IDEA_JOBS = 20;
-const MAX_FINDING_FILES = 10;
+/** Where to look; the change itself may touch more. */
+const MAX_FINDING_FILES = 30;
 
 /** The decision recorded when automatic triage takes a candidate. */
 export const TRIAGE_STARTED =

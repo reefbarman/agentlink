@@ -26,7 +26,7 @@ import {
  * holds the data root, so nothing else writes here.
  */
 
-export const MAX_TASKS = 200;
+export const MAX_TASKS = 500;
 export const MAX_OBJECTIVE_LENGTH = 20_000;
 const MAX_BRANCH_LENGTH = 200;
 const MODEL_KEY_PATTERN = /^[^/\s]{1,128}\/[^\s]{1,256}$/u;

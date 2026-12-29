@@ -1,9 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  findingScopeProblem,
-  MAX_FINDING_CHANGED_FILES,
-  MAX_FINDING_CHANGED_LINES,
-} from "./findingScope.js";
+import { findingScopeProblem } from "./findingScope.js";
 
 const files = (...paths: string[]) => paths.map((path) => ({ path, lines: 5 }));
 
@@ -82,17 +78,12 @@ it.each(["bug", "performance"] as const)(
   },
 );
 
-it("refuses binary files and anything that is not small", () => {
+it("refuses binary files, not large changes", () => {
   const path = "src/a.test.ts";
   expect(findingScopeProblem("test", [{ path }])).toContain(path);
-  const lines = MAX_FINDING_CHANGED_LINES;
-  expect(findingScopeProblem("test", [{ path, lines }])).toBeUndefined();
-  expect(findingScopeProblem("test", [{ path, lines: lines + 1 }])).toContain(
-    `${lines + 1} lines`,
-  );
-  const many = Array.from(
-    { length: MAX_FINDING_CHANGED_FILES + 1 },
-    (_, index) => ({ path: `src/${index}.test.ts`, lines: 1 }),
-  );
-  expect(findingScopeProblem("test", many)).toContain(`${many.length} files`);
+  const many = Array.from({ length: 300 }, (_, index) => ({
+    path: `src/${index}.ts`,
+    lines: 1_000,
+  }));
+  expect(findingScopeProblem("refactor", many)).toBeUndefined();
 });

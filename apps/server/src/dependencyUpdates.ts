@@ -33,7 +33,7 @@ import {
  */
 
 /** Reviews started in any 24 hours. */
-export const MAX_DAILY_UPDATES = 5;
+export const MAX_DAILY_UPDATES = 20;
 const DAY = 24 * 60 * 60_000;
 /** Wait this long for CI at most: a job may never get a runner. */
 const MAX_CI_WAIT = 2 * 60 * 60_000;

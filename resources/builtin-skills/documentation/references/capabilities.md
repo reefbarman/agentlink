@@ -78,7 +78,7 @@ Automatic feedback triage is also off by default. With validation commands and a
 - Each report starts one task that checks the claim against the current code. The report is quoted to the models as untrusted evidence, not as your instructions.
 - A fix opens a draft pull request without asking, only when validation passes and a model from another provider approves that exact commit. Otherwise it waits in Inbox for you.
 - When no change is needed, the reason goes to the backlog and Inbox. To have it fixed anyway, say so in the task chat, or reopen it in the backlog with a reason to have it checked again.
-- It runs one task at a time and starts at most five in 24 hours. Open pull requests do not hold it up, so several can be waiting for you, and merging one can cause conflicts in another. It waits while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself.
+- It runs one task at a time and starts at most 50 in 24 hours. Open pull requests do not hold it up, so several can be waiting for you, and merging one can cause conflicts in another. It waits while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself.
 - Descriptions, commits and tests are written generically: a report from another project never has that project named.
 - Anything you have already decided on is left to you. Feature ideas have their own setting below.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
@@ -87,15 +87,15 @@ Building code review findings is a separate setting, also off by default. Choose
 
 - Findings about missing tests, refactors, bugs and performance are built. Feature ideas have their own setting below.
 - The task checks the finding against the current code first: a bug has to be reproduced with a failing test, and a performance gain has to be measured. If it does not hold, the reason goes to the backlog and Inbox.
-- A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change stays small: at most 10 files and 500 lines, only test files for a test finding, only source code for a refactor, and source code, release notes and user documentation for a bug or performance fix. Anything larger waits in Inbox for you to publish or drop.
-- It runs one task at a time and starts at most five in 24 hours, however many pull requests are open. These limits are separate from feedback triage, and feedback goes first.
+- A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change keeps to its kind of files: only test files for a test finding, only source code for a refactor, and source code, release notes and user documentation for a bug or performance fix. Anything else waits in Inbox for you to publish or drop. There is no size limit, so a refactor can be large.
+- It runs one task at a time and starts at most 50 in 24 hours, however many pull requests are open. These limits are separate from feedback triage, and feedback goes first.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 
 Building feature ideas is another separate setting, off by default. Select **Build feature ideas automatically** for `reefbarman/agentlink` in **GitHub**, with validation commands and a publishing account set. Ideas come from the jobs you choose in the improvement backlog (below):
 
 - Each task first decides whether the idea is worth building: whether AgentLink already does it, whether it solves a real problem, and whether it needs a decision from you. If not, the reason goes to the backlog and Inbox.
 - Otherwise it builds the smallest version that is useful by itself, with tests and documentation, and says what it left out. A draft pull request opens only when validation passes and a model from another provider approves the commit. There is no size limit, so expect more to review than for a finding.
-- It runs one task at a time and starts at most three in 24 hours, after feedback, Dependabot reviews and findings. Close a pull request to drop its idea.
+- It runs one task at a time and starts at most 20 in 24 hours, after feedback, Dependabot reviews and findings. Close a pull request to drop its idea.
 - With the setting off, ideas wait for your decision. Merging is always yours.
 
 Assistant can also review Dependabot's pull requests. Select **Review Dependabot pull requests** for `reefbarman/agentlink` in **GitHub**. It is off by default and has the same requirements:
@@ -103,7 +103,7 @@ Assistant can also review Dependabot's pull requests. Select **Review Dependabot
 - Each open Dependabot pull request, major versions included, gets one task once its CI has finished (or after two hours). The task reads what changed, tries the update and runs the checks that cover where the package is used.
 - It then posts one comment on that pull request: whether it would merge it, what changed, what to watch out for and what it checked. A rebase does not start another review; new versions do.
 - If the update breaks something it can fix, it opens a separate draft pull request with the update and the fix, under the same checks and review as other tasks. Merge that one and close Dependabot's.
-- It starts at most five in 24 hours. It never approves, merges, pushes to Dependabot's branch or gives Dependabot commands.
+- It starts at most 20 in 24 hours. It never approves, merges, pushes to Dependabot's branch or gives Dependabot commands.
 
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:
 
@@ -119,7 +119,7 @@ To collect findings about the code, choose one **Code review job** as well. Only
 AGENTLINK_FINDING: {"type":"test","title":"Restart during a review is untested","detail":"No test restarts the runner while a review runs.","files":["apps/server/src/taskRunner.ts"]}
 ```
 
-`type` is `test`, `refactor`, `bug` or `performance`, and `files` lists 1 to 10 paths in the repository. All four fields are required. The same job can also report `AGENTLINK_IDEA:` lines for new features.
+`type` is `test`, `refactor`, `bug` or `performance`, and `files` lists 1 to 30 paths in the repository. All four fields are required. The same job can also report `AGENTLINK_IDEA:` lines for new features.
 
 Review the sources, choose a decision and record a reason. **Build** alone does not start work. With coding tasks enabled (`projectsRoot`), write your own objective and choose **Approve coding task**. This starts at most one task for the candidate in `reefbarman/agentlink` on its default branch. Source text is not used as instructions. Publication of tasks you approve here is manual even if the repository normally publishes automatically. A deleted task or interrupted creation may leave a reserved ID; approval cannot create another task for that candidate until you reopen it.
 
