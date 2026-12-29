@@ -694,6 +694,47 @@ describe("McpManagerPanel", () => {
     });
   });
 
+  it("keeps a pending import locked across polls and allows a second edited batch", async () => {
+    const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
+      successfulResult(batch),
+    );
+    const panel = (config: McpConfigSnapshot) => (
+      <McpManagerPanel
+        snapshot={config}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />
+    );
+    const { rerender } = render(panel(snapshot({ entries: [] })));
+    fireEvent.input(screen.getByLabelText("MCP configuration JSON"), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "configured-only": { command: "node" },
+            second: { command: "second-command" },
+          },
+        }),
+      },
+    });
+    fireEvent.click(screen.getByLabelText("Import second"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+    rerender(panel(snapshot({ entries: [] })));
+    expect(
+      (screen.getByRole("button", { name: "Applying…" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await screen.findByText("Applied 1 server.");
+    rerender(panel(snapshot()));
+    fireEvent.click(screen.getByLabelText("Import second"));
+    expect(screen.queryByText("Applied 1 server.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+    expect(onMutateConfig.mock.calls[1][0].operations).toMatchObject([
+      { server: { name: "configured-only" }, conflictAction: "skip" },
+      { server: { name: "second" }, conflictAction: "replace" },
+    ]);
+    await screen.findByText("Applied 2 servers.");
+  });
+
   it("resets a changed import conflict without reselecting other rows", () => {
     const { rerender } = render(
       <McpManagerPanel snapshot={snapshot()} initialView="import" />,

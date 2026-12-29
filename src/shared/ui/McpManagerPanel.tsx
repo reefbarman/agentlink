@@ -20,6 +20,7 @@ import {
   validateMcpServerDraft,
 } from "@agentlink/protocol/mcp-config-validation";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -915,8 +916,20 @@ function ImportReview({
     );
     setActions({});
     setRenames({});
-    setSubmission({ kind: "idle" });
   }, [review]);
+
+  const clearFinishedSubmission = useCallback(() => {
+    setSubmission((current) =>
+      current.kind === "success" || current.kind === "error"
+        ? { kind: "idle" }
+        : current,
+    );
+  }, []);
+  useLayoutEffect(clearFinishedSubmission, [
+    clearFinishedSubmission,
+    snapshot.profile,
+    snapshot.project?.projectId,
+  ]);
 
   // Polls recreate entries. Invalidate only decisions about a changed target.
   const conflicts = useMemo(() => {
@@ -993,7 +1006,11 @@ function ImportReview({
   const hasRenameErrors = Object.keys(renameDiagnostics).length > 0;
 
   return (
-    <section class="mcp-manager-import" aria-labelledby="mcp-import-heading">
+    <section
+      class="mcp-manager-import"
+      aria-labelledby="mcp-import-heading"
+      onInput={clearFinishedSubmission}
+    >
       <div class="mcp-manager-section-heading">
         <div>
           <h2 id="mcp-import-heading">Import JSON</h2>
