@@ -102,7 +102,9 @@ Each automatic Codex retry warning names its cause, the retry number, the schedu
 
 ## Retrieved memory omitted
 
-In VS Code chat only, expand a request marked **Retrieved memory omitted** to see the estimated size of the memory block that did not fit in the remaining input space. The whole block was left out of that request. The notice does not cover individual records filtered out before the block was assembled.
+The default browser relay omits the request ledger needed for this notice. VS Code chat and legacy browser snapshots can show it.
+
+Expand a request marked **Retrieved memory omitted** to see the estimated size of the memory block that did not fit in the remaining input space. The whole block was left out of that request. The notice does not cover individual records filtered out before the block was assembled.
 
 When the chat is idle, use `/condense` to summarize conversation history and free space for future requests. To inspect the latest completed request, run `/context-doctor`. It may describe a different request from the one you expanded.
 

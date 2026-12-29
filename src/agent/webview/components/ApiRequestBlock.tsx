@@ -36,7 +36,7 @@ export function ApiRequestBlock({
 }: ApiRequestBlockProps) {
   const [expanded, setExpanded] = useState(false);
 
-  // Only VS Code chat carries the request ledger; remote projections omit it.
+  // The default browser relay omits the ledger; legacy snapshots can retain it.
   const ledger = contextBreakdown?.contextLedger;
   const omittedMemory = ledger?.layers.find(
     (layer) =>
