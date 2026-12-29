@@ -11,6 +11,7 @@ import {
 
 import { StandaloneStructuralIndex } from "./StandaloneStructuralIndex.js";
 import {
+  createScopedProvider,
   createStructuralIndexTools,
   createVisibility,
   projectVisibleGraph,
@@ -283,6 +284,33 @@ describe("scoped structural tools", () => {
     );
     expect(JSON.stringify(payload)).toContain("src/a.ts");
     expect(payload!.index).toMatchObject({ state: "fresh" });
+  });
+
+  it("shares a read only while the whole project is readable", async () => {
+    const { project, indexRoot } = fixture({
+      "a.ts": 'import { b } from "./b";\nexport { b } from "./b";\n',
+      "b.ts": "export const b = 1;\n",
+    });
+    const read = await index(project, indexRoot).read();
+    async function load(scopes: StructuralIndexScope[]) {
+      const visible = await createVisibility(project, scopes);
+      const provider = createScopedProvider(project, read, visible);
+      return (await provider.loadGraph(project)).graph;
+    }
+
+    const full = await load([{ path: ".", kind: "directory", access: "read" }]);
+    expect(full).toBe(read.graph);
+    const limited = await load([
+      { path: ".", kind: "directory", access: "write" },
+      { path: "a.ts", kind: "file", access: "read" },
+    ]);
+    expect(Object.keys(limited.files)).toEqual(["a.ts"]);
+    for (const key of ["imports", "exports"] as const) {
+      expect(full.files["a.ts"][key][0].resolvedRelPath).toBe("b.ts");
+      expect(limited.files["a.ts"][key][0]).not.toHaveProperty(
+        "resolvedRelPath",
+      );
+    }
   });
 
   it("hides files and links outside a narrower scope", async () => {
