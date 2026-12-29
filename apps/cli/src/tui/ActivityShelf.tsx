@@ -7,40 +7,46 @@ import { tuiTheme } from "./theme.js";
 
 const LABEL_WIDTH = 13;
 
+type ActivityDetail = string | (() => string);
+
 export interface ActivityShelfItem {
   readonly id: string;
   readonly label: string;
   readonly summary: string;
-  readonly details: readonly string[];
+  readonly details: readonly ActivityDetail[];
   readonly attention?: boolean;
 }
 
 export function ActivityShelf({
-  projection,
+  items,
   selectedIndex,
   expandedIds,
   focused,
   height,
   width = 80,
 }: {
-  readonly projection: StandaloneSessionProjection;
+  readonly items: readonly ActivityShelfItem[];
   readonly selectedIndex: number;
   readonly expandedIds: readonly string[];
   readonly focused: boolean;
   readonly height: number;
   readonly width?: number;
 }): React.JSX.Element | null {
-  const items = buildActivityShelfItems(projection);
-  if (items.length === 0 || height <= 0) return null;
+
   const selected = Math.min(Math.max(0, selectedIndex), items.length - 1);
   // The title rule is the only chrome row.
   const bodyRows = Math.max(1, height - 1);
   const expanded = new Set(expandedIds);
   const selectedItem = items[selected];
   const detailRows =
-    selectedItem && expanded.has(selectedItem.id)
+    height > 0 && selectedItem && expanded.has(selectedItem.id)
       ? Math.min(selectedItem.details.length, Math.max(0, bodyRows))
       : 0;
+  const details = React.useMemo(
+    () => boundedDetails(selectedItem?.details ?? [], detailRows),
+    [selectedItem, detailRows],
+  );
+  if (items.length === 0 || height <= 0) return null;
   const visible = visibleActivityShelfItems(
     items,
     selected,
@@ -92,20 +98,18 @@ export function ActivityShelf({
               </Text>
             </Box>
             {open && active
-              ? boundedDetails(item.details, detailRows).map(
-                  (detail, detailIndex) => (
-                    <Box
-                      key={`${item.id}:${detailIndex}`}
-                      height={1}
-                      overflow="hidden"
-                      paddingLeft={4}
-                    >
-                      <Text color={tuiTheme.faint} wrap="truncate-end">
-                        {sanitizeTerminalText(detail)}
-                      </Text>
-                    </Box>
-                  ),
-                )
+              ? details.map((detail, detailIndex) => (
+                  <Box
+                    key={`${item.id}:${detailIndex}`}
+                    height={1}
+                    overflow="hidden"
+                    paddingLeft={4}
+                  >
+                    <Text color={tuiTheme.faint} wrap="truncate-end">
+                      {sanitizeTerminalText(detail)}
+                    </Text>
+                  </Box>
+                ))
               : null}
           </Box>
         );
@@ -234,7 +238,7 @@ export function buildActivityShelfItems(
         ...projection.tools
           .slice(-4)
           .map(
-            (tool) =>
+            (tool) => () =>
               `${tool.status} ${tool.toolName}${tool.error ? `: ${tool.error}` : formatDisplayInput(tool.displayInput)}`,
           ),
       ],
@@ -374,14 +378,17 @@ function flattenTodos(
 }
 
 function boundedDetails(
-  details: readonly string[],
+  details: readonly ActivityDetail[],
   rowLimit: number,
 ): readonly string[] {
   if (rowLimit <= 0) return [];
-  if (details.length <= rowLimit) return details;
-  if (rowLimit === 1) return [`… ${details.length} details`];
-  const visible = details.slice(0, rowLimit - 1);
-  return [...visible, `… ${details.length - visible.length} more`];
+  const truncated = details.length > rowLimit;
+  if (truncated && rowLimit === 1) return [`… ${details.length} details`];
+  const visible = details
+    .slice(0, truncated ? rowLimit - 1 : rowLimit)
+    .map((detail) => (typeof detail === "string" ? detail : detail()));
+  if (truncated) visible.push(`… ${details.length - visible.length} more`);
+  return visible;
 }
 
 function formatCondense(
@@ -401,9 +408,7 @@ function formatCondense(
   return `Condensing failed ${why}${condense.message ? `: ${condense.message}` : ""}`;
 }
 
-function formatCount(value: number): string {
-  return new Intl.NumberFormat("en", { notation: "compact" }).format(value);
-}
+const formatCount = new Intl.NumberFormat("en", { notation: "compact" }).format;
 
 function formatDuration(milliseconds: number): string {
   if (milliseconds < 1_000) return `${milliseconds}ms`;

@@ -13,6 +13,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -314,15 +315,19 @@ export function InkChatApp({
   }, [loadFileSuggestions, onError, shell.picker?.kind, shell.picker?.query]);
 
   const textareaRows = rows >= 20 ? 4 : 2;
-  const activityProjection = {
-    ...projection,
-    queuedMessages: queuedSubmissions.map((submission) => submission.text),
-    activeQuestion:
-      controlRequest?.kind === "question"
-        ? controlRequest.body.at(-1)
-        : undefined,
-  };
-  const activityItems = buildActivityShelfItems(activityProjection);
+  const activeQuestion =
+    controlRequest?.kind === "question"
+      ? controlRequest.body.at(-1)
+      : undefined;
+  const activityItems = useMemo(
+    () =>
+      buildActivityShelfItems({
+        ...projection,
+        queuedMessages: queuedSubmissions.map((submission) => submission.text),
+        activeQuestion,
+      }),
+    [projection, queuedSubmissions, activeQuestion],
+  );
   const layout = shellLayout(
     rows,
     controlRequest
@@ -795,7 +800,7 @@ export function InkChatApp({
       </Box>
       {layout.activityRows > 0 ? (
         <ActivityShelf
-          projection={activityProjection}
+          items={activityItems}
           selectedIndex={shell.activitySelectedIndex}
           expandedIds={shell.expandedActivityIds}
           focused={activity.isFocused}

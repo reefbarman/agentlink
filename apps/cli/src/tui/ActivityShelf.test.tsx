@@ -87,7 +87,9 @@ describe("activity shelf", () => {
   it("keeps the final selected section visible at minimum shelf height", () => {
     const screen = render(
       <ActivityShelf
-        projection={createRendererBakeoffFixture().projection}
+        items={buildActivityShelfItems(
+          createRendererBakeoffFixture().projection,
+        )}
         selectedIndex={3}
         expandedIds={[]}
         focused
@@ -104,7 +106,9 @@ describe("activity shelf", () => {
   it("bounds expanded details to the available shelf rows", () => {
     const screen = render(
       <ActivityShelf
-        projection={createRendererBakeoffFixture().projection}
+        items={buildActivityShelfItems(
+          createRendererBakeoffFixture().projection,
+        )}
         selectedIndex={3}
         expandedIds={["agents"]}
         focused
@@ -116,6 +120,40 @@ describe("activity shelf", () => {
       "❯ ▾ Agents",
     );
     expect(screen.lastFrame()).toContain("Review the renderer fixture");
+    screen.unmount();
+  });
+
+  it("serializes tool inputs only for selected, visible work details", () => {
+    const projection = createRendererBakeoffFixture().projection;
+    const serialized: number[] = [];
+    const items = buildActivityShelfItems({
+      ...projection,
+      tools: [1, 2, 3, 4, 5].map((id) => ({
+        ...projection.tools[0]!,
+        displayInput: {
+          toJSON() {
+            serialized.push(id);
+            return { id };
+          },
+        },
+      })),
+    });
+    const shelf = (selectedIndex: number, expandedIds: string[], height = 8) => (
+      <ActivityShelf
+        items={items}
+        selectedIndex={selectedIndex}
+        expandedIds={expandedIds}
+        focused
+        height={height}
+      />
+    );
+    const screen = render(shelf(0, []));
+    screen.rerender(shelf(1, ["work"]));
+    screen.rerender(shelf(0, ["work"], 3));
+    expect(serialized).toEqual([]);
+    screen.rerender(shelf(0, ["work"]));
+    expect(serialized).toEqual([2, 3, 4, 5]);
+    expect(screen.lastFrame()).toContain('execute_command · {"id":5}');
     screen.unmount();
   });
 
@@ -131,7 +169,7 @@ describe("activity shelf", () => {
     };
     const screen = render(
       <ActivityShelf
-        projection={projection}
+        items={buildActivityShelfItems(projection)}
         selectedIndex={1}
         expandedIds={["commands"]}
         focused
@@ -157,7 +195,7 @@ describe("activity shelf", () => {
     };
     const screen = render(
       <ActivityShelf
-        projection={projection}
+        items={buildActivityShelfItems(projection)}
         selectedIndex={0}
         expandedIds={[]}
         focused={false}
