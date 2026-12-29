@@ -1875,11 +1875,11 @@ describe("createVscodeMultiFileEditReviewProvider", () => {
     });
   });
 
-  it("falls back to human review when an outside match no longer matches its captured text", async () => {
+  it.each([false, true])("reviews stale edits (regex: %s)", async (isRegex) => {
     const filePath = "/outside/project/example.ts";
     const doc = {
       uri: { scheme: "file", fsPath: filePath },
-      getText: vi.fn(() => "xother"),
+      getText: vi.fn(() => (isRegex ? "zoldy" : "xother")),
       positionAt: vi.fn((offset: number) => ({ line: 0, character: offset })),
       offsetAt: vi.fn((position: { character: number }) => position.character),
       isDirty: false,
@@ -1897,15 +1897,16 @@ describe("createVscodeMultiFileEditReviewProvider", () => {
     );
 
     await provider.reviewAndApply({
-      find: "old",
+      find: isRegex ? "(?<=x)old" : "old",
       replace: "new",
-      isRegex: false,
+      isRegex,
       sessionId: "session-1",
       totalMatches: 1,
       onApprovalRequest,
       prepareOneShotAuthorization,
       files: [
         {
+          regexBaselineHash: isRegex ? hashContent("xoldy") : undefined,
           absolutePath: filePath,
           relativePath: filePath,
           replacements: [
@@ -2103,7 +2104,7 @@ describe("createVscodeMultiFileEditReviewProvider", () => {
       }
     });
 
-    it("writes clean, up-to-date replacement targets straight to disk without the editor", async () => {
+    it.each([false, true])("writes directly (regex: %s)", async (isRegex) => {
       const tempDir = fs.realpathSync(
         fs.mkdtempSync(path.join(os.tmpdir(), "agentlink-find-replace-")),
       );
@@ -2118,14 +2119,16 @@ describe("createVscodeMultiFileEditReviewProvider", () => {
       );
 
       try {
+        const file = replacementFile(filePath, "example.ts", [["0:0", 1]]);
+        if (isRegex) file.regexBaselineHash = hashContent("xoldy");
         const result = await provider.reviewAndApply({
           find: "old",
           replace: "new",
-          isRegex: false,
+          isRegex,
           sessionId: "session-1",
           totalMatches: 1,
           saveWithoutFormatting: true,
-          files: [replacementFile(filePath, "example.ts", [["0:0", 1]])],
+          files: [file],
         });
 
         expect(result.isError).toBeUndefined();
