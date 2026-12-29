@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.145.0
+
+- feat(mcp): use servers from a project's .mcp.json after approval
+
 ## 0.144.0
 
 - Repository map and module neighbor requests use less CPU while another session rebuilds a large project index. Previously, waiting sessions reread the entire unchanged index every 200 milliseconds.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.77.0 — 2026-12-29
+
+- Hosts can offer MCP servers from a project's root `.mcp.json` with approval for each server: `@agentlink/node-host` adds `resolveProjectMcpConfigs`, `decideProjectMcpServer`, `revokeProjectMcpServer` and `ProjectMcpApprovalStore`, and shared MCP tools accept `watchProjectFile`. Hosts that do not adopt it are unchanged.
+
 ## 0.76.1 — 2026-12-29
 
 - MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message.
