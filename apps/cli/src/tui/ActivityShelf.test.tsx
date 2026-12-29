@@ -138,7 +138,11 @@ describe("activity shelf", () => {
         },
       })),
     });
-    const shelf = (selectedIndex: number, expandedIds: string[], height = 8) => (
+    const shelf = (
+      selectedIndex: number,
+      expandedIds: string[],
+      height = 8,
+    ) => (
       <ActivityShelf
         items={items}
         selectedIndex={selectedIndex}

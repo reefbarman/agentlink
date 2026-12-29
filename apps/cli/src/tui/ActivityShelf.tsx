@@ -32,7 +32,6 @@ export function ActivityShelf({
   readonly height: number;
   readonly width?: number;
 }): React.JSX.Element | null {
-
   const selected = Math.min(Math.max(0, selectedIndex), items.length - 1);
   // The title rule is the only chrome row.
   const bodyRows = Math.max(1, height - 1);
