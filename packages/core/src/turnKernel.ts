@@ -295,13 +295,32 @@ export function createHeadlessTurnKernel<
 
   return {
     runTurn(prepared, runOptions = { signal: undefined }) {
-      return streamHeadlessTurn(options, tools, prepared, runOptions);
+      return streamHeadlessTurn(runOptions, (signal, publish) =>
+        executeHeadlessTurn(
+          options,
+          tools,
+          prepared,
+          { ...runOptions, signal },
+          publish,
+          undefined,
+        ),
+      );
     },
     async issueInteractionResponseToken(request) {
       return await issueInteractionResponseToken(options, request);
     },
     resumeInteraction(request, runOptions = { signal: undefined }) {
-      return streamResumedInteraction(options, tools, request, runOptions);
+      return streamHeadlessTurn(runOptions, async (signal, publish) => {
+        const continuation = await prepareResumedInteraction(options, request);
+        return executeHeadlessTurn(
+          options,
+          tools,
+          continuation.state.prepared,
+          { ...runOptions, signal },
+          publish,
+          continuation,
+        );
+      });
     },
     async condenseHistory(request) {
       const condenser = options.contextCondenser;
@@ -420,53 +439,6 @@ interface HeadlessTurnSuspension {
   readonly sessionRevision: string;
 }
 
-function streamResumedInteraction<TPrincipal extends AgentPrincipal>(
-  options: HeadlessTurnKernelOptions<TPrincipal>,
-  tools: ReadonlyMap<string, HeadlessTurnTool<TPrincipal>>,
-  request: ResumeToolInteractionRequest<TPrincipal>,
-  runOptions: AgentTurnRunOptions,
-): AgentTurnStream {
-  return (async function* (): AgentTurnStream {
-    const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
-    const consumerAbort = new AbortController();
-    const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
-    let settled = false;
-    const terminal = prepareResumedInteraction(options, request).then(
-      (continuation) =>
-        executeHeadlessTurn(
-          options,
-          tools,
-          continuation.state.prepared,
-          { ...runOptions, signal },
-          (event) => queue.push(event),
-          continuation,
-        ),
-    );
-    void terminal.then(
-      () => {
-        settled = true;
-        queue.close();
-      },
-      () => {
-        settled = true;
-        queue.close();
-      },
-    );
-
-    try {
-      for (;;) {
-        const next = await queue.next();
-        if (next.done) return await terminal;
-        yield next.value;
-      }
-    } finally {
-      if (!settled) {
-        consumerAbort.abort("turn event stream closed");
-        await terminal.catch(() => undefined);
-      }
-    }
-  })();
-}
 
 async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
   options: HeadlessTurnKernelOptions<TPrincipal>,
@@ -637,42 +609,36 @@ function resumeConflictMessage(
   }
 }
 
-function streamHeadlessTurn<TPrincipal extends AgentPrincipal>(
-  options: HeadlessTurnKernelOptions<TPrincipal>,
-  tools: ReadonlyMap<string, HeadlessTurnTool<TPrincipal>>,
-  prepared: PreparedAgentTurnRequest<TPrincipal>,
+async function* streamHeadlessTurn(
   runOptions: AgentTurnRunOptions,
+  start: (
+    signal: AbortSignal,
+    publish: (event: AgentTurnEvent) => void,
+  ) => Promise<AgentTurnResult>,
 ): AgentTurnStream {
-  return (async function* (): AgentTurnStream {
-    const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
-    const consumerAbort = new AbortController();
-    const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
-    let settled = false;
-    const terminal = executeHeadlessTurn(
-      options,
-      tools,
-      prepared,
-      { ...runOptions, signal },
-      (event) => queue.push(event),
-      undefined,
-    ).finally(() => {
-      settled = true;
-      queue.close();
-    });
+  const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
+  const consumerAbort = new AbortController();
+  const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
+  let settled = false;
+  const terminal = start(signal, (event) => queue.push(event));
+  const closeQueue = () => {
+    settled = true;
+    queue.close();
+  };
+  void terminal.then(closeQueue, closeQueue);
 
-    try {
-      for (;;) {
-        const next = await queue.next();
-        if (next.done) return await terminal;
-        yield next.value;
-      }
-    } finally {
-      if (!settled) {
-        consumerAbort.abort("turn event stream closed");
-        await terminal.catch(() => undefined);
-      }
+  try {
+    for (;;) {
+      const next = await queue.next();
+      if (next.done) return await terminal;
+      yield next.value;
     }
-  })();
+  } finally {
+    if (!settled) {
+      consumerAbort.abort("turn event stream closed");
+      await terminal.catch(() => undefined);
+    }
+  }
 }
 
 async function resolveTurnTools<TPrincipal extends AgentPrincipal>(
