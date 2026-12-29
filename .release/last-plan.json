@@ -1,232 +1,314 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "be48c39d7f963d944ee09fb350b63300b9245614",
-  "createdAt": "2026-12-29T06:06:10.847Z",
+  "sourceSha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+  "createdAt": "2026-12-29T06:51:31.405Z",
   "units": {
     "vscode": {
-      "published": "1.144.0",
-      "baselineRef": "v1.144.0",
-      "reserved": "1.144.0",
+      "published": "1.145.0",
+      "baselineRef": "v1.145.0",
+      "reserved": "1.145.0",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+        "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+        "b326000ca21c2e899fe6057a8b63ae33cc823d06"
       ],
       "changes": [
-        ".release/changes/generate-audio-single-request.md",
-        ".release/changes/chat-audio-player.md",
-        ".release/changes/generate-audio.md"
+        ".release/changes/request-memory-omission.md",
+        ".release/changes/mermaid-13-diagrams.md",
+        ".release/changes/mcp-url-only-servers.md"
       ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.145.0",
+      "version": "1.146.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.145.0",
+      "tag": "v1.146.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+          "subject": "perf: skip unchanged structural snapshots while waiting for a writer (#65)",
+          "breaking": false
+        },
+        {
+          "sha": "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+          "subject": "perf: reuse the structural graph for full-project reads (#66)",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
+          "breaking": false
+        },
+        {
+          "sha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+          "subject": "feat: explain omitted retrieved memory on API request cards (#76)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/generate-audio-single-request.md",
+          "file": ".release/changes/request-memory-omission.md",
           "breaking": false,
-          "note": "- `generate_audio` sends each clip request to OpenAI only once, even after a misdirected-request response (HTTP 421), and reports that response clearly. Before, the network library sent a second, empty request by itself and the tool showed only \"fetch failed\"."
+          "note": "- VS Code chat now flags requests where retrieved memory did not fit in the remaining input space. Expand the request to see the estimated tokens omitted and how to free space with `/condense`."
         },
         {
-          "file": ".release/changes/chat-audio-player.md",
+          "file": ".release/changes/mermaid-13-diagrams.md",
           "breaking": false,
-          "note": "- Agents can put sound files in the chat for you to play. Markdown such as `![Door slam](sfx/door.wav)` in a reply now shows an audio player with a download button, in the VS Code chat and its browser view. It works with WAV, MP3, Ogg, Opus and FLAC files up to 40 MiB in the workspace or the temporary folder, including clips made with `generate_audio`."
+          "note": "- Diagrams in chat now use Mermaid 13. Entity relationship tables are readable: every other row used to be pale text on white. Gantt charts now use a fixed layout width, so their dates no longer overlap in a narrow chat, but their text is smaller there. Use **Pop Out** to see them larger. Mermaid 13 no longer includes some less common features by default: `$$` maths and Font Awesome icons in labels show as plain text, complex HTML such as tables in labels is not rendered, and the hand-drawn style and ELK layout fall back to the standard ones."
         },
         {
-          "file": ".release/changes/generate-audio.md",
+          "file": ".release/changes/mcp-url-only-servers.md",
           "breaking": false,
-          "note": "- Agents can generate sound effects, ambience and instrumental music with the new `generate_audio` tool, in Code and Architect modes. It uses your ChatGPT/Codex sign-in (OpenAI API keys are not supported), asks before generating, and saves a WAV of up to 180 seconds plus OpenAI's matching `.dat` file to your workspace. OpenAI may keep the clip and its description in your private Sound history. Each clip is submitted once. If you stop the agent or the wait runs out, it can fetch the clip later by task ID instead of generating another. If OpenAI refuses your existing login, run **AgentLink: Re-sign In / Replace ChatGPT/Codex Account** once."
+          "note": "- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message."
         }
       ]
     },
     "desktop": {
-      "published": "0.142.0",
-      "baselineRef": "desktop-v0.142.0",
-      "reserved": "0.142.0",
+      "published": "0.143.0",
+      "baselineRef": "desktop-v0.143.0",
+      "reserved": "0.143.0",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+        "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+        "b326000ca21c2e899fe6057a8b63ae33cc823d06"
       ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "changes": [
+        ".release/changes/structural-index-wait.md",
+        ".release/changes/mermaid-13-diagrams.md",
+        ".release/changes/mcp-url-only-servers.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.143.0",
+      "version": "0.144.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.143.0",
+      "tag": "desktop-v0.144.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+          "subject": "perf: skip unchanged structural snapshots while waiting for a writer (#65)",
+          "breaking": false
+        },
+        {
+          "sha": "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+          "subject": "perf: reuse the structural graph for full-project reads (#66)",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
+          "breaking": false
+        },
+        {
+          "sha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+          "subject": "feat: explain omitted retrieved memory on API request cards (#76)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/structural-index-wait.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- Repository map and module neighbor requests use less CPU while another session rebuilds a large project index. Previously, waiting sessions reread the entire unchanged index every 200 milliseconds."
+        },
+        {
+          "file": ".release/changes/mermaid-13-diagrams.md",
+          "breaking": false,
+          "note": "- Diagrams in chat now use Mermaid 13. Entity relationship tables are readable: every other row used to be pale text on white. Gantt charts now use a fixed layout width, so their dates no longer overlap in a narrow chat, but their text is smaller there. Use **Pop Out** to see them larger. Mermaid 13 no longer includes some less common features by default: `$$` maths and Font Awesome icons in labels show as plain text, complex HTML such as tables in labels is not rendered, and the hand-drawn style and ELK layout fall back to the standard ones."
+        },
+        {
+          "file": ".release/changes/mcp-url-only-servers.md",
+          "breaking": false,
+          "note": "- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message."
         }
       ]
     },
     "cli": {
-      "published": "0.95.0",
-      "baselineRef": "cli-v0.95.0",
-      "reserved": "0.95.0",
+      "published": "0.96.0",
+      "baselineRef": "cli-v0.96.0",
+      "reserved": "0.96.0",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e"
       ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "changes": [
+        ".release/changes/structural-index-wait.md",
+        ".release/changes/mcp-url-only-servers.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.96.0",
-      "effectiveBump": "minor",
+      "version": "0.96.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.96.0",
+      "tag": "cli-v0.96.1",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/structural-index-wait.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- Repository map and module neighbor requests use less CPU while another session rebuilds a large project index. Previously, waiting sessions reread the entire unchanged index every 200 milliseconds."
+        },
+        {
+          "file": ".release/changes/mcp-url-only-servers.md",
+          "breaking": false,
+          "note": "- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message."
         }
       ]
     },
     "sdk": {
-      "published": "0.75.0",
-      "baselineRef": "sdk-v0.75.0",
-      "reserved": "0.75.0",
-      "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
-      ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "published": "0.76.0",
+      "baselineRef": "sdk-v0.76.0",
+      "reserved": "0.76.0",
+      "commits": ["79fe3b80a1d3c1205727a574512249b0b1211657"],
+      "changes": [".release/changes/mcp-url-only-servers.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.76.0",
-      "effectiveBump": "minor",
+      "version": "0.76.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.76.0",
+      "tag": "sdk-v0.76.1",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
-          "breaking": false
-        },
-        {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/mcp-url-only-servers.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message."
         }
       ]
     },
     "assistant": {
-      "published": "0.117.0",
-      "baselineRef": "assistant-v0.117.0",
-      "reserved": "0.117.0",
+      "published": "0.118.0",
+      "baselineRef": "assistant-v0.118.0",
+      "reserved": "0.118.0",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "1b31d1890c2b59e886b0d92f449eec05e3b7b628",
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+        "b326000ca21c2e899fe6057a8b63ae33cc823d06"
       ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "changes": [
+        ".release/changes/mermaid-13-diagrams.md",
+        ".release/changes/mcp-url-only-servers.md",
+        ".release/changes/task-temporary-folder.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.118.0",
+      "version": "0.119.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.118.0",
+      "tag": "assistant-v0.119.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "1b31d1890c2b59e886b0d92f449eec05e3b7b628",
+          "subject": "fix(assistant): give each coding task its own temporary folder on disk",
           "breaking": false
         },
         {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
+          "breaking": false
+        },
+        {
+          "sha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+          "subject": "feat: explain omitted retrieved memory on API request cards (#76)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/mermaid-13-diagrams.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- Diagrams in chat now use Mermaid 13. Entity relationship tables are readable: every other row used to be pale text on white. Gantt charts now use a fixed layout width, so their dates no longer overlap in a narrow chat, but their text is smaller there. Use **Pop Out** to see them larger. Mermaid 13 no longer includes some less common features by default: `$$` maths and Font Awesome icons in labels show as plain text, complex HTML such as tables in labels is not rendered, and the hand-drawn style and ELK layout fall back to the standard ones."
+        },
+        {
+          "file": ".release/changes/mcp-url-only-servers.md",
+          "breaking": false,
+          "note": "- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message."
+        },
+        {
+          "file": ".release/changes/task-temporary-folder.md",
+          "breaking": false,
+          "note": "- Coding tasks can run a repository's full test suite without running out of temporary space. Each task's commands now keep temporary files in the task's own folder on disk, which is emptied between steps and deleted with the task. Before, they shared a 1 GB in-memory `/tmp`, so large test runs, such as those in Dependabot reviews, could fail with \"no space left on device\"."
         }
       ]
     }
