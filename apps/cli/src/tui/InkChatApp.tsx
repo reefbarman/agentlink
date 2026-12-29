@@ -13,6 +13,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -1118,7 +1119,7 @@ function TurnActivityBlocks({
   );
 }
 
-function AttachmentBlock({
+export function AttachmentBlock({
   attachment,
   width,
 }: {
@@ -1126,14 +1127,19 @@ function AttachmentBlock({
   readonly width: number;
 }): React.JSX.Element {
   const label = sanitizeTerminalText(attachment.name);
+  const base64 = attachment.kind === "image" ? attachment.base64 : undefined;
+  const src = useMemo(
+    () => (base64 ? Buffer.from(base64, "base64") : undefined),
+    [base64],
+  );
   return (
     <Box flexDirection="column" flexShrink={0}>
       <Text color={tuiTheme.accent}>
         {attachment.kind === "image" ? "▣" : "▤"} {label}
       </Text>
-      {attachment.kind === "image" && attachment.base64 ? (
+      {src ? (
         <Image
-          src={Buffer.from(attachment.base64, "base64")}
+          src={src}
           width={Math.min(32, width)}
           height={8}
           objectFit="contain"

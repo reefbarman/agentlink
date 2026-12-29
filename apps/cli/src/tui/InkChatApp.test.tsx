@@ -1,4 +1,5 @@
 import {
+  AttachmentBlock,
   InkChatApp,
   controllerStatus,
   shellLayout,
@@ -21,6 +22,11 @@ import { createRendererBakeoffFixture } from "./rendererBakeoffFixture.js";
 import { render as renderInk } from "ink-testing-library";
 import { useFocusManager, useInput } from "ink";
 import { wordmarkLines } from "./Wordmark.js";
+
+const picture = vi.hoisted(() =>
+  vi.fn((_props: { src: Buffer; width: number }) => null),
+);
+vi.mock("ink-picture", () => ({ default: picture }));
 
 /**
  * Reports Ink's active focus ID. Rendered after the app so React runs its
@@ -1170,6 +1176,31 @@ describe("Ink chat app", () => {
 
     expect(screen.lastFrame()).toContain("safe�text");
     expect(screen.lastFrame()).not.toContain("\u202e");
+    screen.unmount();
+  });
+
+  it("reuses image bytes across resizes but not replacements or remounts", () => {
+    const image = (base64: string, width: number) => (
+      <AttachmentBlock
+        attachment={{ kind: "image", name: "photo.png", base64 }}
+        width={width}
+      />
+    );
+    const screen = renderInk(image("YQ==", 40));
+    const first = picture.mock.lastCall![0].src;
+    expect(first.toString()).toBe("a");
+
+    screen.rerender(image("YQ==", 20));
+    expect(picture.mock.lastCall![0].width).toBe(20);
+    expect(picture.mock.lastCall![0].src).toBe(first);
+
+    screen.rerender(image("Yg==", 20));
+    const replacement = picture.mock.lastCall![0].src;
+    expect(replacement.toString()).toBe("b");
+
+    screen.rerender(<></>);
+    screen.rerender(image("Yg==", 20));
+    expect(picture.mock.lastCall![0].src).not.toBe(replacement);
     screen.unmount();
   });
 
