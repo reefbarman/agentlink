@@ -317,6 +317,25 @@ function isWav(bytes: Uint8Array): boolean {
   return header.startsWith("RIFF") && header.endsWith("WAVE");
 }
 
+/**
+ * Fetch resends a request by itself after HTTP 421 when it can replay the
+ * body. A stream can be read only once, so a submission cannot be repeated.
+ * The explicit length keeps the request from becoming a chunked upload.
+ */
+function withSingleUseBody(init: RequestInit | undefined): RequestInit {
+  if (typeof init?.body !== "string") return { ...init };
+  const bytes = new TextEncoder().encode(init.body);
+  const headers = new Headers(init.headers);
+  headers.set("content-length", String(bytes.byteLength));
+  const singleUse: RequestInit & { duplex: "half" } = {
+    ...init,
+    headers,
+    body: new Blob([bytes]).stream(),
+    duplex: "half",
+  };
+  return singleUse;
+}
+
 function httpStatus(error: unknown): number | undefined {
   return error instanceof SdkHttpError ? error.status : undefined;
 }
@@ -377,7 +396,7 @@ class SoundConnection {
       requestInit: { headers },
       fetch: (url, init) =>
         this.fetchImpl(url, {
-          ...init,
+          ...withSingleUseBody(init),
           // Never follow a redirect with the login attached.
           redirect: "error",
           ...(init?.method === "DELETE"
@@ -441,7 +460,8 @@ async function lookUp(
         status !== undefined &&
         status < 500 &&
         status !== 404 &&
-        status !== 408;
+        status !== 408 &&
+        status !== 421;
       const delay = LOOKUP_RETRY_DELAYS_MS[attempt];
       if (permanent || delay === undefined) throw error;
       connection.close();

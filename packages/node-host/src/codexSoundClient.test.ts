@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -65,7 +68,7 @@ function endpoint(
     }
     expect(init?.redirect).toBe("error");
     if (init?.method !== "POST") return new Response(null, { status: 405 });
-    const message = JSON.parse(String(init.body));
+    const message = JSON.parse(await new Response(init.body).text());
     if (message.id === undefined) return new Response(null, { status: 202 });
     const reply = (result: unknown) =>
       Response.json({ jsonrpc: "2.0", id: message.id, result });
@@ -147,6 +150,69 @@ describe("runCodexSoundTask", () => {
     },
   );
 
+  // Uses the real fetch, because the resend happens inside it.
+  it("sends a submission over the network only once after HTTP 421", async () => {
+    const posts: Array<{ body: string; length?: string }> = [];
+    const server = createServer((req, res) => {
+      if (req.method !== "POST") {
+        res.writeHead(405).end();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks).toString("utf8");
+        posts.push({ body, length: req.headers["content-length"] });
+        const message = body ? JSON.parse(body) : {};
+        if (message.method === "initialize") {
+          res.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: message.id,
+              result: {
+                protocolVersion: message.params.protocolVersion,
+                capabilities: { tools: {} },
+                serverInfo: { name: "fake", version: "1" },
+              },
+            }),
+          );
+        } else {
+          res.writeHead(
+            message.method?.startsWith("notifications/") ? 202 : 421,
+          );
+          res.end();
+        }
+      });
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as AddressInfo;
+    const request = { caption: { description: "Café door" }, seconds: 2 };
+    try {
+      await expect(
+        runCodexSoundTask({
+          auth: { bearerToken: "fake" },
+          refreshAuth: async () => null,
+          task: { request },
+          timeoutMs: 60_000,
+          fetch: (_url, init) => fetch(`http://127.0.0.1:${port}/`, init),
+        }),
+      ).rejects.toMatchObject({ httpStatus: 421, mayHaveSubmitted: true });
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+
+    const first = posts.findIndex(({ body }) =>
+      body.includes("sound.generate_audio"),
+    );
+    const sent = posts.slice(first);
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]!.body).params.arguments).toEqual(request);
+    expect(sent[0]!.length).toBe(String(Buffer.byteLength(sent[0]!.body)));
+  });
+
   it("refreshes an expired login before submitting", async () => {
     const fake = endpoint([completed], { initializeStatuses: [401] });
     await expect(run(fake)).resolves.toMatchObject({ status: "completed" });
@@ -164,7 +230,7 @@ describe("runCodexSoundTask", () => {
   });
 
   it("recovers a clip by task ID, retrying only the lookup", async () => {
-    const fake = endpoint([503, 401, completed]);
+    const fake = endpoint([503, 401, 421, completed]);
     const onAccepted = vi.fn();
     await expect(
       run(fake, { task: { taskId: TASK_ID }, onAccepted }),
