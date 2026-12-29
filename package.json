@@ -1445,7 +1445,7 @@
     "diff": "^9.0.0",
     "dompurify": "^3.5.2",
     "eventsource": "5.1.7",
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "mermaid": "^13.0.0",
     "multicast-dns": "^7.2.5",
     "node-forge": "^1.4.5",
