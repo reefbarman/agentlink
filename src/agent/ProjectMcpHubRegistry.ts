@@ -9,6 +9,8 @@ export interface ManagedProjectMcpHub {
     options?: McpConnectOptions,
   ): Promise<void>;
   disconnectAll(): Promise<void>;
+  /** Stop `.mcp.json` servers whose approval was withdrawn. */
+  disconnectWithdrawnServers?(): Promise<void>;
 }
 
 export interface ProjectMcpHubLease<
@@ -83,6 +85,8 @@ export class ProjectMcpHubRegistry<
   THub extends ManagedProjectMcpHub = McpClientHub,
 > {
   private readonly entries = new Map<string, ProjectEntry<THub>>();
+  /** Includes hubs still connecting and retired ones held by a running turn. */
+  private readonly liveHubs = new Set<THub>();
   private readonly createHub: NonNullable<
     ProjectMcpHubRegistryOptions<THub>["createHub"]
   >;
@@ -107,6 +111,7 @@ export class ProjectMcpHubRegistry<
     const entry = this.getOrCreateEntry(scope);
     if (!entry.current) {
       const hub = this.createHub(scope, 0);
+      this.liveHubs.add(hub);
       entry.current = {
         generation: 0,
         hub,
@@ -178,6 +183,16 @@ export class ProjectMcpHubRegistry<
     }
   }
 
+  /**
+   * Apply withdrawn approvals now. A reload alone would leave servers running
+   * in retired generations until the turns using them finish.
+   */
+  async disconnectWithdrawnServers(): Promise<void> {
+    await Promise.all(
+      [...this.liveHubs].map((hub) => hub.disconnectWithdrawnServers?.()),
+    );
+  }
+
   async dispose(): Promise<void> {
     await Promise.all(
       Array.from(this.entries.keys()).map((projectId) =>
@@ -234,6 +249,7 @@ export class ProjectMcpHubRegistry<
         : undefined;
     const generation = reusable?.generation ?? entry.nextGeneration++;
     const hub = reusable?.hub ?? this.createHub(scope, generation);
+    this.liveHubs.add(hub);
     if (!reusable) this.options.configureHub?.(hub, scope, generation);
 
     try {
@@ -286,6 +302,7 @@ export class ProjectMcpHubRegistry<
       } catch (disconnectError) {
         this.options.onError?.(disconnectError, scope.projectId);
       }
+      this.liveHubs.delete(hub);
       throw error;
     }
 
@@ -358,7 +375,8 @@ export class ProjectMcpHubRegistry<
       .disconnectAll()
       .catch((error) => {
         this.options.onError?.(error, projectId);
-      });
+      })
+      .finally(() => this.liveHubs.delete(generation.hub));
     return generation.disconnectPromise;
   }
 

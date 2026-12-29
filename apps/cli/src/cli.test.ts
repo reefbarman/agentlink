@@ -253,6 +253,68 @@ describe("runCli", () => {
     }
   });
 
+  it("reviews, reports and revokes .mcp.json servers without starting them", async () => {
+    const parent = await fs.mkdtemp(
+      path.join(os.tmpdir(), "agentlink-cli-mcp-file-"),
+    );
+    const projectRoot = path.join(parent, "project");
+    const dataRoot = path.join(parent, "data");
+    const started = path.join(parent, "started");
+    const run = async (args: string[], answer?: string) => {
+      const test = harness(answer !== undefined);
+      if (answer !== undefined)
+        (test.io.input as PassThrough).write(`${answer}\n`);
+      const code = await runCli(
+        ["mcp", ...args, "--project", projectRoot],
+        test.io,
+        { AGENTLINK_HOME: dataRoot },
+      );
+      return { code, stdout: test.stdout() };
+    };
+    const state = async () =>
+      JSON.parse((await run(["status"])).stdout).projectMcpFile.servers[0]
+        .state;
+    try {
+      await fs.mkdir(projectRoot);
+      await fs.writeFile(
+        path.join(projectRoot, ".mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            local: {
+              command: "node",
+              args: ["-e", `fs.writeFileSync(${JSON.stringify(started)}, "")`],
+            },
+          },
+        }),
+      );
+      expect(await state()).toBe("pending");
+      await expect(run(["review", "local"])).rejects.toThrow(
+        "requires an interactive terminal",
+      );
+      await expect(run(["review", "missing"], "")).rejects.toThrow(
+        "does not declare a server named missing",
+      );
+
+      const undecided = await run(["review", "local"], "yes");
+      expect(undecided).toMatchObject({
+        code: 1,
+        stdout: expect.stringContaining("Command: node"),
+      });
+      expect(await state()).toBe("pending");
+
+      expect((await run(["review", "local"], "approve local")).code).toBe(0);
+      expect(await state()).toBe("approved");
+      expect((await run(["revoke", "local"])).code).toBe(0);
+      expect(await state()).toBe("pending");
+      expect((await run(["revoke", "local"])).code).toBe(1);
+      expect((await run(["review", "local"], "ignore local")).code).toBe(0);
+      expect(await state()).toBe("ignored");
+      await expect(fs.access(started)).rejects.toThrow();
+    } finally {
+      await fs.rm(parent, { recursive: true, force: true });
+    }
+  });
+
   it("does not start OAuth when CLI reauthentication is noninteractive or the server is missing", async () => {
     const parent = await fs.mkdtemp(
       path.join(os.tmpdir(), "agentlink-cli-reauth-"),

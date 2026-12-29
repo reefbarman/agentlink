@@ -9723,6 +9723,109 @@ describe("dispatchToolCall", () => {
     });
   });
 
+  describe("approval for .mcp.json servers", () => {
+    function setup(choice: string) {
+      const provenance = {
+        kind: "project-file",
+        projectRoot: "/tmp/project",
+        sourceServerName: "local",
+        fingerprint: "fingerprint",
+        grantId: "grant-1",
+      };
+      let current = { provenance };
+      const mcpHub = {
+        getToolDefs: vi.fn().mockReturnValue([
+          {
+            name: "local__run",
+            description: "Run",
+            input_schema: { type: "object", properties: {} },
+          },
+        ]),
+        getServerConfig: vi.fn(() => current),
+        callTool: vi.fn().mockResolvedValue({
+          content: [{ type: "text", text: '{"ok":true}' }],
+        }),
+      };
+      const approvalManager = {
+        isMcpApproved: vi.fn().mockReturnValue(false),
+        approveMcpTool: vi.fn(),
+        approveMcpServer: vi.fn(),
+      };
+      const onApprovalRequest = vi.fn(async () => choice);
+      const run = () =>
+        dispatchToolCall(
+          "call_mcp_tool",
+          { server: "local", tool: "run", input: {} },
+          {
+            approvalManager: approvalManager as any,
+            approvalPanel: {} as any,
+            sessionId: "test-session",
+            projectRoot: "/tmp/project",
+            extensionUri: {} as any,
+            onApprovalRequest: onApprovalRequest as any,
+            mcpHub: mcpHub as any,
+          },
+        );
+      return {
+        run,
+        mcpHub,
+        approvalManager,
+        onApprovalRequest,
+        replaceGrant: () => {
+          current = { provenance: { ...provenance, grantId: "grant-2" } };
+        },
+      };
+    }
+
+    it("offers session choices only and binds them to the startup approval", async () => {
+      const test = setup("always-server-session");
+      await test.run();
+      const [request] = test.onApprovalRequest.mock.calls[0] as unknown as [
+        { choices: Array<{ value: string }>; targetPath?: string },
+      ];
+      expect(request.choices.map(({ value }) => value)).toEqual([
+        "allow-once",
+        "always-tool-session",
+        "always-server-session",
+        "deny",
+      ]);
+      expect(request.targetPath).toBeUndefined();
+      expect(test.approvalManager.isMcpApproved).toHaveBeenCalledWith(
+        "test-session",
+        "local@grant-1__run",
+      );
+      expect(test.approvalManager.approveMcpServer).toHaveBeenCalledWith(
+        "test-session",
+        "local@grant-1",
+      );
+      expect(test.mcpHub.callTool).toHaveBeenCalledOnce();
+    });
+
+    it("rejects a forged saved scope and does not offer promotion", async () => {
+      const forged = setup("always-server-global");
+      await forged.run();
+      expect(forged.mcpHub.callTool).not.toHaveBeenCalled();
+
+      const once = setup("allow-once");
+      const result = await once.run();
+      expect(once.mcpHub.callTool).toHaveBeenCalledOnce();
+      expect(result.uiMeta?.mcpApprovalPromotion).toBeUndefined();
+    });
+
+    it("discards a decision when the server was replaced while asking", async () => {
+      const test = setup("allow-once");
+      test.onApprovalRequest.mockImplementation(async () => {
+        test.replaceGrant();
+        return "allow-once";
+      });
+      const result = await test.run();
+      expect(test.mcpHub.callTool).not.toHaveBeenCalled();
+      expect((result.content[0] as { text: string }).text).toContain(
+        "approval was withdrawn",
+      );
+    });
+  });
+
   describe("Guardian MCP approval", () => {
     function setup() {
       const onApprovalRequest = vi.fn().mockResolvedValue("allow-once");

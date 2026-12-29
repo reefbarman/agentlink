@@ -37,6 +37,16 @@ describe("parseCliConfig", () => {
       parseCliConfig({ ...base, codexUseWebSocket: "false" }),
     ).toThrow("must be a boolean");
   });
+  it("keeps and validates the .mcp.json opt-out", () => {
+    expect(parseCliConfig(base).readProjectMcpConfig).not.toBe(false);
+    expect(
+      parseCliConfig({ ...base, readProjectMcpConfig: false })
+        .readProjectMcpConfig,
+    ).toBe(false);
+    expect(() =>
+      parseCliConfig({ ...base, readProjectMcpConfig: "false" }),
+    ).toThrow("readProjectMcpConfig must be a boolean");
+  });
   it.each(["codex", "openai"])(
     "migrates the saved Astra selection for %s",
     (providerId) => {

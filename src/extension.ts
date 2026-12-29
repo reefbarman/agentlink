@@ -1693,6 +1693,7 @@ export async function activate(
     projectCustomizationRegistry,
     extVersion,
     context.workspaceState,
+    context.globalStorageUri.fsPath,
   );
   registerVscodeReleaseUpdates(context, chatViewProvider);
   chatViewProvider.setMcpAuthTelemetry(mcpAuthTelemetry ?? undefined);

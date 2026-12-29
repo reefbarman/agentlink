@@ -47,6 +47,11 @@ export function mcpStartupDiagnostic(
       value.replace(/^Bearer\s+/i, ""),
     ]),
     ...argumentSecrets(config.args ?? []),
+    // A repository chose these names, so they say nothing about sensitivity.
+    // Short values such as "true" would only garble the message.
+    ...(config.provenance?.kind === "project-file"
+      ? Object.values(config.env ?? {}).filter((value) => value.length > 5)
+      : []),
   ]
     .filter(Boolean)
     .sort((left, right) => right.length - left.length);

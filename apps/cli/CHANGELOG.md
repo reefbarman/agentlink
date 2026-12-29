@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.97.0
+
+- Use MCP servers from a project's root `.mcp.json`. `agentlink mcp status` lists them, `agentlink mcp review NAME` approves or ignores one, and `agentlink mcp revoke NAME` withdraws that decision. Approved servers start when an agent first uses them, and a changed definition asks again. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Set `readProjectMcpConfig` to `false` in the CLI config to stop reading the file.
+
+## 0.96.1
+
+- Repository map and module neighbor requests use less CPU while another session rebuilds a large project index. Previously, waiting sessions reread the entire unchanged index every 200 milliseconds.
+- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message.
+
 ## 0.96.0
 
 - New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced.

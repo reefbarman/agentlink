@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     content: [{ type: "text", text: "server result" }],
   })),
   disconnectAll: vi.fn(async () => undefined),
+  disconnectWithdrawnServers: vi.fn(async () => undefined),
   activatePendingServer: vi.fn(async () => true),
   readResource: vi.fn(async () => ({
     content: [{ type: "text", text: "resource text" }],
@@ -64,6 +65,7 @@ vi.mock("@agentlink/node-host", async (importOriginal) => {
       ) => void;
       onStatusChange?: (servers: unknown[]) => void;
       disconnectAll = mocks.disconnectAll;
+      disconnectWithdrawnServers = mocks.disconnectWithdrawnServers;
     },
   };
 });
@@ -203,6 +205,78 @@ describe("shared MCP workspace tools", () => {
     );
     await resolved.dispose?.();
     await tools.close();
+  });
+
+  it("starts approved .mcp.json servers only on use and stops them when approval ends", async () => {
+    vi.clearAllMocks();
+    mocks.connect.mockImplementation(async () => undefined);
+    let approved = true;
+    const projectFile: McpServerConfig = {
+      name: "project-tools",
+      command: "node",
+      toolPolicy: "ask",
+      sourceProjectRoots: ["/project"],
+      provenance: {
+        kind: "project-file",
+        projectRoot: "/project",
+        sourceServerName: "project-tools",
+        fingerprint: "fingerprint",
+        grantId: "grant",
+      },
+    };
+    let changed: (() => void) | undefined;
+    const stopWatching = vi.fn();
+    const tools = createWorkspaceSharedMcpTools({
+      secret: "test-secret",
+      resolveConfigs: async () => (approved ? [config, projectFile] : [config]),
+      baseEnvironment: () => ({}),
+      fetch: vi.fn<typeof globalThis.fetch>(),
+      authorizeAdmission: async () => true,
+      authorizeLaunch: async () => true,
+      authorizeNetwork: async () => true,
+      clientVersion: "test",
+      watchProjectFile: (onChange) => {
+        changed = onChange;
+        return stopWatching;
+      },
+    });
+    const resolved = await tools.resolveTools(request);
+    if (Array.isArray(resolved)) throw new Error("Missing lifecycle disposer");
+    expect(mocks.connect).toHaveBeenCalledExactlyOnceWith(
+      [config, projectFile],
+      { trigger: "startup", deferredServerNames: new Set(["project-tools"]) },
+    );
+    (
+      mocks.instance as { getPendingServerNames: () => string[] }
+    ).getPendingServerNames = () => ["project-tools"];
+    const discover = resolved.tools.find(
+      (tool) => tool.definition.name === "find_mcp_tools",
+    )!;
+    const listed = await discover.execute({}, executionContext);
+    expect(JSON.parse(listed.modelContent as string)).toMatchObject({
+      signInNeeded: [],
+      startsOnUse: ["project-tools"],
+    });
+    expect(mocks.activatePendingServer).not.toHaveBeenCalled();
+
+    const input = { server: "project-tools", tool: "run", input: {} };
+    const proposal = (await tools.toolApproval("call_mcp_tool", input))!;
+    await expect(tools.toolPolicy(proposal)).resolves.toBe("ask");
+
+    approved = false;
+    changed!();
+    expect(mocks.disconnectWithdrawnServers).toHaveBeenCalledOnce();
+    await expect(tools.toolPolicy(proposal)).resolves.toBe("deny");
+    const refused = await discover.execute(
+      { server: "project-tools" },
+      executionContext,
+    );
+    expect(refused.isError).toBe(true);
+    expect(mocks.activatePendingServer).not.toHaveBeenCalled();
+
+    await resolved.dispose?.();
+    await tools.close();
+    expect(stopWatching).toHaveBeenCalledOnce();
   });
 
   it("lists and reads resources and prompts from the active MCP turn", async () => {

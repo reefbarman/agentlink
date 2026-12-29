@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.120.0
+
+- feat(mcp): use servers from a project's .mcp.json after approval
+
+## 0.119.0
+
+- Diagrams in chat now use Mermaid 13. Entity relationship tables are readable: every other row used to be pale text on white. Gantt charts now use a fixed layout width, so their dates no longer overlap in a narrow chat, but their text is smaller there. Use **Pop Out** to see them larger. Mermaid 13 no longer includes some less common features by default: `$$` maths and Font Awesome icons in labels show as plain text, complex HTML such as tables in labels is not rendered, and the hand-drawn style and ELK layout fall back to the standard ones.
+- MCP servers configured with a `url` and no `type` now connect over HTTP, and an incomplete server entry shows its own error while the other servers still connect. Before, such an entry was treated as a local command, stopped every newly added server from loading, and could fail without a visible message.
+- Coding tasks can run a repository's full test suite without running out of temporary space. Each task's commands now keep temporary files in the task's own folder on disk, which is emptied between steps and deleted with the task. Before, they shared a 1 GB in-memory `/tmp`, so large test runs, such as those in Dependabot reviews, could fail with "no space left on device".
+
 ## 0.118.0
 
 - New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced.

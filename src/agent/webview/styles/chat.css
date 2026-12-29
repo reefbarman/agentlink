@@ -8039,6 +8039,33 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light)
   background: var(--vscode-descriptionForeground);
 }
 
+/* State is an approval decision, not source health, so it has no colour dot. */
+.mcp-manager-project-file-row .mcp-manager-source-health::before {
+  display: none;
+}
+
+.mcp-manager-project-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.mcp-manager-project-file-row strong {
+  margin-right: 6px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-manager-project-file-row .mcp-manager-source-badges {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mcp-manager-project-file-note {
+  overflow-wrap: anywhere;
+  color: var(--vscode-descriptionForeground);
+}
+
 .mcp-manager-source-path {
   overflow-wrap: anywhere;
   color: var(--vscode-descriptionForeground);

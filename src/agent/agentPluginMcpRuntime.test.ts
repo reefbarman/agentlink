@@ -16,7 +16,14 @@ import {
   isWorkspaceMcpRuntimeConfigCurrent,
   loadAgentPluginMcpConfigs,
   loadAgentPluginStdioMcpConfigs,
+  loadWorkspaceMcpRuntimeConfigs,
+  projectMcpFileRequest,
 } from "./agentPluginMcpRuntime.js";
+import {
+  decideProjectMcpServer,
+  ProjectMcpApprovalStore,
+  resolveProjectMcpConfigs,
+} from "@agentlink/node-host";
 
 import type { SessionProjectScope } from "@agentlink/protocol/workspace-project";
 import { loadWorkspaceMcpConfigs } from "./mcpConfig.js";
@@ -196,6 +203,82 @@ describe("agentPluginMcpRuntime", () => {
         workspaceProjects: [],
       }),
     ).resolves.toBe(false);
+  });
+
+  it("adds approved .mcp.json servers only to their own project, behind other names", async () => {
+    const sibling = projectScope("project-b", path.join(directory, "b"));
+    const project = ({ projectId, displayName, rootPath }: typeof scope) => ({
+      projectId,
+      displayName,
+      rootPath,
+    });
+    await fs.mkdir(scope.rootPath, { recursive: true });
+    await fs.mkdir(path.join(sibling.rootPath, ".agentlink"), {
+      recursive: true,
+    });
+    await fs.writeFile(
+      path.join(scope.rootPath, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          local: { command: "node", args: ["server.js"] },
+          taken: { command: "node" },
+        },
+      }),
+    );
+    let eligible = true;
+    const request = {
+      requestingScope: scope,
+      workspaceProjects: [project(scope), project(sibling)],
+      projectFiles: {
+        store: new ProjectMcpApprovalStore(
+          path.join(directory, "host", "approvals.json"),
+        ),
+        isEligible: () => eligible,
+      },
+    };
+    const names = async (overrides: Partial<typeof request> = {}) =>
+      (await loadWorkspaceMcpRuntimeConfigs({ ...request, ...overrides })).map(
+        ({ name }) => name,
+      );
+    expect(await names()).toEqual([]);
+
+    for (const name of ["local", "taken"]) {
+      const resolveRequest = (await projectMcpFileRequest(request))!;
+      const row = (await resolveProjectMcpConfigs(resolveRequest)).rows.find(
+        (candidate) => candidate.name === name,
+      )!;
+      await decideProjectMcpServer(resolveRequest, row.review!, "approved");
+    }
+    expect(await names()).toEqual(["local", "taken"]);
+    expect(await names({ requestingScope: sibling })).toEqual([]);
+
+    await fs.writeFile(
+      path.join(sibling.rootPath, ".agentlink", "mcp.json"),
+      JSON.stringify({ mcpServers: { taken: { command: "other" } } }),
+    );
+    const configs = await loadWorkspaceMcpRuntimeConfigs(request);
+    expect(configs.map(({ name, command }) => [name, command])).toEqual([
+      ["taken", "other"],
+      ["local", "node"],
+    ]);
+    const local = configs[1]!;
+    expect(local.sourceProjectIds).toEqual([scope.projectId]);
+    await expect(
+      isWorkspaceMcpRuntimeConfigCurrent(local, request),
+    ).resolves.toBe(true);
+    await expect(
+      isWorkspaceMcpRuntimeConfigCurrent(local, {
+        ...request,
+        projectFiles: undefined,
+      }),
+    ).resolves.toBe(false);
+
+    eligible = false;
+    await expect(
+      isWorkspaceMcpRuntimeConfigCurrent(local, request),
+    ).resolves.toBe(false);
+    eligible = true;
+    expect(await names()).toEqual(["taken"]);
   });
 
   it("checks plugin freshness through the workspace guard and fails closed without a catalog", async () => {

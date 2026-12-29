@@ -32,4 +32,6 @@ This policy is temporary. When Tristan says AgentLink has public users or that b
 
 - `agentlink.backgroundCondense`: prepares the auto-condense summary in the background before the threshold (`src/agent/condensePreparation.ts`). Measure it with `npm run telemetry:context` (Condense timing section).
 
+- `agentlink.mcp.readProjectRootConfig` (CLI: `readProjectMcpConfig`): lists servers from a project's root `.mcp.json` for approval (`packages/node-host/src/projectMcpConfig.ts`). Nothing starts without approval. No telemetry of its own; `npm run telemetry:sessions` shows any change in approval friction.
+
 - `agentlink.webAccess.detectApproximateLocation`: sends the country and timezone detected from the system timezone with ChatGPT/Codex web searches (`src/core/model/providers/codex/systemLocation.ts`). Before public release, decide whether sending a country by default needs a first-run notice.

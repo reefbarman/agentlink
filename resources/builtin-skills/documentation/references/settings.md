@@ -62,6 +62,8 @@ The standalone CLI uses the shared `code` model and thinking preference when tha
 
 MCP servers are configured in `mcp.json` files, not VS Code settings — see `references/mcp.md`.
 
+- `mcp.readProjectRootConfig` (user setting, default `true`): experimental. Lists servers from a project's root `.mcp.json` in `/mcp`, where each needs approval before it starts. Turn off to use only the existing MCP files; this stops those servers and clears their approvals. The CLI equivalent is `readProjectMcpConfig`. See [Use servers from a project's `.mcp.json`](mcp.md#use-servers-from-a-projects-mcpjson).
+
 ## Background agents
 
 - `background.githubPrReads` (machine, default `true`): let a foreground chat's direct native background review and read-only research agents read explicitly scoped GitHub PRs under Approve for Me. Set to `false` to make the foreground coordinator fetch remote PR metadata and diffs instead. See [the command limits](tools.md#scoped-github-pr-reads).

@@ -21,6 +21,8 @@ export {
 } from "./credentialsHelperClient.js";
 export * from "./keychainMcpCredentialRepository.js";
 export * from "./mcpConfig.js";
+export * from "./projectMcpApprovalStore.js";
+export * from "./projectMcpConfig.js";
 export * from "./mcpAuthCoordinator.js";
 export * from "./McpClientHub.js";
 export type { McpSkill } from "./mcpSkills.js";

@@ -1,234 +1,210 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "be48c39d7f963d944ee09fb350b63300b9245614",
-  "createdAt": "2026-12-29T06:06:10.847Z",
+  "sourceSha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+  "createdAt": "2026-12-29T07:34:59.883Z",
   "units": {
     "vscode": {
-      "published": "1.144.0",
-      "baselineRef": "v1.144.0",
-      "reserved": "1.144.0",
+      "published": "1.145.0",
+      "baselineRef": "v1.145.0",
+      "reserved": "1.146.0",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+        "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+        "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+        "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"
       ],
-      "changes": [
-        ".release/changes/generate-audio-single-request.md",
-        ".release/changes/chat-audio-player.md",
-        ".release/changes/generate-audio.md"
-      ],
+      "changes": [".release/changes/project-mcp-json.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.145.0",
+      "version": "1.146.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
-      "tag": "v1.145.0",
+      "tag": "v1.146.0",
+      "pendingBump": "minor",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "3f2bdcb2ac8f81f8c5efb1cdd4c7b1193ca0403f",
+          "subject": "perf: skip unchanged structural snapshots while waiting for a writer (#65)",
+          "breaking": false
+        },
+        {
+          "sha": "8b4fcc027aff538d39a0b0b4842ac3acaa6dcdc3",
+          "subject": "perf: reuse the structural graph for full-project reads (#66)",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
+          "breaking": false
+        },
+        {
+          "sha": "b326000ca21c2e899fe6057a8b63ae33cc823d06",
+          "subject": "feat: explain omitted retrieved memory on API request cards (#76)",
+          "breaking": false
+        },
+        {
+          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/generate-audio-single-request.md",
+          "file": ".release/changes/project-mcp-json.md",
           "breaking": false,
-          "note": "- `generate_audio` sends each clip request to OpenAI only once, even after a misdirected-request response (HTTP 421), and reports that response clearly. Before, the network library sent a second, empty request by itself and the tool showed only \"fetch failed\"."
-        },
-        {
-          "file": ".release/changes/chat-audio-player.md",
-          "breaking": false,
-          "note": "- Agents can put sound files in the chat for you to play. Markdown such as `![Door slam](sfx/door.wav)` in a reply now shows an audio player with a download button, in the VS Code chat and its browser view. It works with WAV, MP3, Ogg, Opus and FLAC files up to 40 MiB in the workspace or the temporary folder, including clips made with `generate_audio`."
-        },
-        {
-          "file": ".release/changes/generate-audio.md",
-          "breaking": false,
-          "note": "- Agents can generate sound effects, ambience and instrumental music with the new `generate_audio` tool, in Code and Architect modes. It uses your ChatGPT/Codex sign-in (OpenAI API keys are not supported), asks before generating, and saves a WAV of up to 180 seconds plus OpenAI's matching `.dat` file to your workspace. OpenAI may keep the clip and its description in your private Sound history. Each clip is submitted once. If you stop the agent or the wait runs out, it can fetch the clip later by task ID instead of generating another. If OpenAI refuses your existing login, run **AgentLink: Re-sign In / Replace ChatGPT/Codex Account** once."
+          "note": "- Use MCP servers from a project's root `.mcp.json` without copying them. They appear in `/mcp` as **Needs review** and start only after you approve them, and a changed definition asks again. Servers in your existing MCP files keep priority over the same name. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Turn off `agentlink.mcp.readProjectRootConfig` to stop reading the file."
         }
       ]
     },
     "desktop": {
-      "published": "0.142.0",
-      "baselineRef": "desktop-v0.142.0",
-      "reserved": "0.142.0",
-      "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
-      ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "published": "0.144.0",
+      "baselineRef": "desktop-v0.144.0",
+      "reserved": "0.144.0",
+      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.143.0",
+      "version": "0.145.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.143.0",
+      "tag": "desktop-v0.145.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
-          "breaking": false
-        },
-        {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
-          "breaking": false
-        },
-        {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
-          "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.95.0",
-      "baselineRef": "cli-v0.95.0",
-      "reserved": "0.95.0",
+      "published": "0.96.0",
+      "baselineRef": "cli-v0.96.0",
+      "reserved": "0.96.1",
       "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
+        "79fe3b80a1d3c1205727a574512249b0b1211657",
+        "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+        "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+        "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"
       ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "changes": [".release/changes/project-mcp-json-cli.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.96.0",
+      "version": "0.97.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.96.0",
+      "tag": "cli-v0.97.0",
+      "pendingBump": "patch",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
+          "sha": "79fe3b80a1d3c1205727a574512249b0b1211657",
+          "subject": "fix(mcp): connect url-only servers and show why a server failed",
           "breaking": false
         },
         {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "85d49d064c2971c13a4a069be2fd4d181104f0bb",
+          "subject": "fix(chat): update diagrams to Mermaid 13 with readable labels and tables",
+          "breaking": false
+        },
+        {
+          "sha": "5ce05ef7b6eb4a9804fc50c08f91d32a4f3e8f6e",
+          "subject": "build(deps): bump vega-embed from 7.5.0 to 8.0.0 (#69)",
+          "breaking": false
+        },
+        {
+          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/project-mcp-json-cli.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- Use MCP servers from a project's root `.mcp.json`. `agentlink mcp status` lists them, `agentlink mcp review NAME` approves or ignores one, and `agentlink mcp revoke NAME` withdraws that decision. Approved servers start when an agent first uses them, and a changed definition asks again. If a project's `.agentlink/mcp.json` is only a link to `.mcp.json`, its servers now need this approval too. Set `readProjectMcpConfig` to `false` in the CLI config to stop reading the file."
         }
       ]
     },
     "sdk": {
-      "published": "0.75.0",
-      "baselineRef": "sdk-v0.75.0",
-      "reserved": "0.75.0",
-      "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
-      ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "published": "0.76.1",
+      "baselineRef": "sdk-v0.76.1",
+      "reserved": "0.76.1",
+      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
+      "changes": [".release/changes/project-mcp-json-sdk.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.76.0",
+      "version": "0.77.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.76.0",
+      "tag": "sdk-v0.77.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
-          "breaking": false
-        },
-        {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
+          "file": ".release/changes/project-mcp-json-sdk.md",
           "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
+          "note": "- Hosts can offer MCP servers from a project's root `.mcp.json` with approval for each server: `@agentlink/node-host` adds `resolveProjectMcpConfigs`, `decideProjectMcpServer`, `revokeProjectMcpServer` and `ProjectMcpApprovalStore`, and shared MCP tools accept `watchProjectFile`. Hosts that do not adopt it are unchanged."
         }
       ]
     },
     "assistant": {
-      "published": "0.117.0",
-      "baselineRef": "assistant-v0.117.0",
-      "reserved": "0.117.0",
-      "commits": [
-        "4515f90c116d0bf10283e0970a421a1b59940049",
-        "56089428ebaeebafc7773094bf777ca73cd16eb0",
-        "be48c39d7f963d944ee09fb350b63300b9245614"
-      ],
-      "changes": [".release/changes/chatgpt-connector-permissions.md"],
+      "published": "0.119.0",
+      "baselineRef": "assistant-v0.119.0",
+      "reserved": "0.119.0",
+      "commits": ["b4296f7c5ef0df6f996c75feddcecbaf3e11f45b"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.118.0",
+      "version": "0.120.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.118.0",
+      "tag": "assistant-v0.120.0",
       "notes": [
         {
-          "sha": "4515f90c116d0bf10283e0970a421a1b59940049",
-          "subject": "feat(tools): generate sound effects and music with the ChatGPT sign-in",
-          "breaking": false
-        },
-        {
-          "sha": "56089428ebaeebafc7773094bf777ca73cd16eb0",
-          "subject": "feat(chat): play local audio files in the transcript",
-          "breaking": false
-        },
-        {
-          "sha": "be48c39d7f963d944ee09fb350b63300b9245614",
-          "subject": "fix(tools): send each generate_audio request only once after HTTP 421",
+          "sha": "b4296f7c5ef0df6f996c75feddcecbaf3e11f45b",
+          "subject": "feat(mcp): use servers from a project's .mcp.json after approval",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/chatgpt-connector-permissions.md",
-          "breaking": false,
-          "note": "- New ChatGPT/Codex browser sign-ins now also request the `api.connectors.read` and `api.connectors.invoke` permissions, matching Codex, so features that use ChatGPT's hosted tools can work. Existing sign-ins keep working and do not need to be replaced."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }

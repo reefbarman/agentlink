@@ -7,13 +7,20 @@ import type {
 } from "./AgentPluginCatalog.js";
 
 import {
+  getMcpConfigPaths,
   loadWorkspaceMcpConfigs,
   type McpServerConfig,
   type WorkspaceMcpProject,
 } from "./mcpConfig.js";
 import type { SessionProjectScope } from "@agentlink/protocol/workspace-project";
 import { createHash } from "node:crypto";
-import { authorizeMcpToolCall } from "@agentlink/node-host";
+import {
+  authorizeMcpToolCall,
+  isProjectFileMcpConfig,
+  type ProjectMcpApprovalStore,
+  resolveProjectMcpConfigs,
+  type ResolveProjectMcpRequest,
+} from "@agentlink/node-host";
 import {
   resolvePackagePath,
   resolveRootedRuntimePath,
@@ -29,29 +36,90 @@ export interface LoadAgentPluginMcpConfigsRequest {
   readonly platform?: NodeJS.Platform;
 }
 
-export interface LoadWorkspaceMcpRuntimeConfigsRequest extends LoadAgentPluginMcpConfigsRequest {
-  readonly workspaceProjects: readonly WorkspaceMcpProject[];
+/** Opt-in for reading each project's root `.mcp.json`. */
+export interface ProjectMcpFileSource {
+  readonly store: ProjectMcpApprovalStore;
+  /** Whether this folder is trusted, local and discovery is turned on. */
+  readonly isEligible: (project: WorkspaceMcpProject) => boolean;
 }
 
-/** Preserves the native window union and adds only the requester's plugin MCP. */
+export interface LoadWorkspaceMcpRuntimeConfigsRequest extends Omit<
+  LoadAgentPluginMcpConfigsRequest,
+  "pluginCatalog"
+> {
+  readonly pluginCatalog?: AgentPluginCatalogProvider;
+  readonly workspaceProjects: readonly WorkspaceMcpProject[];
+  readonly projectFiles?: ProjectMcpFileSource;
+}
+
+/**
+ * Preserves the native window union and adds only the requester's plugin MCP
+ * and approved `.mcp.json` servers.
+ */
 export async function loadWorkspaceMcpRuntimeConfigs(
   request: Readonly<LoadWorkspaceMcpRuntimeConfigsRequest>,
 ): Promise<McpServerConfig[]> {
+  const configs = await loadNativeAndPluginConfigs(request);
+  return [...configs, ...(await loadProjectFileConfigs(request, configs))];
+}
+
+async function loadNativeAndPluginConfigs(
+  request: Readonly<LoadWorkspaceMcpRuntimeConfigsRequest>,
+): Promise<McpServerConfig[]> {
+  const { pluginCatalog } = request;
   const [native, plugins] = await Promise.all([
     loadWorkspaceMcpConfigs(request.workspaceProjects),
-    loadAgentPluginMcpConfigs(request),
+    pluginCatalog
+      ? loadAgentPluginMcpConfigs({ ...request, pluginCatalog })
+      : [],
   ]);
   return [...native, ...plugins];
+}
+
+async function loadProjectFileConfigs(
+  request: Readonly<LoadWorkspaceMcpRuntimeConfigsRequest>,
+  others: readonly McpServerConfig[],
+): Promise<McpServerConfig[]> {
+  const resolveRequest = await projectMcpFileRequest(request, others);
+  if (!resolveRequest) return [];
+  const { configs } = await resolveProjectMcpConfigs(resolveRequest);
+  return configs.map((config) => ({
+    ...config,
+    sourceProjectIds: [request.requestingScope.projectId],
+  }));
+}
+
+/**
+ * How to resolve the requesting project's `.mcp.json`. Names used by other
+ * servers in this window are reserved, including project-qualified aliases.
+ */
+export async function projectMcpFileRequest(
+  request: Readonly<LoadWorkspaceMcpRuntimeConfigsRequest>,
+  others?: readonly McpServerConfig[],
+): Promise<ResolveProjectMcpRequest | undefined> {
+  const { projectFiles } = request;
+  const project = request.workspaceProjects.find(
+    (candidate) => candidate.projectId === request.requestingScope.projectId,
+  );
+  if (!projectFiles || !project) return undefined;
+  const occupied = others ?? (await loadNativeAndPluginConfigs(request));
+  return {
+    projectRoot: project.rootPath,
+    store: projectFiles.store,
+    eligible: projectFiles.isEligible(project),
+    nativeSources: getMcpConfigPaths(project.rootPath),
+    occupiedNames: occupied.flatMap((config) =>
+      config.provenance?.kind === "agent-plugin"
+        ? [config.name]
+        : [config.name, config.sourceServerName ?? config.name],
+    ),
+  };
 }
 
 /** Re-read native definitions too, so stale windows cannot restart removed or disabled servers. */
 export async function isWorkspaceMcpRuntimeConfigCurrent(
   config: Readonly<McpServerConfig>,
-  request: Readonly<
-    Omit<LoadWorkspaceMcpRuntimeConfigsRequest, "pluginCatalog"> & {
-      pluginCatalog?: AgentPluginCatalogProvider;
-    }
-  >,
+  request: Readonly<LoadWorkspaceMcpRuntimeConfigsRequest>,
 ): Promise<boolean> {
   if (config.provenance?.kind === "agent-plugin") {
     return request.pluginCatalog
@@ -63,7 +131,12 @@ export async function isWorkspaceMcpRuntimeConfigCurrent(
   }
   if (config.pluginRoot !== undefined || config.pluginData !== undefined)
     return false;
-  const configs = await loadWorkspaceMcpConfigs(request.workspaceProjects);
+  const configs = isProjectFileMcpConfig(config)
+    ? await loadProjectFileConfigs(
+        request,
+        await loadNativeAndPluginConfigs(request),
+      )
+    : await loadWorkspaceMcpConfigs(request.workspaceProjects);
   return configs.some(
     (current) =>
       current.name === config.name &&

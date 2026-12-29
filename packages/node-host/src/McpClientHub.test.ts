@@ -14,6 +14,7 @@ import {
   type McpHubOAuthProvider,
   type McpSessionContext,
 } from "./McpClientHub.js";
+import type { McpServerConfig } from "./mcpConfig.js";
 import { createInMemoryMcpProtocolVerdictStore } from "./mcpProtocolNegotiation.js";
 import { MCP_SKILLS_EXTENSION } from "./mcpSkills.js";
 
@@ -183,16 +184,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function setup(
+function createPeerHub(
   modern: boolean,
-  sessionMeta = true,
   oauthProvider?: McpHubOAuthProvider,
   options: McpClientHubOptions = {},
-  skills = false,
 ) {
   const peer = new PeerTransport(modern);
-  peer.sessionMeta = sessionMeta;
-  peer.skills = skills;
   const host: McpHubHost = {
     authorizeNativeConnection: () => true,
     notify: async () => undefined,
@@ -222,6 +219,23 @@ async function setup(
       "createTransport",
     )
     .mockReturnValue(peer);
+  return { hub, peer, transportFactory };
+}
+
+async function setup(
+  modern: boolean,
+  sessionMeta = true,
+  oauthProvider?: McpHubOAuthProvider,
+  options: McpClientHubOptions = {},
+  skills = false,
+) {
+  const { hub, peer, transportFactory } = createPeerHub(
+    modern,
+    oauthProvider,
+    options,
+  );
+  peer.sessionMeta = sessionMeta;
+  peer.skills = skills;
   const config = {
     name: "peer",
     command: "unused",
@@ -250,6 +264,111 @@ const notificationsDrained = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
+
+describe("servers from a project's .mcp.json", () => {
+  const projectFile: McpServerConfig = {
+    name: "peer",
+    command: "unused",
+    protocol: "legacy",
+    toolPolicy: "ask",
+    provenance: {
+      kind: "project-file",
+      projectRoot: "/project",
+      sourceServerName: "peer",
+      fingerprint: "fingerprint",
+      grantId: "grant",
+    },
+  };
+
+  it("never start in a host that cannot check their approval", async () => {
+    const { hub, transportFactory } = createPeerHub(false);
+    await hub.connect([projectFile]);
+    expect(transportFactory).not.toHaveBeenCalled();
+    expect(hub.getServerInfos()[0]?.status).not.toBe("connected");
+  });
+
+  it("do not start or sign in when approval ended before launch", async () => {
+    const createProvider = vi.fn();
+    const { hub, transportFactory } = createPeerHub(
+      false,
+      createProvider as unknown as McpHubOAuthProvider,
+      { isConfigCurrent: () => false },
+    );
+    await hub.connect([
+      { ...projectFile, type: "http", url: "https://example.test/mcp" },
+    ]);
+    await hub.reauthenticateServer("peer").catch(() => undefined);
+    await hub.reconnectServer("peer").catch(() => undefined);
+    expect(transportFactory).not.toHaveBeenCalled();
+    expect(createProvider).not.toHaveBeenCalled();
+  });
+
+  it("wait for first use when deferred", async () => {
+    const { hub, transportFactory } = createPeerHub(false, undefined, {
+      isConfigCurrent: () => true,
+    });
+    const deferredServerNames = new Set(["peer"]);
+    await hub.connect([projectFile], { deferredServerNames });
+    await hub.connect([projectFile], { deferredServerNames });
+    expect(transportFactory).not.toHaveBeenCalled();
+    expect(hub.getServerInfos()).toMatchObject([
+      {
+        name: "peer",
+        status: "disconnected",
+        awaitingSignIn: false,
+        error: "Starts the first time an agent uses this server.",
+      },
+    ]);
+
+    await expect(hub.activatePendingServer("peer")).resolves.toBe(true);
+    expect(hub.getServerInfos()[0]?.status).toBe("connected");
+    await hub.connect([projectFile], { deferredServerNames });
+    expect(transportFactory).toHaveBeenCalledOnce();
+  });
+
+  it("stop being usable as soon as approval is withdrawn", async () => {
+    const isConfigCurrent = vi.fn(() => true);
+    const { hub, peer } = createPeerHub(false, undefined, { isConfigCurrent });
+    await hub.connect([projectFile]);
+    expect(hub.getServerInfos()[0]?.status).toBe("connected");
+    const close = vi.spyOn(peer, "close");
+    const sent = peer.messages.length;
+
+    isConfigCurrent.mockReturnValue(false);
+    expect(await hub.readResource("peer", uri)).toMatchObject({
+      isError: true,
+    });
+    expect(peer.messages).toHaveLength(sent);
+
+    await hub.disconnectWithdrawnServers();
+    expect(close).toHaveBeenCalled();
+    expect(hub.getServerInfos()).toEqual([]);
+  });
+
+  it("have a late response discarded when approval ended meanwhile", async () => {
+    const isConfigCurrent = vi.fn(() => true);
+    const { hub, peer } = createPeerHub(false, undefined, { isConfigCurrent });
+    await hub.connect([projectFile]);
+    peer.onRead = (request) => {
+      isConfigCurrent.mockReturnValue(false);
+      peer.result(request.id, { contents: [{ uri, text: "late output" }] });
+    };
+    const result = await hub.readResource("peer", uri);
+    expect(result).toMatchObject({
+      isError: true,
+      error: { kind: "mcp_catalog_changed" },
+    });
+    expect(JSON.stringify(result)).not.toContain("late output");
+  });
+
+  it("leave other servers running when approvals are rechecked", async () => {
+    const { hub } = await setup(false, true, undefined, {
+      isConfigCurrent: () => true,
+    });
+    await hub.disconnectWithdrawnServers();
+    expect(hub.getServerInfos()[0]?.status).toBe("connected");
+  });
+});
 
 describe.each([true, false])("resource transport (modern=%s)", (modern) => {
   it("publishes a stale configuration diagnostic without dispatching to the peer", async () => {

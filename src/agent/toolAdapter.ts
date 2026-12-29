@@ -142,7 +142,7 @@ import {
   handleVscodeWebImageTool,
   isVscodeWebImageRetrievalAvailable,
 } from "../tools/webImages/vscodeWebImageTools.js";
-import { isWebImageToolName } from "@agentlink/node-host";
+import { isWebImageToolName, mcpGrantServerName } from "@agentlink/node-host";
 import { handleSaveSessionImage } from "../tools/saveSessionImage.js";
 import { handleGetCallHierarchy } from "../tools/getCallHierarchy.js";
 import { handleGetCompletions } from "../tools/getCompletions.js";
@@ -3517,7 +3517,8 @@ async function dispatchToolCallWithTrackedApprovals(
       typeof opaqueProvenance === "object" &&
       "kind" in opaqueProvenance &&
       (opaqueProvenance.kind === "native" ||
-        opaqueProvenance.kind === "agent-plugin")
+        opaqueProvenance.kind === "agent-plugin" ||
+        opaqueProvenance.kind === "project-file")
         ? (opaqueProvenance as McpConfigProvenance)
         : {
             kind: "native",
@@ -3533,10 +3534,15 @@ async function dispatchToolCallWithTrackedApprovals(
         ? sourceConfig?.sourceProjectRoots?.[sourceProjectIndex]
         : sourceConfig?.sourceProjectRoots?.[0];
     const projectApprovalRoot = sourceProjectRoot ?? ctx.projectRoot;
+    // A .mcp.json server's grants end with its startup approval and are never
+    // saved: a policy entry in another file would take over its name.
+    const sessionOnly = provenance.kind === "project-file";
+    const grantServerName = mcpGrantServerName(serverName, provenance);
+    const grantToolName = `${grantServerName}__${bareToolName}`;
     const isAutoApproved =
       serverConfig?.toolPolicy === "allow" ||
       serverConfig?.allowedTools?.includes(bareToolName) ||
-      approvalManager.isMcpApproved(sessionId, toolName);
+      approvalManager.isMcpApproved(sessionId, grantToolName);
 
     if (isAutoApproved) audit("existing-grant", "allow", "authorized");
     if (!isAutoApproved && ctx.interactionPolicy === "deny") {
@@ -3744,9 +3750,10 @@ async function dispatchToolCallWithTrackedApprovals(
       let rejectionReason: string | undefined;
 
       if (onApprovalRequest) {
-        const projectConfigPath = projectApprovalRoot
-          ? getMcpConfigFilePaths(projectApprovalRoot).project
-          : undefined;
+        const projectConfigPath =
+          projectApprovalRoot && !sessionOnly
+            ? getMcpConfigFilePaths(projectApprovalRoot).project
+            : undefined;
         const raw = await onApprovalRequest(
           {
             kind: "mcp",
@@ -3767,22 +3774,26 @@ async function dispatchToolCallWithTrackedApprovals(
                 label: `Always allow ${serverName} (session)`,
                 value: "always-server-session",
               },
-              {
-                label: "Always allow tool (project)",
-                value: "always-tool-project",
-              },
-              {
-                label: "Always allow tool (global)",
-                value: "always-tool-global",
-              },
-              {
-                label: `Always allow ${serverName} (project)`,
-                value: "always-server-project",
-              },
-              {
-                label: `Always allow ${serverName} (global)`,
-                value: "always-server-global",
-              },
+              ...(sessionOnly
+                ? []
+                : [
+                    {
+                      label: "Always allow tool (project)",
+                      value: "always-tool-project",
+                    },
+                    {
+                      label: "Always allow tool (global)",
+                      value: "always-tool-global",
+                    },
+                    {
+                      label: `Always allow ${serverName} (project)`,
+                      value: "always-server-project",
+                    },
+                    {
+                      label: `Always allow ${serverName} (global)`,
+                      value: "always-server-global",
+                    },
+                  ]),
               { label: "Deny", value: "deny", isDanger: true },
             ],
           },
@@ -3810,8 +3821,7 @@ async function dispatchToolCallWithTrackedApprovals(
           },
           "Allow once",
           allowServerForSession,
-          "Always allow this tool",
-          alwaysAllowServer,
+          ...(sessionOnly ? [] : ["Always allow this tool", alwaysAllowServer]),
           "Deny",
         );
         choice =
@@ -3842,10 +3852,14 @@ async function dispatchToolCallWithTrackedApprovals(
         "allow-once",
         "always-tool-session",
         "always-server-session",
-        "always-tool-project",
-        "always-tool-global",
-        "always-server-project",
-        "always-server-global",
+        ...(sessionOnly
+          ? []
+          : [
+              "always-tool-project",
+              "always-tool-global",
+              "always-server-project",
+              "always-server-global",
+            ]),
       ]);
       audit(
         "human",
@@ -3887,6 +3901,7 @@ async function dispatchToolCallWithTrackedApprovals(
 
       switch (choice) {
         case "allow-once":
+          if (sessionOnly) break;
           promotionMeta = {
             serverName,
             bareToolName,
@@ -3902,10 +3917,10 @@ async function dispatchToolCallWithTrackedApprovals(
           };
           break;
         case "always-tool-session":
-          approvalManager.approveMcpTool(sessionId, toolName);
+          approvalManager.approveMcpTool(sessionId, grantToolName);
           break;
         case "always-server-session":
-          approvalManager.approveMcpServer(sessionId, serverName);
+          approvalManager.approveMcpServer(sessionId, grantServerName);
           break;
         case "always-tool-project": {
           const filePath = projectConfigPath;
@@ -4040,6 +4055,23 @@ async function dispatchToolCallWithTrackedApprovals(
         );
       }
       audit(guardianSource ?? "unknown", "allow", "authorized");
+    }
+    // Another server can take over the name while a decision is pending.
+    if (
+      mcpGrantServerName(
+        serverName,
+        mcpToolInvocationProvider.getServerConfig(serverName)?.provenance,
+      ) !== grantServerName
+    ) {
+      audit("host-policy", "deny", "invalidated");
+      return mcpErrorResult(
+        `MCP server "${serverName}" was changed or its approval was withdrawn. Retry for a fresh decision.`,
+        {
+          status: "retry_required",
+          reason: "mcp_server_changed",
+          tool: toolName,
+        },
+      );
     }
 
     const progressToolCallId = ctx.toolCallId;

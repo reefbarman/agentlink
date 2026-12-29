@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
 
+import {
+  buildContextLedger,
+  ORDINARY_TURN_RETRIEVED_MEMORY_TOKEN_BUDGET,
+} from "@agentlink/protocol/context-ledger";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 
@@ -87,6 +91,58 @@ describe("ApiRequestBlock", () => {
       fireEvent.click(screen.getByRole("button"));
       expect(screen.getByText("Transport")).toBeTruthy();
       expect(screen.getByText(label)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    [13_001, true],
+    [13_000, false],
+  ] as const)(
+    "explains memory omissions with %i history tokens",
+    (historyTokens, omitted) => {
+      const requestedTokens = 800;
+      const contextLedger = buildContextLedger({
+        capabilities: { contextWindow: 16_000, maxOutputTokens: 2_000 },
+        safetyBufferRatio: 0,
+        layers: [
+          { layer: "system_prompt", requestedTokens: 200 },
+          { layer: "conversation_history", requestedTokens: historyTokens },
+          {
+            layer: "retrieved_context",
+            requestedTokens,
+            required: false,
+            budgetTokens: ORDINARY_TURN_RETRIEVED_MEMORY_TOKEN_BUDGET,
+            allOrNothing: true,
+          },
+        ],
+      });
+      render(
+        <ApiRequestBlock
+          requestId="memory"
+          model="test"
+          inputTokens={1}
+          outputTokens={1}
+          durationMs={1}
+          timeToFirstToken={1}
+          contextBreakdown={{
+            prompt: { totalChars: 0, estimatedTokens: 0, sections: [] },
+            contextLedger,
+          }}
+        />,
+      );
+      const header = screen.getByRole("button");
+      expect(header.textContent?.includes("Retrieved memory omitted")).toBe(
+        omitted,
+      );
+      fireEvent.click(header);
+      if (omitted) {
+        const detail = screen.getByText("/context-doctor").parentElement;
+        expect(detail?.textContent).toContain("remaining input space");
+        expect(detail?.textContent).toContain("/condense");
+        expect(detail?.textContent).toContain(`${requestedTokens} estimated`);
+      } else {
+        expect(screen.queryByText("/context-doctor")).toBeNull();
+      }
     },
   );
 

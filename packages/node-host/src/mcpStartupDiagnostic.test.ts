@@ -72,6 +72,25 @@ describe("mcpStartupDiagnostic", () => {
       expect(diagnostic).not.toContain(value);
   });
 
+  it("redacts every substantial env value of a project's .mcp.json server", () => {
+    const diagnostic = mcpStartupDiagnostic(
+      "Connection closed",
+      "bad region private-value, debug=true",
+      {
+        name: "local",
+        env: { REGION: "private-value", DEBUG: "true" },
+        provenance: {
+          kind: "project-file",
+          projectRoot: "/project",
+          sourceServerName: "local",
+          fingerprint: "fingerprint",
+          grantId: "grant",
+        },
+      },
+    );
+    expect(diagnostic).toContain("bad region [redacted], debug=true");
+  });
+
   it("redacts before bounding the displayed output", () => {
     const secret = "sensitive-credential";
     const diagnostic = mcpStartupDiagnostic(

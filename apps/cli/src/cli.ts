@@ -2,8 +2,14 @@ import {
   CODEX_OAUTH_CREDENTIALS_STORAGE_KEY,
   createCodexOAuthRuntime,
   createResponsesWebSocketConnector,
+  decideProjectMcpServer,
+  describeProjectMcpServer,
+  mcpCredentialServerName,
+  resolveProjectMcpConfigs,
+  revokeProjectMcpServer,
   SessionPreferencesStore,
   setCredentialsHelperPath,
+  summarizeProjectMcpResolution,
   type CodexOAuthManager,
   type NodeHostMcpOAuthAuthorizationRequest,
   type NodeHostMcpFormElicitationRequest,
@@ -86,13 +92,17 @@ import {
 import {
   cliMcpGlobalConfigPath,
   cliMcpProjectConfigPath,
+  cliProjectMcpFileRequest,
+  type CliProjectMcpFileOptions,
   ensureCliMcpGlobalConfig,
+  guardCliMcpSignIn,
   inspectCliMcpProjectConfig,
   inspectCliSharedMcpServers,
-  loadCliSharedMcpServerConfigs,
+  loadCliMcpServerConfigs,
   resolveCliMcpCredential,
   setCliMcpCredential,
   trustCliProjectMcpServer,
+  watchCliProjectMcpFile,
 } from "./mcpConfig.js";
 import {
   attachmentPathsFromText,
@@ -440,15 +450,34 @@ export async function runCli(
     );
     return 0;
   }
+  const projectMcpFile: CliProjectMcpFileOptions = {
+    dataRoot,
+    projectRoot,
+    environment,
+    enabled: config.readProjectMcpConfig ?? true,
+  };
   if (parsed.command === "mcp-status") {
-    return await printMcpStatus(dataRoot, projectRoot, io);
+    return await printMcpStatus(projectMcpFile, io);
+  }
+  if (parsed.command === "mcp-review") {
+    requireTty(io, "Project .mcp.json review");
+    return await reviewProjectMcpFileServer(projectMcpFile, parsed.value, io);
+  }
+  if (parsed.command === "mcp-revoke") {
+    const revoked = await revokeProjectMcpServer(
+      await cliProjectMcpFileRequest(projectMcpFile),
+      parsed.value,
+    );
+    io.output.write(
+      revoked
+        ? `Revoked. ${parsed.value} needs review before the CLI starts it again.\n`
+        : `There is no .mcp.json decision to revoke for ${parsed.value}.\n`,
+    );
+    return revoked ? 0 : 1;
   }
   if (parsed.command === "mcp-reauthenticate") {
     requireTty(io, "MCP reauthentication");
-    const configs = await loadCliSharedMcpServerConfigs(
-      projectRoot,
-      environment,
-    );
+    const configs = await loadCliMcpServerConfigs(projectMcpFile);
     const server = configs.find(
       (item) => item.name === parsed.value && !item.disabled,
     );
@@ -479,41 +508,48 @@ export async function runCli(
         io.output.write(
           `Open OAuth authorization for ${server.name} at ${new URL(request.authorizationUrl).origin}?\n`,
         );
-        return await confirmTyped(
+        const confirmed = await confirmTyped(
           io,
           `Type open ${server.name}: `,
           `open ${server.name}`,
         );
+        if (confirmed) await signIn.assertCurrent();
+        return confirmed;
       },
     });
+    const signIn = guardCliMcpSignIn(projectMcpFile, server, runtime.fetch);
     try {
-      const current = (
-        await loadCliSharedMcpServerConfigs(projectRoot, environment)
-      ).find((item) => item.name === server.name && !item.disabled);
+      const current = (await loadCliMcpServerConfigs(projectMcpFile)).find(
+        (item) => item.name === server.name && !item.disabled,
+      );
       if (JSON.stringify(current) !== JSON.stringify(server)) {
         throw new Error(
           "MCP server configuration changed during reauthentication",
         );
       }
-      const provider = await runtime.resolveOAuthProvider({
-        principal: {
-          tenantId: "local",
-          subjectId: (await resolveWorkspaceProject(projectRoot)).id,
+      const provider = await runtime.resolveOAuthProvider(
+        {
+          principal: {
+            tenantId: "local",
+            subjectId: (await resolveWorkspaceProject(projectRoot)).id,
+          },
+          sessionId: "cli-reauthenticate",
+          turnId: "cli-reauthenticate",
+          server: {
+            id: server.name,
+            transport: server.type === "sse" ? "sse" : "streamable-http",
+            url: server.url,
+            oauthForceDcr: server.oauthForceDcr,
+          },
+          url,
+          fetch: signIn.fetch,
         },
-        sessionId: "cli-reauthenticate",
-        turnId: "cli-reauthenticate",
-        server: {
-          id: server.name,
-          transport: server.type === "sse" ? "sse" : "streamable-http",
-          url: server.url,
-          oauthForceDcr: server.oauthForceDcr,
-        },
-        url,
-        fetch: runtime.fetch,
-      });
+        undefined,
+        mcpCredentialServerName(server),
+      );
       await auth(
         { ...provider, tokens: async () => undefined },
-        { serverUrl: url, fetchFn: runtime.fetch },
+        { serverUrl: url, fetchFn: signIn.fetch },
       );
       io.output.write(`Reauthenticated ${server.name} for the CLI.\n`);
       return 0;
@@ -614,6 +650,7 @@ export async function runCli(
     oauthProvider: oauth.provider,
     projectRoot,
     dataRoot,
+    projectMcpFile,
     sessionWriteGrants,
     sessionCommandGrants,
     sessionMcpGrants,
@@ -688,6 +725,7 @@ export async function runCli(
       updateServiceFactory,
       condenseThresholds,
       turnFailureDetails,
+      projectMcpFile,
     },
   );
   return 0;
@@ -705,6 +743,7 @@ async function createHost(options: {
   }>;
   projectRoot: string;
   dataRoot: string;
+  projectMcpFile: CliProjectMcpFileOptions;
   sessionWriteGrants: ReadonlyMap<
     string,
     ReadonlyMap<string, CliSessionWriteGrant>
@@ -951,10 +990,9 @@ async function createHost(options: {
       ? {
           sharedMcp: {
             resolveConfigs: () =>
-              loadCliSharedMcpServerConfigs(
-                options.projectRoot,
-                options.environment,
-              ),
+              loadCliMcpServerConfigs(options.projectMcpFile),
+            watchProjectFile: (onChange: () => void) =>
+              watchCliProjectMcpFile(options.projectMcpFile, onChange),
             baseEnvironment: () =>
               Object.fromEntries(
                 Object.entries(options.environment).filter(
@@ -1029,6 +1067,7 @@ async function createHost(options: {
                         : await requireInteractionBroker(
                             options.interactionBridge,
                           ).confirmMcpOAuth(authorization),
+                    mcpCredentialServerName(config),
                   );
                   return new CliMcpHubOAuthProvider(
                     provider,
@@ -1163,6 +1202,7 @@ async function runInteractiveChat(
     updateServiceFactory: CliReleaseUpdateServiceFactory;
     condenseThresholds: CliCondenseThresholds;
     turnFailureDetails: Map<string, string>;
+    projectMcpFile: CliProjectMcpFileOptions;
   },
 ): Promise<void> {
   return await runInkInteractiveChat(
@@ -1194,6 +1234,7 @@ async function runInkInteractiveChat(
     updateServiceFactory: CliReleaseUpdateServiceFactory;
     condenseThresholds: CliCondenseThresholds;
     turnFailureDetails: Map<string, string>;
+    projectMcpFile: CliProjectMcpFileOptions;
   },
 ): Promise<void> {
   const initialized = await controller.initialize();
@@ -1833,20 +1874,33 @@ async function runInkInteractiveChat(
         ...mcpServerStatus.map((server) => server.name),
       ]),
     ];
+    const projectFile = await projectMcpFileSummary(
+      updateContext.projectMcpFile,
+    );
+    const body = [
+      ...names.map((name) => {
+        const server = live.get(name);
+        const source = configured.find((entry) => entry.id === name);
+        const status = server
+          ? `${server.status} · ${server.toolCount} tools${server.error ? ` · ${server.error}` : ""}`
+          : "not started";
+        return `${name}${source ? ` (${source.source}, ${source.transport})` : ""}: ${status}`;
+      }),
+      ...(projectFile?.message ? [`.mcp.json: ${projectFile.message}`] : []),
+      ...(projectFile?.servers ?? [])
+        .filter((server) => !live.has(server.name) || server.reason)
+        .map((server) =>
+          server.state === "pending" || server.state === "changed"
+            ? `${server.name} (.mcp.json): needs review. In another terminal, run: agentlink mcp review ${JSON.stringify(server.name)}`
+            : `${server.name} (.mcp.json): ${server.state}${server.reason ? ` · ${server.reason}` : ""}`,
+        ),
+    ];
     await requestControl({
       id: `mcp:${Date.now()}`,
       title: "MCP servers",
-      body:
-        names.length === 0
-          ? ["No MCP servers are configured for this project."]
-          : names.map((name) => {
-              const server = live.get(name);
-              const source = configured.find((entry) => entry.id === name);
-              const status = server
-                ? `${server.status} · ${server.toolCount} tools${server.error ? ` · ${server.error}` : ""}`
-                : "not started";
-              return `${name}${source ? ` (${source.source}, ${source.transport})` : ""}: ${status}`;
-            }),
+      body: body.length
+        ? body
+        : ["No MCP servers are configured for this project."],
       options: [{ id: "close", label: "Close" }],
     });
   };
@@ -2699,11 +2753,94 @@ async function signInCodex(
   }
 }
 
-async function printMcpStatus(
-  dataRoot: string,
-  projectRoot: string,
+/** What the project's `.mcp.json` declares, without starting anything. */
+async function projectMcpFileSummary(options: CliProjectMcpFileOptions) {
+  if (!options.enabled) return undefined;
+  const summary = summarizeProjectMcpResolution(
+    await resolveProjectMcpConfigs(await cliProjectMcpFileRequest(options)),
+  );
+  return summary.status === "missing" ? undefined : summary;
+}
+
+async function reviewProjectMcpFileServer(
+  options: CliProjectMcpFileOptions,
+  name: string,
   io: CliIo,
 ): Promise<number> {
+  if (!options.enabled) {
+    throw new Error(
+      "Reading .mcp.json is turned off by readProjectMcpConfig in the CLI config",
+    );
+  }
+  const resolution = await resolveProjectMcpConfigs(
+    await cliProjectMcpFileRequest(options),
+  );
+  const row = resolution.rows.find((candidate) => candidate.name === name);
+  if (!row?.review) {
+    throw new Error(
+      row?.reason ??
+        resolution.message ??
+        `${resolution.path} does not declare a server named ${name}`,
+    );
+  }
+  if (row.state === "approved") {
+    io.output.write(
+      `${row.name} is already approved. ${row.reason ?? `Use "agentlink mcp revoke" to withdraw it.`}\n`,
+    );
+    return 0;
+  }
+  io.output.write(
+    `\nReview ${row.name} from ${resolution.path}\n\n${describeProjectMcpServer(
+      row,
+      `Open ${resolution.path} to see the full definition.`,
+    )}\n\n`,
+  );
+  const readline = createInterface({ input: io.input, output: io.output });
+  let answer: string;
+  try {
+    answer = (
+      await readline.question(
+        `Type "approve ${row.name}" to allow it, "ignore ${row.name}" to stop offering this version, or press Enter to decide later: `,
+      )
+    ).trim();
+  } finally {
+    readline.close();
+  }
+  const decision =
+    answer === `approve ${row.name}`
+      ? "approved"
+      : answer === `ignore ${row.name}`
+        ? "ignored"
+        : undefined;
+  if (!decision) {
+    io.output.write("No decision was saved.\n");
+    return 1;
+  }
+  if (
+    !(await decideProjectMcpServer(
+      await cliProjectMcpFileRequest(options),
+      row.review,
+      decision,
+    ))
+  ) {
+    io.output.write(
+      `Nothing was saved because ${row.name} or its approval changed. Review it again.\n`,
+    );
+    return 1;
+  }
+  io.output.write(
+    decision === "approved"
+      ? `Approved ${row.name} for the CLI. It starts when an agent first uses it.\n`
+      : `Ignored this version of ${row.name}.\n`,
+  );
+  return 0;
+}
+
+async function printMcpStatus(
+  projectMcpFile: CliProjectMcpFileOptions,
+  io: CliIo,
+): Promise<number> {
+  const { dataRoot, projectRoot } = projectMcpFile;
   const globalConfigPath = await ensureCliMcpGlobalConfig(dataRoot);
   const projectConfigPath = cliMcpProjectConfigPath(projectRoot);
   const project = await inspectCliMcpProjectConfig(projectRoot);
@@ -2725,6 +2862,7 @@ async function printMcpStatus(
     await inspectCliSharedMcpServers(projectRoot, process.env, true),
   );
   const trustedIds = new Set(trusted.servers.map((server) => server.id));
+  const projectFile = await projectMcpFileSummary(projectMcpFile);
   io.output.write(
     `${JSON.stringify(
       {
@@ -2744,6 +2882,7 @@ async function printMcpStatus(
               !shadowedLegacyServerIds.has(server.id),
           )
           .map(publicMcpServer),
+        ...(projectFile ? { projectMcpFile: projectFile } : {}),
       },
       null,
       2,
@@ -3110,6 +3249,8 @@ type ParsedArguments =
         | "delete"
         | "config-model"
         | "mcp-trust"
+        | "mcp-review"
+        | "mcp-revoke"
         | "mcp-credential"
         | "mcp-reauthenticate";
       value: string;
@@ -3310,6 +3451,18 @@ function parseArguments(
     .description("review and trust a project MCP declaration")
     .action((value: string, _options: unknown, command: Command) => {
       select({ command: "mcp-trust", value, project: project(command) });
+    });
+  mcp
+    .command("review <server-name>")
+    .description("approve or ignore a server from the project's .mcp.json")
+    .action((value: string, _options: unknown, command: Command) => {
+      select({ command: "mcp-review", value, project: project(command) });
+    });
+  mcp
+    .command("revoke <server-name>")
+    .description("withdraw a decision about a server from .mcp.json")
+    .action((value: string, _options: unknown, command: Command) => {
+      select({ command: "mcp-revoke", value, project: project(command) });
     });
   mcp
     .command("reauthenticate <server-name>")

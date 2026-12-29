@@ -130,6 +130,12 @@ export function parseCliConfig(value: unknown): CliConfig {
   ) {
     throw new Error("AgentLink CLI updateAutomaticChecks must be a boolean");
   }
+  if (
+    value.readProjectMcpConfig !== undefined &&
+    typeof value.readProjectMcpConfig !== "boolean"
+  ) {
+    throw new Error("AgentLink CLI readProjectMcpConfig must be a boolean");
+  }
   const defaultModel = value.defaultModel;
   if (
     !isRecord(defaultModel) ||
@@ -160,6 +166,9 @@ export function parseCliConfig(value: unknown): CliConfig {
     codexModels: readFirstPartyModels(value.codexModels, "codexModels"),
     codexUseWebSocket: value.codexUseWebSocket ?? true,
     compatibleProviders: compatibleProviders(value.compatibleProviders),
+    ...(value.readProjectMcpConfig === undefined
+      ? {}
+      : { readProjectMcpConfig: value.readProjectMcpConfig }),
     ...(value.web === undefined ? {} : { web: webConfig(value.web) }),
   };
 }
