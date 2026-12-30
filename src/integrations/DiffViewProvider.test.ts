@@ -725,6 +725,7 @@ describe("snapshotDiagnostics", () => {
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
+    target.expectReads(3, 3);
     target.setText("after\nuntouched");
     target.diagnose([
       { line: 0, message: "error on edited line" },
