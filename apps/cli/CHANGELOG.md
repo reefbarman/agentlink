@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.97.4
+
+- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.
+
 ## 0.97.3
 
 - The CLI uses less CPU while the spinner runs, especially when recent tools have large inputs.

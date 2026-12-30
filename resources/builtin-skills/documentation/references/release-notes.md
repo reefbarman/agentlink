@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.149.0
+
+- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.
+- In VS Code workspaces, `find_and_replace` now reports an error when it cannot open an explicit path instead of claiming it searched the file and found no matches. Glob searches count unreadable files separately.
+- MCP Manager now asks you to reopen a server editor if the configuration changed while you were editing. Previously, a background refresh could let an older draft overwrite newer settings.
+
 ## 1.148.1
 
 - Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments.
