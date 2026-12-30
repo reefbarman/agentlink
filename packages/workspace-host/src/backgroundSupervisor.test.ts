@@ -395,6 +395,68 @@ describe("WorkspaceBackgroundSupervisor", () => {
     }
   });
 
+  it("preserves completed results and running siblings when an all-wait is aborted", async () => {
+    const blockers = new Map<string, (result: AgentTurnResult) => void>();
+    const test = await fixture({
+      runTurn: (sessionId) =>
+        new Promise((resolve) => {
+          blockers.set(sessionId, resolve);
+        }),
+    });
+    try {
+      const { childSessionId: first } = await test.supervisor.spawn(
+        spawnRequest("src/a.ts"),
+      );
+      const { childSessionId: second } = await test.supervisor.spawn(
+        spawnRequest("src/b.ts"),
+      );
+      await vi.waitFor(() => expect(blockers.size).toBe(2));
+      const request = {
+        callerSessionId: "parent-a",
+        childSessionIds: [first, second],
+        returnWhen: "all" as const,
+        timeoutMs: 1_000,
+      };
+      const controller = new AbortController();
+      const waiting = test.supervisor.waitMany({
+        ...request,
+        signal: controller.signal,
+      });
+      blockers.get(first)!(completed(first, "first done"));
+      await expect(
+        test.supervisor.wait({
+          callerSessionId: request.callerSessionId,
+          childSessionId: first,
+          timeoutMs: request.timeoutMs,
+        }),
+      ).resolves.toMatchObject({ status: "completed" });
+
+      controller.abort();
+      const firstResult = { childSessionId: first, resultText: "first done" };
+      await expect(waiting).resolves.toMatchObject({
+        status: "wait_cancelled",
+        records: [
+          firstResult,
+          { childSessionId: second, lifecycle: "running" },
+        ],
+      });
+      expect(test.cancelSession).not.toHaveBeenCalled();
+
+      blockers.get(second)!(completed(second, "second done"));
+      await expect(test.supervisor.waitMany(request)).resolves.toMatchObject({
+        status: "completed",
+        records: [
+          firstResult,
+          { childSessionId: second, resultText: "second done" },
+        ],
+      });
+    } finally {
+      for (const [id, resolve] of blockers) resolve(completed(id, "cleanup"));
+      await test.supervisor.close();
+      await fs.rm(test.root, { recursive: true, force: true });
+    }
+  });
+
   it("keeps bounded waits non-cancelling, queues steering, and stops idempotently", async () => {
     let resolveRun: ((result: AgentTurnResult) => void) | undefined;
     const test = await fixture({
