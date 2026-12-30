@@ -475,6 +475,17 @@ function GuidedEditor({
   const [scope, setScope] = useState<McpManagerScope>(
     entry?.preferredEditScope ?? availableScopes[0] ?? "global",
   );
+  const revision = entry?.mutationRevision ?? revisionForScope(snapshot, scope);
+  const [editBase] = useState(() =>
+    entry
+      ? {
+          revision,
+          target: entry.mutationTarget,
+          profile: snapshot.profile,
+          projectId: snapshot.project?.projectId,
+        }
+      : null,
+  );
   const [name, setName] = useState(entry?.name ?? "");
   const [type, setType] = useState<McpManagerServerDraft["type"]>(
     entry?.config.type === "streamable-http"
@@ -526,6 +537,21 @@ function GuidedEditor({
       aria-label={entry ? `Edit ${entry.name}` : "Add MCP server"}
       onSubmit={(event) => {
         event.preventDefault();
+        if (
+          editBase &&
+          (editBase.revision !== revision ||
+            editBase.profile !== snapshot.profile ||
+            editBase.projectId !== snapshot.project?.projectId ||
+            JSON.stringify(editBase.target) !==
+              JSON.stringify(entry?.mutationTarget))
+        ) {
+          setSubmission({
+            kind: "error",
+            message:
+              "MCP configuration changed. Cancel and reopen the editor to review the latest settings before saving.",
+          });
+          return;
+        }
         const parsedArgs = parseStringList(args, "Arguments");
         if (!args && entry?.config.args?.length === 0) parsedArgs.value = [];
         const parsedAllowedTools = parseStringList(
@@ -608,9 +634,8 @@ function GuidedEditor({
           ...(snapshot.project
             ? { projectId: snapshot.project.projectId }
             : {}),
-          ...(entry?.mutationTarget ? { target: entry.mutationTarget } : {}),
-          expectedRevision:
-            entry?.mutationRevision ?? revisionForScope(snapshot, scope),
+          ...(editBase?.target ? { target: editBase.target } : {}),
+          expectedRevision: editBase?.revision ?? revision,
           operations: [
             {
               kind: "upsert",
@@ -1962,7 +1987,7 @@ export function McpManagerPanel({
 
       {view === "guided" && (
         <GuidedEditor
-          key={editingEntry?.name ?? "new"}
+          key={editingEntry ? `edit:${editingEntry.name}` : "new"}
           snapshot={snapshot}
           entry={editingEntry}
           entries={snapshot.entries}

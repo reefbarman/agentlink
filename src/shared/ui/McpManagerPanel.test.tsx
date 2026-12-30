@@ -393,6 +393,42 @@ describe("McpManagerPanel", () => {
     ).toBeNull();
   });
 
+  it("blocks a stale edit after a same-name server refresh", () => {
+    const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
+      successfulResult(batch),
+    );
+    const original = snapshot();
+    original.entries[0].config.timeout = 30;
+    const { rerender } = render(
+      <McpManagerPanel snapshot={original} onMutateConfig={onMutateConfig} />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit configured-only" }),
+    );
+
+    const refreshed = snapshot({ revision: "new-revision" });
+    refreshed.entries[0].config.timeout = 60;
+    rerender(
+      <McpManagerPanel snapshot={refreshed} onMutateConfig={onMutateConfig} />,
+    );
+    fireEvent.input(screen.getByLabelText(/^Always allowed tools/), {
+      target: { value: "read" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save server" }));
+    expect(onMutateConfig).not.toHaveBeenCalled();
+    expect(screen.getByText(/reopen the editor/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit configured-only" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save server" }));
+    expect(onMutateConfig.mock.calls[0][0]).toMatchObject({
+      expectedRevision: "new-revision",
+      operations: [{ server: { timeout: 60 } }],
+    });
+  });
+
   it("persists disable and enable through correlated config mutations", async () => {
     const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
       successfulResult(batch),
