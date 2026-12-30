@@ -694,6 +694,75 @@ describe("McpManagerPanel", () => {
     });
   });
 
+  it("keeps a pending import locked across polls and allows a second edited batch", async () => {
+    const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
+      successfulResult(batch),
+    );
+    const panel = (config: McpConfigSnapshot) => (
+      <McpManagerPanel
+        snapshot={config}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />
+    );
+    const { rerender } = render(panel(snapshot({ entries: [] })));
+    fireEvent.input(screen.getByLabelText("MCP configuration JSON"), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "configured-only": { command: "node" },
+            second: { command: "second-command" },
+          },
+        }),
+      },
+    });
+    fireEvent.click(screen.getByLabelText("Import second"));
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+    rerender(panel(snapshot({ entries: [] })));
+    expect(
+      (screen.getByRole("button", { name: "Applying…" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await screen.findByText("Applied 1 server.");
+    rerender(panel(snapshot()));
+    fireEvent.click(screen.getByLabelText("Import second"));
+    expect(screen.queryByText("Applied 1 server.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
+    expect(onMutateConfig.mock.calls[1][0].operations).toMatchObject([
+      { server: { name: "configured-only" }, conflictAction: "skip" },
+      { server: { name: "second" }, conflictAction: "replace" },
+    ]);
+    await screen.findByText("Applied 2 servers.");
+  });
+
+  it("resets a changed import conflict without reselecting other rows", () => {
+    const { rerender } = render(
+      <McpManagerPanel snapshot={snapshot()} initialView="import" />,
+    );
+    fireEvent.input(screen.getByLabelText("MCP configuration JSON"), {
+      target: {
+        value: JSON.stringify({
+          mcpServers: {
+            "configured-only": { command: "replacement" },
+            excluded: { command: "excluded-command" },
+          },
+        }),
+      },
+    });
+    const action = screen.getByLabelText(
+      "Conflict action for configured-only",
+    ) as HTMLSelectElement;
+    fireEvent.input(action, { target: { value: "replace" } });
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    const changed = snapshot();
+    changed.entries[0].config.command = "changed";
+    rerender(<McpManagerPanel snapshot={changed} initialView="import" />);
+    expect(action.value).toBe("skip");
+    expect(
+      (screen.getByLabelText("Import excluded") as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
   it("parses import rows locally and submits selected conflict actions as one batch", async () => {
     const importedSnapshot = snapshot({
       entries: [
@@ -715,7 +784,7 @@ describe("McpManagerPanel", () => {
     const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
       successfulResult(batch),
     );
-    render(
+    const { rerender } = render(
       <McpManagerPanel
         snapshot={importedSnapshot}
         initialView="import"
@@ -732,6 +801,7 @@ describe("McpManagerPanel", () => {
               url: "https://example.com/mcp",
               headers: { Authorization: "Bearer secret" },
             },
+            excluded: { command: "excluded-command" },
             broken: { args: ["missing endpoint"] },
           },
         }),
@@ -771,6 +841,14 @@ describe("McpManagerPanel", () => {
     fireEvent.input(screen.getByLabelText("New name for configured-only"), {
       target: { value: "configured-copy" },
     });
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    rerender(
+      <McpManagerPanel
+        snapshot={structuredClone(importedSnapshot)}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Apply selected" }));
 
     await waitFor(() => expect(onMutateConfig).toHaveBeenCalledTimes(1));
@@ -807,6 +885,31 @@ describe("McpManagerPanel", () => {
         ).disabled,
       ).toBe(true),
     );
+    const saved = structuredClone(importedSnapshot);
+    const original = saved.entries[0];
+    saved.entries.push({
+      ...original,
+      name: "configured-copy",
+      config: { ...original.config, name: "configured-copy" },
+    });
+    rerender(
+      <McpManagerPanel
+        snapshot={saved}
+        initialView="import"
+        onMutateConfig={onMutateConfig}
+      />,
+    );
+    expect(
+      screen.queryByText("A server named configured-copy already exists."),
+    ).toBeNull();
+    fireEvent.click(screen.getByLabelText("Import excluded"));
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Apply selected",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
   });
 
   it("requires explicit removal instead of allowing an empty secret replacement", async () => {

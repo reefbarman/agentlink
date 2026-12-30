@@ -19,7 +19,14 @@ import {
   canonicalDraftToWriteDraft,
   validateMcpServerDraft,
 } from "@agentlink/protocol/mcp-config-validation";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
 
 import type { ComponentChildren } from "preact";
 import { parseMcpConfigImport } from "@agentlink/protocol/mcp-config-import";
@@ -901,31 +908,56 @@ function ImportReview({
     [raw],
   );
 
-  useEffect(() => {
-    if (!review) {
-      setSelected({});
-      setActions({});
-      setRenames({});
-      return;
-    }
+  useLayoutEffect(() => {
     setSelected(
       Object.fromEntries(
-        review.rows.map((row, index) => [index, row.selected]),
+        (review?.rows ?? []).map((row, index) => [index, row.selected]),
       ),
     );
-    setActions(
-      Object.fromEntries(
-        review.rows.map((row, index) => [
-          index,
-          snapshot.entries.some((entry) => entry.name === row.name)
-            ? "skip"
-            : "replace",
-        ]),
-      ),
-    );
+    setActions({});
     setRenames({});
-    setSubmission({ kind: "idle" });
+  }, [review]);
+
+  const clearFinishedSubmission = useCallback(() => {
+    setSubmission((current) =>
+      current.kind === "success" || current.kind === "error"
+        ? { kind: "idle" }
+        : current,
+    );
+  }, []);
+  useLayoutEffect(clearFinishedSubmission, [
+    clearFinishedSubmission,
+    snapshot.profile,
+    snapshot.project?.projectId,
+  ]);
+
+  // Polls recreate entries. Invalidate only decisions about a changed target.
+  const conflicts = useMemo(() => {
+    const entries = new Map(
+      snapshot.entries.map((entry) => [entry.name, entry]),
+    );
+    return (review?.rows ?? []).map(({ name }) => {
+      const entry = entries.get(name);
+      return entry ? JSON.stringify(entry) : null;
+    });
   }, [review, snapshot.entries]);
+  const previousConflicts = useRef(conflicts);
+  useLayoutEffect(() => {
+    const previous = previousConflicts.current;
+    previousConflicts.current = conflicts;
+    if (!conflicts.some((entry, index) => entry !== previous[index])) return;
+    const unchanged = ([index]: [string, unknown]) =>
+      conflicts[Number(index)] === previous[Number(index)];
+    setActions((current) =>
+      Object.fromEntries(Object.entries(current).filter(unchanged)),
+    );
+    setRenames((current) =>
+      Object.fromEntries(Object.entries(current).filter(unchanged)),
+    );
+  }, [conflicts]);
+
+  const actionFor = (index: number) =>
+    actions[index] ?? (conflicts[index] ? "skip" : "replace");
 
   const selectedRows = review?.rows.filter(
     (row, index) =>
@@ -974,7 +1006,11 @@ function ImportReview({
   const hasRenameErrors = Object.keys(renameDiagnostics).length > 0;
 
   return (
-    <section class="mcp-manager-import" aria-labelledby="mcp-import-heading">
+    <section
+      class="mcp-manager-import"
+      aria-labelledby="mcp-import-heading"
+      onInput={clearFinishedSubmission}
+    >
       <div class="mcp-manager-section-heading">
         <div>
           <h2 id="mcp-import-heading">Import JSON</h2>
@@ -1031,10 +1067,8 @@ function ImportReview({
             <span>Review</span>
           </div>
           {review.rows.map((row, index) => {
-            const conflict = snapshot.entries.some(
-              (entry) => entry.name === row.name,
-            );
-            const action = actions[index] ?? (conflict ? "skip" : "replace");
+            const conflict = conflicts[index];
+            const action = actionFor(index);
             const capabilityDiagnostics = importCapabilityDiagnostics(
               snapshot,
               row.draft,
@@ -1176,6 +1210,7 @@ function ImportReview({
           }
           onClick={() => {
             if (!review || !onMutateConfig || !selectedRows?.length) return;
+            const submitted = new Set<number>();
             const operations = review.rows.flatMap((row, index) => {
               if (
                 !row.valid ||
@@ -1184,7 +1219,8 @@ function ImportReview({
                 importCapabilityDiagnostics(snapshot, row.draft).length > 0
               )
                 return [];
-              const conflictAction = actions[index] ?? "replace";
+              submitted.add(index);
+              const conflictAction = actionFor(index);
               return [
                 {
                   kind: "upsert" as const,
@@ -1221,6 +1257,19 @@ function ImportReview({
                   });
                   return;
                 }
+                // A saved rename now exists in the refreshed configuration.
+                const unsubmitted = ([index]: [string, unknown]) =>
+                  !submitted.has(Number(index));
+                setActions((current) =>
+                  Object.fromEntries(
+                    Object.entries(current).filter(unsubmitted),
+                  ),
+                );
+                setRenames((current) =>
+                  Object.fromEntries(
+                    Object.entries(current).filter(unsubmitted),
+                  ),
+                );
                 setSubmission({
                   kind: "success",
                   message: `Applied ${operations.length} server${operations.length === 1 ? "" : "s"}.`,
