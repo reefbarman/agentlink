@@ -702,6 +702,43 @@ describe("job runner", () => {
     );
   });
 
+  it("cancels a turn stopped during startup only after it starts", async () => {
+    const harness = await setup({ maxConcurrentRuns: 1 });
+    const job = await createJob(harness);
+    const { startTurn, cancel } = harness.fake.calls;
+    const start = startTurn.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    startTurn.mockImplementationOnce(async (...args) => {
+      await gate;
+      return start(...args);
+    });
+
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(startTurn).toHaveBeenCalledOnce());
+    const stopping = harness.runner.stopJob(job.id, "job_paused");
+    try {
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    await stopping;
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "home",
+      harness.fake.turns[0]!.sessionId,
+    );
+    expect(harness.latestRun(job.id)).toMatchObject({
+      status: "cancelled",
+      error: "job_paused",
+    });
+
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(2));
+  });
+
   it("stops a live run when its job is paused or deleted", async () => {
     const harness = await setup();
     const paused = await createJob(harness, { name: "Paused" });

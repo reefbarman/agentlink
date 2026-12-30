@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.123.0
+
+- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.
+- The Assistant can now report problems it has with AgentLink itself. While **Triage and fix feedback automatically** is on, its chats, scheduled jobs and coding tasks have a `send_feedback` tool that adds to the improvement backlog, where each report is checked and fixed like yours. Private-looking text is removed first, reports that may repeat an earlier one are held back, and at most 25 are accepted in 24 hours.
+- MCP Manager now asks you to reopen a server editor if the configuration changed while you were editing. Previously, a background refresh could let an older draft overwrite newer settings.
+
 ## 0.122.1
 
 - Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments.

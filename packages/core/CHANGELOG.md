@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.77.3 — 2026-12-30
+
+- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.
+
 ## 0.77.2 — 2026-12-30
 
 - refactor: share the lazy headless turn stream lifecycle (#85)

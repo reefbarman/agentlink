@@ -2,6 +2,20 @@ import { describe, expect, it } from "vitest";
 import { filterCommandOutput, redactCommandOutput } from "./commandOutput.js";
 
 describe("command output filter", () => {
+  it.each([{}, { output_grep: "hit" }])(
+    "shows no lines for a zero tail with %o",
+    (options) => {
+      expect(
+        filterCommandOutput("hit\nmiss\n", { ...options, output_tail: 0 }),
+      ).toEqual({
+        filtered: "",
+        totalLines: 2,
+        linesShown: 0,
+        truncated: false,
+      });
+    },
+  );
+
   it("greps, offsets and limits lines as VS Code does", () => {
     const output = "a\nERR one\nb\nERR two\nERR three\n";
     expect(
