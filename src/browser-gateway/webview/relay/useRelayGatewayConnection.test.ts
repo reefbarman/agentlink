@@ -459,6 +459,82 @@ describe("commitRelayCheckpoint", () => {
     );
   });
 
+  async function failApprovalDownload() {
+    const approval = { id: "approval-1", kind: "command", command: "npm test" };
+    const harness = createHarness({
+      approval,
+      question: null,
+      questionProgress: null,
+      formElicitation: null,
+      urlElicitation: null,
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(null, { status: 503 }),
+    );
+    const isCurrent = vi.fn(() => true);
+    const scheduleRetry =
+      vi.fn<(callback: () => void, delay: number) => void>();
+    await commitRelayCheckpoint({
+      ...identity,
+      checkpoint: checkpoint(harness.handle),
+      projectors: new Map(),
+      interactionCache: new Map(),
+      hydratedInteractions: new Map(),
+      latest: harness.latest,
+      catalog: harness.catalog,
+      fetch,
+      isCurrent,
+      scheduleRetry,
+    });
+
+    async function runRetry(index: number) {
+      const [callback] = scheduleRetry.mock.calls[index]!;
+      callback();
+      // The callback starts hydration without returning its promise.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    return { ...harness, approval, fetch, isCurrent, scheduleRetry, runRetry };
+  }
+
+  it("recovers a failed approval download without another checkpoint", async () => {
+    const { commits, content, approval, fetch, runRetry } =
+      await failApprovalDownload();
+    expect(commits.at(-1)?.ui.approval).toBeNull();
+    fetch.mockResolvedValueOnce(new Response(content));
+    await runRetry(0);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]?.[0]).toEqual(fetch.mock.calls[0]?.[0]);
+    expect(commits.at(-1)?.ui.approval).toEqual(approval);
+  });
+
+  it("skips a scheduled approval retry after the checkpoint is superseded", async () => {
+    const { commits, fetch, isCurrent, runRetry } =
+      await failApprovalDownload();
+    const before = commits.length;
+    isCurrent.mockReturnValue(false);
+    await runRetry(0);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(commits).toHaveLength(before);
+  });
+
+  it("backs off failed approval downloads five times before requesting Resync", async () => {
+    const { fetch, latest, scheduleRetry, runRetry } =
+      await failApprovalDownload();
+    const delays = [500, 1000, 2000, 4000, 8000];
+    for (const [index, delay] of delays.entries()) {
+      expect(scheduleRetry).toHaveBeenCalledTimes(index + 1);
+      expect(scheduleRetry.mock.calls[index]?.[1]).toBe(delay);
+      await runRetry(index);
+    }
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(scheduleRetry).toHaveBeenCalledTimes(5);
+    expect(latest.current.setStatus).toHaveBeenLastCalledWith(
+      "Relay interaction unavailable — use Resync to retry",
+    );
+  });
+
   it("keeps same-request interaction UI mounted while hydrating a rotated detail", async () => {
     const payload = {
       approval: { id: "approval-1", kind: "command", command: "npm test" },
