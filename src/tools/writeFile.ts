@@ -16,22 +16,17 @@ import {
   type ToolResult,
 } from "@agentlink/protocol/tool-result";
 import type { OnApprovalRequest } from "@agentlink/protocol/inline-approval";
-import type {
-  EditReviewProvider,
-  EditReviewParams,
-  WriteApprovalPromptEvent,
-  WriteApprovalPolicyProvider,
-} from "../core/capabilities/editReview.js";
+import type { EditReviewProvider } from "../core/capabilities/editReview.js";
+import {
+  reviewSingleFile,
+  type SingleFileReviewProviders,
+} from "./singleFileReview.js";
 import {
   finalizeEditReviewResult,
   withEditTimingTelemetry,
 } from "./editReviewResult.js";
 import { handlePendingEditLockError } from "./pendingEditLock.js";
 import { findRedactionPlaceholderOverwrite } from "../shared/structuredSecretRedaction.js";
-import {
-  DEFAULT_DIAGNOSTIC_DELAY_MS,
-  evaluateWriteAuthorization,
-} from "../core/capabilities/editReview.js";
 import { hashEditContent } from "../core/editDurability.js";
 import { readApprovedProposal } from "../util/approvedProposalArtifacts.js";
 
@@ -54,12 +49,8 @@ function getWriteRiskWarnings(
   return warnings.length > 0 ? warnings : undefined;
 }
 
-export interface WriteFileProviders {
+export interface WriteFileProviders extends SingleFileReviewProviders {
   editReviewProvider?: EditReviewProvider;
-  writeApprovalPolicyProvider?: WriteApprovalPolicyProvider;
-  onApprovalPrompt?: (event: WriteApprovalPromptEvent) => void;
-  prepareOneShotAuthorization?: EditReviewParams["prepareOneShotAuthorization"];
-  diagnosticDelay?: number;
 }
 
 export async function handleWriteFile(
@@ -162,36 +153,19 @@ export async function handleWriteFile(
       );
     }
 
-    const authorization = evaluateWriteAuthorization(
-      providers.writeApprovalPolicyProvider,
-      {
+    const expectedHash = params.expected_content_hash?.toLowerCase();
+
+    const { result, appliedAuthorization } = await reviewSingleFile({
+      providers,
+      reviewProvider: providers.editReviewProvider,
+      query: {
         sessionId,
         absolutePath: filePath,
         relativePath: relPath,
         inWorkspace,
         mode,
       },
-    );
-    const canAutoApprove = authorization.allowed;
-    const expectedHash = params.expected_content_hash?.toLowerCase();
-    const approvalPromptEvent = !canAutoApprove
-      ? {
-          authorization,
-          sessionId,
-          absolutePath: filePath,
-          relativePath: relPath,
-          inWorkspace,
-          mode,
-        }
-      : undefined;
-
-    const result = await providers.editReviewProvider.reviewAndApply({
-      mode: canAutoApprove ? "auto" : "interactive",
-      absolutePath: filePath,
-      relativePath: relPath,
       content,
-      outsideWorkspace: !inWorkspace,
-      diagnosticDelay: providers.diagnosticDelay ?? DEFAULT_DIAGNOSTIC_DELAY_MS,
       saveWithoutFormatting,
       ...(expectedHash
         ? {
@@ -222,38 +196,7 @@ export async function handleWriteFile(
         : {}),
       approvalPanel,
       onApprovalRequest,
-      prepareOneShotAuthorization: providers.prepareOneShotAuthorization,
-      ...(approvalPromptEvent
-        ? {
-            onApprovalPresented: () =>
-              providers.onApprovalPrompt?.(approvalPromptEvent),
-          }
-        : {}),
-      sessionId,
     });
-
-    if (!canAutoApprove && result.decision && result.decision !== "reject") {
-      providers.writeApprovalPolicyProvider?.recordDecision({
-        decision: result.decision,
-        sessionId,
-        absolutePath: filePath,
-        relativePath: relPath,
-        inWorkspace,
-        writeApprovalResponse: result.writeApprovalResponse,
-      });
-    }
-
-    const appliedAuthorization = result.authorization
-      ? result.authorization
-      : canAutoApprove
-        ? authorization
-        : result.decision
-          ? {
-              allowed: result.decision !== "reject",
-              basis: "human" as const,
-              decision: result.decision,
-            }
-          : undefined;
 
     const warnings =
       result.status === "accepted"

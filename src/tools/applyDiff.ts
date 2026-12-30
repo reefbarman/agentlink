@@ -32,16 +32,11 @@ import {
 } from "./editReviewResult.js";
 import { handlePendingEditLockError } from "./pendingEditLock.js";
 import { withFileLock } from "../util/fileLock.js";
-import type {
-  EditReviewProvider,
-  EditReviewParams,
-  WriteApprovalPromptEvent,
-  WriteApprovalPolicyProvider,
-} from "../core/capabilities/editReview.js";
+import type { EditReviewProvider } from "../core/capabilities/editReview.js";
 import {
-  DEFAULT_DIAGNOSTIC_DELAY_MS,
-  evaluateWriteAuthorization,
-} from "../core/capabilities/editReview.js";
+  reviewSingleFile,
+  type SingleFileReviewProviders,
+} from "./singleFileReview.js";
 
 // The parser, matcher, and failure payloads live in `@agentlink/core/apply-diff`
 // so the CLI, Assistant, and SDK hosts edit files exactly as VS Code does.
@@ -58,12 +53,8 @@ export {
   type MalformedApplyDiffBlock,
 } from "@agentlink/core/apply-diff";
 
-export interface ApplyDiffProviders {
+export interface ApplyDiffProviders extends SingleFileReviewProviders {
   editReviewProvider?: EditReviewProvider;
-  writeApprovalPolicyProvider?: WriteApprovalPolicyProvider;
-  onApprovalPrompt?: (event: WriteApprovalPromptEvent) => void;
-  prepareOneShotAuthorization?: EditReviewParams["prepareOneShotAuthorization"];
-  diagnosticDelay?: number;
 }
 
 export async function handleApplyDiff(
@@ -308,48 +299,22 @@ export async function handleApplyDiff(
       });
     }
 
-    const authorization = evaluateWriteAuthorization(
-      providers.writeApprovalPolicyProvider,
-      {
+    let lockedFailedBlocks = failedBlocks;
+    let lockedBlockResults = blockResults;
+    const { result, appliedAuthorization } = await reviewSingleFile({
+      providers,
+      reviewProvider: providers.editReviewProvider,
+      query: {
         sessionId,
         absolutePath: filePath,
         relativePath: relPath,
         inWorkspace,
         mode,
       },
-    );
-    const canAutoApprove = authorization.allowed;
-    const approvalPromptEvent = !canAutoApprove
-      ? {
-          authorization,
-          sessionId,
-          absolutePath: filePath,
-          relativePath: relPath,
-          inWorkspace,
-          mode,
-        }
-      : undefined;
-
-    let lockedFailedBlocks = failedBlocks;
-    let lockedBlockResults = blockResults;
-    const result = await providers.editReviewProvider.reviewAndApply({
-      mode: canAutoApprove ? "auto" : "interactive",
-      absolutePath: filePath,
-      relativePath: relPath,
       content: newContent,
-      outsideWorkspace: !inWorkspace,
-      diagnosticDelay: providers.diagnosticDelay ?? DEFAULT_DIAGNOSTIC_DELAY_MS,
       saveWithoutFormatting: params.save_without_formatting,
       approvalPanel,
       onApprovalRequest,
-      prepareOneShotAuthorization: providers.prepareOneShotAuthorization,
-      ...(approvalPromptEvent
-        ? {
-            onApprovalPresented: () =>
-              providers.onApprovalPrompt?.(approvalPromptEvent),
-          }
-        : {}),
-      sessionId,
       allowCreate: false,
       operation: "modified",
       prepareContent: async (lockedOriginalContent) => {
@@ -409,28 +374,6 @@ export async function handleApplyDiff(
       },
     });
 
-    if (!canAutoApprove && result.decision && result.decision !== "reject") {
-      providers.writeApprovalPolicyProvider?.recordDecision({
-        decision: result.decision,
-        sessionId,
-        absolutePath: filePath,
-        relativePath: relPath,
-        inWorkspace,
-        writeApprovalResponse: result.writeApprovalResponse,
-      });
-    }
-
-    const appliedAuthorization = result.authorization
-      ? result.authorization
-      : canAutoApprove
-        ? authorization
-        : result.decision
-          ? {
-              allowed: result.decision !== "reject",
-              basis: "human" as const,
-              decision: result.decision,
-            }
-          : undefined;
     const finalized = finalizeEditReviewResult(
       result,
       appliedAuthorization ? { authorization: appliedAuthorization } : {},
