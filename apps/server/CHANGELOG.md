@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.124.1
+
+- fix: warn when capped terminal output cannot be saved (#95)
+
 ## 0.124.0
 
 - feat(chat): play generated audio directly from tool results

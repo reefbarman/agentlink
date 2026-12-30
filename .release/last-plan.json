@@ -1,67 +1,67 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
-  "createdAt": "2026-12-30T08:35:57.053Z",
+  "sourceSha": "80054ed085f9025008221e28c1afcfc2caf56cff",
+  "createdAt": "2026-12-30T09:08:42.031Z",
   "units": {
     "vscode": {
-      "published": "1.149.0",
-      "baselineRef": "v1.149.0",
-      "reserved": "1.149.0",
-      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
-      "changes": [".release/changes/audio-result-player.md"],
+      "published": "1.150.0",
+      "baselineRef": "v1.150.0",
+      "reserved": "1.150.0",
+      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
+      "changes": [".release/changes/terminal-preview-save-warning.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.150.0",
-      "effectiveBump": "minor",
+      "version": "1.150.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.0",
+      "tag": "v1.150.1",
       "notes": [
         {
-          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
-          "subject": "feat(chat): play generated audio directly from tool results",
+          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
+          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/audio-result-player.md",
+          "file": ".release/changes/terminal-preview-save-warning.md",
           "breaking": false,
-          "note": "- Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself."
+          "note": "- Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning."
         }
       ]
     },
     "desktop": {
-      "published": "0.148.0",
-      "baselineRef": "desktop-v0.148.0",
-      "reserved": "0.148.0",
-      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
-      "changes": [".release/changes/audio-result-player.md"],
+      "published": "0.149.0",
+      "baselineRef": "desktop-v0.149.0",
+      "reserved": "0.149.0",
+      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
+      "changes": [".release/changes/terminal-preview-save-warning.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.149.0",
-      "effectiveBump": "minor",
+      "version": "0.149.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.149.0",
+      "tag": "desktop-v0.149.1",
       "notes": [
         {
-          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
-          "subject": "feat(chat): play generated audio directly from tool results",
+          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
+          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/audio-result-player.md",
+          "file": ".release/changes/terminal-preview-save-warning.md",
           "breaking": false,
-          "note": "- Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself."
+          "note": "- Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning."
         }
       ]
     },
@@ -94,25 +94,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.123.0",
-      "baselineRef": "assistant-v0.123.0",
-      "reserved": "0.123.0",
-      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
+      "published": "0.124.0",
+      "baselineRef": "assistant-v0.124.0",
+      "reserved": "0.124.0",
+      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.124.0",
-      "effectiveBump": "minor",
+      "version": "0.124.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.0",
+      "tag": "assistant-v0.124.1",
       "notes": [
         {
-          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
-          "subject": "feat(chat): play generated audio directly from tool results",
+          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
+          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
           "breaking": false
         }
       ],

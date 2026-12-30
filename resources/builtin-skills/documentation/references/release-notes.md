@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.150.1
+
+- Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning.
+
 ## 1.150.0
 
 - Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself.
