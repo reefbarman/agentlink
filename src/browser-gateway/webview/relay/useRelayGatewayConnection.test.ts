@@ -468,11 +468,12 @@ describe("commitRelayCheckpoint", () => {
       formElicitation: null,
       urlElicitation: null,
     });
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      new Response(null, { status: 503 }),
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(null, { status: 503 }),
     );
     const isCurrent = vi.fn(() => true);
-    const scheduleRetry = vi.fn<(callback: () => void, delay: number) => void>();
+    const scheduleRetry =
+      vi.fn<(callback: () => void, delay: number) => void>();
     await commitRelayCheckpoint({
       ...identity,
       checkpoint: checkpoint(harness.handle),
@@ -508,7 +509,8 @@ describe("commitRelayCheckpoint", () => {
   });
 
   it("skips a scheduled approval retry after the checkpoint is superseded", async () => {
-    const { commits, fetch, isCurrent, runRetry } = await failApprovalDownload();
+    const { commits, fetch, isCurrent, runRetry } =
+      await failApprovalDownload();
     const before = commits.length;
     isCurrent.mockReturnValue(false);
     await runRetry(0);
@@ -518,7 +520,8 @@ describe("commitRelayCheckpoint", () => {
   });
 
   it("backs off failed approval downloads five times before requesting Resync", async () => {
-    const { fetch, latest, scheduleRetry, runRetry } = await failApprovalDownload();
+    const { fetch, latest, scheduleRetry, runRetry } =
+      await failApprovalDownload();
     const delays = [500, 1000, 2000, 4000, 8000];
     for (const [index, delay] of delays.entries()) {
       expect(scheduleRetry).toHaveBeenCalledTimes(index + 1);
