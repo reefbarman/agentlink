@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.124.3
+
+- A coding task now recovers when its session runner freezes or crashes. The Assistant replaces a runner that has been silent for a minute and does not answer, then sends the lost message again in the same chat, up to three times per run. Before, a frozen runner could hold a task up for many minutes, and each failure used up one of the pull request's three automatic follow-ups. The runner manager's log now also keeps a failed runner's last output, including its tool inputs (with recognised secrets removed) and where it was stuck.
+
 ## 0.124.2
 
 - A denied MCP sign-in now expires its OAuth state immediately, so the same callback cannot be reused to finish sign-in.

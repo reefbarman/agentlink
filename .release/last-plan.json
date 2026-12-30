@@ -1,194 +1,120 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "14de14ec369625466ba69b7252953e4e498394c8",
-  "createdAt": "2026-12-30T09:44:00.934Z",
+  "sourceSha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
+  "createdAt": "2026-12-30T11:13:07.093Z",
   "units": {
     "vscode": {
-      "published": "1.150.1",
-      "baselineRef": "v1.150.1",
-      "reserved": "1.150.1",
-      "commits": [
-        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-        "14de14ec369625466ba69b7252953e4e498394c8"
-      ],
-      "changes": [
-        ".release/changes/audio-result-badge.md",
-        ".release/changes/mcp-oauth-state.md"
-      ],
+      "published": "1.150.2",
+      "baselineRef": "v1.150.2",
+      "reserved": "1.150.2",
+      "commits": ["f66a01d0db461eede8fa6e42261a07a3f34812d3"],
+      "changes": [".release/changes/node-pty-terminal-version.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.150.2",
+      "version": "1.150.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.2",
+      "tag": "v1.150.3",
       "notes": [
         {
-          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
-          "breaking": false
-        },
-        {
-          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
-          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
+          "sha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
+          "subject": "fix(terminal): accept the bundled node-pty version",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/audio-result-badge.md",
+          "file": ".release/changes/node-pty-terminal-version.md",
           "breaking": false,
-          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
-        },
-        {
-          "file": ".release/changes/mcp-oauth-state.md",
-          "breaking": false,
-          "note": "- Fixed MCP sign-in through VS Code for servers such as ElevenLabs that require OAuth `state`. Each attempt now accepts only its own browser callback, so an old or unrelated tab cannot interrupt sign-in."
+          "note": "- Fixed AgentLink terminals failing to open with \"Packaged node-pty metadata must be node-pty 1.2.0-beta.15\". The bundled terminal library had been updated, but AgentLink still checked for the previous version and refused to load it."
         }
       ]
     },
     "desktop": {
-      "published": "0.149.1",
-      "baselineRef": "desktop-v0.149.1",
-      "reserved": "0.149.1",
-      "commits": [
-        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-        "14de14ec369625466ba69b7252953e4e498394c8"
-      ],
-      "changes": [
-        ".release/changes/audio-result-badge.md",
-        ".release/changes/mcp-oauth-state.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.149.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.149.2",
-      "notes": [
-        {
-          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
-          "breaking": false
-        },
-        {
-          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
-          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/audio-result-badge.md",
-          "breaking": false,
-          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
-        },
-        {
-          "file": ".release/changes/mcp-oauth-state.md",
-          "breaking": false,
-          "note": "- Fixed MCP sign-in through VS Code for servers such as ElevenLabs that require OAuth `state`. Each attempt now accepts only its own browser callback, so an old or unrelated tab cannot interrupt sign-in."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.97.4",
-      "baselineRef": "cli-v0.97.4",
-      "reserved": "0.97.4",
-      "commits": ["14de14ec369625466ba69b7252953e4e498394c8"],
+      "published": "0.149.2",
+      "baselineRef": "desktop-v0.149.2",
+      "reserved": "0.149.2",
+      "commits": ["f66a01d0db461eede8fa6e42261a07a3f34812d3"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.97.5",
+      "version": "0.149.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.97.5",
+      "tag": "desktop-v0.149.3",
       "notes": [
         {
-          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
-          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
+          "sha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
+          "subject": "fix(terminal): accept the bundled node-pty version",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
-    "sdk": {
-      "published": "0.77.3",
-      "baselineRef": "sdk-v0.77.3",
-      "reserved": "0.77.3",
-      "commits": ["14de14ec369625466ba69b7252953e4e498394c8"],
-      "changes": [".release/changes/audio-result-badge.md"],
+    "cli": {
+      "published": "0.97.5",
+      "baselineRef": "cli-v0.97.5",
+      "reserved": "0.97.5",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.77.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.77.4",
-      "notes": [
-        {
-          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
-          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/audio-result-badge.md",
-          "breaking": false,
-          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.77.4",
+      "baselineRef": "sdk-v0.77.4",
+      "reserved": "0.77.4",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.124.1",
-      "baselineRef": "assistant-v0.124.1",
-      "reserved": "0.124.1",
-      "commits": [
-        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-        "14de14ec369625466ba69b7252953e4e498394c8"
-      ],
-      "changes": [".release/changes/assistant-mcp-oauth-state.md"],
+      "published": "0.124.2",
+      "baselineRef": "assistant-v0.124.2",
+      "reserved": "0.124.2",
+      "commits": ["06bf54a595f5973bbae1f270ba65042866cafab2"],
+      "changes": [".release/changes/assistant-frozen-runners.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.124.2",
+      "version": "0.124.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.2",
+      "tag": "assistant-v0.124.3",
       "notes": [
         {
-          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
-          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
-          "breaking": false
-        },
-        {
-          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
-          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
+          "sha": "06bf54a595f5973bbae1f270ba65042866cafab2",
+          "subject": "fix(assistant): recover coding tasks from a frozen or crashed session runner",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-mcp-oauth-state.md",
+          "file": ".release/changes/assistant-frozen-runners.md",
           "breaking": false,
-          "note": "- A denied MCP sign-in now expires its OAuth state immediately, so the same callback cannot be reused to finish sign-in."
+          "note": "- A coding task now recovers when its session runner freezes or crashes. The Assistant replaces a runner that has been silent for a minute and does not answer, then sends the lost message again in the same chat, up to three times per run. Before, a frozen runner could hold a task up for many minutes, and each failure used up one of the pull request's three automatic follow-ups. The runner manager's log now also keeps a failed runner's last output, including its tool inputs (with recognised secrets removed) and where it was stuck."
         }
       ]
     }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.149.3
+
+- fix(terminal): accept the bundled node-pty version
+
 ## 0.149.2
 
 - Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip.
