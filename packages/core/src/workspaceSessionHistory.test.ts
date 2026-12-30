@@ -184,17 +184,27 @@ describe("WorkspaceSessionHistory", () => {
     expect(index.documents.has("foreign")).toBe(false);
   });
 
-  it("reads append-safe excerpts and rejects rewritten transcripts", async () => {
-    const { source, history } = setup();
+  it.each([
+    ["exact", "flaky"],
+    ["partial", "flaky missing"],
+    ["indexed", "flakiness"],
+  ])("checks excerpt freshness for %s hits", async (match, query) => {
+    const { source, index, history } = setup();
+    if (match === "indexed") {
+      vi.spyOn(index, "query").mockResolvedValue([
+        { sessionId: "a", startMessageIndex: 0, endMessageIndex: 1, score: 1 },
+      ]);
+    }
     source.add(
       record("a", [
         ["user", "investigate flaky test"],
         ["assistant", "root cause was a timer"],
       ]),
     );
-    const search = await history.search({ query: "flaky" });
+    const search = await history.search({ query });
     if (!search.ok) throw new Error("search failed");
     const hit = search.sessions[0]!;
+    expect(hit.hits[0]?.match).toBe(match);
     const request = {
       sessionId: "a",
       startMessageIndex: 0,

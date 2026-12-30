@@ -419,7 +419,11 @@ export class WorkspaceSessionHistory {
       const record = await this.readValidated(sessionId);
       if (!record) continue;
       const snapshot = buildSessionTranscriptSnapshot(record.messages);
-      const hits = selectHits(snapshot, query, sessionRanges);
+      const { hits, snapshotRevision } = selectHits(
+        snapshot,
+        query,
+        sessionRanges,
+      );
       if (hits.length === 0) continue;
       sessions.push({
         session_id: record.sessionId,
@@ -427,7 +431,7 @@ export class WorkspaceSessionHistory {
         created_at: isoTime(record.createdAt),
         last_active_at: isoTime(record.lastActiveAt),
         snapshot_message_count: snapshot.messages.length,
-        snapshot_revision: getSessionTranscriptRevision(snapshot.messages),
+        snapshot_revision: snapshotRevision,
         ...(record.origin ? { origin: record.origin } : {}),
         hits,
       });
@@ -781,23 +785,39 @@ function selectHits(
   snapshot: SessionTranscriptSnapshot,
   query: string,
   ranges: ReadonlyArray<{ start?: number; end?: number }>,
-): WorkspaceSessionSearchHit[] {
+): { hits: WorkspaceSessionSearchHit[]; snapshotRevision: string } {
   const exact = searchSessionTranscript(snapshot, {
     query,
     mode: "terms",
     limit: WORKSPACE_SESSION_SEARCH_HITS_PER_SESSION,
   });
   if (exact.ok && exact.hits.length > 0) {
-    return exact.hits.map((hit) => ({
-      message_index: hit.messageIndex,
-      role: hit.role,
-      condensed: hit.condensed,
-      match: "exact",
-      excerpt: hit.excerpt,
-      truncated: hit.truncated,
-    }));
+    return {
+      snapshotRevision: exact.snapshotRevision,
+      hits: exact.hits.map((hit) => ({
+        message_index: hit.messageIndex,
+        role: hit.role,
+        condensed: hit.condensed,
+        match: "exact",
+        excerpt: hit.excerpt,
+        truncated: hit.truncated,
+      })),
+    };
   }
 
+  return {
+    hits: selectFallbackHits(snapshot, query, ranges),
+    snapshotRevision: exact.ok
+      ? exact.snapshotRevision
+      : getSessionTranscriptRevision(snapshot.messages),
+  };
+}
+
+function selectFallbackHits(
+  snapshot: SessionTranscriptSnapshot,
+  query: string,
+  ranges: ReadonlyArray<{ start?: number; end?: number }>,
+): WorkspaceSessionSearchHit[] {
   const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
   const rendered = renderSessionTranscriptMessages(snapshot);
   const inRanges = (index: number) =>
