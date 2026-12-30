@@ -138,6 +138,27 @@ describe("presentCommandOutput", () => {
       return streaming.snapshot();
     }
 
+    it("shows no grep matches for a zero tail before and after raw loss", () => {
+      const requested = { output_grep: "^match", output_tail: 0 };
+      const streaming = new StreamingOutputFilter(
+        streamableOutputFilter(requested)!,
+      );
+      const output = "match\nnoise\n";
+      streaming.append(output);
+      for (const complete of [true, false]) {
+        expect(
+          present({
+            output: complete ? output : "noise\n",
+            complete,
+            finalized: true,
+            droppedBytes: complete ? 0 : 6,
+            filter: requested,
+            streamed: streaming.snapshot(),
+          }),
+        ).toMatchObject({ output: "", total_lines: 2, lines_shown: 0 });
+      }
+    });
+
     it("presents streamed matches and reports the raw loss", () => {
       const streamed = streamedFor(`match 1\nmatch 2\n${lines(50, "noise")}`);
       const result = present({

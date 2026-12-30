@@ -142,7 +142,7 @@ export function applyStreamedOutputFilter(
   if (filter.output_head !== undefined) {
     lines = lines.slice(0, filter.output_head);
   } else if (filter.output_tail !== undefined) {
-    lines = lines.slice(-filter.output_tail);
+    lines = filter.output_tail === 0 ? [] : lines.slice(-filter.output_tail);
   }
   const trailingNewline = snapshot.endsWithNewline ? "\n" : "";
   const bounded = boundLines(

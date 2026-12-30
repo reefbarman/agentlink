@@ -130,7 +130,7 @@ export function filterCommandOutput(
   if (options.output_head !== undefined) {
     lines = lines.slice(0, options.output_head);
   } else if (options.output_tail !== undefined) {
-    lines = lines.slice(-options.output_tail);
+    lines = options.output_tail === 0 ? [] : lines.slice(-options.output_tail);
   } else if (!hasExplicitFilter && totalLines > DEFAULT_OUTPUT_LINES) {
     // Default cap: last N lines when no explicit filter
     lines = lines.slice(-DEFAULT_OUTPUT_LINES);

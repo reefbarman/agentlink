@@ -95,6 +95,7 @@ describe("StreamingOutputFilter", () => {
       { output_grep: "error" },
       { output_grep: "error", output_head: 3 },
       { output_grep: "error", output_tail: 4 },
+      { output_grep: "error", output_tail: 0 },
       { output_grep: "error", output_grep_context: 1 },
       { output_grep: "error", output_grep_context: 2, output_head: 7 },
       { output_grep: "error", output_grep_context: 1, output_tail: 5 },
