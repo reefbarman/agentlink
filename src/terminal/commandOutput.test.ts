@@ -10,7 +10,8 @@ import {
   StreamingOutputFilter,
   streamableOutputFilter,
 } from "./output/StreamingOutputFilter.js";
-import { afterEach, describe, expect, it } from "vitest";
+import * as outputFilter from "../util/outputFilter.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const savedFiles: string[] = [];
 
@@ -70,6 +71,50 @@ describe("presentCommandOutput", () => {
       );
       expect(result.output_warning).toBeUndefined();
     }
+  });
+
+  describe("when the full output file cannot be saved", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      { cap: "line", output: lines(201), filter: {}, truncated: false },
+      {
+        cap: "byte",
+        output: `${"x".repeat(70 * 1024)}\n`,
+        filter: { output_head: 1 },
+        truncated: true,
+      },
+    ])("warns about the $cap cap", ({ output, filter, truncated }) => {
+      vi.spyOn(outputFilter, "saveOutputTempFile").mockReturnValue(null);
+      const result = present({
+        output,
+        filter,
+        complete: true,
+        finalized: true,
+      });
+
+      expect(result.output_file).toBeUndefined();
+      expect(result.output_truncated).toBe(truncated);
+      expect(result.output_warning).toBe(
+        "⚠️ The output preview was capped. The full output could not be saved to a file.",
+      );
+      expect(result.output_note).toBeUndefined();
+    });
+
+    it("keeps caller filtering neutral without promising a file", () => {
+      vi.spyOn(outputFilter, "saveOutputTempFile").mockReturnValue(null);
+      const result = present({
+        output: lines(3),
+        filter: { output_tail: 1 },
+        complete: true,
+        finalized: true,
+      });
+
+      expect(result.output_warning).toBeUndefined();
+      expect(result.output_note).toBe(
+        "Showing 1 of 3 lines selected by your output filter; no output was lost.",
+      );
+    });
   });
 
   it("keeps the strong warning for the default preview cap", () => {

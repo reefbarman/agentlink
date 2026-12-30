@@ -188,7 +188,9 @@ export function presentCommandOutput(
     const outputFile = saveOutputTempFile(input.output);
     if (outputFile) presentation.output_file = outputFile;
     if (truncated || !hasExplicitFilter(input.filter)) {
-      if (outputFile) presentation.output_warning = PREVIEW_CAP_OUTPUT_WARNING;
+      presentation.output_warning = outputFile
+        ? PREVIEW_CAP_OUTPUT_WARNING
+        : "⚠️ The output preview was capped. The full output could not be saved to a file.";
     } else {
       presentation.output_note = `Showing ${linesShown} of ${totalLines} lines selected by your output filter; no output was lost.${outputFile ? " The complete output is in output_file if you need lines outside the filter." : ""}`;
     }
