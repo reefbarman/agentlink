@@ -1099,6 +1099,8 @@ textarea {
 }
 
 .toolbar-selector-dropdown-portal {
+  /* Tall menus overlap Desktop's draggable header in short windows. */
+  -webkit-app-region: no-drag;
   position: fixed;
   bottom: auto;
   z-index: 1000;
