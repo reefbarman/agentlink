@@ -585,6 +585,33 @@ describe("desktop Assistant view", () => {
     },
   );
 
+  it("gives the replacement navigation its own full timeout", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    try {
+      const contents = f.view.webContents;
+      contents.loadURL.mockImplementation(() => new Promise<void>(() => {}));
+      f.layout("assistant");
+      await vi.advanceTimersByTimeAsync(5_000);
+      const origin = "https://framework16.local:8443";
+      f.assistant.configure({ origin });
+      expect(contents.loadURL).toHaveBeenNthCalledWith(2, `${origin}/`);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // Past the old deadline, the replacement still has four seconds left.
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(contents.stop).toHaveBeenCalledOnce();
+      expect(f.lastState()).toMatchObject({ origin, status: "connecting" });
+
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(contents.stop).toHaveBeenCalledTimes(2);
+      expect(f.lastState()).toMatchObject({ origin, status: "unavailable" });
+    } finally {
+      f.assistant.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads with fresh connections when Settings change the address or CA", async () => {
     const f = fixture();
     f.layout("assistant");
