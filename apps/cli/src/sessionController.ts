@@ -326,7 +326,39 @@ export function createStandaloneSessionController(
     };
   };
 
-  const runActiveTurn = async (
+  const runActiveOperation = async <T>(
+    expectedSessionId: string,
+    operation: {
+      start(signal: AbortSignal): Promise<T>;
+      onResult(result: T): void;
+      onError(message: string): void;
+      afterCleanup?(): void;
+    },
+  ): Promise<T> => {
+    const isCurrent = () => !closed && sessionId === expectedSessionId;
+    const controller = new AbortController();
+    activeController = controller;
+    const running = operation.start(controller.signal);
+    activeTurn = running;
+    try {
+      const result = await running;
+      if (isCurrent()) operation.onResult(result);
+      return result;
+    } catch (error) {
+      if (isCurrent()) {
+        operation.onError(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      throw error;
+    } finally {
+      if (activeController === controller) activeController = undefined;
+      if (activeTurn === running) activeTurn = undefined;
+      operation.afterCleanup?.();
+    }
+  };
+
+  const runActiveTurn = (
     start: (
       signal: AbortSignal,
       onEvent: (event: AgentTurnEvent) => void,
@@ -334,33 +366,15 @@ export function createStandaloneSessionController(
   ): Promise<AgentTurnResult> => {
     const expectedSessionId = requireSession();
     if (activeTurn) throw new Error("A session turn is already active");
-    const controller = new AbortController();
-    activeController = controller;
-    const running = Promise.resolve(
-      start(controller.signal, (event) =>
-        captureEvent(expectedSessionId, event),
-      ),
-    );
-    activeTurn = running;
-    try {
-      const result = await running;
-      if (!closed && sessionId === expectedSessionId) {
-        dispatch({ type: "turn.result", result });
-      }
-      return result;
-    } catch (error) {
-      if (!closed && sessionId === expectedSessionId) {
-        dispatch({
-          type: "controller.failed",
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-      throw error;
-    } finally {
-      if (activeController === controller) activeController = undefined;
-      if (activeTurn === running) activeTurn = undefined;
-      refreshActivity();
-    }
+    return runActiveOperation(expectedSessionId, {
+      start: (signal) =>
+        Promise.resolve(
+          start(signal, (event) => captureEvent(expectedSessionId, event)),
+        ),
+      onResult: (result) => dispatch({ type: "turn.result", result }),
+      onError: (error) => dispatch({ type: "controller.failed", error }),
+      afterCleanup: refreshActivity,
+    });
   };
 
   return {
@@ -451,20 +465,20 @@ export function createStandaloneSessionController(
       }
       const trigger = condenseOptions.ifOverThreshold ? "threshold" : "manual";
       const previous = state.condense;
-      const controller = new AbortController();
-      activeController = controller;
-      dispatch({
-        type: "condense.updated",
-        condense: { status: "condensing", trigger },
-      });
-      const running = options.host.condenseSession(currentSession, {
-        signal: controller.signal,
-        ...(condenseOptions.ifOverThreshold ? { ifOverThreshold: true } : {}),
-      });
-      activeTurn = running;
-      try {
-        const result = await running;
-        if (!closed && sessionId === currentSession) {
+      return runActiveOperation(currentSession, {
+        start(signal) {
+          dispatch({
+            type: "condense.updated",
+            condense: { status: "condensing", trigger },
+          });
+          return options.host.condenseSession(currentSession, {
+            signal,
+            ...(condenseOptions.ifOverThreshold
+              ? { ifOverThreshold: true }
+              : {}),
+          });
+        },
+        onResult(result) {
           dispatch({
             type: "condense.updated",
             condense:
@@ -484,24 +498,14 @@ export function createStandaloneSessionController(
                       }
                     : { status: "cancelled", trigger },
           });
-        }
-        return result;
-      } catch (error) {
-        if (!closed && sessionId === currentSession) {
+        },
+        onError(message) {
           dispatch({
             type: "condense.updated",
-            condense: {
-              status: "failed",
-              trigger,
-              message: error instanceof Error ? error.message : String(error),
-            },
+            condense: { status: "failed", trigger, message },
           });
-        }
-        throw error;
-      } finally {
-        if (activeController === controller) activeController = undefined;
-        if (activeTurn === running) activeTurn = undefined;
-      }
+        },
+      });
     },
     async cancel(reason = "Cancelled by user") {
       const currentSession = requireSession();
