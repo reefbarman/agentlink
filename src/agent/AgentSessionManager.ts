@@ -10905,7 +10905,11 @@ export class AgentSessionManager {
       this.sessionApprovalModes.set(summary.id, restoredApprovalMode(metadata));
       session.restoreFromStore({
         id: summary.id,
-        ...sharedRestoreFields(summary, metadata, session.autoCondenseThreshold),
+        ...sharedRestoreFields(
+          summary,
+          metadata,
+          session.autoCondenseThreshold,
+        ),
         messages,
         fleetMetadata: metadata.fleet,
       });
