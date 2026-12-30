@@ -1287,7 +1287,6 @@ function toolStatusMarker(
   return tool.status === "completed" ? "✓" : "✗";
 }
 
-
 function formatToolJson(value: unknown): string {
   try {
     return sanitizeTerminalText(
