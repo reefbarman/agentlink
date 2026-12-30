@@ -206,6 +206,28 @@ describe("sessionTranscriptRecall", () => {
     expect(result.truncated).toBe(true);
   });
 
+  it("ranks literal regex text ahead of more frequent pattern matches", () => {
+    const messages = [
+      message(0, "user", "A.B"),
+      message(1, "user", "axb axb axb"),
+      message(2, "user", "ayb ayb"),
+    ];
+    const result = searchSessionTranscript(
+      { messages },
+      { query: "a.b", mode: "regex", limit: 2 },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      totalMatches: 3,
+      truncated: true,
+      hits: [
+        { messageIndex: 0, occurrenceCount: 1 },
+        { messageIndex: 1, occurrenceCount: 3 },
+      ],
+    });
+  });
+
   it("supports safe regex and rejects unsafe or invalid patterns", () => {
     const snapshot = {
       messages: [message(0, "user", "Error E123 at src/app.ts")],
