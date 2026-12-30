@@ -1,97 +1,70 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
-  "createdAt": "2026-12-29T13:04:19.694Z",
+  "sourceSha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
+  "createdAt": "2026-12-30T00:55:58.722Z",
   "units": {
     "vscode": {
-      "published": "1.146.1",
-      "baselineRef": "v1.146.1",
-      "reserved": "1.146.1",
-      "commits": [
-        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
-      ],
+      "published": "1.147.0",
+      "baselineRef": "v1.147.0",
+      "reserved": "1.147.0",
+      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.147.0",
+      "version": "1.148.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.147.0",
+      "tag": "v1.148.0",
       "notes": [
         {
-          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-          "subject": "feat(assistant): let automatic improvement work do much more in a day",
-          "breaking": false
-        },
-        {
-          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
-          "subject": "build(deps): bump marked (#77)",
+          "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
+          "subject": "feat(assistant): pause and resume automatic work",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "desktop": {
-      "published": "0.145.1",
-      "baselineRef": "desktop-v0.145.1",
-      "reserved": "0.145.1",
-      "commits": [
-        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
-      ],
+      "published": "0.146.0",
+      "baselineRef": "desktop-v0.146.0",
+      "reserved": "0.146.0",
+      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.146.0",
+      "version": "0.147.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.146.0",
+      "tag": "desktop-v0.147.0",
       "notes": [
         {
-          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-          "subject": "feat(assistant): let automatic improvement work do much more in a day",
-          "breaking": false
-        },
-        {
-          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
-          "subject": "build(deps): bump marked (#77)",
+          "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
+          "subject": "feat(assistant): pause and resume automatic work",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.97.1",
-      "baselineRef": "cli-v0.97.1",
-      "reserved": "0.97.1",
-      "commits": ["518b6afcd1c7ce38c1d5b35ddb57d311cb657293"],
+      "published": "0.97.2",
+      "baselineRef": "cli-v0.97.2",
+      "reserved": "0.97.2",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.97.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.97.2",
-      "notes": [
-        {
-          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
-          "subject": "build(deps): bump marked (#77)",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
@@ -109,41 +82,33 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.120.1",
-      "baselineRef": "assistant-v0.120.1",
-      "reserved": "0.120.1",
-      "commits": [
-        "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-        "518b6afcd1c7ce38c1d5b35ddb57d311cb657293"
-      ],
-      "changes": [".release/changes/factory-higher-limits.md"],
+      "published": "0.121.0",
+      "baselineRef": "assistant-v0.121.0",
+      "reserved": "0.121.0",
+      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
+      "changes": [".release/changes/pause-automatic-work.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.121.0",
+      "version": "0.122.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.121.0",
+      "tag": "assistant-v0.122.0",
       "notes": [
         {
-          "sha": "802fee4a00f45cf7d39a077b013cdd3919f44e60",
-          "subject": "feat(assistant): let automatic improvement work do much more in a day",
-          "breaking": false
-        },
-        {
-          "sha": "518b6afcd1c7ce38c1d5b35ddb57d311cb657293",
-          "subject": "build(deps): bump marked (#77)",
+          "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
+          "subject": "feat(assistant): pause and resume automatic work",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/factory-higher-limits.md",
+          "file": ".release/changes/pause-automatic-work.md",
           "breaking": false,
-          "note": "- Automatic improvement work can do much more in a day. In any 24 hours it now starts up to 50 feedback tasks and 50 code review findings (5 each before), 20 feature ideas (3 before) and 20 Dependabot reviews (5 before). The size of a code review change is no longer limited, so a large refactor can open its draft pull request without asking; before, anything over 10 files or 500 lines waited for you. A finding can list up to 30 files (10 before), and the Assistant keeps up to 500 tasks (200 before). Tasks still run one at a time, and merging is still yours."
+          "note": "- Pause and resume the Assistant's automatic work, for example when model usage is running low. In **Tasks → Improvement backlog**, **Pause automatic work** holds new improvement tasks, Dependabot reviews, automatic pull request follow-ups and scheduled runs of the jobs that feed the backlog, until you choose **Resume automatic work**. **Pause and stop running work** also stops what is under way; stopped tasks carry on when you resume. Your chats, other jobs and tasks you start yourself are not affected. Before, you had to turn off each repository setting and job separately."
         }
       ]
     }

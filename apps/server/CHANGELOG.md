@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.122.0
+
+- Pause and resume the Assistant's automatic work, for example when model usage is running low. In **Tasks → Improvement backlog**, **Pause automatic work** holds new improvement tasks, Dependabot reviews, automatic pull request follow-ups and scheduled runs of the jobs that feed the backlog, until you choose **Resume automatic work**. **Pause and stop running work** also stops what is under way; stopped tasks carry on when you resume. Your chats, other jobs and tasks you start yourself are not affected. Before, you had to turn off each repository setting and job separately.
+
 ## 0.121.0
 
 - Automatic improvement work can do much more in a day. In any 24 hours it now starts up to 50 feedback tasks and 50 code review findings (5 each before), 20 feature ideas (3 before) and 20 Dependabot reviews (5 before). The size of a code review change is no longer limited, so a large refactor can open its draft pull request without asking; before, anything over 10 files or 500 lines waited for you. A finding can list up to 30 files (10 before), and the Assistant keeps up to 500 tasks (200 before). Tasks still run one at a time, and merging is still yours.
