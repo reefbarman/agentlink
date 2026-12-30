@@ -61,6 +61,8 @@ type Backlog = {
   jobs: { id: string; name: string }[];
   jobIds: string[];
   reviewJobId?: string;
+  pausedAt?: number;
+  running?: number;
   tasksEnabled: boolean;
   full?: boolean;
 };
@@ -162,6 +164,7 @@ export function ImprovementsPanel({
       )}
       {backlog && (
         <>
+          <AutomaticWork backlog={backlog} disabled={disabled} mutate={run} />
           <JobSources
             key={[backlog.reviewJobId, ...backlog.jobIds].join()}
             backlog={backlog}
@@ -200,6 +203,52 @@ export function ImprovementsPanel({
         </>
       )}
     </Dialog>
+  );
+}
+
+function AutomaticWork({
+  backlog: { pausedAt, running = 0 },
+  disabled,
+  mutate,
+}: {
+  backlog: Backlog;
+  disabled: boolean;
+  mutate: Mutate;
+}) {
+  const paused = pausedAt !== undefined;
+  const set = (body: { paused: boolean; stopRunning?: true }) =>
+    void mutate(() => requestJson(`${API}/pause`, { method: "PUT", body }));
+  return (
+    <section>
+      <h3>Automatic work</h3>
+      <p class="assistant-project-hint">
+        {paused
+          ? `Paused since ${formatWhen(pausedAt)}. Nothing new starts until you resume.`
+          : "Pausing holds improvement tasks, Dependabot reviews, pull request follow-ups and scheduled runs of the jobs selected below. Your chats, other jobs and tasks you start carry on."}
+        {running > 0 && ` ${running} running now.`}
+      </p>
+      <div>
+        <button
+          type="button"
+          class="assistant-panel-action"
+          disabled={disabled}
+          onClick={() => set({ paused: !paused })}
+        >
+          {paused ? "Resume automatic work" : "Pause automatic work"}
+        </button>{" "}
+        {running > 0 && (
+          <button
+            type="button"
+            class="assistant-panel-action"
+            disabled={disabled}
+            title="Stopped tasks carry on when you resume. Stopped job runs wait for their next scheduled time."
+            onClick={() => set({ paused: true, stopRunning: true })}
+          >
+            {paused ? "Stop running work" : "Pause and stop running work"}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
 

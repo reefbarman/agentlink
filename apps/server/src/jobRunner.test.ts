@@ -217,6 +217,7 @@ async function setup(
       sessionId: string,
     ) => string | undefined;
     readonly paused?: () => boolean;
+    readonly held?: (jobId: string) => boolean;
     readonly finishRun?: Parameters<typeof createJobRunner>[0]["finishRun"];
     readonly pending?: readonly string[];
   } = {},
@@ -254,6 +255,7 @@ async function setup(
       : {}),
     ...(options.failureDetail ? { failureDetail: options.failureDetail } : {}),
     ...(options.paused ? { paused: options.paused } : {}),
+    ...(options.held ? { held: options.held } : {}),
     ...(options.finishRun ? { finishRun: options.finishRun } : {}),
     ...(options.sessionCapacityBlocked
       ? { sessionCapacityBlocked: options.sessionCapacityBlocked }
@@ -302,6 +304,24 @@ describe("job runner while draining", () => {
     harness.runner.wake();
     await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
     expect(harness.runner.activeRuns()).toHaveLength(1);
+  });
+
+  it("passes over a held job's scheduled runs, but still runs it on request", async () => {
+    let held: string | undefined;
+    const harness = await setup({ held: (jobId) => jobId === held });
+    const job = await createJob(harness);
+    held = job.id;
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(harness.fake.turns).toHaveLength(0);
+    expect(harness.store.runs(job.id)).toEqual([]);
+    expect(harness.store.get(job.id)!.nextRunAt).toBeGreaterThan(Date.now());
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
+    harness.fake.endTurn(harness.fake.turns[0]!.sessionId, "completed");
+    await harness.waitForRun(job.id, "completed");
+    held = undefined;
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(2));
   });
 
   it("records a started run interrupted when the drain gives up on it", async () => {
