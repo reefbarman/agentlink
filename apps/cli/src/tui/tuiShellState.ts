@@ -352,22 +352,47 @@ export interface VisibleTranscriptItem {
   readonly visibleRows: number;
 }
 
-export function visibleTranscriptWindow(
-  projection: StandaloneSessionProjection,
-  state: TuiShellState,
+function byTurn<
+  T extends { readonly turnId?: string; readonly sequence: number },
+>(items: readonly T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const id = item.turnId;
+    if (id === undefined) continue;
+    const group = groups.get(id);
+    if (group) group.push(item);
+    else groups.set(id, [item]);
+  }
+  for (const group of groups.values()) {
+    group.sort((left, right) => left.sequence - right.sequence);
+  }
+  return groups;
+}
+
+export function indexTurnActivity(
+  thinking: StandaloneSessionProjection["thinking"],
+  tools: StandaloneSessionProjection["tools"],
+) {
+  return { thinking: byTurn(thinking), tools: byTurn(tools) };
+}
+
+type TurnActivityIndex = ReturnType<typeof indexTurnActivity>;
+
+export function layoutTranscript(
+  messages: StandaloneSessionProjection["transcript"],
+  activity: TurnActivityIndex,
+  state: Pick<TuiShellState, "expandedToolTurnIds" | "transcriptOffset">,
   viewportRows: number,
   contentWidth = 80,
-): readonly VisibleTranscriptItem[] {
-  const messages = projection.transcript;
-  if (messages.length === 0) return [];
+) {
   const rowBudget = Math.max(1, viewportRows);
-  const heights = messages.map((message) =>
-    transcriptItemRows(
-      projection,
-      message,
-      contentWidth,
-      state.expandedToolTurnIds,
-    ),
+  const expanded = new Set(state.expandedToolTurnIds);
+  const heights = messages.map(
+    (message) =>
+      messageRows(message, contentWidth) +
+      (message.role === "user" && message.turnId
+        ? turnActivityRows(activity, message.turnId, expanded)
+        : 0),
   );
   const totalRows = heights.reduce((total, height) => total + height, 0);
   const maxOffset = Math.max(0, totalRows - rowBudget);
@@ -391,7 +416,7 @@ export function visibleTranscriptWindow(
     itemStart = itemEnd;
     if (itemStart >= windowEnd) break;
   }
-  return visible;
+  return { visible, maxOffset };
 }
 
 export function visibleTranscript(
@@ -400,12 +425,13 @@ export function visibleTranscript(
   viewportRows: number,
   contentWidth = 80,
 ): StandaloneSessionProjection["transcript"] {
-  return visibleTranscriptWindow(
-    projection,
+  return layoutTranscript(
+    projection.transcript,
+    indexTurnActivity(projection.thinking, projection.tools),
     state,
     viewportRows,
     contentWidth,
-  ).map(({ message }) => message);
+  ).visible.map(({ message }) => message);
 }
 
 export function maxTranscriptOffset(
@@ -414,18 +440,13 @@ export function maxTranscriptOffset(
   contentWidth = 80,
   expandedToolTurnIds: readonly string[] = [],
 ): number {
-  const totalRows = projection.transcript.reduce(
-    (total, message) =>
-      total +
-      transcriptItemRows(
-        projection,
-        message,
-        contentWidth,
-        expandedToolTurnIds,
-      ),
-    0,
-  );
-  return Math.max(0, totalRows - Math.max(1, viewportRows));
+  return layoutTranscript(
+    projection.transcript,
+    indexTurnActivity(projection.thinking, projection.tools),
+    { expandedToolTurnIds, transcriptOffset: 0 },
+    viewportRows,
+    contentWidth,
+  ).maxOffset;
 }
 
 export function transcriptMessageRows(
@@ -452,13 +473,20 @@ export function transcriptMessageRows(
   return 2 + contentRows + attachmentRows + (streaming ? 1 : 0);
 }
 
-function transcriptItemRows(
-  projection: StandaloneSessionProjection,
-  message: StandaloneSessionProjection["transcript"][number],
+// Projection updates replace changed messages. Keep only the last width per
+// live message; activity changes independently and is never cached here.
+const rowCache = new WeakMap<
+  VisibleTranscriptItem["message"],
+  { width: number; rows: number }
+>();
+
+function messageRows(
+  message: VisibleTranscriptItem["message"],
   contentWidth: number,
-  expandedToolTurnIds: readonly string[],
 ): number {
-  return (
+  const cached = rowCache.get(message);
+  if (cached?.width === contentWidth) return cached.rows;
+  const rows =
     transcriptMessageRows(
       message.text,
       contentWidth,
@@ -466,31 +494,22 @@ function transcriptItemRows(
       message.attachments,
     ) +
     // The final-status card's continue line.
-    (message.finalStatus?.continueAction ? 1 : 0) +
-    turnActivityRows(
-      projection,
-      message.turnId,
-      message.role,
-      expandedToolTurnIds,
-    )
-  );
+    (message.finalStatus?.continueAction ? 1 : 0);
+  rowCache.set(message, { width: contentWidth, rows });
+  return rows;
 }
 
 function turnActivityRows(
-  projection: StandaloneSessionProjection,
-  turnId: string | undefined,
-  role: "user" | "assistant",
-  expandedToolTurnIds: readonly string[],
+  activity: TurnActivityIndex,
+  turnId: string,
+  expandedToolTurnIds: ReadonlySet<string>,
 ): number {
-  if (!turnId || role !== "user") return 0;
-  const thinkingRows = projection.thinking.filter(
-    (item) => item.turnId === turnId,
-  ).length;
-  const tools = projection.tools.filter((tool) => tool.turnId === turnId);
+  const thinkingRows = activity.thinking.get(turnId)?.length ?? 0;
+  const tools = activity.tools.get(turnId) ?? [];
   const toolRows =
     tools.length === 0
       ? 0
-      : expandedToolTurnIds.includes(turnId)
+      : expandedToolTurnIds.has(turnId)
         ? 1 +
           tools.reduce(
             (rows, tool) =>
