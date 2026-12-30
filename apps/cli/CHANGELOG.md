@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.97.6
+
+- Chat history searches are faster when many long messages match the query.
+
 ## 0.97.5
 
 - fix(chat): mark collapsed audio results with a speaker badge

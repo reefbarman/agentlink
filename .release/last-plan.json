@@ -1,120 +1,250 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
-  "createdAt": "2026-12-30T11:13:07.093Z",
+  "sourceSha": "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69",
+  "createdAt": "2026-12-30T12:25:56.741Z",
   "units": {
     "vscode": {
-      "published": "1.150.2",
-      "baselineRef": "v1.150.2",
-      "reserved": "1.150.2",
-      "commits": ["f66a01d0db461eede8fa6e42261a07a3f34812d3"],
-      "changes": [".release/changes/node-pty-terminal-version.md"],
+      "published": "1.150.3",
+      "baselineRef": "v1.150.3",
+      "reserved": "1.150.3",
+      "commits": [
+        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
+      ],
+      "changes": [
+        ".release/changes/transcript-search-ranking.md",
+        ".release/changes/workspace-search-revisions.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.150.3",
+      "version": "1.150.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.3",
+      "tag": "v1.150.4",
       "notes": [
         {
-          "sha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
-          "subject": "fix(terminal): accept the bundled node-pty version",
+          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
+          "breaking": false
+        },
+        {
+          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/node-pty-terminal-version.md",
+          "file": ".release/changes/transcript-search-ranking.md",
           "breaking": false,
-          "note": "- Fixed AgentLink terminals failing to open with \"Packaged node-pty metadata must be node-pty 1.2.0-beta.15\". The bundled terminal library had been updated, but AgentLink still checked for the previous version and refused to load it."
+          "note": "- Chat history searches are faster when many long messages match the query."
+        },
+        {
+          "file": ".release/changes/workspace-search-revisions.md",
+          "breaking": false,
+          "note": "- Searching workspace history uses less CPU when results include long chats."
         }
       ]
     },
     "desktop": {
-      "published": "0.149.2",
-      "baselineRef": "desktop-v0.149.2",
-      "reserved": "0.149.2",
-      "commits": ["f66a01d0db461eede8fa6e42261a07a3f34812d3"],
-      "changes": [],
+      "published": "0.149.3",
+      "baselineRef": "desktop-v0.149.3",
+      "reserved": "0.149.3",
+      "commits": [
+        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
+      ],
+      "changes": [
+        ".release/changes/transcript-search-ranking.md",
+        ".release/changes/workspace-search-revisions.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.149.3",
+      "version": "0.149.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.149.3",
+      "tag": "desktop-v0.149.4",
       "notes": [
         {
-          "sha": "f66a01d0db461eede8fa6e42261a07a3f34812d3",
-          "subject": "fix(terminal): accept the bundled node-pty version",
+          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
+          "breaking": false
+        },
+        {
+          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/transcript-search-ranking.md",
+          "breaking": false,
+          "note": "- Chat history searches are faster when many long messages match the query."
+        },
+        {
+          "file": ".release/changes/workspace-search-revisions.md",
+          "breaking": false,
+          "note": "- Searching workspace history uses less CPU when results include long chats."
+        }
+      ]
     },
     "cli": {
       "published": "0.97.5",
       "baselineRef": "cli-v0.97.5",
       "reserved": "0.97.5",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.77.4",
-      "baselineRef": "sdk-v0.77.4",
-      "reserved": "0.77.4",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.124.2",
-      "baselineRef": "assistant-v0.124.2",
-      "reserved": "0.124.2",
-      "commits": ["06bf54a595f5973bbae1f270ba65042866cafab2"],
-      "changes": [".release/changes/assistant-frozen-runners.md"],
+      "commits": [
+        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+        "1472e206c561d0e5a5687ca2386fbdf17cc735d0",
+        "e4f820e242339868b36a42726ef284db6f80ccdb",
+        "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69"
+      ],
+      "changes": [".release/changes/transcript-search-ranking.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.124.3",
+      "version": "0.97.6",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.3",
+      "tag": "cli-v0.97.6",
       "notes": [
         {
-          "sha": "06bf54a595f5973bbae1f270ba65042866cafab2",
-          "subject": "fix(assistant): recover coding tasks from a frozen or crashed session runner",
+          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
+          "breaking": false
+        },
+        {
+          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "breaking": false
+        },
+        {
+          "sha": "1472e206c561d0e5a5687ca2386fbdf17cc735d0",
+          "subject": "refactor: share the CLI active operation lifecycle (#99)",
+          "breaking": false
+        },
+        {
+          "sha": "e4f820e242339868b36a42726ef284db6f80ccdb",
+          "subject": "refactor: share Ctrl+C handling across CLI composer and control panels (#100)",
+          "breaking": false
+        },
+        {
+          "sha": "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69",
+          "subject": "refactor: share expanded tool detail selection in the CLI (#101)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-frozen-runners.md",
+          "file": ".release/changes/transcript-search-ranking.md",
           "breaking": false,
-          "note": "- A coding task now recovers when its session runner freezes or crashes. The Assistant replaces a runner that has been silent for a minute and does not answer, then sends the lost message again in the same chat, up to three times per run. Before, a frozen runner could hold a task up for many minutes, and each failure used up one of the pull request's three automatic follow-ups. The runner manager's log now also keeps a failed runner's last output, including its tool inputs (with recognised secrets removed) and where it was stuck."
+          "note": "- Chat history searches are faster when many long messages match the query."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.77.4",
+      "baselineRef": "sdk-v0.77.4",
+      "reserved": "0.77.4",
+      "commits": [
+        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
+      ],
+      "changes": [
+        ".release/changes/transcript-search-ranking.md",
+        ".release/changes/workspace-search-revisions.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.77.5",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.77.5",
+      "notes": [
+        {
+          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
+          "breaking": false
+        },
+        {
+          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/transcript-search-ranking.md",
+          "breaking": false,
+          "note": "- Chat history searches are faster when many long messages match the query."
+        },
+        {
+          "file": ".release/changes/workspace-search-revisions.md",
+          "breaking": false,
+          "note": "- Searching workspace history uses less CPU when results include long chats."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.124.3",
+      "baselineRef": "assistant-v0.124.3",
+      "reserved": "0.124.3",
+      "commits": [
+        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
+      ],
+      "changes": [
+        ".release/changes/transcript-search-ranking.md",
+        ".release/changes/workspace-search-revisions.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.124.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.124.4",
+      "notes": [
+        {
+          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
+          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
+          "breaking": false
+        },
+        {
+          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
+          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/transcript-search-ranking.md",
+          "breaking": false,
+          "note": "- Chat history searches are faster when many long messages match the query."
+        },
+        {
+          "file": ".release/changes/workspace-search-revisions.md",
+          "breaking": false,
+          "note": "- Searching workspace history uses less CPU when results include long chats."
         }
       ]
     }

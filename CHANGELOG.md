@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.150.4
+
+- Chat history searches are faster when many long messages match the query.
+- Searching workspace history uses less CPU when results include long chats.
+
 ## 1.150.3
 
 - Fixed AgentLink terminals failing to open with "Packaged node-pty metadata must be node-pty 1.2.0-beta.15". The bundled terminal library had been updated, but AgentLink still checked for the previous version and refused to load it.

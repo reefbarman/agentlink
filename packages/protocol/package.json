@@ -1,6 +1,6 @@
 {
   "name": "@agentlink/protocol",
-  "version": "0.77.4",
+  "version": "0.77.5",
   "private": true,
   "description": "Browser-safe AgentLink session and control protocol contracts",
   "license": "MIT",

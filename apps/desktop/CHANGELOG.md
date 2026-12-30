@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.149.4
+
+- Chat history searches are faster when many long messages match the query.
+- Searching workspace history uses less CPU when results include long chats.
+
 ## 0.149.3
 
 - fix(terminal): accept the bundled node-pty version

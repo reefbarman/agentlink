@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.77.5 — 2026-12-30
+
+- Chat history searches are faster when many long messages match the query.
+- Searching workspace history uses less CPU when results include long chats.
+
 ## 0.77.4 — 2026-12-30
 
 - Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip.
