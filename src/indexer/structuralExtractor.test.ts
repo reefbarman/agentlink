@@ -329,17 +329,37 @@ describe("extractStructuralFile", () => {
       "src/main.ts",
       'import "@/value";\nexport * from "@/value";',
     );
+    const relative = extract(
+      "src/local.ts",
+      'import "./value";\nexport * from "./value";',
+    );
+    const barrel = extract("src/barrel.ts", 'export * from "@/value";');
+    const go = extract("main.go", 'package main\nimport "example.com/app/pkg"');
     const graph = {
       version: 1 as const,
       workspaceRoot,
       generatedAt: "now",
-      files: { "src/main.ts": entry },
+      files: {
+        "src/main.ts": entry,
+        "src/local.ts": relative,
+        "src/barrel.ts": barrel,
+        "main.go": go,
+      },
     };
+    writeFile("go.mod", "module example.com/app\n");
+    writeFile("pkg/value.go", "package pkg\n");
     writeFile(
       "tsconfig.json",
       '{"compilerOptions":{"paths":{"@/*":["next/*"]}}}',
     );
     const refreshed = refreshStructuralAliasLinks(graph);
+    expect(refreshed.files["src/local.ts"]).toBe(relative);
+    expect(refreshed.files["src/barrel.ts"].exports[0].resolvedRelPath).toBe(
+      "next/value.ts",
+    );
+    expect(refreshed.files["main.go"].imports[0].resolvedRelPath).toBe(
+      "pkg/value.go",
+    );
     expect(refreshed.files["src/main.ts"].imports[0].resolvedRelPath).toBe(
       "next/value.ts",
     );
