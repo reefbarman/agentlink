@@ -7,7 +7,7 @@ import { ImageSourceCaption } from "./ImageSourceCaption";
 import { InlineDiff } from "./InlineDiff";
 import { MarkdownAudio } from "./MarkdownAudio";
 import { useMarkdownImageHost } from "./MarkdownImage";
-import { classifyMarkdownImageSource } from "../../../shared/markdownImageSource";
+import { generatedAudioSource } from "../../../shared/generatedAudioSource";
 import { JsonHighlight } from "../../../shared/ui/JsonHighlight";
 import type { McpApprovalPromotionMeta } from "@agentlink/protocol/tool-result";
 import type { McpElicitationInteraction } from "@agentlink/protocol/mcp-elicitation";
@@ -842,28 +842,37 @@ export function getToolCallVisualState(toolCall: {
   return { statusClass, statusIconClass, cmdExitBadge };
 }
 
-function GeneratedAudioResult({ result }: { result: string }) {
-  const host = useMarkdownImageHost();
-  const payload = parseResultObject(result);
-  if (payload?.status !== "accepted" || typeof payload.path !== "string")
-    return null;
+export function countResultAudio(block: ToolCallData): number {
+  if (!block.complete || block.name !== "generate_audio") return 0;
+  return block.result
+    ? Number(Boolean(generatedAudioSource(block)))
+    : (block.remoteDetail?.audioCount ?? 0);
+}
 
-  // The Markdown destination identifies the right root in multi-root workspaces.
-  const destination =
-    typeof payload.show_in_chat === "string"
-      ? /\]\(<(.+?)>\)/.exec(payload.show_in_chat)?.[1]
-      : undefined;
-  const src = destination ?? payload.path;
-  const source = classifyMarkdownImageSource(src);
-  if (source?.kind !== "file" || !/\.wav$/i.test(source.path)) return null;
+export function audioResultLabel(count: number) {
+  return `${count} audio result${count === 1 ? "" : "s"}`;
+}
+
+export function AudioResultBadge({ count }: { count: number }) {
+  if (!count) return null;
+  const label = audioResultLabel(count);
   return (
-    <MarkdownAudio
-      key={src}
-      src={src}
-      label={source.path.split(/[\\/]/).pop()!}
-      store={host?.audio}
-    />
+    <span
+      class="tool-image-badge"
+      role="img"
+      aria-label={label}
+      title={`${label}, expand to listen`}
+    >
+      <i class="codicon codicon-unmute" aria-hidden="true" />
+      {count > 1 && count}
+    </span>
   );
+}
+
+function GeneratedAudioResult({ block }: { block: ToolCallData }) {
+  const host = useMarkdownImageHost();
+  const clip = generatedAudioSource(block);
+  return clip && <MarkdownAudio key={clip.src} {...clip} store={host?.audio} />;
 }
 
 export function ToolCallBlock({
@@ -1173,6 +1182,7 @@ export function ToolCallBlock({
               {displayedMediaCount > 1 && displayedMediaCount}
             </span>
           )}
+          <AudioResultBadge count={countResultAudio(toolCall)} />
           {complete && toolCall.durationMs != null && (
             <span class="tool-call-duration">
               {fmtDuration(toolCall.durationMs)}
@@ -1384,7 +1394,7 @@ export function ToolCallBlock({
             <div class="tool-call-section">
               <div class="tool-call-section-label">Result</div>
               {complete && toolCall.name === "generate_audio" && (
-                <GeneratedAudioResult result={toolCall.result} />
+                <GeneratedAudioResult block={toolCall} />
               )}
               {composeError ? (
                 <>

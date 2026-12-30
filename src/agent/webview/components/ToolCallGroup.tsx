@@ -5,6 +5,9 @@ import { normalizeProjectedToolName } from "../../../shared/chatProjection";
 import { getSkillLoadVisualState, SkillLoadBlock } from "./SkillLoadBlock";
 import {
   ToolCallBlock,
+  AudioResultBadge,
+  audioResultLabel,
+  countResultAudio,
   countResultDocuments,
   countResultImages,
   fmtDuration,
@@ -60,6 +63,7 @@ export function groupActivitySegments(
             block.type === "tool_call" &&
             (countResultImages(block) > 0 ||
               countResultDocuments(block) > 0 ||
+              countResultAudio(block) > 0 ||
               block.mcpApprovalPromotion),
         )) ||
       (segment.kind === "single" &&
@@ -304,6 +308,11 @@ export function ToolCallGroup({
       sum + (block.type === "tool_call" ? countResultDocuments(block) : 0),
     0,
   );
+  const audioCount = blocks.reduce(
+    (sum, block) =>
+      sum + (block.type === "tool_call" ? countResultAudio(block) : 0),
+    0,
+  );
   const mediaCount = imageCount + documentCount;
   const mediaLabel =
     mediaCount > 0 ? formatResultMediaLabel(imageCount, documentCount) : null;
@@ -321,6 +330,7 @@ export function ToolCallGroup({
     label,
     statusBadge,
     mediaLabel,
+    audioCount > 0 && audioResultLabel(audioCount),
     approvalOfferLabel,
   ]
     .filter(Boolean)
@@ -373,6 +383,7 @@ export function ToolCallGroup({
             {mediaCount > 1 && mediaCount}
           </span>
         )}
+        <AudioResultBadge count={audioCount} />
         {approvalOfferLabel && (
           <span
             class="tool-approval-offer-badge"

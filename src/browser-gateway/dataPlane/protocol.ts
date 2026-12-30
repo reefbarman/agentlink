@@ -2166,7 +2166,9 @@ function parseBlockDetailSummary(
     "status",
     "imageCount",
     "documentCount",
+    "audioCount",
   ]);
+  const audioCount = optionalNonNegativeInteger(object, "audioCount", path);
   const imageCount = optionalNonNegativeInteger(object, "imageCount", path);
   const documentCount = optionalNonNegativeInteger(
     object,
@@ -2189,6 +2191,7 @@ function parseBlockDetailSummary(
       : {}),
     ...(imageCount !== undefined ? { imageCount } : {}),
     ...(documentCount !== undefined ? { documentCount } : {}),
+    ...(audioCount !== undefined ? { audioCount } : {}),
   };
 }
 

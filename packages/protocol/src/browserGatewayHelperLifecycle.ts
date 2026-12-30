@@ -9,6 +9,7 @@ export const BROWSER_GATEWAY_DATA_PLANE_FEATURES = [
   "transcript-work-summary-v1",
   "transcript-final-elapsed-v1",
   "transcript-final-result-v1",
+  "transcript-audio-badge-v1",
   "transcript-tool-progress-v1",
   "queue-interjection-v1",
   "mcp-resource-updates-v1",

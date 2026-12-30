@@ -8,6 +8,7 @@ export interface BrowserGatewayTranscriptBlockDetailSummary {
   status?: "error" | "interrupted";
   imageCount?: number;
   documentCount?: number;
+  audioCount?: number;
 }
 
 /**

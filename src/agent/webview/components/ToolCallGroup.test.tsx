@@ -649,6 +649,35 @@ describe("ToolCallGroup", () => {
     expect(screen.getByText("2 warnings")).toBeTruthy();
   });
 
+  it("marks saved local and remote clips on the group and their collapsed rows", () => {
+    const blocks = [
+      tool("a", "generate_audio", {
+        result: '{"status":"accepted","path":"chime.wav"}',
+      }),
+      tool("b", "generate_audio", {
+        result: "",
+        remoteDetail: {
+          messageId: "m",
+          contentRevision: 1,
+          available: true,
+          audioCount: 1,
+        },
+      }),
+      tool("c", "generate_audio", {
+        result: '{"status":"pending","path":"pending.wav"}',
+      }),
+    ];
+    render(<ToolCallGroup blocks={blocks} />);
+    const group = screen.getByRole("button", { name: /2 audio results/ });
+    expect(
+      group.querySelector(".tool-image-badge .codicon-unmute"),
+    ).toBeTruthy();
+    fireEvent.click(group);
+    expect(screen.getAllByRole("img", { name: "1 audio result" })).toHaveLength(
+      2,
+    );
+  });
+
   it("marks collapsed groups containing image results with an image badge", () => {
     render(
       <ToolCallGroup

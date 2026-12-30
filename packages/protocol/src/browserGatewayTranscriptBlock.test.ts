@@ -32,6 +32,7 @@ it("pins the complete browser gateway transcript-block contract", () => {
           status?: "error" | "interrupted";
           imageCount?: number;
           documentCount?: number;
+          audioCount?: number;
         };
         coordinationReply?: {
           requestId: string;
@@ -52,6 +53,7 @@ it("pins the complete browser gateway transcript-block contract", () => {
           status?: "error" | "interrupted";
           imageCount?: number;
           documentCount?: number;
+          audioCount?: number;
         };
       }
     | {

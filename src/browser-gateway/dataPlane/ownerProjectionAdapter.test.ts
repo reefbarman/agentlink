@@ -312,6 +312,34 @@ function makeAdapter(
 }
 
 describe("BrowserGatewayOwnerProjectionAdapter", () => {
+  it("only advertises saved audio to capable clients without revealing the path", () => {
+    const source = readSet();
+    source.foreground = {
+      ...source.foreground!,
+      messages: [
+        message("audio", "assistant", "", 800, [
+          {
+            type: "tool_call",
+            id: "clip",
+            name: "generate_audio",
+            complete: true,
+            inputJson: "{}",
+            result: '{"status":"accepted","path":"private.wav"}',
+          },
+        ]),
+      ],
+    };
+    const project = (enabled: boolean) =>
+      makeAdapter(new ProjectionSources(source), {
+        dataPlaneFeatures: enabled
+          ? ["transcript-block-detail-v1", "transcript-audio-badge-v1"]
+          : ["transcript-block-detail-v1"],
+      }).getCheckpoint().transcript.messages[0]?.blocks[0];
+    expect(project(false)).not.toHaveProperty("detail.audioCount");
+    expect(project(true)).toHaveProperty("detail.audioCount", 1);
+    expect(JSON.stringify(project(true))).not.toContain("private.wav");
+  });
+
   it("preserves resource-watch state and untrusted provenance through checkpoints and updates", () => {
     const source = readSet();
     const watches = [

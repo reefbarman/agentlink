@@ -4,6 +4,7 @@ import type {
   TodoItem,
   ToolCallProgress,
 } from "@agentlink/protocol/chat-transcript";
+import { generatedAudioSource } from "../../shared/generatedAudioSource";
 import { isCoreReasoningEffort } from "@agentlink/protocol/model-catalog";
 import { boundedImageAttribution } from "./imageAttribution.js";
 import { utf8ByteLength } from "../../shared/streamingBaselineMetrics.js";
@@ -113,6 +114,7 @@ interface ProjectionContext {
   readonly workSummaries?: boolean;
   /** Receiver accepts lazy final-marker result references. */
   readonly finalResults?: boolean;
+  readonly audioBadge?: boolean;
   /** Receiver accepts the final marker's ask duration. */
   readonly finalElapsed?: boolean;
   /** Receiver accepts live progress on running tool-call blocks. */
@@ -171,6 +173,7 @@ export class BrowserGatewayOwnerProjectionAdapter {
   private readonly imageAttribution: boolean;
   private readonly workSummaries: boolean;
   private readonly finalResults: boolean;
+  private readonly audioBadge: boolean;
   private readonly finalElapsed: boolean;
   private readonly toolProgress: boolean;
   private readonly queueInterjection: boolean;
@@ -221,6 +224,8 @@ export class BrowserGatewayOwnerProjectionAdapter {
       this.blockDetails &&
       (options.dataPlaneFeatures?.includes("transcript-work-summary-v1") ??
         false);
+    this.audioBadge =
+      options.dataPlaneFeatures?.includes("transcript-audio-badge-v1") ?? false;
     this.finalResults =
       this.blockDetails &&
       (options.dataPlaneFeatures?.includes("transcript-final-result-v1") ??
@@ -385,6 +390,7 @@ export class BrowserGatewayOwnerProjectionAdapter {
         imageAttribution: this.imageAttribution,
         workSummaries: this.workSummaries,
         finalResults: this.finalResults,
+        audioBadge: this.audioBadge,
         finalElapsed: this.finalElapsed,
         toolProgress: this.toolProgress,
         resourceUpdates: this.resourceUpdates,
@@ -731,6 +737,7 @@ export class BrowserGatewayOwnerProjectionAdapter {
       imageAttribution: this.imageAttribution,
       workSummaries: this.workSummaries,
       finalResults: this.finalResults,
+      audioBadge: this.audioBadge,
       finalElapsed: this.finalElapsed,
       toolProgress: this.toolProgress,
       resourceUpdates: this.resourceUpdates,
@@ -766,6 +773,7 @@ export class BrowserGatewayOwnerProjectionAdapter {
       imageAttribution: this.imageAttribution,
       workSummaries: this.workSummaries,
       finalResults: this.finalResults,
+      audioBadge: this.audioBadge,
       finalElapsed: this.finalElapsed,
       toolProgress: this.toolProgress,
       resourceUpdates: this.resourceUpdates,
@@ -1786,7 +1794,12 @@ function projectBlock(
         name: bounded(block.name, 1_000),
         complete: block.complete,
         ...(context.blockDetails
-          ? { detail: transcriptBlockDetailSummary(block) }
+          ? {
+              detail:
+                context.audioBadge && generatedAudioSource(block)
+                  ? { ...transcriptBlockDetailSummary(block), audioCount: 1 }
+                  : transcriptBlockDetailSummary(block),
+            }
           : {}),
         ...(block.durationMs !== undefined
           ? { durationMs: safeInteger(block.durationMs) }

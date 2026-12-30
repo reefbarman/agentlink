@@ -18,6 +18,7 @@ export interface RemoteTranscriptBlockDetail {
   status?: "error" | "interrupted";
   imageCount?: number;
   documentCount?: number;
+  audioCount?: number;
   warning?: string;
 }
 
