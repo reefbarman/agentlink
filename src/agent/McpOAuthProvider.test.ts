@@ -26,9 +26,11 @@ const ui = vi.hoisted(() => ({
 }));
 vi.mock("vscode", () => ({
   window: {
+    withProgress: vi.fn(),
     showWarningMessage: ui.prompt,
     showInformationMessage: ui.information,
   },
+  ProgressLocation: { Notification: 15 },
   env: { openExternal: ui.open },
   Uri: { parse: (value: string) => value },
 }));
@@ -99,7 +101,9 @@ describe("McpOAuthProvider cancellation", () => {
     providers.push(provider);
     return { provider, storage, complete, decision };
   }
-  const authorizationUrl = new URL("https://auth.example/authorize");
+  const authorizationUrl = new URL(
+    "https://auth.example/authorize?state=test-state",
+  );
   const tokens = {
     access_token: "old",
     refresh_token: "refresh",
@@ -179,19 +183,157 @@ describe("McpOAuthProvider cancellation", () => {
     },
   );
 
-  it("settles callback wait on stop and removes the callback timer and listener", async () => {
+  // localhost can resolve to IPv4 for fetch but IPv6 for listen() on Linux.
+  function boundCallback(
+    provider: McpOAuthProvider,
+    href = provider.redirectUrl,
+  ) {
+    const server = (provider as unknown as { _server: http.Server })._server;
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("callback_not_listening");
+    const callback = new URL(href);
+    callback.hostname =
+      address.family === "IPv6" ? `[${address.address}]` : address.address;
+    return callback;
+  }
+
+  it("uses fresh SDK state and only exchanges matching, single-use callbacks", async () => {
+    const { provider } = setup();
+    await provider.start();
+    const { auth: sdkAuth } = await vi.importActual<
+      typeof import("@modelcontextprotocol/client")
+    >("@modelcontextprotocol/client");
+    vi.mocked(auth).mockImplementation(sdkAuth);
+    const logs = vi.fn();
+    provider.onLog = logs;
+    provider.onAuthEvent = logs;
+    const issuer = "https://mcp.notion.example";
+    const token = vi.fn(() =>
+      Response.json({ access_token: "new", token_type: "Bearer" }),
+    );
+    const loopback = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = new URL(
+        input instanceof Request ? input.url : input.toString(),
+      );
+      switch (url.pathname) {
+        case "/.well-known/oauth-protected-resource":
+          return Response.json({
+            resource: issuer,
+            authorization_servers: [issuer],
+          });
+        case "/.well-known/oauth-authorization-server":
+          return Response.json({
+            issuer,
+            authorization_endpoint: `${issuer}/authorize`,
+            token_endpoint: `${issuer}/token`,
+            response_types_supported: ["code"],
+            code_challenge_methods_supported: ["S256"],
+            client_id_metadata_document_supported: true,
+          });
+        case "/authorize": {
+          const state = url.searchParams.get("state");
+          if (!state)
+            return new Response("Missing required OAuth parameters: state", {
+              status: 400,
+            });
+          const redirect = new URL(url.searchParams.get("redirect_uri")!);
+          redirect.searchParams.set("code", "test-code");
+          redirect.searchParams.set("state", state);
+          redirect.searchParams.set("iss", issuer);
+          return Response.redirect(redirect);
+        }
+        case "/token":
+          return token();
+        default:
+          return new Response(null, { status: 404 });
+      }
+    });
+    const states = new Set<string>();
+    ui.open.mockImplementation(async (link: string) => {
+      const url = new URL(link);
+      expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      const response = await fetch(url);
+      expect(response.status).toBe(302);
+      const callback = boundCallback(
+        provider,
+        response.headers.get("location")!,
+      );
+      const state = callback.searchParams.get("state")!;
+      expect(states.has(state)).toBe(false);
+      for (const query of [
+        "code=stray",
+        "error=denied",
+        "error=denied&state=wrong",
+        "code=stray&state=wrong",
+        `code=stray&state=${state}&state=wrong`,
+        ...Array.from(states, (old) => `code=old&state=${old}`),
+      ]) {
+        const bad = await loopback(new URL(`?${query}`, callback));
+        expect(bad.status).toBe(400);
+        expect(await bad.text()).toContain("OAuth state");
+      }
+      expect(token).toHaveBeenCalledTimes(states.size);
+      states.add(state);
+      expect((await loopback(callback)).status).toBe(200);
+      expect((await loopback(callback)).status).toBe(400);
+      return true;
+    });
+    await sdkAuth(provider, { serverUrl: issuer });
+    await provider.forceReauth();
+    expect(states.size).toBe(2);
+    expect(token).toHaveBeenCalledTimes(2);
+    for (const state of states)
+      expect(JSON.stringify(logs.mock.calls)).not.toContain(state);
+  });
+
+  it("consumes a matching denial without exchanging or logging state", async () => {
+    const { provider } = setup();
+    await provider.start();
+    const log = vi.fn();
+    provider.onLog = log;
+    ui.open.mockImplementation(async () => {
+      const callback = boundCallback(provider);
+      callback.search =
+        "state=test-state&error=access_denied&error_description=test-state";
+      expect((await fetch(callback)).status).toBe(200);
+      expect((await fetch(callback)).status).toBe(400);
+      return true;
+    });
+    await expect(
+      provider.redirectToAuthorization(authorizationUrl),
+    ).rejects.toThrow("access_denied");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("test-state");
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("discards state and keeps the URL private when browser launch fails", async () => {
     const { provider, complete } = setup();
     await provider.start();
-    const server = (provider as unknown as { _server: http.Server })._server;
+    ui.open.mockRejectedValue(new Error(`Failed to open ${authorizationUrl}`));
+    await expect(
+      provider.redirectToAuthorization(authorizationUrl),
+    ).rejects.toThrow(/^Could not open the OAuth sign-in page$/);
+    const callback = boundCallback(provider);
+    callback.search = "state=test-state&code=late";
+    expect((await fetch(callback)).status).toBe(400);
+    expect(complete).toHaveBeenCalledOnce();
+    expect(auth).not.toHaveBeenCalled();
+  });
+
+  it("settles callback wait on stop and clears the timer and state", async () => {
+    const { provider, complete } = setup();
+    await provider.start();
     vi.useFakeTimers();
     const result = provider.redirectToAuthorization(authorizationUrl);
     const rejected = expect(result).rejects.toMatchObject({
       name: "AbortError",
     });
-    await vi.waitFor(() => expect(server.listenerCount("request")).toBe(1));
+    await vi.waitFor(() => expect(ui.open).toHaveBeenCalledOnce());
     provider.stop();
     await rejected;
-    expect(server.listenerCount("request")).toBe(0);
+    expect(provider).toHaveProperty("pendingCallback", undefined);
     expect(vi.getTimerCount()).toBe(0);
     expect(complete).toHaveBeenCalledOnce();
     expect(auth).not.toHaveBeenCalled();
@@ -200,25 +342,23 @@ describe("McpOAuthProvider cancellation", () => {
   it("allows a ten-minute callback window for slow sign-in", async () => {
     const { provider, complete } = setup();
     await provider.start();
-    const server = (provider as unknown as { _server: http.Server })._server;
     vi.useFakeTimers();
     const result = provider.redirectToAuthorization(authorizationUrl);
     const rejected = expect(result).rejects.toMatchObject({
       kind: "callback_timeout",
     });
-    await vi.waitFor(() => expect(server.listenerCount("request")).toBe(1));
+    await vi.waitFor(() => expect(ui.open).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(server.listenerCount("request")).toBe(1);
+    expect(provider).toHaveProperty("pendingCallback.state", "test-state");
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     await rejected;
-    expect(server.listenerCount("request")).toBe(0);
+    expect(provider).toHaveProperty("pendingCallback", undefined);
     expect(complete).toHaveBeenCalledOnce();
   });
 
   it("completes a forceReauth lease once when cancellation interrupts its nested redirect", async () => {
     const { provider, complete } = setup();
     await provider.start();
-    const server = (provider as unknown as { _server: http.Server })._server;
     vi.mocked(auth).mockImplementation(async () => {
       await provider.redirectToAuthorization(authorizationUrl);
       return "REDIRECT";
@@ -227,16 +367,17 @@ describe("McpOAuthProvider cancellation", () => {
     const rejected = expect(result).rejects.toMatchObject({
       name: "AbortError",
     });
-    await vi.waitFor(() => expect(server.listenerCount("request")).toBe(1));
+    await vi.waitFor(() => expect(ui.open).toHaveBeenCalledOnce());
     provider.stop();
     await rejected;
     expect(complete).toHaveBeenCalledOnce();
     expect(provider.onBeforeAuthorizationOpen).toHaveBeenCalledOnce();
-    expect(server.listenerCount("request")).toBe(0);
+    expect(provider).toHaveProperty("pendingCallback", undefined);
   });
 
   it("ignores late browser-launch completion after stop", async () => {
     const { provider, complete } = setup();
+    await provider.start();
     const open = deferred<boolean>();
     ui.open.mockReturnValue(open.promise);
     const result = provider.redirectToAuthorization(authorizationUrl);
@@ -296,7 +437,6 @@ describe("McpOAuthProvider cancellation", () => {
   it("does not exchange a callback code after cancellation during the pre-exchange snapshot", async () => {
     const { provider, complete } = setup();
     await provider.start();
-    const server = (provider as unknown as { _server: http.Server })._server;
     const snapshot = deferred<void>();
     const snapshotSpy = vi
       .spyOn(provider, "debugStateSnapshot")
@@ -305,15 +445,9 @@ describe("McpOAuthProvider cancellation", () => {
     const rejected = expect(result).rejects.toMatchObject({
       name: "AbortError",
     });
-    await vi.waitFor(() => expect(server.listenerCount("request")).toBe(1));
-    // localhost can resolve to IPv4 for fetch but IPv6 for listen() in a
-    // headless Linux container. Exercise cancellation on the bound listener.
-    const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("callback_not_listening");
-    const callback = new URL(provider.redirectUrl);
-    callback.hostname =
-      address.family === "IPv6" ? `[${address.address}]` : address.address;
+    await vi.waitFor(() => expect(ui.open).toHaveBeenCalledOnce());
+    const callback = boundCallback(provider);
+    callback.searchParams.set("state", "test-state");
     callback.searchParams.set("code", "test-code");
     const response = await fetch(callback);
     await response.text();

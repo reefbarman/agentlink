@@ -34,7 +34,7 @@ const auth = (subjectId: string): AssistantServerAuth => {
   return signedIn;
 };
 
-async function setup() {
+async function setup(oauthFetch?: typeof fetch) {
   const dataRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-routes-"));
   cleanup.push(() =>
     fs.rm(dataRoot, {
@@ -47,6 +47,7 @@ async function setup() {
   const registry = await openMcpRegistry({
     dataRoot,
     redirectUrl: "https://assistant.example/mcp/callback",
+    ...(oauthFetch ? { fetch: oauthFetch } : {}),
     createTransport: () => {
       const [client, serverSide] = InMemoryTransport.createLinkedPair();
       const server = new Server(
@@ -131,6 +132,71 @@ async function setup() {
     },
   };
 }
+
+async function setupOAuth() {
+  const resource = "https://mcp.example.com/mcp";
+  const issuer = "https://auth.example.com";
+  let tokenRequests = 0;
+  const app = await setup(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) {
+      return Response.json({ resource, authorization_servers: [issuer] });
+    }
+    if (url.pathname === "/.well-known/oauth-authorization-server") {
+      return Response.json({
+        issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        registration_endpoint: `${issuer}/register`,
+        token_endpoint: `${issuer}/token`,
+        response_types_supported: ["code"],
+        code_challenge_methods_supported: ["S256"],
+        authorization_response_iss_parameter_supported: true,
+      });
+    }
+    if (url.href === `${issuer}/register`) {
+      return Response.json(
+        {
+          client_id: "test-client",
+          redirect_uris: ["https://assistant.example/mcp/callback"],
+        },
+        { status: 201 },
+      );
+    }
+    if (url.href === `${issuer}/token`) {
+      tokenRequests += 1;
+      return Response.json({
+        access_token: "test-token",
+        token_type: "Bearer",
+      });
+    }
+    throw new Error(`Unexpected OAuth request: ${url.href}`);
+  });
+  const added = await app.call("POST", "/api/mcp", {
+    label: "OAuth server",
+    url: resource,
+    auth: "oauth",
+  });
+  expect(added.status).toBe(201);
+  const id = added.body.server.id as string;
+  const started = await app.call("POST", `/api/mcp/${id}/sign-in`);
+  expect(started.status, started.text).toBe(200);
+  const state = new URL(started.body.authorizationUrl).searchParams.get(
+    "state",
+  );
+  expect(state).toBeTruthy();
+  const callback = (params: Record<string, string>) =>
+    app.call("GET", `/api/mcp/oauth/callback?${new URLSearchParams(params)}`);
+  return {
+    ...app,
+    id,
+    state: state!,
+    issuer,
+    callback,
+    tokenRequests: () => tokenRequests,
+  };
+}
+
+const failedSignIn = { status: 303, location: "/?mcp=sign-in-failed" };
 
 describe("MCP routes", () => {
   it("are the owner's only", async () => {
@@ -284,33 +350,70 @@ describe("MCP routes", () => {
     });
   });
 
-  it("returns to the app after a sign-in that is unknown or refused", async () => {
-    const { call } = await setup();
+  it.each<{ label: string; params: Record<string, string> }>([
+    { label: "an OAuth error", params: { error: "access_denied" } },
+    { label: "an error with a code", params: { error: "", code: "abc" } },
+    { label: "no code or error", params: {} },
+  ])(
+    "consumes valid state once after $label without exchanging a code",
+    async ({ params }) => {
+      const { callback, state, issuer, registry, id, tokenRequests } =
+        await setupOAuth();
+      await expect(
+        callback({ state, iss: issuer, ...params }),
+      ).resolves.toMatchObject(failedSignIn);
+      await expect(
+        callback({ state, iss: issuer, code: "abc" }),
+      ).resolves.toMatchObject(failedSignIn);
+      expect(tokenRequests()).toBe(0);
+      expect(registry.hasCredentials(id)).toBe(false);
+    },
+  );
+
+  it("keeps the sign-in pending after wrong, missing or non-owner error callbacks", async () => {
+    const { callback, state, issuer, registry, id, setCaller, tokenRequests } =
+      await setupOAuth();
     await expect(
-      call("GET", "/api/mcp/oauth/callback?state=nope&code=abc"),
+      callback({ state: "wrong", code: "abc" }),
+    ).resolves.toMatchObject(failedSignIn);
+    await expect(
+      callback({ state: "wrong", error: "access_denied" }),
+    ).resolves.toMatchObject(failedSignIn);
+    await expect(callback({ error: "access_denied" })).resolves.toMatchObject(
+      failedSignIn,
+    );
+    setCaller("someone-else");
+    await expect(
+      callback({ state, error: "access_denied" }),
+    ).resolves.toMatchObject({ status: 403 });
+    setCaller("owner");
+    await expect(
+      callback({ state, iss: issuer, code: "abc" }),
     ).resolves.toMatchObject({
       status: 303,
-      location: "/?mcp=sign-in-failed",
+      location: "/?mcp=signed-in",
     });
-    await expect(
-      call("GET", "/api/mcp/oauth/callback?error=access_denied"),
-    ).resolves.toMatchObject({
-      status: 303,
-      location: "/?mcp=sign-in-failed",
-    });
+    expect(tokenRequests()).toBe(1);
+    expect(registry.hasCredentials(id)).toBe(true);
   });
 });
 
 describe("renderMcpReturnPage", () => {
-  it("forwards only state, code and error, escaped", () => {
+  it("forwards only OAuth callback parameters, escaped", () => {
+    const issuer = "https://auth.example.com/tenant%2Fid";
     const html = renderMcpReturnPage(
       new URLSearchParams({
         state: 'a"><script>',
         code: "c&d",
+        error: "",
+        iss: issuer,
         other: "dropped",
       }),
     );
     expect(html).toContain("/api/mcp/oauth/callback?state=");
+    expect(html).toContain(
+      `&amp;code=c%26d&amp;error=&amp;iss=${encodeURIComponent(issuer)}`,
+    );
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("dropped");
   });

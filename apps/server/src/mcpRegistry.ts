@@ -169,12 +169,13 @@ export interface McpRegistry {
     | { readonly kind: "signed_in" }
   >;
   /**
-   * Finish OAuth from the callback's `state` and `code`, plus its RFC 9207
-   * `iss` when the authorization server sent one.
+   * Consume the callback's `state` once. Without a code (including provider
+   * errors), the attempt ends without a token exchange. Forward the RFC 9207
+   * `iss` for code exchanges when the authorization server sent one.
    */
   finishSignIn(
     state: string,
-    code: string,
+    code: string | undefined,
     iss?: string,
   ): Promise<McpServerRecord>;
   call(
@@ -728,6 +729,9 @@ export async function openMcpRegistry(options: {
           "That sign-in has expired; start it again",
         );
       }
+      if (!code) {
+        throw new McpError("mcp_oauth_failed", "Sign-in did not complete");
+      }
       const server = require(entry.serverId);
       const provider = oauthProvider(server, {
         onRedirect: () => undefined,
@@ -739,7 +743,7 @@ export async function openMcpRegistry(options: {
       await auth(provider, {
         serverUrl: server.url,
         authorizationCode: code,
-        ...(iss ? { iss } : {}),
+        ...(iss !== undefined ? { iss } : {}),
         fetchFn: fetchFor(server),
       });
       return (await registry.refresh(server.id)).server;

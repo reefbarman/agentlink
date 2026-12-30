@@ -106,6 +106,10 @@ interface OAuthCallbackResult {
 export class McpOAuthProvider implements OAuthClientProvider {
   private _port = 0;
   private _server: http.Server | null = null;
+  private pendingCallback?: {
+    state: string;
+    resolve: (result: OAuthCallbackResult) => void;
+  };
   private _codeVerifier = "";
   /**
    * Authorization-server discovery recorded on the redirect leg, so the
@@ -121,7 +125,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   private waitForLifetime<T>(
     operation: PromiseLike<T>,
-    timeout?: { ms: number; message: string },
+    timeout?: { ms: number; message: string; kind?: "callback_timeout" },
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -151,7 +155,12 @@ export class McpOAuthProvider implements OAuthClientProvider {
       if (timeout) {
         timer = setTimeout(() => {
           cleanup();
-          reject(new McpOAuthError("authorization_error", timeout.message));
+          reject(
+            new McpOAuthError(
+              timeout.kind ?? "authorization_error",
+              timeout.message,
+            ),
+          );
         }, timeout.ms);
       }
     });
@@ -406,7 +415,10 @@ export class McpOAuthProvider implements OAuthClientProvider {
     if (this._server) return;
     const preferredPort = this.preferredCallbackPort(clientInfo);
 
-    this._server = http.createServer();
+    // Keep answering replays even after the attempt has settled.
+    this._server = http.createServer((req, res) =>
+      this.handleCallback(req, res),
+    );
 
     try {
       if (preferredPort) {
@@ -453,6 +465,10 @@ export class McpOAuthProvider implements OAuthClientProvider {
   }
 
   // ── OAuthClientProvider interface ──────────────────────────────────────
+
+  state(): string {
+    return crypto.randomBytes(32).toString("base64url");
+  }
 
   get redirectUrl(): string {
     return `http://localhost:${this._port}/callback`;
@@ -736,28 +752,43 @@ export class McpOAuthProvider implements OAuthClientProvider {
         `AgentLink: Opening browser to authorize "${this.serverName}"…`,
       );
 
-      const browserOpened = await this.waitForLifetime(
-        vscode.env.openExternal(vscode.Uri.parse(authorizationUrl.toString())),
-      );
-      this.signal.throwIfAborted();
-      this.onAuthEvent?.({
-        type: "browser_open_result",
-        ...this.authEventBase(attempt),
-        browserOpened,
-      });
-
-      if (!browserOpened) {
-        this.onLog?.(
-          `[mcp:${this.serverName}] oauth browser launch cancelled or denied`,
-        );
+      const [state, ...extra] = authorizationUrl.searchParams.getAll("state");
+      if (!state || extra.length) {
         throw new McpOAuthError(
           "authorization_error",
-          `OAuth authorization failed for "${this.serverName}": browser launch cancelled by user`,
+          "Missing or ambiguous OAuth authorization state",
         );
       }
+      const callback = await this.waitForCallback(state, async () => {
+        let browserOpened: boolean;
+        try {
+          browserOpened = await vscode.env.openExternal(
+            vscode.Uri.parse(authorizationUrl.toString()),
+          );
+        } catch {
+          // The host error may include the full authorization URL.
+          throw new McpOAuthError(
+            "authorization_error",
+            "Could not open the OAuth sign-in page",
+          );
+        }
+        this.signal.throwIfAborted();
+        this.onAuthEvent?.({
+          type: "browser_open_result",
+          ...this.authEventBase(attempt),
+          browserOpened,
+        });
 
-      // Wait for the browser to redirect back to our local server
-      const callback = await this.waitForCallback();
+        if (!browserOpened) {
+          this.onLog?.(
+            `[mcp:${this.serverName}] oauth browser launch cancelled or denied`,
+          );
+          throw new McpOAuthError(
+            "authorization_error",
+            `OAuth authorization failed for "${this.serverName}": browser launch cancelled by user`,
+          );
+        }
+      });
       this.signal.throwIfAborted();
 
       this.onAuthEvent?.({
@@ -767,7 +798,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
         ...(callback.oauthError ? { errorKind: "authorization_error" } : {}),
       });
       this.onLog?.(
-        `[mcp:${this.serverName}] oauth callback received hasCode=${callback.hasCode} error=${callback.oauthError ?? "none"}${callback.oauthErrorDescription ? ` errorDescription=${callback.oauthErrorDescription}` : ""}`,
+        `[mcp:${this.serverName}] oauth callback received hasCode=${callback.hasCode} hasError=${Boolean(callback.oauthError)}`,
       );
 
       if (callback.oauthError) {
@@ -900,79 +931,95 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   // ── Internals ──────────────────────────────────────────────────────────
 
-  private waitForCallback(): Promise<OAuthCallbackResult> {
+  private async waitForCallback(
+    state: string,
+    launch: () => Promise<void>,
+  ): Promise<OAuthCallbackResult> {
     this.signal.throwIfAborted();
-    const server = this._server;
-    if (!server) {
-      return Promise.reject(
-        new McpOAuthError(
-          "authorization_error",
-          "OAuth callback server is not running",
-        ),
+    if (!this._server || this.pendingCallback) {
+      throw new McpOAuthError(
+        "authorization_error",
+        "OAuth callback server is unavailable or busy",
       );
     }
-    return new Promise<OAuthCallbackResult>((resolve, reject) => {
-      const cleanup = () => {
-        clearTimeout(timer);
-        server.removeListener("request", handler);
-        this.signal.removeEventListener("abort", onAbort);
-      };
-      const onAbort = () => {
-        cleanup();
-        reject(this.signal.reason);
-      };
-      const TIMEOUT_MS = 10 * 60 * 1000; // Leave room for 2FA and slow IdPs.
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(
-          new McpOAuthError(
-            "callback_timeout",
-            `OAuth timeout waiting for callback for "${this.serverName}"`,
-          ),
-        );
-      }, TIMEOUT_MS);
+    // Arm before openExternal: an already signed-in browser can immediately redirect.
+    const callback = new Promise<OAuthCallbackResult>((resolve) => {
+      this.pendingCallback = { state, resolve };
+    });
+    const pending = this.pendingCallback;
+    try {
+      const [result] = await this.waitForLifetime(
+        Promise.all([callback, launch()]),
+        {
+          ms: 10 * 60 * 1000,
+          kind: "callback_timeout",
+          message: `OAuth timeout waiting for callback for "${this.serverName}"`,
+        },
+      );
+      return result;
+    } finally {
+      if (this.pendingCallback === pending) this.pendingCallback = undefined;
+    }
+  }
 
-      const handler = (req: http.IncomingMessage, res: http.ServerResponse) => {
-        const url = new URL(req.url ?? "/", `http://localhost:${this._port}`);
+  private handleCallback(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+  ): void {
+    const base = `http://localhost:${this._port}`;
+    const target = req.url ?? "/";
+    const url = URL.canParse(target, base) ? new URL(target, base) : undefined;
+    if (req.method !== "GET" || url?.pathname !== "/callback") {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("Not found");
+      return;
+    }
+    const pending = this.pendingCallback;
+    const states = url.searchParams.getAll("state");
+    if (!pending || states.length !== 1 || states[0] !== pending.state) {
+      res.writeHead(400, {
+        "Content-Type": "text/plain",
+        "Cache-Control": "no-store",
+      });
+      res.end(
+        "Missing, invalid or expired OAuth state. Return to the original sign-in tab.",
+      );
+      return;
+    }
+    this.pendingCallback = undefined;
 
-        if (url.pathname !== "/callback") {
-          res.writeHead(404, { "Content-Type": "text/plain" });
-          res.end("Not found");
-          return;
-        }
+    // Provider error text can echo request parameters and reach upstream logs.
+    url.searchParams.delete("state");
+    const oauthError = url.searchParams.has("error")
+      ? url.searchParams
+          .get("error")
+          ?.replaceAll(pending.state, "[redacted]") || "authorization_error"
+      : undefined;
+    const oauthErrorDescription = url.searchParams
+      .get("error_description")
+      ?.replaceAll(pending.state, "[redacted]");
+    const hasCode = Boolean(url.searchParams.get("code"));
 
-        cleanup();
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy":
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(
+      renderMcpOAuthCallbackPage({
+        serverName: this.serverName,
+        oauthError,
+        oauthErrorDescription,
+      }),
+    );
 
-        const oauthError = url.searchParams.get("error") ?? undefined;
-        const oauthErrorDescription =
-          url.searchParams.get("error_description") ?? undefined;
-        const hasCode = Boolean(url.searchParams.get("code"));
-
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
-          "Content-Security-Policy":
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
-          "X-Content-Type-Options": "nosniff",
-        });
-        res.end(
-          renderMcpOAuthCallbackPage({
-            serverName: this.serverName,
-            oauthError,
-            oauthErrorDescription,
-          }),
-        );
-
-        resolve({
-          url,
-          oauthError,
-          oauthErrorDescription,
-          hasCode,
-        });
-      };
-
-      this.signal.addEventListener("abort", onAbort, { once: true });
-      server.on("request", handler);
+    pending.resolve({
+      url,
+      oauthError,
+      oauthErrorDescription,
+      hasCode,
     });
   }
 }

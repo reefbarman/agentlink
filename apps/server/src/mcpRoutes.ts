@@ -30,7 +30,8 @@ import { alwaysAskReason, BUILT_IN_ALWAYS_ASK } from "./mcpToolGuard.js";
  *   runWhen?: { [argument]: string[] } }`): Run is refused (409) for a
  *   tool on the always-ask list
  * - `POST /api/mcp/:id/sign-in`: the address to open for OAuth
- * - `GET /api/mcp/oauth/callback?state&code`: where sign-in finishes. The
+ * - `GET /api/mcp/oauth/callback`: where sign-in finishes with the provider's
+ *   `state` and either a `code` or an `error`. The
  *   provider sends the browser to the public `/mcp/callback` page first,
  *   because the session cookie is not sent on a navigation from another
  *   site; that page forwards here from this origin.
@@ -187,21 +188,20 @@ export function createMcpRoutes(options: McpRoutesOptions): McpRoutes {
     if (pathname === MCP_OAUTH_CALLBACK_PATH) {
       if (method !== "GET") throw new HttpError(405, "method_not_allowed");
       const state = url.searchParams.get("state") ?? "";
-      const code = url.searchParams.get("code") ?? "";
-      const providerError = url.searchParams.get("error");
+      // Provider errors end the attempt even if the callback also has a code.
+      const code = url.searchParams.has("error")
+        ? undefined
+        : (url.searchParams.get("code") ?? undefined);
       let outcome = "signed-in";
-      if (providerError || !state || !code) outcome = "sign-in-failed";
-      else {
-        try {
-          const server = await registry.finishSignIn(
-            state,
-            code,
-            url.searchParams.get("iss") ?? undefined,
-          );
-          await options.refresh(server.id).catch(() => undefined);
-        } catch {
-          outcome = "sign-in-failed";
-        }
+      try {
+        const server = await registry.finishSignIn(
+          state,
+          code,
+          url.searchParams.get("iss") ?? undefined,
+        );
+        await options.refresh(server.id).catch(() => undefined);
+      } catch {
+        outcome = "sign-in-failed";
       }
       changed();
       response.writeHead(303, {
@@ -329,8 +329,11 @@ export function renderMcpReturnPage(search: URLSearchParams): string {
   const forward = new URLSearchParams();
   for (const name of ["state", "code", "error"]) {
     const value = search.get(name);
-    if (value) forward.set(name, value.slice(0, 2_048));
+    if (value !== null) forward.set(name, value.slice(0, 2_048));
   }
+  // Issuer comparison is exact; forward the original value to the SDK.
+  const issuer = search.get("iss");
+  if (issuer !== null) forward.set("iss", issuer);
   const target = `${MCP_OAUTH_CALLBACK_PATH}?${forward.toString()}`
     .replace(/&/gu, "&amp;")
     .replace(/"/gu, "&quot;")

@@ -223,6 +223,9 @@ Plugin MCP entries appear read-only in the main MCP Manager and in the Agent Plu
 
 ## Behavior notes
 
+- Each VS Code MCP browser sign-in sends a fresh, single-use OAuth `state`. If the callback page says the state is missing, invalid or expired, return to the original sign-in tab. An unrelated callback cannot finish or cancel a pending sign-in. If the sign-in timed out, start again from `/mcp`.
+- Assistant also checks `state` when the authorization server returns an error. After a denial, start a new sign-in rather than refreshing the callback page.
+
 - Repeated connect-then-crash cycles have a shared maximum of five automatic reconnects, with 1/2/4/8/16-second delays. A successful connection resets that budget only after staying connected for at least 60 seconds; a manual reconnect starts a fresh budget. In VS Code, retries re-read the effective configuration and stop if the server was removed, disabled or changed, so stale queued work cannot restart an old definition.
 
 - Saving and connecting are separate: a valid config stays saved even when the server is offline or needs auth.
