@@ -536,11 +536,11 @@ describe("snapshotDiagnostics", () => {
     (vscode.workspace.textDocuments as unknown[]).length = 0;
   });
 
-  function undiagnosedTarget() {
+  function diagnosticTarget(cached?: vscode.Diagnostic[]) {
     const uri = vscode.Uri.file("/workspace/fresh.yaml");
     let text = "before\nuntouched";
     let version = 1;
-    let errors: vscode.Diagnostic[] = [];
+    let errors = cached ?? [];
     const listeners = new Set<(event: vscode.DiagnosticChangeEvent) => void>();
     const document = {
       uri,
@@ -555,7 +555,7 @@ describe("snapshotDiagnostics", () => {
     ) =>
       target
         ? errors
-        : errors.length
+        : cached || errors.length
           ? [[uri, errors]]
           : []) as typeof vscode.languages.getDiagnostics);
     vi.spyOn(vscode.languages, "onDidChangeDiagnostics").mockImplementation(
@@ -566,19 +566,31 @@ describe("snapshotDiagnostics", () => {
     );
     return {
       snapshot: snapshotDiagnostics(uri.fsPath),
+      expectReads(target: number, workspace: number) {
+        const calls = vi.mocked(vscode.languages.getDiagnostics).mock.calls;
+        expect(calls.filter((args) => !args.length)).toHaveLength(workspace);
+        expect(calls.filter((args) => args.length)).toEqual(
+          Array.from({ length: target }, () => [
+            expect.objectContaining({ scheme: uri.scheme, fsPath: uri.fsPath }),
+          ]),
+        );
+      },
       setText(value: string) {
         text = value;
       },
       setVersion(value: number) {
         version = value;
       },
-      cache(entries: Array<{ line: number; message: string }>) {
+      cache(
+        entries: Array<{ line: number; message: string }>,
+        severity = vscode.DiagnosticSeverity.Error,
+      ) {
         errors = entries.map(
           ({ line, message }) =>
             ({
               range: { start: { line } },
               message,
-              severity: vscode.DiagnosticSeverity.Error,
+              severity,
             }) as vscode.Diagnostic,
         );
       },
@@ -599,7 +611,7 @@ describe("snapshotDiagnostics", () => {
 
   it("reuses a quiet, already open document's diagnostics without waiting", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     target.cache([{ line: 1, message: "pre-existing error" }]);
     let settled = false;
     const settling = target.snapshot
@@ -610,6 +622,7 @@ describe("snapshotDiagnostics", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(settled).toBe(true);
     await settling;
+    target.expectReads(2, 1);
     target.snapshot.beginPostChangeObservation();
     target.setText("after\nuntouched");
     target.diagnose([
@@ -626,18 +639,18 @@ describe("snapshotDiagnostics", () => {
   it.each([
     [
       "a diagnostics event arrived",
-      (target: ReturnType<typeof undiagnosedTarget>) =>
+      (target: ReturnType<typeof diagnosticTarget>) =>
         target.diagnose([{ line: 0, message: "in flight" }]),
     ],
     [
       "the document changed",
-      (target: ReturnType<typeof undiagnosedTarget>) => target.setVersion(2),
+      (target: ReturnType<typeof diagnosticTarget>) => target.setVersion(2),
     ],
   ])(
     "still waits for the baseline to settle when %s since the snapshot",
     async (_label, disturb) => {
       vi.useFakeTimers();
-      const target = undiagnosedTarget();
+      const target = diagnosticTarget();
       disturb(target);
       let settled = false;
       const settling = target.snapshot
@@ -656,7 +669,7 @@ describe("snapshotDiagnostics", () => {
 
   it("captures delayed pre-edit diagnostics before replacing a newly opened file", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     target.diagnose([{ line: 0, message: "pre-existing template error" }]);
     await vi.advanceTimersByTimeAsync(25);
@@ -679,7 +692,7 @@ describe("snapshotDiagnostics", () => {
     "settles an early partial publish before trusting the baseline (initial errors: %s)",
     async (withInitialErrors) => {
       vi.useFakeTimers();
-      const target = undiagnosedTarget();
+      const target = diagnosticTarget();
       target.diagnose(
         withInitialErrors ? [{ line: 0, message: "early syntax error" }] : [],
       );
@@ -708,10 +721,11 @@ describe("snapshotDiagnostics", () => {
 
   it("does not treat an open but undiagnosed document as a clean baseline", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
+    target.expectReads(3, 3);
     target.setText("after\nuntouched");
     target.diagnose([
       { line: 0, message: "error on edited line" },
@@ -730,11 +744,12 @@ describe("snapshotDiagnostics", () => {
 
   it("recognizes an empty pre-edit diagnostics event as a clean baseline", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     target.diagnose([]);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
+    target.expectReads(3, 2);
     target.setText("after\nuntouched");
     target.diagnose([{ line: 1, message: "new downstream error" }]);
     const collecting = target.snapshot.collectNewErrors(500);
@@ -745,9 +760,75 @@ describe("snapshotDiagnostics", () => {
     expect(await collecting).toContain("Line 2: new downstream error");
   });
 
+  it("reuses a cached clean entry without a pre-edit event", async () => {
+    vi.useFakeTimers();
+    const target = diagnosticTarget([]);
+    await target.snapshot.settleBaseline(500, {
+      reuseSettledOpenDocument: true,
+    });
+    target.expectReads(2, 1);
+    target.snapshot.beginPostChangeObservation();
+    target.setText("after\nuntouched");
+    target.diagnose([{ line: 1, message: "new downstream error" }]);
+    const collecting = target.snapshot.collectNewErrors(500);
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await collecting;
+    expect(result).toContain("Observed language-service error sample");
+    expect(result).toContain("Line 2: new downstream error");
+    expect(result).not.toContain("outside the edited lines not reported");
+  });
+
+  it("checks workspace membership once while settling a cached clean target", async () => {
+    vi.useFakeTimers();
+    const target = diagnosticTarget([]);
+    const settling = target.snapshot.settleBaseline(500);
+    await vi.advanceTimersByTimeAsync(500);
+    await settling;
+    target.expectReads(3, 1);
+    target.snapshot.dispose();
+  });
+
+  it.each([true, false])(
+    "skips workspace reads for cached diagnostics (reuse: %s)",
+    async (reuseSettledOpenDocument) => {
+      vi.useFakeTimers();
+      const target = diagnosticTarget([
+        {
+          range: { start: { line: 1 } },
+          message: "existing warning",
+          severity: vscode.DiagnosticSeverity.Warning,
+        } as vscode.Diagnostic,
+      ]);
+      const settling = target.snapshot.settleBaseline(500, {
+        reuseSettledOpenDocument,
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      await settling;
+      target.expectReads(reuseSettledOpenDocument ? 2 : 3, 0);
+      target.snapshot.dispose();
+    },
+  );
+
+  it("treats cached warnings as evidence the target was diagnosed", async () => {
+    vi.useFakeTimers();
+    const target = diagnosticTarget();
+    target.cache(
+      [{ line: 1, message: "now an error" }],
+      vscode.DiagnosticSeverity.Warning,
+    );
+    await target.snapshot.settleBaseline(500, {
+      reuseSettledOpenDocument: true,
+    });
+    target.setText("after\nuntouched");
+    target.diagnose([{ line: 1, message: "now an error" }]);
+    const collecting = target.snapshot.collectNewErrors(500);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await collecting).toContain("Line 2: now an error");
+  });
+
   it("qualifies samples after a save-time document version change", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
@@ -768,7 +849,7 @@ describe("snapshotDiagnostics", () => {
 
   it("uses the final empty sample when an error update clears during debounce", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
@@ -785,7 +866,7 @@ describe("snapshotDiagnostics", () => {
 
   it("keeps a clean edit quiet when no post-change diagnostic event arrives", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
@@ -803,7 +884,7 @@ describe("snapshotDiagnostics", () => {
 
   it("qualifies cached errors when no post-change diagnostic event arrives", async () => {
     vi.useFakeTimers();
-    const target = undiagnosedTarget();
+    const target = diagnosticTarget();
     const settling = target.snapshot.settleBaseline(25);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
@@ -855,7 +936,9 @@ describe("snapshotDiagnostics", () => {
           [externalUri, changed ? externalErrors : []],
         ];
       }
-      if (uri.toString() === targetUri.toString()) return targetErrors;
+      if (uri.toString() === targetUri.toString()) {
+        return changed ? targetErrors : [];
+      }
       if (uri.toString() === workspaceUri.toString()) {
         return workspaceErrors;
       }
