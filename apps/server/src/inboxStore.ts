@@ -5,7 +5,11 @@ import {
 } from "./pullFollowUp.js";
 import type { JobDefinition, JobRun } from "./jobStore.js";
 import type { SessionAlert } from "./sessionWatch.js";
-import { evidenceFor, type TaskRun } from "./taskStore.js";
+import {
+  AUTOMATIC_WORK_PAUSED,
+  evidenceFor,
+  type TaskRun,
+} from "./taskStore.js";
 
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -379,6 +383,8 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
         body: joinLines(task.errorDetail ?? task.error, evidence),
       };
     case "interrupted":
+      // The owner did this, and it carries on when they end the pause.
+      if (task.error === AUTOMATIC_WORK_PAUSED) return undefined;
       return {
         ...base,
         kind: "task_failed",

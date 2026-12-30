@@ -939,7 +939,7 @@ async function createDirectoriesForFile(filePath: string): Promise<string[]> {
 }
 
 interface DiagnosticBaseline {
-  diagnostics: [vscode.Uri, vscode.Diagnostic[]][];
+  diagnostics: vscode.Diagnostic[];
   /**
    * Text of the target's open document when the baseline was captured. Its
    * diagnostics describe this text, which may differ from disk.
@@ -964,12 +964,19 @@ function captureDiagnosticBaseline(
   absolutePath: string,
   hadEvent = false,
 ): DiagnosticBaseline {
-  const diagnostics = vscode.languages.getDiagnostics();
+  const diagnostics = vscode.languages.getDiagnostics(
+    vscode.Uri.file(absolutePath),
+  );
   return {
     diagnostics,
     targetText: findTargetDocument(absolutePath)?.getText(),
+    // A scoped empty result can mean either a cached clean entry or no entry.
     targetDiagnosed:
-      hadEvent || diagnostics.some(([uri]) => isTargetUri(uri, absolutePath)),
+      hadEvent ||
+      diagnostics.length > 0 ||
+      vscode.languages
+        .getDiagnostics()
+        .some(([uri]) => isTargetUri(uri, absolutePath)),
   };
 }
 
@@ -995,9 +1002,9 @@ async function settleDiagnosticBaseline(
 }
 
 function errorEntries(
-  diagnostics: readonly vscode.Diagnostic[] | undefined,
+  diagnostics: readonly vscode.Diagnostic[],
 ): DiagnosticEntry[] {
-  return (diagnostics ?? [])
+  return diagnostics
     .filter(
       (diagnostic) => diagnostic.severity === vscode.DiagnosticSeverity.Error,
     )
@@ -1024,9 +1031,6 @@ function collectNewDiagnosticErrors(
     quiescent: boolean;
   },
 ): string | undefined {
-  const baselineTarget = baseline.diagnostics.find(([uri]) =>
-    isTargetUri(uri, absolutePath),
-  )?.[1];
   const targetEntries: LabeledDiagnosticEntry[] = [];
   let unbaselinedOmitted = 0;
   const current = errorEntries(
@@ -1037,7 +1041,7 @@ function collectNewDiagnosticErrors(
     const finalText = findTargetDocument(absolutePath)?.getText();
     const selection = selectIntroducedDiagnostics({
       baseline: baseline.targetDiagnosed
-        ? errorEntries(baselineTarget)
+        ? errorEntries(baseline.diagnostics)
         : undefined,
       current,
       mapping:
@@ -1158,9 +1162,10 @@ export function snapshotDiagnostics(filePath: string): {
         current === openAtSnapshot.document &&
         current.version === openAtSnapshot.version &&
         !current.isDirty;
+      const diagnosed = baseline.targetDiagnosed || gotEvent;
       baseline = settled
-        ? captureDiagnosticBaseline(filePath)
-        : await settleDiagnosticBaseline(filePath, delayMs, gotEvent);
+        ? captureDiagnosticBaseline(filePath, diagnosed)
+        : await settleDiagnosticBaseline(filePath, delayMs, diagnosed);
       gotEvent = false;
       observedDocument = findTargetDocument(filePath);
       observedVersion = observedDocument?.version;

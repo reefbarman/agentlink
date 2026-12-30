@@ -330,6 +330,40 @@ describe("Assistant improvements in Tasks", () => {
     expect(screen.getAllByText(/Reopened/)).toHaveLength(2);
   });
 
+  it("pauses automatic work, stops what is running and resumes", async () => {
+    let state: { pausedAt?: number; running: number } = { running: 1 };
+    const calls = stubFetch({
+      [`GET ${API}`]: () => ({ ...backlog(), ...state }),
+      [`PUT ${API}/pause`]: (body) => {
+        const next = body as { paused: boolean; stopRunning?: boolean };
+        state = {
+          ...(next.paused ? { pausedAt: 5 } : {}),
+          running: next.stopRunning ? 0 : state.running,
+        };
+        return {};
+      },
+    });
+    await showBacklog();
+    await screen.findByText(/1 running now/);
+    expect(button("Pause and stop running work")).toBeTruthy();
+    fireEvent.click(button("Pause automatic work"));
+    await screen.findByText(/Paused since/);
+    fireEvent.click(button("Stop running work"));
+    await waitFor(() => expect(screen.queryByText(/running now/)).toBeNull());
+    await waitFor(() =>
+      expect(button("Resume automatic work").disabled).toBe(false),
+    );
+    fireEvent.click(button("Resume automatic work"));
+    await screen.findByRole("button", { name: "Pause automatic work" });
+    expect(
+      calls.filter(({ route }) => route.startsWith("PUT")).map((c) => c.body),
+    ).toEqual([
+      { paused: true },
+      { paused: true, stopRunning: true },
+      { paused: false },
+    ]);
+  });
+
   it("requires a successful refresh after saving when the follow-up read fails", async () => {
     let decisions = [DECISION];
     let fail = false;

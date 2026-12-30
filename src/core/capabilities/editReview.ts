@@ -234,6 +234,8 @@ export interface MultiFileEditMatch {
 }
 
 export interface MultiFileEditFile {
+  /** Required for regex proposals: context outside a match can affect captures. */
+  regexBaselineHash?: string;
   absolutePath: string;
   relativePath: string;
   replacements: MultiFileEditReplacement[];

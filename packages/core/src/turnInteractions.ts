@@ -73,7 +73,10 @@ export interface DurableToolInteractionContinuation<
   readonly pendingToolCalls: readonly AgentToolLoopCall[];
   /** Calls already reserved in the persisted execution snapshot. */
   readonly reservedToolCalls: readonly AgentToolLoopCall[];
-  /** Calls already authorized before the suspension boundary. */
+  /**
+   * Legacy field. New continuations write an empty list. Older IDs are ignored
+   * because a call ID alone does not identify the approved input.
+   */
   readonly authorizedToolCallIds: readonly string[];
   readonly model: AgentResolvedModelSelection;
   readonly execution: TurnExecutionSnapshot;

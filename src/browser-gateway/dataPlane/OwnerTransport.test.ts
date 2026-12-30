@@ -164,6 +164,7 @@ function transport(
   options: {
     getCheckpoint?: () => BrowserGatewayOwnerCheckpoint;
     now?: () => number;
+    retryAttempts?: number;
   } = {},
 ) {
   return new HttpBrowserGatewayOwnerTransport({
@@ -186,6 +187,7 @@ function transport(
     now: options.now ?? (() => 1_100),
     random: () => 0.5,
     retryBaseMs: 1,
+    retryAttempts: options.retryAttempts,
     reconnectBaseMs: 1_000,
     getCheckpoint: options.getCheckpoint ?? (() => checkpoint()),
   });
@@ -958,6 +960,93 @@ describe("HttpBrowserGatewayOwnerTransport", () => {
       release();
       await ownerTransport.close();
     }
+  });
+
+  it("reposts a failed terminal acknowledgement on reconnect without sending chat twice", async () => {
+    vi.useFakeTimers();
+    const identity = {
+      protocolVersion: BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION,
+      helperGenerationId,
+      ownerId: effectiveOwnerId,
+      ownerGenerationId,
+    } as const;
+    const hello = {
+      ...identity,
+      kind: "hello",
+      emittedAt: 1_000,
+      payload: { publicationCursor: 0, subscriberCount: 0 },
+    };
+    const send: BrowserGatewayOwnerCommand = {
+      ...command(),
+      idempotency: BROWSER_GATEWAY_COMMAND_IDEMPOTENCY["session.send"],
+      command: {
+        kind: "session.send",
+        sessionId: "session-1",
+        text: "hello",
+        detailHandles: [],
+      },
+    };
+    const frames = new TextEncoder().encode(
+      `event: control\ndata: ${JSON.stringify(hello)}\n\nevent: command\ndata: ${JSON.stringify(send)}\n\n`,
+    );
+    const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const bodies: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname.endsWith("/register")) return registrationResponse();
+      if (pathname.endsWith("/commands")) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.push(controller);
+            controller.enqueue(frames);
+          },
+        });
+        return new Response(stream, {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }
+      if (pathname.endsWith("/acknowledgements")) {
+        bodies.push(String(init?.body));
+        if (bodies.length === 2) throw new TypeError("connection lost");
+        return Response.json({ ok: true });
+      }
+      throw new Error(`unexpected ${pathname}`);
+    };
+    const ownerTransport = transport(fetchImpl, { retryAttempts: 1 });
+    const handler = vi.fn();
+    ownerTransport.onCommand(handler);
+    await ownerTransport.register();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handler).toHaveBeenCalledWith(send);
+
+    const operation = {
+      operationId: send.operationId,
+      kind: "session.send",
+    } as const;
+    await ownerTransport.acknowledge({
+      ...identity,
+      operation: { ...operation, state: "accepted" },
+      acknowledgedAt: 1_100,
+    });
+    await expect(
+      ownerTransport.acknowledge({
+        ...identity,
+        operation: { ...operation, state: "completed" },
+        acknowledgedAt: 1_200,
+      }),
+    ).rejects.toThrow("connection lost");
+
+    expect(bodies).toHaveLength(2);
+    expect(JSON.parse(bodies[1]).operation.state).toBe("completed");
+
+    streams[0].close();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(streams).toHaveLength(2);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[2]).toBe(bodies[1]);
+    streams[1].close();
+    await ownerTransport.close();
   });
 
   it("rejects mismatched generation acknowledgements and drains queued publications on close", async () => {

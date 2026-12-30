@@ -650,6 +650,36 @@ describe("task runner while draining", () => {
       state: "queued",
     });
   });
+
+  it("can stop automatic tasks only, queued ones too, and resume them", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      triage: 5,
+    });
+    const automatic = () =>
+      test.runner.create(REQUEST, {
+        improvementTaskId: newTaskId(),
+        triage: { grantedAt: 5 },
+      });
+    const mine = await test.runner.create(REQUEST);
+    const ids = [(await automatic()).id, (await automatic()).id];
+    await test.waitForTurns(1);
+    const stopped = await test.runner.interruptAutomatic("pause");
+    expect(stopped.map((task) => task.id).sort()).toEqual([...ids].sort());
+    for (const id of ids) {
+      expect(test.store.get(id)).toMatchObject({
+        state: "interrupted",
+        error: "pause",
+      });
+    }
+    expect(test.runner.workingTasks().map((task) => task.id)).toEqual([
+      mine.id,
+    ]);
+    await expect(test.runner.resume(ids[0]!)).resolves.toMatchObject({
+      state: "queued",
+    });
+  });
 });
 
 describe("task runner", () => {

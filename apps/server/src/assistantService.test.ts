@@ -1183,6 +1183,31 @@ describe("assistant service chat-created jobs", () => {
         { title: "Report idea" },
       ],
     });
+    const pause = (body: object) =>
+      request({
+        method: "PUT",
+        path: "/api/improvements/pause",
+        cookie,
+        body,
+      });
+    for (const body of [
+      {},
+      { paused: "yes" },
+      { paused: false, stopRunning: true },
+      { paused: true, other: 1 },
+    ])
+      await expect(pause(body)).resolves.toMatchObject({ status: 400 });
+    await expect(
+      pause({ paused: true, stopRunning: true }),
+    ).resolves.toMatchObject({ status: 200 });
+    expect((await backlog()).body).toMatchObject({
+      pausedAt: expect.any(Number),
+      running: 0,
+    });
+    await expect(pause({ paused: false })).resolves.toMatchObject({
+      status: 200,
+    });
+    expect((await backlog()).body).not.toHaveProperty("pausedAt");
     expect(JSON.stringify(reports[2])).not.toContain("Scheduled report 1");
     const recall = [
       "search_workspace_sessions",

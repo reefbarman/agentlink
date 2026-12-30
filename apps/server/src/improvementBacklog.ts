@@ -70,6 +70,8 @@ interface Backlog {
   jobIds: string[];
   /** The code review job: its reports may add findings, and ideas. */
   reviewJobId?: string;
+  /** When the owner paused automatic work, while it is paused. */
+  pausedAt?: number;
   candidates: Candidate[];
 }
 
@@ -219,6 +221,7 @@ async function read(file: string): Promise<Backlog> {
     !Array.isArray(data.jobIds) ||
     data.jobIds.some((id) => typeof id !== "string") ||
     (data.reviewJobId !== undefined && typeof data.reviewJobId !== "string") ||
+    (data.pausedAt !== undefined && !Number.isFinite(data.pausedAt)) ||
     data.candidates.some(
       (c) =>
         !c ||
@@ -398,12 +401,20 @@ export async function openImprovementBacklog(
           sources;
         if (jobIds.length > MAX_IDEA_JOBS)
           throw new HttpError(400, "too_many_improvement_sources");
+        const { reviewJobId: _previous, ...rest } = state;
         await save({
-          schemaVersion: 1,
+          ...rest,
           jobIds: [...new Set(jobIds)],
           ...(reviewJobId ? { reviewJobId } : {}),
-          candidates: state.candidates,
         });
+      });
+    },
+    /** Pause automatic work, or end the pause. Pausing again changes nothing. */
+    setPaused(paused: boolean, at: number) {
+      return serial(async () => {
+        if (paused === (state.pausedAt !== undefined)) return;
+        const { pausedAt: _previous, ...rest } = state;
+        await save(paused ? { ...rest, pausedAt: at } : rest);
       });
     },
     collectsFrom: (jobId: string) =>
