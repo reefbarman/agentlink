@@ -803,6 +803,36 @@ function approvalModeFromLegacyPolicy(
   });
 }
 
+function sharedRestoreFields(
+  summary: SessionSummary,
+  metadata: PersistedSessionRecord["metadata"],
+  autoCondenseThreshold: AgentSession["autoCondenseThreshold"],
+) {
+  return {
+    title: summary.title,
+    createdAt: summary.createdAt,
+    lastActiveAt: summary.lastActiveAt,
+    totalInputTokens: summary.totalInputTokens,
+    totalOutputTokens: summary.totalOutputTokens,
+    totalCacheReadTokens: metadata.totalCacheReadTokens ?? 0,
+    totalCacheCreationTokens: metadata.totalCacheCreationTokens ?? 0,
+    lastInputTokens: metadata.lastInputTokens ?? 0,
+    // Don't bias the cache-aware threshold with reads from a previous run.
+    lastCacheReadTokens: 0,
+    reasoningEffort: metadata.reasoningEffort,
+    desiredReasoningEffort: metadata.desiredReasoningEffort,
+    serviceTier: metadata.serviceTier,
+    autoCondenseThreshold,
+    loadedSkills: metadata.loadedSkills ?? [],
+    activeSkillState: metadata.activeSkillState,
+    lineage: metadata.lineage,
+    humanDecisionRecord: metadata.humanDecisionRecord,
+  } satisfies Omit<
+    Parameters<AgentSession["restoreFromStore"]>[0],
+    "id" | "messages"
+  >;
+}
+
 function restoredApprovalMode(
   metadata: PersistedSessionRecord["metadata"],
   fallback: CommandApprovalPolicy = "safe",
@@ -10698,29 +10728,12 @@ export class AgentSessionManager {
     );
     session.restoreFromStore({
       id: sessionId,
-      title: summary.title,
-      createdAt: summary.createdAt,
-      lastActiveAt: summary.lastActiveAt,
-      totalInputTokens: summary.totalInputTokens,
-      totalOutputTokens: summary.totalOutputTokens,
-      totalCacheReadTokens: metadata.totalCacheReadTokens ?? 0,
-      totalCacheCreationTokens: metadata.totalCacheCreationTokens ?? 0,
-      lastInputTokens: metadata.lastInputTokens ?? 0,
-      // Use 0 for resumed sessions so cache-aware threshold isn't biased by stale prior runs.
-      lastCacheReadTokens: 0,
-      reasoningEffort: metadata.reasoningEffort,
-      desiredReasoningEffort: metadata.desiredReasoningEffort,
-      serviceTier: metadata.serviceTier,
-      autoCondenseThreshold: session.autoCondenseThreshold,
-      loadedSkills: metadata.loadedSkills ?? [],
-      activeSkillState: metadata.activeSkillState,
+      ...sharedRestoreFields(summary, metadata, session.autoCondenseThreshold),
       runState: interruptedRunRecovery.runState,
-      lineage: metadata.lineage,
       messages: interruptedRunRecovery.messages,
       modeInstructionAnchors: readResult.value.modeInstructionAnchors,
       initialArchitectReviewPending:
         metadata.initialArchitectReviewPending ?? false,
-      humanDecisionRecord: metadata.humanDecisionRecord,
     });
     this.applyReasoningEffortToSession(
       session,
@@ -10892,25 +10905,13 @@ export class AgentSessionManager {
       this.sessionApprovalModes.set(summary.id, restoredApprovalMode(metadata));
       session.restoreFromStore({
         id: summary.id,
-        title: summary.title,
-        createdAt: summary.createdAt,
-        lastActiveAt: summary.lastActiveAt,
-        totalInputTokens: summary.totalInputTokens,
-        totalOutputTokens: summary.totalOutputTokens,
-        totalCacheReadTokens: metadata.totalCacheReadTokens ?? 0,
-        totalCacheCreationTokens: metadata.totalCacheCreationTokens ?? 0,
-        lastInputTokens: metadata.lastInputTokens ?? 0,
-        lastCacheReadTokens: 0,
-        reasoningEffort: metadata.reasoningEffort,
-        desiredReasoningEffort: metadata.desiredReasoningEffort,
-        serviceTier: metadata.serviceTier,
-        autoCondenseThreshold: session.autoCondenseThreshold,
-        loadedSkills: metadata.loadedSkills ?? [],
-        activeSkillState: metadata.activeSkillState,
+        ...sharedRestoreFields(
+          summary,
+          metadata,
+          session.autoCondenseThreshold,
+        ),
         messages,
         fleetMetadata: metadata.fleet,
-        lineage: metadata.lineage,
-        humanDecisionRecord: metadata.humanDecisionRecord,
       });
       const restoredReasoningEffort = this.getDesiredReasoningEffort(session);
       this.applyReasoningEffortToSession(session, restoredReasoningEffort);
