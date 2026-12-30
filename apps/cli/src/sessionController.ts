@@ -346,7 +346,9 @@ export function createStandaloneSessionController(
       return result;
     } catch (error) {
       if (isCurrent()) {
-        operation.onError(error instanceof Error ? error.message : String(error));
+        operation.onError(
+          error instanceof Error ? error.message : String(error),
+        );
       }
       throw error;
     } finally {
