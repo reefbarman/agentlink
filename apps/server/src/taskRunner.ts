@@ -273,8 +273,14 @@ export interface TaskRunner {
   deliverPullReplies(taskId: string, signal?: AbortSignal): Promise<void>;
   /** Stop a queued or working task; it can be resumed. */
   stop(taskId: string): Promise<TaskRun>;
-  /** Queue a stopped, failed, blocked or interrupted task again. */
-  resume(taskId: string): Promise<TaskRun>;
+  /**
+   * Queue a stopped, failed, blocked or interrupted task again.
+   * `downloadRetry` counts it as an automatic one (`downloadRetryAt`).
+   */
+  resume(
+    taskId: string,
+    extras?: { readonly downloadRetry?: boolean },
+  ): Promise<TaskRun>;
   /**
    * Keep a task that is over from ever working again, so its backlog item
    * can get another. False when it could still produce something.
@@ -2346,7 +2352,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       if (entry) await stop(entry, "stopped", "cancelled");
       return requireTask(taskId);
     },
-    async resume(taskId) {
+    async resume(taskId, extras = {}) {
       assertAdmitting();
       const task = requireTask(taskId);
       if (live.has(taskId) || starting.has(taskId)) {
@@ -2360,7 +2366,13 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         throw new TaskInputError("task_not_resumable", 409);
       }
       // No await before this: enqueue marks the task live synchronously.
-      return enqueue({ ...task, ...ownerDirected(task) });
+      return enqueue({
+        ...task,
+        ...ownerDirected(task),
+        ...(extras.downloadRetry
+          ? { downloadRetries: (task.downloadRetries ?? 0) + 1 }
+          : {}),
+      });
     },
     async retire(taskId) {
       // First: a deleted task's last turn may still be running.

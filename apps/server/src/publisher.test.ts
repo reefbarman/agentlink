@@ -266,6 +266,7 @@ async function service(options: {
       clientId: "Iv1.clientid",
       now: options.now ?? (() => 1_000),
       log: () => undefined,
+      downloadRetryDelayMs: 1,
       ...(options.maxArchiveBytes !== undefined
         ? { maxArchiveBytes: options.maxArchiveBytes }
         : {}),
@@ -1303,6 +1304,112 @@ describe("snapshots", { timeout: 30_000 }, () => {
       }),
     ).rejects.toMatchObject({ code: "repository_invalid" });
     expect(await fs.readdir(setup.scratchRoot)).toEqual([]);
+  });
+
+  /** Git whose `command`s fail with each result in turn, then work. */
+  async function failing(
+    command: string,
+    ...results: { exitCode: number | undefined; output: string }[]
+  ) {
+    const setup = await fixture();
+    let tried = 0;
+    const localGit: LocalGit = async (args, options) => {
+      if (!args.includes(command)) return setup.localGit(args, options);
+      tried += 1;
+      return results.shift() ?? setup.localGit(args, options);
+    };
+    const { publisher } = await service({ fixture: { ...setup, localGit } });
+    return { setup, publisher, tried: () => tried };
+  }
+  const DROPPED = {
+    exitCode: 128,
+    output:
+      "error: RPC failed; curl 92 HTTP/2 stream 5 was not closed cleanly: CANCEL (err 8)\nerror: 11507 bytes of body are still expected\nfetch-pack: unexpected disconnect while reading sideband packet\nfatal: early EOF\nfatal: fetch-pack: invalid index-pack output",
+  };
+
+  it.each([
+    ["fetch", DROPPED],
+    [
+      "ls-remote",
+      {
+        exitCode: 128,
+        output:
+          "fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com",
+      },
+    ],
+    [
+      "fetch",
+      {
+        exitCode: 128,
+        output:
+          "fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 503",
+      },
+    ],
+  ])("tries a %s again when the connection fails", async (command, fault) => {
+    const snapshots = await failing(command, fault, fault);
+    const snapshot = await snapshots.publisher.snapshot({
+      connectionId: CONNECTION,
+      repository: REPOSITORY,
+    });
+    expect(snapshot.branch).toBe("main");
+    expect(snapshots.tried()).toBe(3);
+    await snapshot.release();
+
+    const archives = await failing(command, fault, fault);
+    const archive = await archives.publisher.archive({
+      repository: REPOSITORY,
+    });
+    expect(archive.branch).toBe("main");
+    expect(archives.tried()).toBe(3);
+    await archive.release();
+  });
+
+  it("gives up after three attempts, with git's words", async () => {
+    const test = await failing("fetch", DROPPED, DROPPED, DROPPED);
+    await expect(
+      test.publisher.snapshot({
+        connectionId: CONNECTION,
+        repository: REPOSITORY,
+      }),
+    ).rejects.toMatchObject({
+      code: "fetch_failed",
+      detail: expect.stringContaining("early EOF"),
+    });
+    expect(test.tried()).toBe(3);
+    expect(await fs.readdir(test.setup.scratchRoot)).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a refusal",
+      {
+        exitCode: 128,
+        output:
+          "error: RPC failed; HTTP 403 curl 22 The requested URL returned error: 403\nfatal: the remote end hung up unexpectedly",
+      },
+    ],
+    [
+      "a failed sign-in",
+      {
+        exitCode: 128,
+        output:
+          "fatal: Authentication failed for 'https://github.com/o/r.git/'",
+      },
+    ],
+    [
+      "a missing branch",
+      { exitCode: 128, output: "fatal: couldn't find remote ref main" },
+    ],
+    ["git's own time limit", { ...DROPPED, exitCode: undefined }],
+  ])("does not try again after %s", async (_name, result) => {
+    const test = await failing("fetch", result);
+    await expect(
+      test.publisher.snapshot({
+        connectionId: CONNECTION,
+        repository: REPOSITORY,
+      }),
+    ).rejects.toMatchObject({ code: "fetch_failed" });
+    expect(test.tried()).toBe(1);
   });
 
   it("parses snapshot requests strictly", () => {

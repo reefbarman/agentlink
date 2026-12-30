@@ -17,6 +17,7 @@ import { AUTO_CONTINUE_PROMPT } from "./sessionProgress.js";
 import { createTaskRunner, taskPrompt } from "./taskRunner.js";
 import { taskProblemHint } from "./taskTools.js";
 import {
+  downloadRetryAt,
   evidenceFor,
   newTaskId,
   openTaskStore,
@@ -1222,6 +1223,38 @@ describe("task runner", () => {
       errorDetail: "Repository not found.",
     });
     expect(test.calls.createSession).not.toHaveBeenCalled();
+  });
+
+  it("counts only automatic resumes after a failed download, and carries on once it works", async () => {
+    const test = await setup({ triage: 5 });
+    const failure = () =>
+      test.workspaces.prepare.mockRejectedValueOnce(
+        new TaskWorkspaceError("fetch_failed", "early EOF"),
+      );
+    failure();
+    const { id } = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5 },
+    });
+    await test.waitFor(id, "failed");
+    const first = test.store.get(id)!;
+    expect(downloadRetryAt(first)).toBe(first.finishedAt! + 5 * 60_000);
+
+    failure();
+    await test.runner.resume(id, { downloadRetry: true });
+    await test.waitFor(id, "failed");
+    const second = test.store.get(id)!;
+    expect(second.downloadRetries).toBe(1);
+    expect(downloadRetryAt(second)).toBe(second.finishedAt! + 30 * 60_000);
+
+    // The owner resuming it is not an automatic attempt.
+    await test.runner.resume(id);
+    await test.waitForTurns(1);
+    expect(test.store.get(id)).toMatchObject({
+      state: "implementing",
+      downloadRetries: 1,
+      baseCommit: "base0",
+    });
   });
 
   it("reports provider limits as blocked with the real error", async () => {

@@ -7,6 +7,7 @@ import type { JobDefinition, JobRun } from "./jobStore.js";
 import type { SessionAlert } from "./sessionWatch.js";
 import {
   AUTOMATIC_WORK_PAUSED,
+  downloadRetryAt,
   evidenceFor,
   type TaskRun,
 } from "./taskStore.js";
@@ -295,7 +296,9 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
   const stopped = task.automaticFollowUp?.stopped;
   if (stopped) return inboxEntryForFollowUpStop(task, stopped);
   // Another automatic attempt follows: nothing for the owner yet.
-  if (retriesFollowUp(task)) return undefined;
+  if (retriesFollowUp(task) || downloadRetryAt(task) !== undefined) {
+    return undefined;
+  }
   const name = taskName(task.objective);
   const base = {
     projectId: task.projectId,

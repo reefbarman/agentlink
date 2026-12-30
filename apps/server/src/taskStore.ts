@@ -167,6 +167,8 @@ export interface TaskRun extends TaskRequest {
   readonly resolvedBaseBranch?: string;
   /** Implementation turns started, including follow-ups. */
   readonly attempts: number;
+  /** Times it was resumed by itself because its first download failed. */
+  readonly downloadRetries?: number;
   /** Rounds spent fixing failed validation or review findings. */
   readonly fixRounds?: number;
   /** What the chat did about the reviews' suggestions, oldest first. */
@@ -413,6 +415,33 @@ export function isResumableTask(
   return !task.retired && RESUMABLE_TASK_STATES.includes(task.state);
 }
 
+/** Waits before each automatic resume after a failed first download. */
+const DOWNLOAD_RETRY_WAITS_MS = [5 * 60_000, 30 * 60_000, 2 * 60 * 60_000];
+
+/**
+ * When a task the server started by itself is resumed because GitHub could
+ * not be downloaded from before any work began. Undefined when it is not, or
+ * no longer. A Dependabot review that failed has already been reported.
+ */
+export function downloadRetryAt(task: TaskRun): number | undefined {
+  if (
+    task.state !== "failed" ||
+    task.error !== "fetch_failed" ||
+    !task.triage ||
+    task.triage.update ||
+    task.retired ||
+    task.pullRequest ||
+    task.baseCommit ||
+    task.attempts > 0
+  ) {
+    return undefined;
+  }
+  const wait = DOWNLOAD_RETRY_WAITS_MS[task.downloadRetries ?? 0];
+  return wait === undefined
+    ? undefined
+    : (task.finishedAt ?? task.updatedAt) + wait;
+}
+
 /** Ended with nothing published, so its backlog item may get another task. */
 export function isOverTask(
   task: Pick<TaskRun, "pullRequest" | "retired" | "state">,
@@ -580,6 +609,8 @@ function isStoredTask(value: unknown): value is TaskRun {
     path.isAbsolute(task.workspace) &&
     typeof task.state === "string" &&
     typeof task.attempts === "number" &&
+    (task.downloadRetries === undefined ||
+      Number.isSafeInteger(task.downloadRetries)) &&
     Array.isArray(task.evidence) &&
     Array.isArray(task.effects) &&
     typeof task.createdAt === "number" &&

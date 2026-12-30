@@ -240,6 +240,24 @@ describe("inboxEntryForTask", () => {
     ).toBe("task_failed");
   });
 
+  it("reports a failed download only once it is not tried again", () => {
+    const failed = {
+      state: "failed",
+      error: "fetch_failed",
+      baseCommit: undefined,
+      attempts: 0,
+      triage: { grantedAt: 1 },
+    } as const;
+    expect(inboxEntryForTask(task(failed))).toBeUndefined();
+    expect(
+      inboxEntryForTask(task({ ...failed, downloadRetries: 3 }))?.kind,
+    ).toBe("task_failed");
+    // A task the owner started is not resumed by itself.
+    expect(
+      inboxEntryForTask(task({ ...failed, triage: undefined }))?.kind,
+    ).toBe("task_failed");
+  });
+
   it("raises nothing while working or when the owner cancelled it", () => {
     for (const state of [
       "queued",

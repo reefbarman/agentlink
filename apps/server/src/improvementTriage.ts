@@ -19,6 +19,7 @@ import type {
 } from "./taskRepositories.js";
 import type { TaskRunner } from "./taskRunner.js";
 import {
+  downloadRetryAt,
   isActiveTask,
   MAX_OBJECTIVE_LENGTH,
   type TaskRun,
@@ -514,7 +515,10 @@ export function createImprovementTriage(options: {
     }
   }
 
-  /** Carry on with a task the server's restart cut short. */
+  /**
+   * Carry on with a task the server's restart cut short, or whose first
+   * download failed. One still waiting for that holds up nothing.
+   */
   async function recover(task: TaskRun): Promise<boolean> {
     // After its pull request, automatic follow-ups look after it.
     if (task.pullRequest || task.attempts >= MAX_RESUMED_ATTEMPTS) return false;
@@ -524,6 +528,11 @@ export function createImprovementTriage(options: {
     }
     if (task.state === "ready" && task.error === "server_restarted") {
       await runner.publish(task.id, { triage: true });
+      return true;
+    }
+    const retryAt = downloadRetryAt(task);
+    if (retryAt !== undefined && retryAt <= now()) {
+      await runner.resume(task.id, { downloadRetry: true });
       return true;
     }
     return false;

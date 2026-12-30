@@ -224,6 +224,92 @@ it("holds the queue on a usage limit and recovers work a restart cut short", asy
   expect(test.runner.create).toHaveBeenCalledOnce();
 });
 
+const MINUTE = 60_000;
+
+it("resumes a task whose first download failed, three times with growing gaps, without holding up the rest", async () => {
+  const test = await setup();
+  await test.backlog.feedback(feedback(1), 1);
+  await test.backlog.feedback(feedback(2), 2);
+  await test.triage.check();
+  const { id } = test.latest();
+  let clock = 10 * DAY;
+  const advance = (ms: number) => (clock = test.advance(ms));
+  const fail = () =>
+    test.tasks.set(id, {
+      ...test.tasks.get(id)!,
+      state: "failed",
+      error: "fetch_failed",
+      finishedAt: clock,
+    });
+  test.runner.resume.mockImplementation(async (taskId, extras) => {
+    const task = test.tasks.get(taskId)!;
+    const next: TaskRun = {
+      ...task,
+      state: "queued",
+      downloadRetries:
+        (task.downloadRetries ?? 0) + (extras?.downloadRetry ? 1 : 0),
+    };
+    test.tasks.set(taskId, next);
+    return next;
+  });
+  fail();
+  // The next report does not wait for it.
+  await test.triage.check();
+  expect(test.runner.resume).not.toHaveBeenCalled();
+  expect(test.runner.create).toHaveBeenCalledTimes(2);
+  test.end(pull(60));
+
+  for (const [index, wait] of [5, 30, 120].entries()) {
+    advance(wait * MINUTE - 1);
+    await test.triage.check();
+    expect(test.runner.resume).toHaveBeenCalledTimes(index);
+    advance(1);
+    await test.triage.check();
+    expect(test.runner.resume).toHaveBeenCalledTimes(index + 1);
+    expect(test.runner.resume).toHaveBeenLastCalledWith(id, {
+      downloadRetry: true,
+    });
+    fail();
+  }
+  advance(10 * DAY);
+  await test.triage.check();
+  expect(test.runner.resume).toHaveBeenCalledTimes(3);
+});
+
+it.each<[string, Partial<TaskRun>]>([
+  ["another failure", { error: "clone_failed" }],
+  ["work that had begun", { baseCommit: "b" }],
+  ["a turn that had run", { attempts: 1 }],
+  ["a retired task", { retired: true }],
+  [
+    "a Dependabot review",
+    {
+      triage: {
+        grantedAt: 5,
+        update: { number: 1, url: "u", branch: "dependabot/x", head: "h" },
+      },
+    },
+  ],
+])("does not resume %s as a failed download", async (_name, patch) => {
+  const updates = {
+    start: vi.fn(async () => false),
+    settle: vi.fn(async () => undefined),
+  };
+  const test = await setup(updates);
+  test.set({ ...test.settings(), updates: { grantedAt: 5 } });
+  await test.backlog.feedback(feedback(1), 1);
+  await test.triage.check();
+  test.end({
+    state: "failed",
+    error: "fetch_failed",
+    finishedAt: 10 * DAY,
+    ...patch,
+  });
+  test.advance(DAY);
+  await test.triage.check();
+  expect(test.runner.resume).not.toHaveBeenCalled();
+});
+
 it("moves on when a task cannot be recovered, and leaves a later owner decision alone", async () => {
   const test = await setup();
   await test.backlog.feedback(feedback(1), 1);

@@ -4,6 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { tokensMatch } from "./commandWorkerProtocol.js";
 import { SERVER_BUILD } from "./serverBuild.js";
@@ -64,6 +65,21 @@ const MAX_PR_BODY_LENGTH = 60_000;
 const REFRESH_MARGIN_MS = 5 * 60 * 1_000;
 const GIT_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_GIT_OUTPUT = 64 * 1024;
+/** Times a download from GitHub is tried when the connection fails. */
+const MAX_DOWNLOAD_ATTEMPTS = 3;
+/** Wait before the second attempt; twice this before the third. */
+const DOWNLOAD_RETRY_DELAY_MS = 2_000;
+/**
+ * No new attempt after this long: with `GIT_TIMEOUT_MS` for the last one,
+ * the server's request (15 minutes) still gets an answer.
+ */
+const DOWNLOAD_RETRY_WINDOW_MS = 4 * 60 * 1_000;
+/** What git and curl say when the connection, or GitHub itself, failed. */
+const CONNECTION_FAULT =
+  /could not resolve host|failed to connect|couldn't connect|connection (?:was )?(?:reset|refused|timed out|closed)|operation timed out|network is unreachable|early eof|unexpected disconnect|hung up unexpectedly|empty reply from server|transfer closed|was not closed cleanly|unexpected eof|ssl_error_syscall|gnutls_handshake|gnutls recv error|\b(?:error:|http) 5\d\d\b/iu;
+/** GitHub's own answer, which stays the same however often it is asked. */
+const REFUSED =
+  /\b(?:error:|http) 4\d\d\b|authentication failed|could not read (?:username|password)|repository not found|couldn't find remote ref|certificate/iu;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const TOKEN_PATTERN = /^[A-Za-z0-9_]{20,255}$/u;
 /**
@@ -480,6 +496,8 @@ export function createPublisherService(dependencies: {
   readonly publishing?: Set<string>;
   /** Largest archive sent (defaults to `MAX_ARCHIVE_BYTES`). */
   readonly maxArchiveBytes?: number;
+  /** Defaults to `DOWNLOAD_RETRY_DELAY_MS`. */
+  readonly downloadRetryDelayMs?: number;
 }) {
   const { vault, github, git, now, log } = dependencies;
   const maxArchiveBytes = dependencies.maxArchiveBytes ?? MAX_ARCHIVE_BYTES;
@@ -487,6 +505,11 @@ export function createPublisherService(dependencies: {
   const refreshes =
     dependencies.refreshes ?? new Map<string, Promise<StoredTokenCredential>>();
   const publishing = dependencies.publishing ?? new Set<string>();
+  const downloads = {
+    git,
+    log,
+    retryDelayMs: dependencies.downloadRetryDelayMs,
+  };
 
   const connected = (credential: StoredCredential): ConnectionStatus => {
     if (credential.kind === "bot") {
@@ -1002,11 +1025,11 @@ export function createPublisherService(dependencies: {
       const release = () => fs.rm(scratch, { recursive: true, force: true });
       try {
         const remote = `https://github.com/${repository.owner}/${repository.name}.git`;
-        const { run } = githubGit({ git, scratch, token });
+        const { run } = githubGit({ ...downloads, scratch, token });
         const head = await run(
           ["ls-remote", "--symref", "--", remote, "HEAD"],
           "fetch_failed",
-          { authenticated },
+          { authenticated, download: true },
         );
         const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(head)?.[1];
         if (!branch || !isSafeBranchName(branch)) {
@@ -1025,7 +1048,7 @@ export function createPublisherService(dependencies: {
             `+refs/heads/${branch}:refs/heads/${branch}`,
           ],
           "fetch_failed",
-          { authenticated },
+          { authenticated, download: true },
         );
         const commit = (
           await run(["rev-parse", `refs/heads/${branch}`], "fetch_failed")
@@ -1063,13 +1086,13 @@ export function createPublisherService(dependencies: {
       const release = () => fs.rm(scratch, { recursive: true, force: true });
       try {
         const remote = `https://github.com/${repository.owner}/${repository.name}.git`;
-        const { run } = githubGit({ git, scratch, token });
+        const { run } = githubGit({ ...downloads, scratch, token });
         let branch = request.baseBranch;
         if (!branch) {
           const head = await run(
             ["ls-remote", "--symref", "--", remote, "HEAD"],
             "fetch_failed",
-            { authenticated: true },
+            { authenticated: true, download: true },
           );
           branch = /^ref: refs\/heads\/(\S+)\tHEAD$/mu.exec(head)?.[1];
           if (!branch || !isSafeBranchName(branch)) {
@@ -1088,7 +1111,7 @@ export function createPublisherService(dependencies: {
             `+refs/heads/${branch}:refs/heads/${branch}`,
           ],
           "fetch_failed",
-          { authenticated: true },
+          { authenticated: true, download: true },
         );
         const bundle = path.join(scratch, "base.bundle");
         await run(
@@ -1110,12 +1133,15 @@ export function createPublisherService(dependencies: {
 /**
  * git in a scratch repository with no user or system config. With
  * `authenticated`, the token reaches git only through its environment, and
- * is redacted from any output reported.
+ * is redacted from any output reported. A `download` is tried again when the
+ * connection fails, but not when GitHub refuses it.
  */
 function githubGit(options: {
   readonly git: LocalGit;
   readonly scratch: string;
   readonly token: string;
+  readonly log?: (line: string) => void;
+  readonly retryDelayMs?: number | undefined;
 }) {
   const header = `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${options.token}`).toString("base64")}`;
   const redact = (text: string) =>
@@ -1142,23 +1168,41 @@ function githubGit(options: {
   const run = async (
     args: readonly string[],
     code: string,
-    flags: { readonly authenticated?: boolean } = {},
+    flags: {
+      readonly authenticated?: boolean;
+      readonly download?: boolean;
+    } = {},
   ) => {
-    const result = await options.git(
-      ["-c", "core.hooksPath=/dev/null", ...args],
-      {
-        cwd: options.scratch,
-        environment: flags.authenticated ? authenticated : base,
-      },
-    );
-    if (result.exitCode !== 0) {
-      throw new PublisherError(
-        code === "push_rejected" ? 409 : 502,
-        code,
-        redact(result.output),
+    const startedAt = performance.now();
+    for (let attempt = 1; ; attempt += 1) {
+      const result = await options.git(
+        ["-c", "core.hooksPath=/dev/null", ...args],
+        {
+          cwd: options.scratch,
+          environment: flags.authenticated ? authenticated : base,
+        },
       );
+      if (result.exitCode === 0) return result.output;
+      const retry =
+        flags.download === true &&
+        attempt < MAX_DOWNLOAD_ATTEMPTS &&
+        // No exit code: git was stopped for taking too long.
+        result.exitCode !== undefined &&
+        CONNECTION_FAULT.test(result.output) &&
+        !REFUSED.test(result.output) &&
+        performance.now() - startedAt < DOWNLOAD_RETRY_WINDOW_MS;
+      if (!retry) {
+        throw new PublisherError(
+          code === "push_rejected" ? 409 : 502,
+          code,
+          redact(result.output),
+        );
+      }
+      options.log?.(
+        `publisher: the connection to GitHub failed; trying again (${attempt + 1} of ${MAX_DOWNLOAD_ATTEMPTS})`,
+      );
+      await delay(attempt * (options.retryDelayMs ?? DOWNLOAD_RETRY_DELAY_MS));
     }
-    return result.output;
   };
   return { run, redact, base, authenticated };
 }
