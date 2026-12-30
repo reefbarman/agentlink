@@ -2069,8 +2069,12 @@ export async function startAssistantService(
           await inbox.markRunRead(run.runId, "needs_approval");
         }
         const history = jobStore.runs(job.id);
+        // A skipped watch never checked the page or retried the judgement.
         const previous = history.find(
-          (other) => other.runId !== run.runId && !isActiveRun(other),
+          (other) =>
+            other.runId !== run.runId &&
+            !isActiveRun(other) &&
+            (!job.watch || other.status !== "skipped"),
         );
         await addToInbox(inboxEntryForRun(run, job, previous));
         // The usage guard: notice only, the run already finished.
