@@ -377,25 +377,29 @@ export function InkChatApp({
       void suspendForShell(suspendTerminal, suspendProcess).catch(onError);
       return;
     }
-    if (controlRequest) {
-      const options = controlRequest.options ?? [];
-      if (key.ctrl && input === "c") {
+    if (key.ctrl && input === "c") {
+      if (controlRequest) {
         completeControl({
           requestId: controlRequest.id,
           cancelled: true,
           terminate: true,
         });
-        if (
-          projection.phase === "running" ||
-          projection.phase === "cancelling" ||
-          projection.phase === "awaiting_approval"
-        ) {
-          void controller.cancel("Cancelled from TUI").catch(onError);
-        } else {
-          onExit();
-          exit();
-        }
-      } else if (key.escape && controlRequest.cancellable !== false) {
+      }
+      if (
+        projection.phase === "running" ||
+        projection.phase === "cancelling" ||
+        projection.phase === "awaiting_approval"
+      ) {
+        void controller.cancel("Cancelled from TUI").catch(onError);
+      } else {
+        onExit();
+        exit();
+      }
+      return;
+    }
+    if (controlRequest) {
+      const options = controlRequest.options ?? [];
+      if (key.escape && controlRequest.cancellable !== false) {
         completeControl({ requestId: controlRequest.id, cancelled: true });
       } else if (key.pageUp) {
         setControlBodyOffset((offset) => Math.max(0, offset - 6));
@@ -470,19 +474,6 @@ export function InkChatApp({
           itemIndex: todoIndex,
         });
         activity.focus("activity");
-      }
-      return;
-    }
-    if (key.ctrl && input === "c") {
-      if (
-        projection.phase === "running" ||
-        projection.phase === "cancelling" ||
-        projection.phase === "awaiting_approval"
-      ) {
-        void controller.cancel("Cancelled from TUI").catch(onError);
-      } else {
-        onExit();
-        exit();
       }
       return;
     }
