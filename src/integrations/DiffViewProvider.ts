@@ -970,7 +970,13 @@ function captureDiagnosticBaseline(
   return {
     diagnostics,
     targetText: findTargetDocument(absolutePath)?.getText(),
-    targetDiagnosed: hadEvent || diagnostics.length > 0,
+    // A scoped empty result can mean either a cached clean entry or no entry.
+    targetDiagnosed:
+      hadEvent ||
+      diagnostics.length > 0 ||
+      vscode.languages
+        .getDiagnostics()
+        .some(([uri]) => isTargetUri(uri, absolutePath)),
   };
 }
 

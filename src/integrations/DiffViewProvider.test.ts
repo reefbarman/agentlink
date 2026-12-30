@@ -536,7 +536,7 @@ describe("snapshotDiagnostics", () => {
     (vscode.workspace.textDocuments as unknown[]).length = 0;
   });
 
-  function undiagnosedTarget() {
+  function undiagnosedTarget({ cachedClean = false } = {}) {
     const uri = vscode.Uri.file("/workspace/fresh.yaml");
     let text = "before\nuntouched";
     let version = 1;
@@ -555,7 +555,7 @@ describe("snapshotDiagnostics", () => {
     ) =>
       target
         ? errors
-        : errors.length
+        : cachedClean || errors.length
           ? [[uri, errors]]
           : []) as typeof vscode.languages.getDiagnostics);
     vi.spyOn(vscode.languages, "onDidChangeDiagnostics").mockImplementation(
@@ -566,10 +566,11 @@ describe("snapshotDiagnostics", () => {
     );
     return {
       snapshot: snapshotDiagnostics(uri.fsPath),
-      expectTargetReads(count: number) {
-        const reads = vi.mocked(vscode.languages.getDiagnostics);
-        expect(reads.mock.calls).toEqual(
-          Array.from({ length: count }, () => [
+      expectReads(target: number, workspace: number) {
+        const calls = vi.mocked(vscode.languages.getDiagnostics).mock.calls;
+        expect(calls.filter((args) => !args.length)).toHaveLength(workspace);
+        expect(calls.filter((args) => args.length)).toEqual(
+          Array.from({ length: target }, () => [
             expect.objectContaining({ scheme: uri.scheme, fsPath: uri.fsPath }),
           ]),
         );
@@ -621,7 +622,7 @@ describe("snapshotDiagnostics", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(settled).toBe(true);
     await settling;
-    target.expectTargetReads(2);
+    target.expectReads(2, 1);
     target.snapshot.beginPostChangeObservation();
     target.setText("after\nuntouched");
     target.diagnose([
@@ -747,7 +748,7 @@ describe("snapshotDiagnostics", () => {
     target.diagnose([]);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
-    target.expectTargetReads(3);
+    target.expectReads(3, 2);
     target.setText("after\nuntouched");
     target.diagnose([{ line: 1, message: "new downstream error" }]);
     const collecting = target.snapshot.collectNewErrors(500);
@@ -756,6 +757,23 @@ describe("snapshotDiagnostics", () => {
       "Observed language-service error sample",
     );
     expect(await collecting).toContain("Line 2: new downstream error");
+  });
+
+  it("reuses a cached clean entry without a pre-edit event", async () => {
+    vi.useFakeTimers();
+    const target = undiagnosedTarget({ cachedClean: true });
+    await target.snapshot.settleBaseline(500, {
+      reuseSettledOpenDocument: true,
+    });
+    target.snapshot.beginPostChangeObservation();
+    target.setText("after\nuntouched");
+    target.diagnose([{ line: 1, message: "new downstream error" }]);
+    const collecting = target.snapshot.collectNewErrors(500);
+    await vi.advanceTimersByTimeAsync(500);
+    const result = await collecting;
+    expect(result).toContain("Observed language-service error sample");
+    expect(result).toContain("Line 2: new downstream error");
+    expect(result).not.toContain("outside the edited lines not reported");
   });
 
   it("treats cached warnings as evidence the target was diagnosed", async () => {
