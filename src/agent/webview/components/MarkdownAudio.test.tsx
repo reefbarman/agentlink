@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarkdownImageResolution } from "../../../shared/markdownImageSource";
 import { MarkdownImageProvider } from "./MarkdownImage";
 import { StreamingText } from "./StreamingText";
+import { ToolCallBlock } from "./ToolCallBlock";
 
 const READY: MarkdownImageResolution = {
   status: "ready",
@@ -53,6 +54,38 @@ describe("Markdown audio", () => {
       </MarkdownImageProvider>
     );
   }
+
+  it("plays a saved generate_audio result on demand from the correct workspace root", async () => {
+    const resolve = vi.fn(async () => READY);
+    const src = "/second root/sfx/door.wav";
+    const toolCall = {
+      type: "tool_call" as const,
+      id: "clip",
+      name: "generate_audio",
+      inputJson: "{}",
+      complete: true,
+      result: JSON.stringify({
+        status: "accepted",
+        path: "sfx/door.wav",
+        show_in_chat: `Put ![short description](<${src}>) in your reply to give the user a player.`,
+      }),
+    };
+    render(
+      <MarkdownImageProvider
+        scopeKey="s"
+        sessionId="session-1"
+        resolve={resolve}
+      >
+        <ToolCallBlock toolCall={toolCall} />
+      </MarkdownImageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /generate_audio/ }));
+    expect(resolve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Play door.wav" }));
+    expect((await screen.findByLabelText("door.wav")).tagName).toBe("AUDIO");
+    expect(resolve).toHaveBeenCalledWith({ src, sessionId: "session-1" });
+    expect(play).toHaveBeenCalledOnce();
+  });
 
   it("loads the file only when played, then starts it", async () => {
     const resolve = vi.fn(async () => READY);

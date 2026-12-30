@@ -5,6 +5,9 @@ import type { ContentBlock } from "@agentlink/protocol/chat-transcript";
 import { ImagePreview, type OpenImageInEditor } from "./ImagePreview";
 import { ImageSourceCaption } from "./ImageSourceCaption";
 import { InlineDiff } from "./InlineDiff";
+import { MarkdownAudio } from "./MarkdownAudio";
+import { useMarkdownImageHost } from "./MarkdownImage";
+import { classifyMarkdownImageSource } from "../../../shared/markdownImageSource";
 import { JsonHighlight } from "../../../shared/ui/JsonHighlight";
 import type { McpApprovalPromotionMeta } from "@agentlink/protocol/tool-result";
 import type { McpElicitationInteraction } from "@agentlink/protocol/mcp-elicitation";
@@ -839,6 +842,30 @@ export function getToolCallVisualState(toolCall: {
   return { statusClass, statusIconClass, cmdExitBadge };
 }
 
+function GeneratedAudioResult({ result }: { result: string }) {
+  const host = useMarkdownImageHost();
+  const payload = parseResultObject(result);
+  if (payload?.status !== "accepted" || typeof payload.path !== "string")
+    return null;
+
+  // The Markdown destination identifies the right root in multi-root workspaces.
+  const destination =
+    typeof payload.show_in_chat === "string"
+      ? /\]\(<(.+?)>\)/.exec(payload.show_in_chat)?.[1]
+      : undefined;
+  const src = destination ?? payload.path;
+  const source = classifyMarkdownImageSource(src);
+  if (source?.kind !== "file" || !/\.wav$/i.test(source.path)) return null;
+  return (
+    <MarkdownAudio
+      key={src}
+      src={src}
+      label={source.path.split(/[\\/]/).pop()!}
+      store={host?.audio}
+    />
+  );
+}
+
 export function ToolCallBlock({
   toolCall: projectedToolCall,
   onOpenFile,
@@ -1356,6 +1383,9 @@ export function ToolCallBlock({
           {(displayedResult || resultMediaCount > 0) && (
             <div class="tool-call-section">
               <div class="tool-call-section-label">Result</div>
+              {complete && toolCall.name === "generate_audio" && (
+                <GeneratedAudioResult result={toolCall.result} />
+              )}
               {composeError ? (
                 <>
                   <div class="compose-result-error">
