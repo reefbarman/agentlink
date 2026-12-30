@@ -566,19 +566,30 @@ describe("snapshotDiagnostics", () => {
     );
     return {
       snapshot: snapshotDiagnostics(uri.fsPath),
+      expectTargetReads(count: number) {
+        const reads = vi.mocked(vscode.languages.getDiagnostics);
+        expect(reads.mock.calls).toEqual(
+          Array.from({ length: count }, () => [
+            expect.objectContaining({ scheme: uri.scheme, fsPath: uri.fsPath }),
+          ]),
+        );
+      },
       setText(value: string) {
         text = value;
       },
       setVersion(value: number) {
         version = value;
       },
-      cache(entries: Array<{ line: number; message: string }>) {
+      cache(
+        entries: Array<{ line: number; message: string }>,
+        severity = vscode.DiagnosticSeverity.Error,
+      ) {
         errors = entries.map(
           ({ line, message }) =>
             ({
               range: { start: { line } },
               message,
-              severity: vscode.DiagnosticSeverity.Error,
+              severity,
             }) as vscode.Diagnostic,
         );
       },
@@ -610,6 +621,7 @@ describe("snapshotDiagnostics", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(settled).toBe(true);
     await settling;
+    target.expectTargetReads(2);
     target.snapshot.beginPostChangeObservation();
     target.setText("after\nuntouched");
     target.diagnose([
@@ -735,6 +747,7 @@ describe("snapshotDiagnostics", () => {
     target.diagnose([]);
     await vi.advanceTimersByTimeAsync(25);
     await settling;
+    target.expectTargetReads(3);
     target.setText("after\nuntouched");
     target.diagnose([{ line: 1, message: "new downstream error" }]);
     const collecting = target.snapshot.collectNewErrors(500);
@@ -743,6 +756,23 @@ describe("snapshotDiagnostics", () => {
       "Observed language-service error sample",
     );
     expect(await collecting).toContain("Line 2: new downstream error");
+  });
+
+  it("treats cached warnings as evidence the target was diagnosed", async () => {
+    vi.useFakeTimers();
+    const target = undiagnosedTarget();
+    target.cache(
+      [{ line: 1, message: "now an error" }],
+      vscode.DiagnosticSeverity.Warning,
+    );
+    await target.snapshot.settleBaseline(500, {
+      reuseSettledOpenDocument: true,
+    });
+    target.setText("after\nuntouched");
+    target.diagnose([{ line: 1, message: "now an error" }]);
+    const collecting = target.snapshot.collectNewErrors(500);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await collecting).toContain("Line 2: now an error");
   });
 
   it("qualifies samples after a save-time document version change", async () => {
@@ -855,7 +885,9 @@ describe("snapshotDiagnostics", () => {
           [externalUri, changed ? externalErrors : []],
         ];
       }
-      if (uri.toString() === targetUri.toString()) return targetErrors;
+      if (uri.toString() === targetUri.toString()) {
+        return changed ? targetErrors : [];
+      }
       if (uri.toString() === workspaceUri.toString()) {
         return workspaceErrors;
       }
