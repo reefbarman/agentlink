@@ -108,9 +108,9 @@ interface SearchableMessage {
 }
 
 interface CompiledMatcher {
-  fullQuery: string;
   match(text: string): {
     matched: boolean;
+    containsFullQuery: boolean;
     occurrenceCount: number;
     firstIndex: number;
   };
@@ -158,14 +158,9 @@ export function searchSessionTranscript(
     .map((entry) => ({ ...entry, match: matcher.match(entry.text) }))
     .filter((entry) => entry.match.matched)
     .sort((left, right) => {
-      const leftExact = left.text.toLowerCase().includes(matcher.fullQuery)
-        ? 1
-        : 0;
-      const rightExact = right.text.toLowerCase().includes(matcher.fullQuery)
-        ? 1
-        : 0;
       return (
-        rightExact - leftExact ||
+        Number(right.match.containsFullQuery) -
+          Number(left.match.containsFullQuery) ||
         right.match.occurrenceCount - left.match.occurrenceCount ||
         Number(right.message.condensed) - Number(left.message.condensed) ||
         right.message.sourceIndex - left.message.sourceIndex
@@ -415,20 +410,24 @@ function compileMatcher(
   query: string,
   mode: "terms" | "regex",
 ): CompiledMatcher | SessionTranscriptRecallError {
+  const fullQuery = query.toLowerCase();
   if (mode === "terms") {
-    const terms = [
-      ...new Set(query.toLowerCase().split(/\s+/).filter(Boolean)),
-    ];
+    const terms = [...new Set(fullQuery.split(/\s+/).filter(Boolean))];
     return {
-      fullQuery: query.toLowerCase(),
       match(text) {
         const lower = text.toLowerCase();
         const positions = terms.map((term) => lower.indexOf(term));
         if (positions.some((position) => position < 0)) {
-          return { matched: false, occurrenceCount: 0, firstIndex: -1 };
+          return {
+            matched: false,
+            containsFullQuery: false,
+            occurrenceCount: 0,
+            firstIndex: -1,
+          };
         }
         return {
           matched: true,
+          containsFullQuery: lower.includes(fullQuery),
           occurrenceCount: terms.reduce(
             (total, term) => total + countLiteralOccurrences(lower, term),
             0,
@@ -452,7 +451,6 @@ function compileMatcher(
     );
   }
   return {
-    fullQuery: query.toLowerCase(),
     match(text) {
       regex.lastIndex = 0;
       let occurrenceCount = 0;
@@ -464,6 +462,8 @@ function compileMatcher(
       }
       return {
         matched: occurrenceCount > 0,
+        containsFullQuery:
+          occurrenceCount > 0 && text.toLowerCase().includes(fullQuery),
         occurrenceCount,
         firstIndex,
       };
