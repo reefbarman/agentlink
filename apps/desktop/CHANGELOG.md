@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.147.0
+
+- feat(assistant): pause and resume automatic work
+
 ## 0.146.0
 
 - feat(assistant): let automatic improvement work do much more in a day

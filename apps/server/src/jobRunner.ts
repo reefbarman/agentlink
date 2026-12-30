@@ -118,6 +118,11 @@ export interface JobRunnerOptions {
    * queued runs do not start; `runNow` is refused. Call `wake()` after.
    */
   readonly paused?: () => boolean;
+  /**
+   * While true for a job, its scheduled runs are passed over, leaving no
+   * record; the next one after that runs as usual. `runNow` still works.
+   */
+  readonly held?: (jobId: string) => boolean;
 }
 
 export interface JobRunner {
@@ -798,7 +803,9 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
           job.id,
           nextOccurrence(job.schedule, at, job.scheduledFrom),
         );
-        if (at - latest > catchUpMs) {
+        if (options.held?.(job.id)) {
+          log(`Passed over job "${job.name}" (automatic work is paused)`);
+        } else if (at - latest > catchUpMs) {
           await skip(job, "missed", latest);
         } else if (live.has(job.id)) {
           await skip(job, "overlap", latest);

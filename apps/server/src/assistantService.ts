@@ -184,6 +184,7 @@ import { HttpError } from "./httpJson.js";
 import { validateFeedbackToken } from "./feedbackIntake.js";
 import { feedbackStatuses } from "./feedbackStatus.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
+import { createFactoryPause } from "./factoryPause.js";
 import { createImprovementRoutes } from "./improvementRoutes.js";
 import { openDependencyUpdates } from "./dependencyUpdates.js";
 import {
@@ -1338,6 +1339,12 @@ export async function startAssistantService(
     // Draining for an upgrade: bound before the server starts listening.
     let maintenance: Maintenance | undefined;
     const workPaused = () => maintenance?.paused() ?? false;
+    const factory = createFactoryPause({
+      backlog,
+      tasks: () => taskRunner,
+      jobs: () => jobRunner,
+      resumed: () => feedbackTriage?.wake(),
+    });
     // Every repository the owner's GitHub connections reach (asked of the
     // publisher), plus configured and project ones.
     const repositoryDirectory = createRepositoryDirectory({
@@ -2169,6 +2176,7 @@ export async function startAssistantService(
       failureDetail: (projectId, sessionId) =>
         turnFailures.take(projectId, sessionId),
       paused: workPaused,
+      held: factory.holdsJob,
       prepareRun: async (job, _run, signal) => {
         if (job.briefing) {
           const prepared = briefings.prepare(job, jobStore.runs(job.id));
@@ -2542,12 +2550,13 @@ export async function startAssistantService(
         })()
       : undefined;
     taskRunner = tasks?.runner;
+    const automaticRunner = tasks && factory.guard(tasks.runner);
     feedbackTriage =
-      publisher && tasks
+      publisher && automaticRunner
         ? createImprovementTriage({
             backlog,
             tasks: taskStore,
-            runner: tasks.runner,
+            runner: automaticRunner,
             repositories: repositorySettings,
             audit: taskAudit,
             updates: await openDependencyUpdates({
@@ -2555,23 +2564,23 @@ export async function startAssistantService(
               repository: IMPROVEMENT_REPOSITORY,
               publisher,
               tasks: taskStore,
-              runner: tasks.runner,
+              runner: automaticRunner,
               repositories: repositorySettings,
               audit: taskAudit,
               log,
             }),
-            paused: workPaused,
+            paused: () => workPaused() || factory.paused(),
             log,
           })
         : undefined;
     const pullWatcher =
-      publisher && tasks
+      publisher && automaticRunner
         ? createPullWatcher({
             publisher,
             finishPull: backlog.finishPull,
             tasks: taskStore,
             repositories: repositorySettings,
-            runner: tasks.runner,
+            runner: automaticRunner,
             // Every task's pull request, however the task was started.
             factoryIds: () => taskStore.list().map((task) => task.id),
             inbox,
@@ -2642,6 +2651,7 @@ export async function startAssistantService(
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
       onReopened: () => feedbackTriage?.wake(),
+      factory,
     });
     const taskRoutes = createTaskRoutes({
       store: taskStore,

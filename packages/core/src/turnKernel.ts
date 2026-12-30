@@ -295,13 +295,32 @@ export function createHeadlessTurnKernel<
 
   return {
     runTurn(prepared, runOptions = { signal: undefined }) {
-      return streamHeadlessTurn(options, tools, prepared, runOptions);
+      return streamHeadlessTurn(runOptions, (signal, publish) =>
+        executeHeadlessTurn(
+          options,
+          tools,
+          prepared,
+          { ...runOptions, signal },
+          publish,
+          undefined,
+        ),
+      );
     },
     async issueInteractionResponseToken(request) {
       return await issueInteractionResponseToken(options, request);
     },
     resumeInteraction(request, runOptions = { signal: undefined }) {
-      return streamResumedInteraction(options, tools, request, runOptions);
+      return streamHeadlessTurn(runOptions, async (signal, publish) => {
+        const continuation = await prepareResumedInteraction(options, request);
+        return executeHeadlessTurn(
+          options,
+          tools,
+          continuation.state.prepared,
+          { ...runOptions, signal },
+          publish,
+          continuation,
+        );
+      });
     },
     async condenseHistory(request) {
       const condenser = options.contextCondenser;
@@ -418,54 +437,6 @@ interface HeadlessTurnSuspension {
   >["interaction"];
   readonly interactionRevision: string;
   readonly sessionRevision: string;
-}
-
-function streamResumedInteraction<TPrincipal extends AgentPrincipal>(
-  options: HeadlessTurnKernelOptions<TPrincipal>,
-  tools: ReadonlyMap<string, HeadlessTurnTool<TPrincipal>>,
-  request: ResumeToolInteractionRequest<TPrincipal>,
-  runOptions: AgentTurnRunOptions,
-): AgentTurnStream {
-  return (async function* (): AgentTurnStream {
-    const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
-    const consumerAbort = new AbortController();
-    const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
-    let settled = false;
-    const terminal = prepareResumedInteraction(options, request).then(
-      (continuation) =>
-        executeHeadlessTurn(
-          options,
-          tools,
-          continuation.state.prepared,
-          { ...runOptions, signal },
-          (event) => queue.push(event),
-          continuation,
-        ),
-    );
-    void terminal.then(
-      () => {
-        settled = true;
-        queue.close();
-      },
-      () => {
-        settled = true;
-        queue.close();
-      },
-    );
-
-    try {
-      for (;;) {
-        const next = await queue.next();
-        if (next.done) return await terminal;
-        yield next.value;
-      }
-    } finally {
-      if (!settled) {
-        consumerAbort.abort("turn event stream closed");
-        await terminal.catch(() => undefined);
-      }
-    }
-  })();
 }
 
 async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
@@ -637,42 +608,36 @@ function resumeConflictMessage(
   }
 }
 
-function streamHeadlessTurn<TPrincipal extends AgentPrincipal>(
-  options: HeadlessTurnKernelOptions<TPrincipal>,
-  tools: ReadonlyMap<string, HeadlessTurnTool<TPrincipal>>,
-  prepared: PreparedAgentTurnRequest<TPrincipal>,
+async function* streamHeadlessTurn(
   runOptions: AgentTurnRunOptions,
+  start: (
+    signal: AbortSignal,
+    publish: (event: AgentTurnEvent) => void,
+  ) => Promise<AgentTurnResult>,
 ): AgentTurnStream {
-  return (async function* (): AgentTurnStream {
-    const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
-    const consumerAbort = new AbortController();
-    const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
-    let settled = false;
-    const terminal = executeHeadlessTurn(
-      options,
-      tools,
-      prepared,
-      { ...runOptions, signal },
-      (event) => queue.push(event),
-      undefined,
-    ).finally(() => {
-      settled = true;
-      queue.close();
-    });
+  const queue = new TurnEventQueue(runOptions.maxQueuedEventBytes);
+  const consumerAbort = new AbortController();
+  const signal = combineAbortSignals(runOptions.signal, consumerAbort.signal);
+  let settled = false;
+  const terminal = start(signal, (event) => queue.push(event));
+  const closeQueue = () => {
+    settled = true;
+    queue.close();
+  };
+  void terminal.then(closeQueue, closeQueue);
 
-    try {
-      for (;;) {
-        const next = await queue.next();
-        if (next.done) return await terminal;
-        yield next.value;
-      }
-    } finally {
-      if (!settled) {
-        consumerAbort.abort("turn event stream closed");
-        await terminal.catch(() => undefined);
-      }
+  try {
+    for (;;) {
+      const next = await queue.next();
+      if (next.done) return await terminal;
+      yield next.value;
     }
-  })();
+  } finally {
+    if (!settled) {
+      consumerAbort.abort("turn event stream closed");
+      await terminal.catch(() => undefined);
+    }
+  }
 }
 
 async function resolveTurnTools<TPrincipal extends AgentPrincipal>(
@@ -1013,10 +978,6 @@ async function executeHeadlessTurn<TPrincipal extends AgentPrincipal>(
       }
     }
     let contextTooLongCondenseAttempted = false;
-    // Ids persisted by older continuations are ignored: an id alone does not
-    // say which call or input was approved, so every pending call is
-    // authorized again on its own input (the resumed call excepted).
-    const authorizedToolCallIds = new Set<string>();
     const resumedDecisions = new Map<string, ToolAuthorizationDecision>();
     const resumedCall = continuation?.state.pendingToolCalls[0];
     if (continuation && resumedCall) {
@@ -1275,7 +1236,6 @@ async function executeHeadlessTurn<TPrincipal extends AgentPrincipal>(
           execution,
           usage,
           stopReason,
-          authorizedToolCallIds,
           resumedDecisions,
           () => sequence,
           () => sessionRevision,
@@ -1412,7 +1372,6 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
   execution: TurnExecutionSnapshot,
   usage: CoreModelUsage | undefined,
   stopReason: CoreModelStopReason | undefined,
-  authorizedToolCallIds: Set<string>,
   resumedDecisions: Map<string, ToolAuthorizationDecision>,
   getSequence: () => number,
   getSessionRevision: () => string,
@@ -1472,8 +1431,7 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
     // A recorded authorization is single-use. Providers may reuse a tool call
     // id across iterations; a later call with the same id must be authorized
     // on its own input, never inherit an earlier call's approval.
-    const previouslyAuthorized = authorizedToolCallIds.delete(call.id);
-    if (resumedDecision !== "allow" && !previouslyAuthorized) {
+    if (resumedDecision !== "allow") {
       if (!options.authorizeToolCall) {
         return authorizationRequired(call, emit, tool);
       }
@@ -1513,7 +1471,6 @@ async function executeTool<TPrincipal extends AgentPrincipal>(
           execution,
           usage,
           stopReason,
-          authorizedToolCallIds,
           authorization,
           displayInput,
           getSequence,
@@ -1609,7 +1566,6 @@ async function suspendToolAuthorization<TPrincipal extends AgentPrincipal>(
   execution: TurnExecutionSnapshot,
   usage: CoreModelUsage | undefined,
   stopReason: CoreModelStopReason | undefined,
-  authorizedToolCallIds: Set<string>,
   authorization: Extract<AuthorizeToolCallResult, { decision: "require_user" }>,
   displayInput: unknown,
   getSequence: () => number,
@@ -1669,7 +1625,7 @@ async function suspendToolAuthorization<TPrincipal extends AgentPrincipal>(
         reservedToolCalls: structuredClone(
           replaceToolCall(context.reservedToolCalls, call),
         ),
-        authorizedToolCallIds: [...authorizedToolCallIds],
+        authorizedToolCallIds: [],
         model,
         execution,
         usage,

@@ -105,6 +105,13 @@ Assistant can also review Dependabot's pull requests. Select **Review Dependabot
 - If the update breaks something it can fix, it opens a separate draft pull request with the update and the fix, under the same checks and review as other tasks. Merge that one and close Dependabot's.
 - It starts at most 20 in 24 hours. It never approves, merges, pushes to Dependabot's branch or gives Dependabot commands.
 
+To pause all of this, for example when model usage is running low, open **Tasks → Improvement backlog** and choose **Pause automatic work**. **Resume automatic work** starts it again:
+
+- While paused, no improvement task, Dependabot review, automatic pull request follow-up or scheduled run of the jobs selected in the backlog starts. The pause lasts through restarts and updates.
+- Work under way finishes. To stop it as well, choose **Pause and stop running work**. Stopped tasks carry on from their chat and clone when you resume (this counts as another attempt), and stopped job runs wait for their next scheduled time.
+- Feedback and pull request activity are still recorded, and dealt with after the pause. Scheduled runs that were passed over are not made up.
+- Your chats, other jobs, **Run now** and tasks you start or resume yourself carry on.
+
 Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:
 
 ```text

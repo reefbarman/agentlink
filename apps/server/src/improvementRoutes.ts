@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AssistantServerAuth } from "./assistantServer.js";
+import type { FactoryPause } from "./factoryPause.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
 import {
   decisions,
@@ -28,6 +29,7 @@ export function createImprovementRoutes(options: {
   runner: Pick<TaskRunner, "create" | "retire"> | undefined;
   audit: Pick<TaskAudit, "request">;
   isOwner: (auth: AssistantServerAuth) => boolean;
+  factory: Pick<FactoryPause, "running" | "set">;
   /** A candidate went back to being undecided. */
   onReopened?: () => void;
 }) {
@@ -53,10 +55,12 @@ export function createImprovementRoutes(options: {
     if (path === ROOT) {
       if (request.method !== "GET")
         throw new HttpError(405, "method_not_allowed");
-      const { jobIds, reviewJobId, candidates } = backlog.snapshot();
+      const { jobIds, reviewJobId, pausedAt, candidates } = backlog.snapshot();
       sendJson(response, 200, {
         jobIds,
         reviewJobId,
+        pausedAt,
+        running: options.factory.running(),
         jobs: jobs(),
         tasksEnabled: !!runner,
         full: backlog.isFull(),
@@ -75,12 +79,13 @@ export function createImprovementRoutes(options: {
       return true;
     }
     const source = path === `${ROOT}/source`;
+    const pause = path === `${ROOT}/pause`;
     const match =
       /^\/api\/improvements\/([a-f0-9-]{36})\/(decision|approve|reopen)$/u.exec(
         path,
       );
-    if (!source && !match) throw new HttpError(404, "not_found");
-    if (request.method !== (source ? "PUT" : "POST"))
+    if (!source && !pause && !match) throw new HttpError(404, "not_found");
+    if (request.method !== (source || pause ? "PUT" : "POST"))
       throw new HttpError(405, "method_not_allowed");
     const body = await readJsonBody(request, 16384, auth.signal);
     const requireOwner = async () => {
@@ -107,6 +112,19 @@ export function createImprovementRoutes(options: {
       )
         throw new HttpError(400, "invalid_improvement_source");
       await backlog.select({ jobIds, reviewJobId });
+    } else if (pause) {
+      const { paused, stopRunning } = body;
+      if (
+        typeof paused !== "boolean" ||
+        (stopRunning !== undefined &&
+          (typeof stopRunning !== "boolean" || !paused)) ||
+        fields !== (stopRunning === undefined ? 1 : 2)
+      )
+        throw new HttpError(400, "invalid_improvement_pause");
+      await options.factory.set({
+        paused,
+        ...(stopRunning ? { stopRunning } : {}),
+      });
     } else if (match?.[2] === "decision") {
       const decision = decisions.find((d) => d === body.decision);
       const reason = parseReason(body.reason);

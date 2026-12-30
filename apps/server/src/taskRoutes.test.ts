@@ -90,6 +90,7 @@ async function setup(
     wake: vi.fn(() => undefined),
     workingTasks: vi.fn(() => []),
     interruptWorking: vi.fn(async () => []),
+    interruptAutomatic: vi.fn(async () => []),
     close: vi.fn(async () => undefined),
     followUpPull: vi.fn(async () => undefined),
     settleFollowUp: vi.fn(async () => undefined),

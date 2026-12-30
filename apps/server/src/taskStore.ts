@@ -400,6 +400,9 @@ export function taskBranchName(objective: string, taskId: string): string {
   return `${TASK_BRANCH_PREFIX}${slug || "task"}-${taskId}`;
 }
 
+/** Its error when the owner stopped it by pausing automatic work. */
+export const AUTOMATIC_WORK_PAUSED = "automatic_work_paused";
+
 export function isActiveTask(task: Pick<TaskRun, "state">): boolean {
   return ACTIVE_TASK_STATES.includes(task.state);
 }

@@ -68,6 +68,7 @@ import { approveOutsideWorkspaceAccess } from "../../tools/pathAccessUI.js";
 import { getConfiguredMasterBypass } from "./agentLinkConfig.js";
 import { canonicalizePath, getRelativePath } from "../../util/paths.js";
 import { resolveAndValidatePath } from "../../util/paths.js";
+import { hashContent } from "../../indexer/workerLib.js";
 import { withFileLock, withFileLocks } from "../../util/fileLock.js";
 import { withPrimaryEditorColumn } from "../../util/editorPlacement.js";
 import { errorResult, type ToolResult } from "@agentlink/protocol/tool-result";
@@ -1136,12 +1137,16 @@ export function createVscodeMultiFileEditReviewProvider(
             const uri = vscode.Uri.file(file.absolutePath);
             const doc = await vscode.workspace.openTextDocument(uri);
             const baselineContent = doc.getText();
+            const staleRegex =
+              params.isRegex &&
+              hashContent(baselineContent) !== file.regexBaselineHash;
             const matchesById = new Map(
               file.matches.map((match) => [match.id, match.matchText]),
             );
             for (const replacement of file.replacements) {
               const expectedMatch = matchesById.get(replacement.matchId);
               if (
+                staleRegex ||
                 expectedMatch === undefined ||
                 baselineContent.slice(
                   replacement.startOffset,
@@ -1426,6 +1431,9 @@ export function createVscodeMultiFileEditReviewProvider(
               }
             }
             const baselineContent = doc.getText();
+            const staleRegex =
+              params.isRegex &&
+              hashContent(baselineContent) !== file.regexBaselineHash;
             const matchesById = new Map(
               file.matches.map((match) => [match.id, match.matchText]),
             );
@@ -1447,6 +1455,7 @@ export function createVscodeMultiFileEditReviewProvider(
               if (!acceptedIds || acceptedIds.has(replacement.matchId)) {
                 const expectedMatch = matchesById.get(replacement.matchId);
                 if (
+                  staleRegex ||
                   expectedMatch === undefined ||
                   baselineContent.slice(
                     replacement.startOffset,

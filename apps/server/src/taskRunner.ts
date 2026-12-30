@@ -305,6 +305,8 @@ export interface TaskRunner {
    * be resumed. A publish in flight is left to finish.
    */
   interruptWorking(reason: string): Promise<TaskRun[]>;
+  /** The same for automatic tasks only, including those still queued. */
+  interruptAutomatic(reason: string): Promise<TaskRun[]>;
   /** Record working tasks interrupted, keeping their clones. */
   close(): Promise<void>;
 }
@@ -2413,6 +2415,15 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       );
       return working.map((entry) => entry.task);
     },
+    async interruptAutomatic(reason) {
+      const automatic = [...live.values()].filter(
+        (entry) => entry.mode !== "publish" && isAutomaticTask(entry.task),
+      );
+      await Promise.all(
+        automatic.map((entry) => stop(entry, reason, "interrupted")),
+      );
+      return automatic.map((entry) => entry.task);
+    },
     async close() {
       closed = true;
       closing.abort();
@@ -2430,6 +2441,17 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     },
   };
   return runner;
+}
+
+/** Working without the owner having asked: improvement work or a follow-up. */
+export function isAutomaticTask(
+  task: Pick<TaskRun, "automaticFollowUp" | "pullRequest" | "triage">,
+): boolean {
+  return (
+    task.automaticFollowUp?.running === true ||
+    // Once it has a pull request, only follow-ups are automatic.
+    (task.triage !== undefined && !task.pullRequest)
+  );
 }
 
 /** What an automatic attempt's end leaves: done, another try, or the owner. */

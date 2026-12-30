@@ -8,6 +8,7 @@ import {
   getRelativePath,
 } from "../util/paths.js";
 import type { ApprovalManager } from "../approvals/ApprovalManager.js";
+import { hashContent } from "../indexer/workerLib.js";
 import type { ApprovalPanelProvider } from "../approvals/ApprovalPanelProvider.js";
 import { isAgentInstructionReadPath } from "../approvals/protectedPaths.js";
 import { approveOutsideWorkspaceAccess } from "./pathAccessUI.js";
@@ -43,6 +44,7 @@ const MAX_GLOB_SCAN_FILES = 5_000;
 interface FileReplacement {
   absolutePath: string;
   relPath: string;
+  regexBaselineHash?: string;
   replacements: Array<{
     startOffset: number;
     endOffset: number;
@@ -256,8 +258,9 @@ export async function handleFindAndReplace(
         }
       }
 
+      const content = doc.getText();
       const { replacements, matches } = collectFindAndReplaceMatches(
-        doc.getText(),
+        content,
         pattern,
         { replace: replaceStr, regex: params.regex, fileIndex: fileIdx },
       );
@@ -268,6 +271,7 @@ export async function handleFindAndReplace(
         fileReplacements.push({
           absolutePath: uri.fsPath,
           relPath: getRelativePath(uri.fsPath),
+          regexBaselineHash: params.regex ? hashContent(content) : undefined,
           replacements,
           matches,
         });
@@ -345,6 +349,7 @@ export async function handleFindAndReplace(
         files: fileReplacements.map((fr) => ({
           absolutePath: fr.absolutePath,
           relativePath: fr.relPath,
+          regexBaselineHash: fr.regexBaselineHash,
           replacements: fr.replacements,
           matches: fr.matches,
         })),
