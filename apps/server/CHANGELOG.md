@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.124.0
+
+- feat(chat): play generated audio directly from tool results
+
 ## 0.123.0
 
 - Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.

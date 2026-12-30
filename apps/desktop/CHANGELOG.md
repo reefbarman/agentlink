@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.149.0
+
+- Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself.
+
 ## 0.148.0
 
 - Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.

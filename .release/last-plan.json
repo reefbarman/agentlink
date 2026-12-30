@@ -1,292 +1,122 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-  "createdAt": "2026-12-30T07:31:28.553Z",
+  "sourceSha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
+  "createdAt": "2026-12-30T08:35:57.053Z",
   "units": {
     "vscode": {
-      "published": "1.148.1",
-      "baselineRef": "v1.148.1",
-      "reserved": "1.148.1",
-      "commits": [
-        "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-        "15836663e756818f82088ac0d7625989e3379ea5",
-        "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-        "e954e2337a8338b698b0f8c6efc2f2b3921fb021",
-        "7267829ba46c11e94ddeb631e3eb85eb458375da"
-      ],
-      "changes": [
-        ".release/changes/zero-output-tail.md",
-        ".release/changes/find-replace-unreadable.md",
-        ".release/changes/mcp-editor-refresh.md"
-      ],
+      "published": "1.149.0",
+      "baselineRef": "v1.149.0",
+      "reserved": "1.149.0",
+      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
+      "changes": [".release/changes/audio-result-player.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.149.0",
+      "version": "1.150.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.149.0",
+      "tag": "v1.150.0",
       "notes": [
         {
-          "sha": "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-          "subject": "fix: prevent stale MCP server edits from overwriting refreshed settings (#88)",
-          "breaking": false
-        },
-        {
-          "sha": "15836663e756818f82088ac0d7625989e3379ea5",
-          "subject": "fix: distinguish unreadable find_and_replace targets from no matches (#80)",
-          "breaking": false
-        },
-        {
-          "sha": "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-          "subject": "feat(assistant): let the Assistant report its own AgentLink problems",
-          "breaking": false
-        },
-        {
-          "sha": "e954e2337a8338b698b0f8c6efc2f2b3921fb021",
-          "subject": "refactor: share saved session fields across foreground and background restores (#92)",
-          "breaking": false
-        },
-        {
-          "sha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-          "subject": "fix: return no command output lines for output_tail: 0 (#94)",
+          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
+          "subject": "feat(chat): play generated audio directly from tool results",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/zero-output-tail.md",
+          "file": ".release/changes/audio-result-player.md",
           "breaking": false,
-          "note": "- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported."
-        },
-        {
-          "file": ".release/changes/find-replace-unreadable.md",
-          "breaking": false,
-          "note": "- In VS Code workspaces, `find_and_replace` now reports an error when it cannot open an explicit path instead of claiming it searched the file and found no matches. Glob searches count unreadable files separately."
-        },
-        {
-          "file": ".release/changes/mcp-editor-refresh.md",
-          "breaking": false,
-          "note": "- MCP Manager now asks you to reopen a server editor if the configuration changed while you were editing. Previously, a background refresh could let an older draft overwrite newer settings."
+          "note": "- Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself."
         }
       ]
     },
     "desktop": {
-      "published": "0.147.0",
-      "baselineRef": "desktop-v0.147.0",
-      "reserved": "0.147.0",
-      "commits": [
-        "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-        "15836663e756818f82088ac0d7625989e3379ea5",
-        "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-        "e954e2337a8338b698b0f8c6efc2f2b3921fb021",
-        "7267829ba46c11e94ddeb631e3eb85eb458375da"
-      ],
-      "changes": [
-        ".release/changes/zero-output-tail.md",
-        ".release/changes/find-replace-unreadable.md",
-        ".release/changes/mcp-editor-refresh.md"
-      ],
+      "published": "0.148.0",
+      "baselineRef": "desktop-v0.148.0",
+      "reserved": "0.148.0",
+      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
+      "changes": [".release/changes/audio-result-player.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.148.0",
+      "version": "0.149.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.148.0",
+      "tag": "desktop-v0.149.0",
       "notes": [
         {
-          "sha": "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-          "subject": "fix: prevent stale MCP server edits from overwriting refreshed settings (#88)",
-          "breaking": false
-        },
-        {
-          "sha": "15836663e756818f82088ac0d7625989e3379ea5",
-          "subject": "fix: distinguish unreadable find_and_replace targets from no matches (#80)",
-          "breaking": false
-        },
-        {
-          "sha": "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-          "subject": "feat(assistant): let the Assistant report its own AgentLink problems",
-          "breaking": false
-        },
-        {
-          "sha": "e954e2337a8338b698b0f8c6efc2f2b3921fb021",
-          "subject": "refactor: share saved session fields across foreground and background restores (#92)",
-          "breaking": false
-        },
-        {
-          "sha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-          "subject": "fix: return no command output lines for output_tail: 0 (#94)",
+          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
+          "subject": "feat(chat): play generated audio directly from tool results",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/zero-output-tail.md",
+          "file": ".release/changes/audio-result-player.md",
           "breaking": false,
-          "note": "- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported."
-        },
-        {
-          "file": ".release/changes/find-replace-unreadable.md",
-          "breaking": false,
-          "note": "- In VS Code workspaces, `find_and_replace` now reports an error when it cannot open an explicit path instead of claiming it searched the file and found no matches. Glob searches count unreadable files separately."
-        },
-        {
-          "file": ".release/changes/mcp-editor-refresh.md",
-          "breaking": false,
-          "note": "- MCP Manager now asks you to reopen a server editor if the configuration changed while you were editing. Previously, a background refresh could let an older draft overwrite newer settings."
+          "note": "- Play a saved clip directly from an expanded `generate_audio` result in a VS Code chat, including when viewing it remotely. Previously, you had to wait for the agent to include a player in its reply or open the WAV yourself."
         }
       ]
     },
     "cli": {
-      "published": "0.97.3",
-      "baselineRef": "cli-v0.97.3",
-      "reserved": "0.97.3",
-      "commits": [
-        "15836663e756818f82088ac0d7625989e3379ea5",
-        "7267829ba46c11e94ddeb631e3eb85eb458375da"
-      ],
-      "changes": [".release/changes/zero-output-tail.md"],
+      "published": "0.97.4",
+      "baselineRef": "cli-v0.97.4",
+      "reserved": "0.97.4",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.97.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.97.4",
-      "notes": [
-        {
-          "sha": "15836663e756818f82088ac0d7625989e3379ea5",
-          "subject": "fix: distinguish unreadable find_and_replace targets from no matches (#80)",
-          "breaking": false
-        },
-        {
-          "sha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-          "subject": "fix: return no command output lines for output_tail: 0 (#94)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/zero-output-tail.md",
-          "breaking": false,
-          "note": "- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.77.2",
-      "baselineRef": "sdk-v0.77.2",
-      "reserved": "0.77.2",
-      "commits": [
-        "15836663e756818f82088ac0d7625989e3379ea5",
-        "7267829ba46c11e94ddeb631e3eb85eb458375da"
-      ],
-      "changes": [".release/changes/zero-output-tail.md"],
+      "published": "0.77.3",
+      "baselineRef": "sdk-v0.77.3",
+      "reserved": "0.77.3",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.77.3",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.77.3",
-      "notes": [
-        {
-          "sha": "15836663e756818f82088ac0d7625989e3379ea5",
-          "subject": "fix: distinguish unreadable find_and_replace targets from no matches (#80)",
-          "breaking": false
-        },
-        {
-          "sha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-          "subject": "fix: return no command output lines for output_tail: 0 (#94)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/zero-output-tail.md",
-          "breaking": false,
-          "note": "- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.122.1",
-      "baselineRef": "assistant-v0.122.1",
-      "reserved": "0.122.1",
-      "commits": [
-        "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-        "15836663e756818f82088ac0d7625989e3379ea5",
-        "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-        "7267829ba46c11e94ddeb631e3eb85eb458375da"
-      ],
-      "changes": [
-        ".release/changes/zero-output-tail.md",
-        ".release/changes/assistant-own-feedback.md",
-        ".release/changes/mcp-editor-refresh.md"
-      ],
+      "published": "0.123.0",
+      "baselineRef": "assistant-v0.123.0",
+      "reserved": "0.123.0",
+      "commits": ["1b741a9090bbb5afbe72276707822ac11e3d0ff7"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.123.0",
+      "version": "0.124.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.123.0",
+      "tag": "assistant-v0.124.0",
       "notes": [
         {
-          "sha": "932ccd2ccb65a77196537fde9f7d7acfa4b58f18",
-          "subject": "fix: prevent stale MCP server edits from overwriting refreshed settings (#88)",
-          "breaking": false
-        },
-        {
-          "sha": "15836663e756818f82088ac0d7625989e3379ea5",
-          "subject": "fix: distinguish unreadable find_and_replace targets from no matches (#80)",
-          "breaking": false
-        },
-        {
-          "sha": "34404a6eef54933d67fd6f02f16ceb89e82b9a84",
-          "subject": "feat(assistant): let the Assistant report its own AgentLink problems",
-          "breaking": false
-        },
-        {
-          "sha": "7267829ba46c11e94ddeb631e3eb85eb458375da",
-          "subject": "fix: return no command output lines for output_tail: 0 (#94)",
+          "sha": "1b741a9090bbb5afbe72276707822ac11e3d0ff7",
+          "subject": "feat(chat): play generated audio directly from tool results",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/zero-output-tail.md",
-          "breaking": false,
-          "note": "- Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported."
-        },
-        {
-          "file": ".release/changes/assistant-own-feedback.md",
-          "breaking": false,
-          "note": "- The Assistant can now report problems it has with AgentLink itself. While **Triage and fix feedback automatically** is on, its chats, scheduled jobs and coding tasks have a `send_feedback` tool that adds to the improvement backlog, where each report is checked and fixed like yours. Private-looking text is removed first, reports that may repeat an earlier one are held back, and at most 25 are accepted in 24 hours."
-        },
-        {
-          "file": ".release/changes/mcp-editor-refresh.md",
-          "breaking": false,
-          "note": "- MCP Manager now asks you to reopen a server editor if the configuration changed while you were editing. Previously, a background refresh could let an older draft overwrite newer settings."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }
