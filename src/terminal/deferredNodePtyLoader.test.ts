@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
 import {
   createDeferredNodePtyLoader,
+  EXPECTED_NODE_PTY_VERSION,
   hasStagedNodePty,
   loadNodePtyForHostShellPlan,
   STAGED_NODE_PTY_RELATIVE_PATH,
@@ -94,7 +96,7 @@ function fakeFileOperations(overrides?: {
       JSON.stringify(
         overrides?.metadata ?? {
           name: "node-pty",
-          version: "1.2.0-beta.15",
+          version: EXPECTED_NODE_PTY_VERSION,
           main: "./lib/index.js",
         },
       ),
@@ -102,6 +104,16 @@ function fakeFileOperations(overrides?: {
 }
 
 describe("deferred node-pty loader", () => {
+  it("expects the node-pty version the extension packages", () => {
+    const manifest = JSON.parse(
+      readFileSync(path.resolve(__dirname, "../../package.json"), "utf8"),
+    ) as { devDependencies: Record<string, string> };
+
+    expect(EXPECTED_NODE_PTY_VERSION).toBe(
+      manifest.devDependencies["node-pty"],
+    );
+  });
+
   it("does not touch files or create a require until load", () => {
     const fileOperations = fakeFileOperations();
     const lstat = vi.spyOn(fileOperations, "lstat");
@@ -257,9 +269,13 @@ describe("deferred node-pty loader", () => {
   });
 
   it.each([
-    { name: "wrong package", version: "1.2.0-beta.15", main: "./lib/index.js" },
+    {
+      name: "wrong package",
+      version: EXPECTED_NODE_PTY_VERSION,
+      main: "./lib/index.js",
+    },
     { name: "node-pty", version: "2.0.0", main: "./lib/index.js" },
-    { name: "node-pty", version: "1.2.0-beta.15", main: "./evil.js" },
+    { name: "node-pty", version: EXPECTED_NODE_PTY_VERSION, main: "./evil.js" },
   ])("rejects unpinned package metadata: $name $version $main", (metadata) => {
     const loader = createDeferredNodePtyLoader({
       extensionRoot,
@@ -269,7 +285,7 @@ describe("deferred node-pty loader", () => {
       createRequire: vi.fn(),
     });
     expect(() => loader.load()).toThrow(
-      "metadata must be node-pty 1.2.0-beta.15",
+      `metadata must be node-pty ${EXPECTED_NODE_PTY_VERSION}`,
     );
   });
 

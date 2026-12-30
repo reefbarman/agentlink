@@ -10,7 +10,8 @@ export const STAGED_NODE_PTY_RELATIVE_PATH = path.join(
   "node_modules",
   "node-pty",
 );
-const EXPECTED_NODE_PTY_VERSION = "1.2.0-beta.15";
+/** Must match the node-pty version pinned in package.json; a test enforces it. */
+export const EXPECTED_NODE_PTY_VERSION = "1.2.0-beta.19";
 
 export interface CommonJsRequire {
   (specifier: string): unknown;
