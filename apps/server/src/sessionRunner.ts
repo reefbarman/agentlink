@@ -26,6 +26,7 @@ import {
   type RunnerRouteHandler,
 } from "./runnerProtocol.js";
 import type { SessionApprovalMode } from "./SessionApprovalModes.js";
+import { withToolInputLog } from "./toolInputLog.js";
 import { describeTurnFailure } from "./turnFailures.js";
 
 /**
@@ -375,13 +376,17 @@ export async function startSessionRunner(options: {
   readonly log: (line: string) => void;
   /** Tests: build the host differently. */
   readonly createHost?: typeof createWorkspaceHost;
+  /** Tests: how long a turn's lease outlives a killed runner. */
+  readonly turnLease?: Parameters<typeof createWorkspaceHost>[0]["turnLease"];
 }): Promise<SessionRunner> {
   const { spec, log } = options;
   const control = createRunnerHttpClient({
     baseUrl: options.controlUrl,
     token: options.token,
   });
-  const backends = await openRemoteModelBackends(control);
+  const backends = (await openRemoteModelBackends(control)).map((backend) =>
+    withToolInputLog(backend, log),
+  );
   // The control plane's approval tools (MCP calls), if it offers any.
   const approvalHostTools = await remoteApprovalHostTools(control);
   const state = createRunnerSessionState();
@@ -408,6 +413,7 @@ export async function startSessionRunner(options: {
       maxElapsedMs: 0,
       maxToolResultBytes: 0,
     },
+    ...(options.turnLease ? { turnLease: options.turnLease } : {}),
     // Todos and VS Code's set_task_status, as the Assistant's own chats.
     sessionInteractions: { finalStatus: true },
     instructions: spec.instructions,
@@ -492,7 +498,16 @@ export async function startSessionRunner(options: {
   };
 }
 
-/** A session a previous runner left mid-turn is recorded interrupted. */
+/** Longer than a turn's lease (30 seconds), shorter than a runner may take. */
+const RECOVERY_LIMIT_MS = 40_000;
+const RECOVERY_RETRY_MS = 1_000;
+
+/**
+ * A session a previous runner left mid-turn is recorded interrupted. The
+ * runner that crashed may still hold its lease: this waits for that to
+ * expire before the runner serves anyone, since a turn sent earlier would be
+ * refused.
+ */
 async function recoverRunnerSessions(
   host: Pick<
     WorkspaceHost,
@@ -503,17 +518,28 @@ async function recoverRunnerSessions(
   >,
   log: (line: string) => void,
 ): Promise<void> {
+  const deadline = Date.now() + RECOVERY_LIMIT_MS;
+  const recover = async (sessionId: string) => {
+    for (;;) {
+      try {
+        await host.recoverInterrupted(sessionId);
+        return;
+      } catch (error) {
+        const leased = (error as { code?: unknown }).code === "turn_lease_held";
+        if (!leased || Date.now() > deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, RECOVERY_RETRY_MS));
+      }
+    }
+  };
   for (const session of await host.listSessions()) {
     if (host.isBackgroundSession(session.sessionId)) continue;
     try {
       const phase = (await host.readSession(session.sessionId)).record.runState
         .phase;
       if (phase !== "running" && phase !== "resuming") continue;
-      await host.recoverInterrupted(session.sessionId);
+      await recover(session.sessionId);
       log(`Recovered interrupted session ${session.sessionId}`);
     } catch (error) {
-      // Still leased by the runner that crashed: its lease expires and the
-      // next turn takes over the session.
       log(
         `Could not recover session ${session.sessionId}: ${error instanceof Error ? error.message : String(error)}`,
       );

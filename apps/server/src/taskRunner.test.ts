@@ -277,6 +277,16 @@ function createFakeOperations(events: SessionEventHub) {
       result,
     );
   };
+  /** The latest implementation turn is lost with its session runner. */
+  const failRunner = (error: string) => {
+    const turn = turns.at(-1)!;
+    events.publish(`${turn.projectId}/${turn.sessionId}`, {
+      kind: "task",
+      state: "failed",
+      taskId: `t-${turn.sessionId}`,
+      error,
+    });
+  };
   /** The latest turn stops for an approval. */
   const askApproval = () => {
     const turn = turns.at(-1)!;
@@ -321,6 +331,7 @@ function createFakeOperations(events: SessionEventHub) {
     reviewTurns,
     reviewReplies,
     endTurn,
+    failRunner,
     askApproval,
     completeTool,
     async waitForTurns(count: number) {
@@ -452,6 +463,7 @@ async function setup(
     /** The connection that can reach the repository, when none is set. */
     readonly reachable?: string | ((repository: string) => string | undefined);
     readonly paused?: () => boolean;
+    readonly runnerRestartDelayMs?: number;
   } = {},
 ) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "task-runner-"));
@@ -568,6 +580,7 @@ async function setup(
       : {}),
     onTaskChanged: () => taskChanges.emit("changed"),
     onTaskRecovered: (task) => recovered.push(task),
+    runnerRestartDelayMs: options.runnerRestartDelayMs ?? 1,
     ...(options.failureDetail ? { failureDetail: options.failureDetail } : {}),
     ...(options.approvalTimeoutMs
       ? { approvalTimeoutMs: options.approvalTimeoutMs }
@@ -3218,6 +3231,85 @@ describe("automatic pull request follow-ups", () => {
     expect(test.publisher.publish).not.toHaveBeenCalled();
     expect(test.task().automaticFollowUp?.attempts).toBe(0);
     expect(test.alert()).toMatchObject({ kind: "task_ready" });
+  });
+
+  it("goes on in a new session runner without using up an attempt", async () => {
+    const test = await published();
+    test.comment(1, "Close the gap");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    const { attempts } = test.task();
+    test.failRunner("runner_unresponsive");
+    await test.waitForTurns(3);
+    test.failRunner("runner_lost");
+    await test.waitForTurns(4);
+    // The chat kept nothing of the lost turn: it is told again.
+    expect(test.turns[3]!.text).toContain("was started again");
+    expect(test.turns[3]!.text).toContain(test.turns[1]!.text);
+    expect(test.turns[3]!.text.match(/was started again/gu)).toHaveLength(1);
+    expect(test.turns[3]!.sessionId).toBe(test.turns[1]!.sessionId);
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", { text: "Closed." });
+    await test.waitFor(test.id, "published");
+    expect(test.task()).toMatchObject({
+      publishedCommit: FIXED,
+      attempts,
+      automaticFollowUp: { attempts: 1 },
+    });
+    expect(test.alert()).toMatchObject({ kind: "task_published" });
+  });
+
+  it("is cancelled at once while it waits to restart its session runner", async () => {
+    const test = await setup({ runnerRestartDelayMs: 3_600_000 });
+    const { id } = await test.runner.create(REQUEST);
+    await test.waitForTurns(1);
+    test.failRunner("runner_lost");
+    await test.waitForTurns(2);
+    test.failRunner("runner_lost");
+    // The failure is handled and the hour's wait has begun.
+    await new Promise((resolve) => setImmediate(resolve));
+    await expect(test.runner.stop(id)).resolves.toMatchObject({
+      state: "cancelled",
+      error: "stopped",
+    });
+    expect(test.turns).toHaveLength(2);
+    expect(test.calls.cancel).not.toHaveBeenCalled();
+  });
+
+  it("stops for the owner when its session runner keeps failing", async () => {
+    const test = await published({ replies: true });
+    test.comment(1, "Close the gap");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    for (let turn = 2; turn <= 5; turn += 1) {
+      await test.waitForTurns(turn);
+      test.failRunner("runner_unreachable");
+    }
+    await test.waitFor(test.id, "failed");
+    expect(test.task()).toMatchObject({
+      error: "runner_unreachable",
+      errorDetail: expect.stringContaining("3 times"),
+      automaticFollowUp: { attempts: 1, stopped: "runner_failed" },
+    });
+    expect(test.alert()).toMatchObject({
+      kind: "task_blocked",
+      title: expect.stringContaining("PR #51 needs you"),
+      body: expect.stringContaining("kept failing"),
+    });
+    const [reply] = await test.replies(1);
+    expect(reply!.body).toContain("The environment I work in kept failing");
+    await test.poll();
+    expect(test.turns).toHaveLength(5);
+
+    // The owner's message starts afresh, with its own restarts.
+    await test.runner.steer(test.id, "Try again.");
+    await test.waitForTurns(6);
+    test.failRunner("runner_lost");
+    await test.waitForTurns(7);
+    test.inspections.push(test.at(FIXED));
+    test.endTurn("completed", { text: "Done." });
+    await test.waitFor(test.id, "ready");
   });
 
   it("stops at the limit when pushed fixes keep failing on GitHub", async () => {

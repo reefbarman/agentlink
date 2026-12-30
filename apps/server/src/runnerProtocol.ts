@@ -226,6 +226,27 @@ export class RunnerUnreachableError extends Error {
   }
 }
 
+/** Thrown when a runner still has its connections but has stopped answering. */
+export class RunnerUnresponsiveError extends Error {
+  readonly code = "runner_unresponsive";
+  constructor() {
+    super("runner_unresponsive");
+    this.name = "RunnerUnresponsiveError";
+  }
+}
+
+const RUNNER_FAILURES = new Set([
+  "runner_unreachable",
+  "runner_unresponsive",
+  "runner_lost",
+  "runner_start_failed",
+]);
+
+/** The runner failed, not the work it was doing. */
+export function isRunnerFailure(code: string | undefined): boolean {
+  return code !== undefined && RUNNER_FAILURES.has(code);
+}
+
 export function createRunnerHttpClient(options: {
   readonly baseUrl: string | (() => string);
   readonly token: string | (() => string);

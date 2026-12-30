@@ -783,6 +783,11 @@ export function taskProblemHint(
       return "A check ran out of memory on the server, so nothing is known to be wrong with the change. The owner can give the command worker more memory (AGENTLINK_WORKER_MEMORY) or lighten the repository's checks, then resume the task to run them again.";
     case "turn_execution_limit_reached":
       return "It is a big job and paused after a long stretch of work (nothing is lost). Resume it to keep going from where it stopped, or continue it with narrower instructions.";
+    case "runner_unreachable":
+    case "runner_unresponsive":
+    case "runner_lost":
+    case "runner_start_failed":
+      return "The container the task's chats run in kept failing, so nothing is known to be wrong with the change. Resume the task to try again; if it keeps happening, the runner manager's log has the container's last output.";
     default:
       if (task.state === "blocked_auth") {
         return "A model provider's sign-in has expired: the owner must sign in again, then resume the task.";

@@ -174,6 +174,9 @@ export interface SessionRunnerPoolOptions {
     detail: string,
   ) => void;
   readonly idleMs?: number;
+  /** When a silent runner counts as frozen (see `createRemoteWorkspaceHost`). */
+  readonly silenceMs?: number;
+  readonly probeMs?: number;
   /** How long a starting runner may take to answer. */
   readonly startTimeoutMs?: number;
   readonly log: (line: string) => void;
@@ -276,7 +279,7 @@ export async function startSessionRunnerPool(
       const dataFolder = path.join(options.dataRoot, projectId);
       const host = createRemoteWorkspaceHost({
         client,
-        async start() {
+        async start(signal) {
           forget();
           token = randomBytes(32).toString("hex");
           tokens.set(token, projectId);
@@ -299,6 +302,7 @@ export async function startSessionRunnerPool(
               await client.health(AbortSignal.timeout(5_000));
               break;
             } catch (error) {
+              signal.throwIfAborted();
               if (Date.now() > deadline) {
                 throw Object.assign(
                   new Error(
@@ -312,11 +316,13 @@ export async function startSessionRunnerPool(
           }
           options.log(`Runner for ${projectId} is up`);
         },
-        async stop() {
+        async stop(failure) {
           forget();
           token = "";
-          await options.manager.stop(projectId);
-          options.log(`Stopped the runner for ${projectId}`);
+          await options.manager.stop(projectId, failure);
+          options.log(
+            `Stopped the runner for ${projectId}${failure ? ` (${failure}; the runner manager's log has its last output)` : ""}`,
+          );
         },
         approvalMode: (sessionId) => options.approvalMode(projectId, sessionId),
         reviewer: (sessionId) =>
@@ -328,6 +334,10 @@ export async function startSessionRunnerPool(
         onTurnFailure: (sessionId, detail) =>
           options.onTurnFailure?.(projectId, sessionId, detail),
         ...(options.idleMs !== undefined ? { idleMs: options.idleMs } : {}),
+        ...(options.silenceMs !== undefined
+          ? { silenceMs: options.silenceMs }
+          : {}),
+        ...(options.probeMs !== undefined ? { probeMs: options.probeMs } : {}),
         ...(options.cacheRoot
           ? { cache: fileSessionCache(path.join(options.cacheRoot, projectId)) }
           : {}),

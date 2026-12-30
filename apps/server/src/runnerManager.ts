@@ -6,11 +6,13 @@ import path from "node:path";
 import { HttpError } from "./httpJson.js";
 import {
   createRunnerHttpClient,
+  isRunnerFailure,
   sameToken,
   startRunnerHttpServer,
   type RunnerHttpServer,
 } from "./runnerProtocol.js";
 import { RUNNER_DATA_ROOT, RUNNER_ENV, RUNNER_PORT } from "./sessionRunner.js";
+import { redactSecrets } from "./toolInputLog.js";
 
 /**
  * The runner manager: the only AgentLink process with the Docker socket
@@ -34,6 +36,9 @@ const RUNNER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const RUNNER_LABEL = "dev.agentlink.runner";
 const MAX_ENV_VALUE_BYTES = 64 * 1024;
 const ALLOWED_ENV = new Set<string>(Object.values(RUNNER_ENV));
+/** What is kept of a failed container's output. */
+const LAST_OUTPUT_LINES = 100;
+const MAX_LAST_OUTPUT_LENGTH = 16_000;
 const EDITOR_LABEL = "dev.agentlink.editor";
 /** The port code-server listens on inside an editor container. */
 export const EDITOR_PORT = 8080;
@@ -152,6 +157,25 @@ export interface RunnerManager {
   close(): Promise<void>;
 }
 
+/**
+ * A container's output as text. Without a terminal Docker sends it in frames:
+ * the stream (1 or 2), three zeros, the length, then that many bytes.
+ */
+export function containerOutput(raw: Buffer): string {
+  const parts: Buffer[] = [];
+  let at = 0;
+  while (at + 8 <= raw.length) {
+    const framed = raw[at]! <= 2 && raw.readUIntBE(at + 1, 3) === 0;
+    if (!framed) break;
+    const end = at + 8 + raw.readUInt32BE(at + 4);
+    parts.push(raw.subarray(at + 8, end));
+    at = end;
+  }
+  // Anything else is plain text.
+  if (at < raw.length) parts.push(raw.subarray(at));
+  return Buffer.concat(parts).toString("utf8");
+}
+
 /** One request to the Docker Engine API over its Unix socket. */
 export async function dockerRequest(
   socketPath: string,
@@ -180,14 +204,20 @@ export async function dockerRequest(
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
         response.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
+          const status = response.statusCode ?? 0;
+          const raw = Buffer.concat(chunks);
+          if (status === 200 && /\/logs(?:\?|$)/u.test(requestPath)) {
+            resolve({ status, body: containerOutput(raw) });
+            return;
+          }
+          const text = raw.toString("utf8");
           let parsed: unknown = text;
           try {
             parsed = text ? JSON.parse(text) : undefined;
           } catch {
             // Plain text (for example an error message).
           }
-          resolve({ status: response.statusCode ?? 0, body: parsed });
+          resolve({ status, body: parsed });
         });
         response.on("error", reject);
       },
@@ -302,7 +332,55 @@ export async function startRunnerManager(
   const onHost = (folder: string, root: string, hostRoot: string) =>
     path.join(hostRoot, path.relative(root, folder));
 
-  const remove = async (id: string) => {
+  /**
+   * Before a container that failed is removed, and its log with it: how it
+   * ended and the last it said. `failure`: why the control plane gave up on
+   * it; without one, only a container that ended by itself is recorded.
+   */
+  const recordOutput = async (name: string, failure?: string) => {
+    try {
+      const inspected = await docker("GET", `/containers/${name}/json`);
+      if (inspected.status !== 200) return;
+      const { State: state = {}, RestartCount: restarts = 0 } =
+        inspected.body as {
+          State?: {
+            Status?: string;
+            ExitCode?: number;
+            OOMKilled?: boolean;
+          };
+          RestartCount?: number;
+        };
+      const ended = state.Status === "exited" || state.Status === "dead";
+      if (!failure && !ended && restarts === 0 && !state.OOMKilled) return;
+      const output = await docker(
+        "GET",
+        `/containers/${name}/logs?stdout=true&stderr=true&tail=${LAST_OUTPUT_LINES}`,
+      );
+      const text =
+        output.status === 200 && typeof output.body === "string"
+          ? redactSecrets(output.body.slice(-MAX_LAST_OUTPUT_LENGTH)).trim()
+          : "";
+      const how = [
+        ...(failure ? [failure] : []),
+        ended ? `exited with ${state.ExitCode ?? "?"}` : (state.Status ?? "?"),
+        ...(state.OOMKilled ? ["out of memory"] : []),
+        ...(restarts > 0 ? [`restarted ${restarts} times`] : []),
+      ].join(", ");
+      options.log(
+        text
+          ? `${name} (${how}); its last output:\n${text.replace(/^/gmu, "  | ")}`
+          : `${name} (${how}); it has no output`,
+      );
+    } catch (error) {
+      // Diagnostics only: it is removed all the same.
+      options.log(
+        `Could not read the last output of ${name}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const remove = async (id: string, failure?: string) => {
+    await recordOutput(runnerContainerName(id), failure);
     const result = await docker(
       "DELETE",
       `/containers/${runnerContainerName(id)}?force=true`,
@@ -407,6 +485,7 @@ export async function startRunnerManager(
   };
 
   const removeEditor = async (id: string) => {
+    await recordOutput(editorContainerName(id));
     const result = await docker(
       "DELETE",
       `/containers/${editorContainerName(id)}?force=true`,
@@ -575,6 +654,7 @@ export async function startRunnerManager(
   };
 
   const removeBrowser = async (id: string) => {
+    await recordOutput(browserContainerName(id));
     const result = await docker(
       "DELETE",
       `/containers/${browserContainerName(id)}?force=true`,
@@ -695,7 +775,12 @@ export async function startRunnerManager(
         if (typeof body.id !== "string" || !RUNNER_ID_PATTERN.test(body.id)) {
           throw new HttpError(400, "runner_id_invalid");
         }
-        await remove(body.id);
+        await remove(
+          body.id,
+          typeof body.failure === "string" && isRunnerFailure(body.failure)
+            ? body.failure
+            : undefined,
+        );
         return { stopped: true };
       },
       "/runners/stop-all": async () => await stopAll(),
@@ -732,7 +817,11 @@ export function createRunnerManagerClient(options: {
       withToken(() =>
         client.call<{ url: string }>("/runners/start", { ...request }),
       ),
-    stop: (id: string) => withToken(() => client.call("/runners/stop", { id })),
+    /** `failure`: why it is given up on; its last output is then logged. */
+    stop: (id: string, failure?: string) =>
+      withToken(() =>
+        client.call("/runners/stop", { id, ...(failure ? { failure } : {}) }),
+      ),
     stopAll: () =>
       withToken(() =>
         client.call<{ stopped: number }>("/runners/stop-all", {}),

@@ -21,7 +21,9 @@ export type FollowUpStop =
   | "attempt_limit"
   | "branch_moved"
   /** The task's chat or clone is gone, or is not what was published. */
-  | "clone_changed";
+  | "clone_changed"
+  /** Its session runner kept failing, whatever the work. */
+  | "runner_failed";
 
 /** Stored with the task, so an attempt and its count are saved together. */
 export interface AutomaticFollowUp {

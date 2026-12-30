@@ -48,6 +48,7 @@ import {
   pullRequestBody,
   pullRequestTitle,
 } from "./taskPublish.js";
+import { isRunnerFailure } from "./runnerProtocol.js";
 import type { RepositorySettingsStore } from "./taskRepositories.js";
 import {
   REVIEW_RETRY_PROMPT,
@@ -138,6 +139,13 @@ const MAX_FEEDBACK_OUTPUT = 3_000;
  * The service sets no limit, so this only applies to hosts that do.
  */
 const TURN_LIMIT_ERROR = "turn_execution_limit_reached";
+/**
+ * Times one run goes on in a new runner after its runner failed. Not counted
+ * as attempts at the work: nothing says that anything is wrong with it.
+ */
+export const MAX_RUNNER_RESTARTS = 3;
+/** The first restart is at once; each later one waits this much longer. */
+const DEFAULT_RUNNER_RESTART_DELAY_MS = 10_000;
 /** Times a task's chat carries on after reaching the per-turn limit. */
 const MAX_TURN_CONTINUATIONS = 10;
 const CONTINUE_PROMPT =
@@ -200,6 +208,7 @@ export interface TaskRunnerOptions {
   readonly maxFollowUps?: number;
   readonly maxFixRounds?: number;
   readonly approvalTimeoutMs?: number;
+  readonly runnerRestartDelayMs?: number;
   readonly now?: () => number;
   readonly log?: (line: string) => void;
   /**
@@ -358,6 +367,10 @@ interface LiveTask {
   patchChanged: boolean;
   /** An approved commit's suggestions get one turn a run, not one a review. */
   suggestionTurnUsed: boolean;
+  /** Times this run went on in a new runner (`MAX_RUNNER_RESTARTS`). */
+  runnerRestarts: number;
+  /** Ends the wait before the next one: no turn or runner is there then. */
+  endRestartWait: (() => void) | undefined;
   done: Promise<void> | undefined;
 }
 
@@ -480,6 +493,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       baseMoved: false,
       patchChanged: false,
       suggestionTurnUsed: false,
+      runnerRestarts: 0,
+      endRestartWait: undefined,
       stopping: undefined,
       activeSessionId: undefined,
       implementer: undefined,
@@ -528,6 +543,52 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   };
 
   /**
+   * The runner of this task's chats failed: whether to go on in a new one,
+   * which the next call starts. False once the limit is reached or the task
+   * is being stopped.
+   */
+  const goesOnInNewRunner = async (entry: LiveTask, code: string) => {
+    if (entry.stopping || entry.runnerRestarts >= MAX_RUNNER_RESTARTS) {
+      return false;
+    }
+    entry.runnerRestarts += 1;
+    log(
+      `Task ${entry.task.id}: its runner failed (${code}); going on in a new one (${entry.runnerRestarts} of ${MAX_RUNNER_RESTARTS})`,
+    );
+    const delay =
+      (entry.runnerRestarts - 1) *
+      (options.runnerRestartDelayMs ?? DEFAULT_RUNNER_RESTART_DELAY_MS);
+    if (delay > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        entry.endRestartWait = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+      entry.endRestartWait = undefined;
+    }
+    return !entry.stopping;
+  };
+
+  /** A step that needs the runner but is no turn, such as making a chat. */
+  const onRunner = async <T>(
+    entry: LiveTask,
+    step: () => Promise<T>,
+  ): Promise<T> => {
+    for (;;) {
+      try {
+        return await step();
+      } catch (error) {
+        const code = errorCode(error);
+        if (!isRunnerFailure(code) || !(await goesOnInNewRunner(entry, code))) {
+          throw error;
+        }
+      }
+    }
+  };
+
+  /**
    * Send a message to a chat and wait for its work to end. The
    * implementation chat carries on by itself (Auto Continue, as in VS Code)
    * while its todo list has unfinished items and each turn makes progress;
@@ -535,7 +596,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
    * checkpoint, not a failure: the same chat is told to carry on, up to
    * `MAX_TURN_CONTINUATIONS` times, after which the task fails and can be
    * resumed. The commands' temporary files go before each message, but stay
-   * while a chat carries on: it may still need them.
+   * while a chat carries on: it may still need them. A turn whose runner
+   * fails is sent again to a new one: a chat keeps nothing of a turn that did
+   * not end, not even the message.
    */
   const runTurn = async (
     entry: LiveTask,
@@ -546,7 +609,28 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     await workspaces.clearTemporaryFiles(entry.task);
     assertNotStopping(entry);
     let progress = new TurnProgress();
-    let outcome = await runOneTurn(entry, sessionId, text, role, progress);
+    const send = async (message: string): Promise<Outcome> => {
+      for (let again = false; ; again = true) {
+        progress = new TurnProgress();
+        const ended = await runOneTurn(
+          entry,
+          sessionId,
+          again ? afterRunnerFailure(message, role) : message,
+          role,
+          progress,
+          again,
+        ).catch((error: unknown): Outcome => {
+          const code = errorCode(error);
+          if (!isRunnerFailure(code)) throw error;
+          return { state: "failed", error: code };
+        });
+        if (!ended.error || !isRunnerFailure(ended.error)) return ended;
+        if (!(await goesOnInNewRunner(entry, ended.error))) {
+          return { ...ended, errorDetail: RUNNER_FAILURE_DETAIL };
+        }
+      }
+    };
+    let outcome = await send(text);
     let limitContinuations = 0;
     while (!entry.stopping) {
       if (progress.todos) entry.todos.set(sessionId, progress.todos);
@@ -556,14 +640,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         limitContinuations < MAX_TURN_CONTINUATIONS
       ) {
         limitContinuations += 1;
-        progress = new TurnProgress();
-        outcome = await runOneTurn(
-          entry,
-          sessionId,
-          CONTINUE_PROMPT,
-          role,
-          progress,
-        );
+        outcome = await send(CONTINUE_PROMPT);
         continue;
       }
       if (
@@ -575,14 +652,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           todos: entry.todos.get(sessionId) ?? [],
         })
       ) {
-        progress = new TurnProgress();
-        outcome = await runOneTurn(
-          entry,
-          sessionId,
-          AUTO_CONTINUE_PROMPT,
-          role,
-          progress,
-        );
+        outcome = await send(AUTO_CONTINUE_PROMPT);
         continue;
       }
       break;
@@ -603,6 +673,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     text: string,
     role: "implement" | "review",
     progress: TurnProgress,
+    /** The same turn as before, in a new runner. */
+    again: boolean,
   ): Promise<Outcome> => {
     const { projectId } = entry.task;
     const workingState = entry.task.state;
@@ -709,7 +781,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       entry.activeSessionId = sessionId;
       if (role === "implement") {
         entry.implementer = await chatModel(entry, sessionId);
-        await save(entry, { attempts: entry.task.attempts + 1 });
+        if (!again) await save(entry, { attempts: entry.task.attempts + 1 });
       }
       await operations.startTurn(entry.auth, projectId, sessionId, text);
       // Stopped while the turn was starting: its cancel came too early.
@@ -750,9 +822,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   ): Promise<ReviewEvidence | Outcome> => {
     const model = options.reviewModel(
       entry.implementer ??
-        (entry.task.sessionId
-          ? await chatModel(entry, entry.task.sessionId)
-          : implementerModel(entry.task)),
+        (await onRunner(entry, async () =>
+          entry.task.sessionId
+            ? await chatModel(entry, entry.task.sessionId)
+            : implementerModel(entry.task),
+        )),
     );
     if (!model) {
       return {
@@ -766,14 +840,26 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     const validation =
       options.repositories?.get(entry.task.repository)?.validation ?? [];
     const { projectId } = entry.task;
-    const { sessionId } = await operations.createSession(
-      entry.auth,
-      projectId,
-      model,
-    );
-    await operations.setApprovalMode(entry.auth, projectId, sessionId, "ask");
-    // Read-only commands run; anything else is refused, not asked.
-    await operations.markReviewSession?.(entry.auth, projectId, sessionId);
+    const sessionId = await onRunner(entry, async () => {
+      const created = await operations.createSession(
+        entry.auth,
+        projectId,
+        model,
+      );
+      await operations.setApprovalMode(
+        entry.auth,
+        projectId,
+        created.sessionId,
+        "ask",
+      );
+      // Read-only commands run; anything else is refused, not asked.
+      await operations.markReviewSession?.(
+        entry.auth,
+        projectId,
+        created.sessionId,
+      );
+      return created.sessionId;
+    });
     assertNotStopping(entry);
     const unavailable = (outcome: Outcome): Outcome => {
       // Read once: the host hands each failure's reason out a single time.
@@ -1835,10 +1921,8 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           ? implementerModel(entry.task)
           : undefined;
         // A new chat starts autonomous: protected files still ask.
-        ({ sessionId } = await operations.createSession(
-          entry.auth,
-          entry.task.projectId,
-          model,
+        ({ sessionId } = await onRunner(entry, () =>
+          operations.createSession(entry.auth, entry.task.projectId, model),
         ));
         await save(entry, { sessionId });
         prompt = taskPrompt(entry.task);
@@ -1870,7 +1954,9 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
             error: errorCode(error),
             ...(error instanceof TaskWorkspaceError && error.detail
               ? { errorDetail: error.detail }
-              : {}),
+              : isRunnerFailure(errorCode(error))
+                ? { errorDetail: RUNNER_FAILURE_DETAIL }
+                : {}),
           };
     }
     await finish(entry, final);
@@ -1933,8 +2019,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         return;
       }
       const sessionId = entry.activeSessionId ?? entry.task.sessionId;
-      // Closing: the routes stop every turn themselves.
-      if (sessionId && reason !== "server_stopped") {
+      const waiting = entry.endRestartWait;
+      waiting?.();
+      // Closing: the routes stop every turn themselves. Waiting to restart:
+      // nothing runs, and asking would start a runner only to say so.
+      if (sessionId && !waiting && reason !== "server_stopped") {
         await operations
           .cancel(entry.auth, entry.task.projectId, sessionId)
           .catch(() => undefined);
@@ -2472,6 +2561,8 @@ function followUpAfter(
     automaticFollowUp: { ...followUp, running: undefined, stopped },
   });
   if (BRANCH_MOVED_ERRORS.has(outcome.error ?? "")) return stop("branch_moved");
+  // It had its own restarts: another attempt would meet the same.
+  if (isRunnerFailure(outcome.error)) return stop("runner_failed");
   // A stop by the owner, a sign-in or a limit is reported as what it is.
   const couldRetry = retriesFollowUp({
     ...task,
@@ -2845,7 +2936,26 @@ function classifyFailure(result: TurnResult | undefined): Outcome {
 function errorCode(error: unknown): string {
   if (error instanceof HttpError) return error.code;
   if (error instanceof TaskWorkspaceError) return error.code;
-  return "task_failed";
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === "string" && isRunnerFailure(code)
+    ? code
+    : "task_failed";
+}
+
+const RUNNER_FAILURE_DETAIL = `The container this task's chats run in failed, and starting it again ${MAX_RUNNER_RESTARTS} times did not help. Nothing is known to be wrong with the change itself.`;
+
+/** The same message again, for a chat whose turn was lost with its runner. */
+function afterRunnerFailure(
+  message: string,
+  role: "implement" | "review",
+): string {
+  return [
+    role === "implement"
+      ? "The environment you work in failed during your last turn and was started again. This chat may have nothing from that turn, but files it changed and commits it made are still in the clone: look at git status and git log first, and carry on from there. A command that was running then has ended; if one kind of search or command seems to have caused it, do it another way."
+      : "The environment you work in failed during your last turn and was started again, so this chat may have nothing from that turn. If one kind of search or command seems to have caused it, do it another way.",
+    "",
+    message,
+  ].join("\n");
 }
 
 function describe(error: unknown): string {

@@ -40,6 +40,8 @@ function headline(result: FollowUpResult, commit: string): string {
       return `This pull request or its branch changed outside my task, so I have stopped rather than push over it. ${NEEDS_OWNER}`;
     case "clone_changed":
       return `My copy of this work is missing or changed, so I have stopped. ${NEEDS_OWNER}`;
+    case "runner_failed":
+      return `The environment I work in kept failing, so I have stopped and pushed nothing for this follow-up. ${NEEDS_OWNER}`;
     case "blocked":
       // The reason can name things on the server: the Inbox has it.
       return `I could not finish this follow-up and pushed nothing for it. ${NEEDS_OWNER}`;

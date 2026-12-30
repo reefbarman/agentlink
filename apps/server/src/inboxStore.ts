@@ -449,6 +449,8 @@ function inboxEntryForFollowUpStop(
           "The pull request or its branch changed outside this task, so automatic follow-ups have stopped. Nothing was pushed over it.",
         clone_changed:
           "The task's chat or clone is missing or changed, so automatic follow-ups have stopped.",
+        runner_failed:
+          "The container the task's chats run in kept failing, so automatic follow-ups have stopped.",
       }[reason],
       "Write in the task chat to continue; that also allows new attempts.",
       task.state === "published" ? undefined : (task.errorDetail ?? task.error),

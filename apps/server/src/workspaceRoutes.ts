@@ -579,12 +579,19 @@ export function createAssistantWorkspaceRoutes(
           status: result.status,
         });
       } catch (error) {
-        hub.publish(key, {
-          kind: "task",
-          state: "failed",
-          taskId,
-          error: errorCode(error) ?? "task_failed",
-        });
+        const { signal } = controller;
+        hub.publish(
+          key,
+          // Stopped before the turn began, so there is no result to report.
+          signal.aborted && error === signal.reason
+            ? { kind: "task", state: "finished", taskId, status: "cancelled" }
+            : {
+                kind: "task",
+                state: "failed",
+                taskId,
+                error: errorCode(error) ?? "task_failed",
+              },
+        );
       } finally {
         tasks.delete(key);
       }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  containerOutput,
   createRunnerManagerClient,
   startRunnerManager,
   type DockerApi,
@@ -26,7 +27,15 @@ interface DockerCall {
  */
 function fakeDocker(mounts: { projects: string; data: string }) {
   const calls: DockerCall[] = [];
-  const containers = new Map<string, { Labels: Record<string, string> }>();
+  const containers = new Map<
+    string,
+    {
+      Labels: Record<string, string>;
+      /** Set by a test: how the container is doing, and what it said. */
+      inspect?: Record<string, unknown>;
+      output?: string;
+    }
+  >();
   const api: DockerApi = async (method, requestPath, body) => {
     const url = new URL(requestPath, "http://docker");
     calls.push({ method, path: url.pathname, body });
@@ -47,6 +56,19 @@ function fakeDocker(mounts: { projects: string; data: string }) {
           ],
         },
       };
+    }
+    const container = name ? containers.get(name) : undefined;
+    if (method === "GET" && container && url.pathname.endsWith("/json")) {
+      return {
+        status: 200,
+        body: container.inspect ?? {
+          State: { Status: "running", ExitCode: 0, OOMKilled: false },
+          RestartCount: 0,
+        },
+      };
+    }
+    if (method === "GET" && container && url.pathname.endsWith("/logs")) {
+      return { status: 200, body: container.output ?? "" };
     }
     if (method === "POST" && url.pathname.endsWith("/create")) {
       containers.set(url.searchParams.get("name")!, {
@@ -102,6 +124,7 @@ async function setup(
   await fs.mkdir(dataFolder, { recursive: true });
   await fs.mkdir(path.join(projects, "home"), { recursive: true });
   const docker = fakeDocker({ projects, data });
+  const logged: string[] = [];
   const manager = await startRunnerManager({
     host: "127.0.0.1",
     port: 0,
@@ -116,7 +139,7 @@ async function setup(
     limits: { memory: 2 * 1024 ** 3, cpus: 2, pids: 512 },
     ...(extra.editor ? { editor: extra.editor } : {}),
     ...(extra.browser ? { browser: extra.browser } : {}),
-    log: () => undefined,
+    log: (line) => logged.push(line),
   });
   cleanup.push(() => manager.close());
   const client = (token = "manager-token") =>
@@ -125,7 +148,7 @@ async function setup(
       port: manager.port,
       readToken: async () => token,
     });
-  return { root, projects, folder, dataFolder, docker, client };
+  return { root, projects, folder, dataFolder, docker, client, logged };
 }
 
 describe("runner manager browsers", () => {
@@ -474,5 +497,66 @@ describe("runner manager", () => {
     await harness.client().start(request);
     await expect(harness.client().stopAll()).resolves.toEqual({ stopped: 1 });
     expect(harness.docker.containers.size).toBe(0);
+  });
+
+  it("logs the last output of a runner that failed before removing it", async () => {
+    const harness = await setup();
+    const request = {
+      id: "task-t1",
+      folder: harness.folder,
+      dataFolder: harness.dataFolder,
+      env,
+    };
+    const container = () =>
+      harness.docker.containers.get("agentlink-runner-task-t1")!;
+    const lastOutput = () =>
+      harness.logged.filter((line) => line.includes("last output"));
+
+    // A healthy one, stopped because it was idle, says nothing.
+    await harness.client().start(request);
+    container().output = "Runner is up";
+    await harness.client().stop("task-t1");
+    expect(lastOutput()).toEqual([]);
+
+    // Frozen, so still running: the control plane says that it failed.
+    await harness.client().start(request);
+    container().output =
+      "Tool search_files\nMain thread blocked for 10 seconds\nAPI_KEY=abc123";
+    await harness.client().stop("task-t1", "runner_unresponsive");
+    expect(lastOutput()).toEqual([
+      "agentlink-runner-task-t1 (runner_unresponsive, running); its last output:\n  | Tool search_files\n  | Main thread blocked for 10 seconds\n  | API_KEY=[REDACTED]",
+    ]);
+
+    // It ended by itself, and is found when it is replaced.
+    await harness.client().start(request);
+    Object.assign(container(), {
+      inspect: {
+        State: { Status: "exited", ExitCode: 137, OOMKilled: true },
+        RestartCount: 3,
+      },
+      output: "Killed",
+    });
+    await harness.client().start(request);
+    expect(lastOutput()[1]).toBe(
+      "agentlink-runner-task-t1 (exited with 137, out of memory, restarted 3 times); its last output:\n  | Killed",
+    );
+  });
+
+  it("reads Docker's framed container output", () => {
+    const frame = (stream: number, text: string) => {
+      const body = Buffer.from(text);
+      const header = Buffer.alloc(8);
+      header[0] = stream;
+      header.writeUInt32BE(body.length, 4);
+      return Buffer.concat([header, body]);
+    };
+    const long = "é".repeat(200);
+    expect(
+      containerOutput(
+        Buffer.concat([frame(1, `${long}\n`), frame(2, "stack\n")]),
+      ),
+    ).toBe(`${long}\nstack\n`);
+    expect(containerOutput(Buffer.from("plain text\n"))).toBe("plain text\n");
+    expect(containerOutput(Buffer.alloc(0))).toBe("");
   });
 });

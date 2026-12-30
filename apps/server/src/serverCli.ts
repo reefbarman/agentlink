@@ -5,6 +5,7 @@ import {
   serverCheckpointStateFile,
   serverTlsDirectory,
   startAssistantService,
+  testTurnLease,
   type AssistantService,
 } from "./assistantService.js";
 import { readAuditHashes, verifyTaskAudit } from "./taskAudit.js";
@@ -40,6 +41,7 @@ import {
 import net from "node:net";
 import { SERVER_BUILD, describeBuild, versionProblems } from "./serverBuild.js";
 import { serviceVersions } from "./serviceVersions.js";
+import { startStallWatchdog } from "./stallWatchdog.js";
 import {
   DEFAULT_EGRESS_ALLOWLIST,
   parseEgressAllowlist,
@@ -1575,18 +1577,26 @@ async function runSessionRunner(
   } catch {
     return usageError(io, `${RUNNER_ENV.spec} is not JSON`);
   }
-  const runner = await startSessionRunner({
-    spec,
-    token,
-    controlUrl,
-    dataRoot: values["--data"]!,
-    host: address.host,
-    port: address.port,
-    log: io.log,
-  });
-  const signal = await io.waitForShutdown();
-  io.log(`Received ${signal}; stopping the session runner`);
-  await runner.close();
+  const turnLease = testTurnLease(io.env);
+  // A task's tools can block the only thread; its log should say where.
+  const watchdog = startStallWatchdog();
+  try {
+    const runner = await startSessionRunner({
+      spec,
+      token,
+      controlUrl,
+      dataRoot: values["--data"]!,
+      host: address.host,
+      port: address.port,
+      log: io.log,
+      ...(turnLease ? { turnLease } : {}),
+    });
+    const signal = await io.waitForShutdown();
+    io.log(`Received ${signal}; stopping the session runner`);
+    await runner.close();
+  } finally {
+    await watchdog.close();
+  }
   return 0;
 }
 
