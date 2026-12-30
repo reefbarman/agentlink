@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -11,6 +12,11 @@ import {
   type WorkspaceSessionIndexDocument,
   type WorkspaceSessionRecord,
 } from "./workspaceSessionHistory.js";
+
+vi.mock("node:crypto", async (importOriginal) => {
+  const crypto = await importOriginal<typeof import("node:crypto")>();
+  return { ...crypto, createHash: vi.fn(crypto.createHash) };
+});
 
 function record(
   sessionId: string,
@@ -201,10 +207,13 @@ describe("WorkspaceSessionHistory", () => {
         ["assistant", "root cause was a timer"],
       ]),
     );
+    vi.mocked(createHash).mockClear();
     const search = await history.search({ query });
     if (!search.ok) throw new Error("search failed");
     const hit = search.sessions[0]!;
     expect(hit.hits[0]?.match).toBe(match);
+    // Reuse the transcript search revision before independently checking excerpts.
+    expect(createHash).toHaveBeenCalledTimes(1);
     const request = {
       sessionId: "a",
       startMessageIndex: 0,

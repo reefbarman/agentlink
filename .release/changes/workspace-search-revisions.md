@@ -1,7 +1,6 @@
 ---
 vscode: patch
 desktop: patch
-cli: patch
 sdk: patch
 assistant: patch
 ---
