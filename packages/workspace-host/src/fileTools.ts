@@ -1936,7 +1936,7 @@ async function planWorkspaceFindAndReplace(
     };
   }
 
-  // Like VS Code, files that cannot be opened as text are skipped.
+  // Unlike VS Code, this host skips non-reviewable text even for an exact path.
   const targets: FindAndReplaceTarget[] = [];
   for (const absolutePath of candidates) {
     const content = await readReviewableText(files, absolutePath);

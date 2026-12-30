@@ -223,6 +223,8 @@ export async function handleFindAndReplace(
     const fileReplacements: FileReplacement[] = [];
     const outOfDatePaths: string[] = [];
     let totalChanges = 0;
+    let filesSearched = 0;
+    let unreadableSkipped = 0;
 
     for (let fileIdx = 0; fileIdx < fileUris.length; fileIdx++) {
       const uri = fileUris[fileIdx];
@@ -230,7 +232,14 @@ export async function handleFindAndReplace(
       try {
         doc = await vscode.workspace.openTextDocument(uri);
       } catch {
-        continue; // Skip files that can't be opened (binary, etc.)
+        if (params.path) {
+          return errorResult(`Could not open file: ${params.path}`, {
+            reason: "file_open_failed",
+            path: params.path,
+          });
+        }
+        unreadableSkipped++;
+        continue;
       }
 
       // Matches are located in VS Code's copy of the file. A clean copy that
@@ -256,6 +265,7 @@ export async function handleFindAndReplace(
         { replace: replaceStr, regex: params.regex, fileIndex: fileIdx },
       );
 
+      filesSearched++;
       if (replacements.length > 0) {
         totalChanges += replacements.length;
         fileReplacements.push({
@@ -285,16 +295,20 @@ export async function handleFindAndReplace(
       );
     }
 
+    const skipped = {
+      ...(ignoredSkipped > 0 ? { ignored_files_skipped: ignoredSkipped } : {}),
+      ...(unreadableSkipped > 0
+        ? { unreadable_files_skipped: unreadableSkipped }
+        : {}),
+    };
     if (totalChanges === 0) {
       return {
         content: [
           {
             type: "text",
             text: JSON.stringify({
-              ...findAndReplaceNoMatchesResult(findStr, fileUris.length),
-              ...(ignoredSkipped > 0
-                ? { ignored_files_skipped: ignoredSkipped }
-                : {}),
+              ...findAndReplaceNoMatchesResult(findStr, filesSearched),
+              ...skipped,
             }),
           },
         ],
@@ -309,7 +323,12 @@ export async function handleFindAndReplace(
     if (guardrail?.kind === "invalid") return errorResult(guardrail.error);
     if (guardrail?.kind === "exceeded") {
       return {
-        content: [{ type: "text", text: JSON.stringify(guardrail.payload) }],
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ ...guardrail.payload, ...skipped }),
+          },
+        ],
       };
     }
 
@@ -342,8 +361,8 @@ export async function handleFindAndReplace(
         saveWithoutFormatting,
       },
     );
-    return ignoredSkipped > 0
-      ? withIgnoredFilesSkipped(reviewed, ignoredSkipped)
+    return ignoredSkipped > 0 || unreadableSkipped > 0
+      ? withSkippedFiles(reviewed, skipped)
       : reviewed;
   } catch (err) {
     if (typeof err === "object" && err !== null && "content" in err) {
@@ -354,10 +373,9 @@ export async function handleFindAndReplace(
   }
 }
 
-/** Reports how many git-ignored glob matches were left out of the edit. */
-function withIgnoredFilesSkipped(
+function withSkippedFiles(
   result: ToolResult,
-  ignoredSkipped: number,
+  skipped: Record<string, number>,
 ): ToolResult {
   const [first, ...rest] = result.content;
   if (first?.type !== "text") return result;
@@ -371,10 +389,7 @@ function withIgnoredFilesSkipped(
       content: [
         {
           ...first,
-          text: JSON.stringify({
-            ...payload,
-            ignored_files_skipped: ignoredSkipped,
-          }),
+          text: JSON.stringify({ ...payload, ...skipped }),
         },
         ...rest,
       ],
