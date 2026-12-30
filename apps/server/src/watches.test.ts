@@ -469,7 +469,12 @@ describe("watch runs", () => {
     const blocked = { ...retry, status: "blocked_auth" as const };
     expect(inboxEntryForRun(blocked, job, first)?.kind).toBe("run_blocked");
     expect(inboxEntryForRun(blocked, job, blocked)).toBeUndefined();
-    const different = { ...retry, errorDetail: "different" };
+    const quota = { ...retry, status: "blocked_quota" as const };
+    expect(inboxEntryForRun(quota, job, blocked)?.kind).toBe("run_blocked");
+    expect(inboxEntryForRun(quota, job, quota)).toBeUndefined();
+    const countdown = { ...quota, errorDetail: "Retry in 15 minutes" };
+    expect(inboxEntryForRun(countdown, job, quota)).toBeUndefined();
+    const different = { ...retry, error: "different" };
     expect(inboxEntryForRun(different, job, first)?.kind).toBe("run_failed");
   });
 
