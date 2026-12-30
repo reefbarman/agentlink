@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.124.2
+
+- A denied MCP sign-in now expires its OAuth state immediately, so the same callback cannot be reused to finish sign-in.
+
 ## 0.124.1
 
 - fix: warn when capped terminal output cannot be saved (#95)

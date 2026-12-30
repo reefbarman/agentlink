@@ -1,67 +1,99 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "80054ed085f9025008221e28c1afcfc2caf56cff",
-  "createdAt": "2026-12-30T09:08:42.031Z",
+  "sourceSha": "14de14ec369625466ba69b7252953e4e498394c8",
+  "createdAt": "2026-12-30T09:44:00.934Z",
   "units": {
     "vscode": {
-      "published": "1.150.0",
-      "baselineRef": "v1.150.0",
-      "reserved": "1.150.0",
-      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
-      "changes": [".release/changes/terminal-preview-save-warning.md"],
+      "published": "1.150.1",
+      "baselineRef": "v1.150.1",
+      "reserved": "1.150.1",
+      "commits": [
+        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+        "14de14ec369625466ba69b7252953e4e498394c8"
+      ],
+      "changes": [
+        ".release/changes/audio-result-badge.md",
+        ".release/changes/mcp-oauth-state.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.150.1",
+      "version": "1.150.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.1",
+      "tag": "v1.150.2",
       "notes": [
         {
-          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
-          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
+          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
+          "breaking": false
+        },
+        {
+          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
+          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-preview-save-warning.md",
+          "file": ".release/changes/audio-result-badge.md",
           "breaking": false,
-          "note": "- Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning."
+          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
+        },
+        {
+          "file": ".release/changes/mcp-oauth-state.md",
+          "breaking": false,
+          "note": "- Fixed MCP sign-in through VS Code for servers such as ElevenLabs that require OAuth `state`. Each attempt now accepts only its own browser callback, so an old or unrelated tab cannot interrupt sign-in."
         }
       ]
     },
     "desktop": {
-      "published": "0.149.0",
-      "baselineRef": "desktop-v0.149.0",
-      "reserved": "0.149.0",
-      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
-      "changes": [".release/changes/terminal-preview-save-warning.md"],
+      "published": "0.149.1",
+      "baselineRef": "desktop-v0.149.1",
+      "reserved": "0.149.1",
+      "commits": [
+        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+        "14de14ec369625466ba69b7252953e4e498394c8"
+      ],
+      "changes": [
+        ".release/changes/audio-result-badge.md",
+        ".release/changes/mcp-oauth-state.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.149.1",
+      "version": "0.149.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.149.1",
+      "tag": "desktop-v0.149.2",
       "notes": [
         {
-          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
-          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
+          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
+          "breaking": false
+        },
+        {
+          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
+          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-preview-save-warning.md",
+          "file": ".release/changes/audio-result-badge.md",
           "breaking": false,
-          "note": "- Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning."
+          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
+        },
+        {
+          "file": ".release/changes/mcp-oauth-state.md",
+          "breaking": false,
+          "note": "- Fixed MCP sign-in through VS Code for servers such as ElevenLabs that require OAuth `state`. Each attempt now accepts only its own browser callback, so an old or unrelated tab cannot interrupt sign-in."
         }
       ]
     },
@@ -69,54 +101,96 @@
       "published": "0.97.4",
       "baselineRef": "cli-v0.97.4",
       "reserved": "0.97.4",
-      "commits": [],
+      "commits": ["14de14ec369625466ba69b7252953e4e498394c8"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.97.5",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.97.5",
+      "notes": [
+        {
+          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
+          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.77.3",
       "baselineRef": "sdk-v0.77.3",
       "reserved": "0.77.3",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.124.0",
-      "baselineRef": "assistant-v0.124.0",
-      "reserved": "0.124.0",
-      "commits": ["80054ed085f9025008221e28c1afcfc2caf56cff"],
-      "changes": [],
+      "commits": ["14de14ec369625466ba69b7252953e4e498394c8"],
+      "changes": [".release/changes/audio-result-badge.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.124.1",
+      "version": "0.77.4",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.1",
+      "tag": "sdk-v0.77.4",
       "notes": [
         {
-          "sha": "80054ed085f9025008221e28c1afcfc2caf56cff",
-          "subject": "fix: warn when capped terminal output cannot be saved (#95)",
+          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
+          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/audio-result-badge.md",
+          "breaking": false,
+          "note": "- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.124.1",
+      "baselineRef": "assistant-v0.124.1",
+      "reserved": "0.124.1",
+      "commits": [
+        "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+        "14de14ec369625466ba69b7252953e4e498394c8"
+      ],
+      "changes": [".release/changes/assistant-mcp-oauth-state.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.124.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.124.2",
+      "notes": [
+        {
+          "sha": "b4655b6243e2c364eaeeec7a0fd3738e8cd8c049",
+          "subject": "fix: bind MCP OAuth callbacks to single-use sign-in state",
+          "breaking": false
+        },
+        {
+          "sha": "14de14ec369625466ba69b7252953e4e498394c8",
+          "subject": "fix(chat): mark collapsed audio results with a speaker badge",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/assistant-mcp-oauth-state.md",
+          "breaking": false,
+          "note": "- A denied MCP sign-in now expires its OAuth state immediately, so the same callback cannot be reused to finish sign-in."
+        }
+      ]
     }
   }
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.97.5
+
+- fix(chat): mark collapsed audio results with a speaker badge
+
 ## 0.97.4
 
 - Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.

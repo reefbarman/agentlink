@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.149.2
+
+- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip.
+- Fixed MCP sign-in through VS Code for servers such as ElevenLabs that require OAuth `state`. Each attempt now accepts only its own browser callback, so an old or unrelated tab cannot interrupt sign-in.
+
 ## 0.149.1
 
 - Terminal results now warn when a line or byte limit shortens the preview and AgentLink cannot save the full output to a file. Previously, a failed save left capped previews without a warning.

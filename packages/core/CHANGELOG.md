@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.77.4 — 2026-12-30
+
+- Collapsed tool calls and groups now show a speaker icon when they contain generated audio. Remote chat clients can request the audio count without loading the result or the clip.
+
 ## 0.77.3 — 2026-12-30
 
 - Setting `output_tail: 0` now shows no command output lines instead of returning the entire selection. The total line count is still reported.
