@@ -99,7 +99,7 @@ describe("McpOAuthProvider cancellation", () => {
     providers.push(provider);
     return { provider, storage, complete, decision };
   }
-  const authorizationUrl = new URL("https://auth.example/authorize");
+  const authorizationUrl = new URL("https://auth.example/authorize?state=test");
   const tokens = {
     access_token: "old",
     refresh_token: "refresh",
@@ -293,6 +293,40 @@ describe("McpOAuthProvider cancellation", () => {
     expect(provider.redirectUrl).toContain(":0/");
   });
 
+  it("rejects unrelated callbacks without consuming the pending sign-in", async () => {
+    const { provider } = setup();
+    await provider.start();
+    const server = (provider as unknown as { _server: http.Server })._server;
+    const url = new URL(authorizationUrl);
+    const state = provider.state();
+    expect(state).toBeTruthy();
+    expect(provider.state()).not.toBe(state);
+    url.searchParams.set("state", state);
+    const result = provider.redirectToAuthorization(url);
+    await vi.waitFor(() => expect(server.listenerCount("request")).toBe(1));
+    expect(ui.open).toHaveBeenCalledWith(url.toString());
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("callback_not_listening");
+    const callback = new URL(provider.redirectUrl);
+    callback.hostname =
+      address.family === "IPv6" ? `[${address.address}]` : address.address;
+    callback.searchParams.set("code", "test-code");
+    expect((await fetch(callback)).status).toBe(400);
+    callback.searchParams.set("state", "wrong");
+    expect((await fetch(callback)).status).toBe(400);
+    expect(auth).not.toHaveBeenCalled();
+    callback.searchParams.append("state", state);
+    expect((await fetch(callback)).status).toBe(400);
+    callback.search = new URLSearchParams({
+      state,
+      error: "denied",
+    }).toString();
+    const rejected = expect(result).rejects.toThrow("denied");
+    expect((await fetch(callback)).status).toBe(200);
+    await rejected;
+  });
+
   it("does not exchange a callback code after cancellation during the pre-exchange snapshot", async () => {
     const { provider, complete } = setup();
     await provider.start();
@@ -315,6 +349,7 @@ describe("McpOAuthProvider cancellation", () => {
     callback.hostname =
       address.family === "IPv6" ? `[${address.address}]` : address.address;
     callback.searchParams.set("code", "test-code");
+    callback.searchParams.set("state", "test");
     const response = await fetch(callback);
     await response.text();
     await vi.waitFor(() => expect(snapshotSpy).toHaveBeenCalledOnce());

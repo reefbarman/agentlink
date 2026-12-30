@@ -566,6 +566,10 @@ export class McpOAuthProvider implements OAuthClientProvider {
     }
   }
 
+  state(): string {
+    return crypto.randomUUID();
+  }
+
   /**
    * Full async browser-based OAuth flow.
    * The SDK awaits this Promise, so tokens are saved before it returns.
@@ -574,6 +578,10 @@ export class McpOAuthProvider implements OAuthClientProvider {
    */
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
     this.signal.throwIfAborted();
+    const state = authorizationUrl.searchParams.get("state");
+    if (!state) {
+      throw new McpOAuthError("authorization_error", "Missing OAuth state");
+    }
     const authRedirectUri = authorizationUrl.searchParams.get("redirect_uri");
     const [clientInfo, existingTokens] = await this.waitForLifetime(
       Promise.all([
@@ -757,7 +765,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
       }
 
       // Wait for the browser to redirect back to our local server
-      const callback = await this.waitForCallback();
+      const callback = await this.waitForCallback(state);
       this.signal.throwIfAborted();
 
       this.onAuthEvent?.({
@@ -900,7 +908,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 
   // ── Internals ──────────────────────────────────────────────────────────
 
-  private waitForCallback(): Promise<OAuthCallbackResult> {
+  private waitForCallback(expectedState: string): Promise<OAuthCallbackResult> {
     this.signal.throwIfAborted();
     const server = this._server;
     if (!server) {
@@ -938,6 +946,13 @@ export class McpOAuthProvider implements OAuthClientProvider {
         if (url.pathname !== "/callback") {
           res.writeHead(404, { "Content-Type": "text/plain" });
           res.end("Not found");
+          return;
+        }
+
+        const states = url.searchParams.getAll("state");
+        if (states.length !== 1 || states[0] !== expectedState) {
+          res.writeHead(400, { "Content-Type": "text/plain" });
+          res.end("Invalid OAuth state");
           return;
         }
 
