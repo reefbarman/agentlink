@@ -439,6 +439,38 @@ describe("watch runs", () => {
     expect(harness.fake.calls.createSession).not.toHaveBeenCalled();
   });
 
+  it("retries a failed judging turn after restart exactly once", async () => {
+    const { job, root, page, fake, runOnce } = await setupWatch();
+    await runOnce();
+    page.page.text = "v2 released";
+    page.page.etag = '"2"';
+    fake.calls.startTurn.mockRejectedValueOnce(new Error("provider failed"));
+    const failed = await runOnce();
+    expect(failed.status).toBe("failed");
+    expect(fake.calls.startTurn.mock.calls[0]![3]).toContain("+ v2 released");
+
+    page.page.notModified = true;
+    const store = await openWatchStore({
+      directory: path.join(root, "watches"),
+    });
+    const watcher = createWatcher({
+      store,
+      fetch: page.fetch,
+      policy: () => ({ preset: "open", allow: [] }),
+      timeZone: () => "Australia/Brisbane",
+    });
+    const check = () => watcher.check(job, new AbortController().signal);
+    expect(await check()).toMatchObject({
+      kind: "changed",
+      prompt: fake.calls.startTurn.mock.calls[0]![3],
+    });
+    await watcher.judge(job, { ...failed, runId: "retry" }, "RELEVANT: v2");
+    expect(await check()).toMatchObject({
+      record: { outcome: "not_modified" },
+    });
+    expect(store.get(job.id)?.findings).toMatchObject([{ runId: "retry" }]);
+  });
+
   it("records an irrelevant change, with its usage, but does not notify", async () => {
     const harness = await setupWatch();
     await harness.runOnce();
@@ -463,6 +495,7 @@ describe("watch runs", () => {
     });
     expect(inboxEntryForRun(run, harness.job)).toBeUndefined();
     expect(harness.watchStore.get(harness.job.id)?.findings).toEqual([]);
+    expect((await harness.runOnce()).watch?.outcome).toBe("unchanged");
   });
 
   it("tells the owner up to the daily cap and keeps the rest for the briefing", async () => {

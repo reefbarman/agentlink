@@ -45,6 +45,11 @@ export interface WatchState {
   readonly etag?: string;
   readonly lastModified?: string;
   readonly checkedAt?: number;
+  /** Keep the bounded diff until judged; snapshot text may be truncated. */
+  readonly pendingChange?: {
+    readonly added: string[];
+    readonly removed: string[];
+  };
   /** Oldest first. */
   readonly snapshots: readonly WatchSnapshot[];
   /** Oldest first. */
