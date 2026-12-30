@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MultiFileEditReviewProvider } from "../core/capabilities/editReview.js";
 import { execFileSync } from "child_process";
+import { hashContent } from "../indexer/workerLib.js";
 
 const mockWorkspace = vi.hoisted(() => ({
   workspaceFolders: [] as Array<{ uri: { fsPath: string } }>,
@@ -558,8 +559,9 @@ describe("handleFindAndReplace", () => {
 
   it("matches regex line anchors on every line", async () => {
     const filePath = path.join(workspaceDir, "src", "example.meta");
+    const text = "first  \nsecond\t\n";
     mockWorkspace.openTextDocument.mockResolvedValue(
-      createDocument(filePath, "first  \nsecond\t\n"),
+      createDocument(filePath, text),
     );
     const provider: MultiFileEditReviewProvider = {
       reviewAndApply: vi.fn(async () => ({
@@ -584,7 +586,12 @@ describe("handleFindAndReplace", () => {
     );
 
     expect(provider.reviewAndApply).toHaveBeenCalledWith(
-      expect.objectContaining({ totalMatches: 2 }),
+      expect.objectContaining({
+        totalMatches: 2,
+        files: [
+          expect.objectContaining({ regexBaselineHash: hashContent(text) }),
+        ],
+      }),
     );
   });
 
