@@ -175,6 +175,46 @@ describe("StandaloneStructuralIndex", () => {
     expect(Object.keys(two.graph.files)).toHaveLength(40);
   });
 
+  it.each(["unchanged", "replaced"])(
+    "rechecks the %s snapshot after acquiring the writer lease",
+    async (state) => {
+      const { project, indexRoot } = fixture({
+        "a.ts": "export const a = 1;",
+        "b.ts": "export const b = 1;",
+      });
+      const first = await index(project, indexRoot).read();
+      const file = path.join(first.storePath, "snapshot.json");
+      const original = fs.readFileSync(file, "utf8");
+      const replacement = JSON.parse(original);
+      replacement.files["b.ts"].indexedAt = "2025-01-01T00:00:00.000Z";
+      touch(path.join(project, "a.ts"), "export const a = 2;");
+
+      const parse = JSON.parse;
+      const spy = vi
+        .spyOn(JSON, "parse")
+        .mockImplementation((text, reviver) => {
+          const value = parse(text, reviver);
+          if (text === original && state === "replaced") {
+            writeAtomicJsonFile(file, replacement);
+          }
+          return value;
+        });
+      try {
+        const result = await index(project, indexRoot).read();
+        expect(result.graph.files["b.ts"]!.indexedAt).toBe(
+          state === "replaced"
+            ? replacement.files["b.ts"].indexedAt
+            : first.graph.files["b.ts"]!.indexedAt,
+        );
+        expect(
+          spy.mock.calls.filter(([text]) => text === original),
+        ).toHaveLength(1);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it.each(["fresh", "stale"])("held writer lease: %s", async (state) => {
     const { project, indexRoot } = fixture({ "a.ts": "export const a = 1;" });
     const first = await index(project, indexRoot).read();
