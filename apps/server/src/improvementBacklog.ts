@@ -422,11 +422,12 @@ export async function openImprovementBacklog(
     feedback(report: FeedbackReport, at: number) {
       return serial(async () => {
         const id = report.id.toLowerCase();
-        const { detail, suggestion, version } = report;
+        const { detail, suggestion, version, source } = report;
         const extra = {
           ...(detail ? { detail } : {}),
           ...(suggestion ? { suggestion } : {}),
           ...(version ? { version } : {}),
+          ...(source ? { source } : {}),
         };
         for (const c of state.candidates) {
           const previous = c.evidence.find(

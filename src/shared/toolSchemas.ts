@@ -183,6 +183,9 @@ export const sendFeedbackSchema = {
     .describe("Optional summary of what happened / unexpected result"),
 };
 
+/** The same as one schema, for hosts that define tools from it. */
+export const sendFeedbackInputSchema = z.object(sendFeedbackSchema);
+
 export const getFeedbackSchema = {
   tool_name: z
     .string()

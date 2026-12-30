@@ -25,6 +25,8 @@ type Evidence =
       detail?: string;
       suggestion?: string;
       version?: string;
+      /** Sent by the Assistant itself. */
+      source?: { taskId?: string };
       at: number;
     }
   | {
@@ -414,7 +416,7 @@ function CandidateDetail({
                 <li key={index}>
                   <span class="assistant-job-meta">
                     {item.kind === "feedback"
-                      ? `Feedback · ${item.tool} · ${item.category}${item.version ? ` · ${item.version}` : ""}`
+                      ? `Feedback · ${item.tool} · ${item.category}${item.version ? ` · ${item.version}` : ""}${item.source ? ` · From the Assistant${item.source.taskId ? ` (task ${item.source.taskId})` : ""}` : ""}`
                       : item.kind === "finding"
                         ? `Code review · ${item.type} · Run ${item.runId}`
                         : `Feature watch · Run ${item.runId}`}{" "}

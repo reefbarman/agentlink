@@ -83,6 +83,14 @@ Automatic feedback triage is also off by default. With validation commands and a
 - Anything you have already decided on is left to you. Feature ideas have their own setting below.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 
+While this setting is on, the Assistant also reports problems it has with AgentLink itself. Its chats, scheduled jobs and coding tasks get a `send_feedback` tool for a tool that failed or misled them, a confusing error or a missing capability:
+
+- Reports go to the same backlog and Inbox, marked **From the Assistant** in the backlog, with the task that sent them if there was one. They are triaged like any other report.
+- Before a report is stored, file paths, addresses and other private-looking text are taken out, as for reports from VS Code. The Assistant is also told to leave out anything from your projects, chats, email or calendar.
+- If the backlog already has reports about the same tool, the Assistant sees them first and only sends its own if the problem is different.
+- A task that is fixing a report cannot send another about the same tool. The Assistant can send at most 25 reports in 24 hours, so there is always room for yours.
+- Turning feedback triage off removes the tool.
+
 Building code review findings is a separate setting, also off by default. Choose a **Code review job** in the improvement backlog (below), then edit `reefbarman/agentlink` in **GitHub** and select **Build code review findings automatically**. It needs validation commands and a publishing account:
 
 - Findings about missing tests, refactors, bugs and performance are built. Feature ideas have their own setting below.

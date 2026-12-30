@@ -1,5 +1,5 @@
-import { isSafeCandidateText } from "../shared/memoryCandidates";
-import type { FeedbackRecord } from "./feedbackStore";
+import { isSafeCandidateText } from "../shared/memoryCandidates.js";
+import type { FeedbackRecord } from "./feedbackStore.js";
 
 export interface FeedbackPayload {
   id: string;

@@ -15,6 +15,13 @@ const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.+-]{1,60})?$/u;
 const UUID_V4 =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
+/** The Assistant's own chat, job or task that sent a report. */
+export interface FeedbackSource {
+  readonly projectId: string;
+  readonly sessionId: string;
+  readonly taskId?: string;
+}
+
 export interface FeedbackReport {
   readonly id: string;
   readonly tool: string;
@@ -30,6 +37,8 @@ export interface FeedbackReport {
   readonly suggestion?: string;
   /** AgentLink version the report was made with. */
   readonly version?: string;
+  /** Never accepted from a client: only the Assistant's own reports have it. */
+  readonly source?: FeedbackSource;
 }
 
 export interface FeedbackIntake {
