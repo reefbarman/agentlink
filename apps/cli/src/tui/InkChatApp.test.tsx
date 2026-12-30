@@ -970,7 +970,9 @@ describe("Ink chat app", () => {
     screen.stdin.write("second");
     await nextInputDispatch();
     screen.stdin.write("\r");
-    await vi.waitFor(() => expect(screen.lastFrame()).toContain("1 queued"));
+    await vi.waitFor(() =>
+      expect(screen.lastFrame()).toContain("1 queued messages"),
+    );
     expect(onSubmit).toHaveBeenCalledTimes(1);
     resolvers.shift()!();
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("second"));
