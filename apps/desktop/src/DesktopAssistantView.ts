@@ -27,6 +27,7 @@ import {
 export const ASSISTANT_PARTITION = "persist:agentlink-assistant";
 const LOAD_TIMEOUT_MS = 15_000;
 interface LoadAttempt {
+  superseded: boolean;
   timeout?: ReturnType<typeof setTimeout>;
 }
 
@@ -241,10 +242,11 @@ export class DesktopAssistantView {
       this.publish();
       return;
     }
-    // stop() can settle loadURL asynchronously, after the next load starts.
-    if (this.activeLoad) {
+    // Electron shares main-frame events across pending loadURL promises.
+    // Keep the guard until the stopped navigation settles in load()'s finally.
+    if (this.activeLoad && !this.activeLoad.superseded) {
+      this.activeLoad.superseded = true;
       clearTimeout(this.activeLoad.timeout);
-      this.activeLoad = undefined;
       this.view.webContents.stop();
     }
     // Connections verified under the old trust must not be reused.
@@ -254,6 +256,10 @@ export class DesktopAssistantView {
     this.unread = 0;
     this.error = undefined;
     this.setStatus("idle");
+    if (!this.activeLoad) this.loadConfiguredAssistant();
+  }
+
+  private loadConfiguredAssistant(): void {
     if (this.layout.mode === "assistant") void this.load();
     else void this.preloadIfPaired();
   }
@@ -440,7 +446,7 @@ export class DesktopAssistantView {
 
   private async load(): Promise<void> {
     if (this.disposed || this.activeLoad) return;
-    const attempt: LoadAttempt = {};
+    const attempt: LoadAttempt = { superseded: false };
     this.activeLoad = attempt;
     this.certificateRejected = false;
     this.failedInBackground = false;
@@ -457,21 +463,22 @@ export class DesktopAssistantView {
           );
         }),
       ]);
-      if (this.disposed || this.activeLoad !== attempt) return;
+      if (this.disposed || attempt.superseded) return;
       this.loaded = true;
       this.setStatus("ready");
     } catch {
-      if (this.disposed || this.activeLoad !== attempt) return;
+      if (this.disposed || attempt.superseded) return;
       this.view.webContents.stop();
       this.loadFailed(this.certificateRejected ? "certificate" : "load");
     } finally {
       clearTimeout(attempt.timeout);
-      if (this.activeLoad === attempt) this.activeLoad = undefined;
+      this.activeLoad = undefined;
+      if (attempt.superseded && !this.disposed) this.loadConfiguredAssistant();
     }
   }
 
   private loadFailed(error: NonNullable<DesktopAssistantState["error"]>): void {
-    if (this.disposed) return;
+    if (this.disposed || this.activeLoad?.superseded) return;
     this.loaded = false;
     this.embedded = false;
     this.unread = 0;
