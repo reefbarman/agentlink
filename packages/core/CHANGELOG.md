@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.77.2 — 2026-12-30
+
+- refactor: share the lazy headless turn stream lifecycle (#85)
+- refactor: remove the unused tool authorization set (#84)
+
 ## 0.77.1 — 2026-12-29
 
 - build(deps): bump the minor-and-patch group across 1 directory with 12 updates (#75)

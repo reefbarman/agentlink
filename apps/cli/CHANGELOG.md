@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.97.3
+
+- The CLI uses less CPU while the spinner runs, especially when recent tools have large inputs.
+- The CLI uses less CPU and allocates less memory while you type or wait for a reply with large images visible in the transcript.
+- The CLI stays more responsive when typing or streaming replies in long chats with many tool calls.
+
 ## 0.97.2
 
 - build(deps): bump marked (#77)

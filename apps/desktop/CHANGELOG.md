@@ -4,6 +4,9 @@
 
 ## 0.147.0
 
+- Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments.
+- MCP JSON imports now keep excluded servers and conflict choices across status refreshes. Previously, a refresh could silently select excluded servers again and discard renames. A successful rename no longer shows a duplicate-name error when the saved server appears. After an import finishes, you can change your choices and apply another batch without pasting the JSON again.
+- Background agents can now restore their own approved edits after formatting changes an owned file. Previously, AgentLink mistook the temporary proposal for a second write destination and blocked the restore.
 - feat(assistant): pause and resume automatic work
 
 ## 0.146.0

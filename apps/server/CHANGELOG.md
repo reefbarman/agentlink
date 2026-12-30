@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.122.1
+
+- Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments.
+- MCP JSON imports now keep excluded servers and conflict choices across status refreshes. Previously, a refresh could silently select excluded servers again and discard renames. A successful rename no longer shows a duplicate-name error when the saved server appears. After an import finishes, you can change your choices and apply another batch without pasting the JSON again.
+
 ## 0.122.0
 
 - Pause and resume the Assistant's automatic work, for example when model usage is running low. In **Tasks → Improvement backlog**, **Pause automatic work** holds new improvement tasks, Dependabot reviews, automatic pull request follow-ups and scheduled runs of the jobs that feed the backlog, until you choose **Resume automatic work**. **Pause and stop running work** also stops what is under way; stopped tasks carry on when you resume. Your chats, other jobs and tasks you start yourself are not affected. Before, you had to turn off each repository setting and job separately.

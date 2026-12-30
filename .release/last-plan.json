@@ -1,39 +1,116 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
-  "createdAt": "2026-12-30T00:55:58.722Z",
+  "sourceSha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+  "createdAt": "2026-12-30T02:12:55.849Z",
   "units": {
     "vscode": {
-      "published": "1.147.0",
-      "baselineRef": "v1.147.0",
-      "reserved": "1.147.0",
-      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
-      "changes": [],
+      "published": "1.148.0",
+      "baselineRef": "v1.148.0",
+      "reserved": "1.148.0",
+      "commits": [
+        "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+        "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+        "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+        "e89f35cd5f22ceb145eaccd34286883020f2f437",
+        "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+        "012a93d31c3ff461d01f7688dd34053ebf045fe5",
+        "98a81e7040675fd88166efa97bfd287f8ca1ce96"
+      ],
+      "changes": [
+        ".release/changes/mcp-guided-arguments.md",
+        ".release/changes/mcp-import-review.md",
+        ".release/changes/regex-replacement-baseline.md",
+        ".release/changes/delegated-proposal-restore.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.148.0",
-      "effectiveBump": "minor",
+      "version": "1.148.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.148.0",
+      "tag": "v1.148.1",
       "notes": [
         {
-          "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
-          "subject": "feat(assistant): pause and resume automatic work",
+          "sha": "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+          "subject": "fix(delegation): allow agents to restore their own approved edits (#78)",
+          "breaking": false
+        },
+        {
+          "sha": "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+          "subject": "fix: reject stale regex replacements in VS Code (#79)",
+          "breaking": false
+        },
+        {
+          "sha": "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+          "subject": "refactor: share the lazy headless turn stream lifecycle (#85)",
+          "breaking": false
+        },
+        {
+          "sha": "e89f35cd5f22ceb145eaccd34286883020f2f437",
+          "subject": "fix: preserve MCP import choices across status refreshes (#89)",
+          "breaking": false
+        },
+        {
+          "sha": "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+          "subject": "fix: preserve stdio arguments in guided MCP edits (#90)",
+          "breaking": false
+        },
+        {
+          "sha": "012a93d31c3ff461d01f7688dd34053ebf045fe5",
+          "subject": "perf: scope VS Code edit diagnostics to the target file (#91)",
+          "breaking": false
+        },
+        {
+          "sha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+          "subject": "refactor: remove the unused tool authorization set (#84)",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-guided-arguments.md",
+          "breaking": false,
+          "note": "- Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments."
+        },
+        {
+          "file": ".release/changes/mcp-import-review.md",
+          "breaking": false,
+          "note": "- MCP JSON imports now keep excluded servers and conflict choices across status refreshes. Previously, a refresh could silently select excluded servers again and discard renames. A successful rename no longer shows a duplicate-name error when the saved server appears. After an import finishes, you can change your choices and apply another batch without pasting the JSON again."
+        },
+        {
+          "file": ".release/changes/regex-replacement-baseline.md",
+          "breaking": false,
+          "note": "- VS Code now rejects regex replacements if a target file changed after the preview. Previously, a change next to a match could invalidate a word boundary but still let the replacement through."
+        },
+        {
+          "file": ".release/changes/delegated-proposal-restore.md",
+          "breaking": false,
+          "note": "- Background agents can now restore their own approved edits after formatting changes an owned file. Previously, AgentLink mistook the temporary proposal for a second write destination and blocked the restore."
+        }
+      ]
     },
     "desktop": {
       "published": "0.146.0",
       "baselineRef": "desktop-v0.146.0",
-      "reserved": "0.146.0",
-      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
-      "changes": [],
+      "reserved": "0.147.0",
+      "commits": [
+        "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
+        "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+        "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+        "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+        "e89f35cd5f22ceb145eaccd34286883020f2f437",
+        "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+        "012a93d31c3ff461d01f7688dd34053ebf045fe5",
+        "98a81e7040675fd88166efa97bfd287f8ca1ce96"
+      ],
+      "changes": [
+        ".release/changes/mcp-guided-arguments.md",
+        ".release/changes/mcp-import-review.md",
+        ".release/changes/delegated-proposal-restore.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
@@ -41,74 +118,242 @@
       "version": "0.147.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "desktop-v0.147.0",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
           "subject": "feat(assistant): pause and resume automatic work",
           "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.97.2",
-      "baselineRef": "cli-v0.97.2",
-      "reserved": "0.97.2",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.77.1",
-      "baselineRef": "sdk-v0.77.1",
-      "reserved": "0.77.1",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.121.0",
-      "baselineRef": "assistant-v0.121.0",
-      "reserved": "0.121.0",
-      "commits": ["0aba21f6160f017f3fe8c3968ac56b12b9ada8a6"],
-      "changes": [".release/changes/pause-automatic-work.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.122.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.122.0",
-      "notes": [
+        },
         {
-          "sha": "0aba21f6160f017f3fe8c3968ac56b12b9ada8a6",
-          "subject": "feat(assistant): pause and resume automatic work",
+          "sha": "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+          "subject": "fix(delegation): allow agents to restore their own approved edits (#78)",
+          "breaking": false
+        },
+        {
+          "sha": "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+          "subject": "fix: reject stale regex replacements in VS Code (#79)",
+          "breaking": false
+        },
+        {
+          "sha": "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+          "subject": "refactor: share the lazy headless turn stream lifecycle (#85)",
+          "breaking": false
+        },
+        {
+          "sha": "e89f35cd5f22ceb145eaccd34286883020f2f437",
+          "subject": "fix: preserve MCP import choices across status refreshes (#89)",
+          "breaking": false
+        },
+        {
+          "sha": "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+          "subject": "fix: preserve stdio arguments in guided MCP edits (#90)",
+          "breaking": false
+        },
+        {
+          "sha": "012a93d31c3ff461d01f7688dd34053ebf045fe5",
+          "subject": "perf: scope VS Code edit diagnostics to the target file (#91)",
+          "breaking": false
+        },
+        {
+          "sha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+          "subject": "refactor: remove the unused tool authorization set (#84)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/pause-automatic-work.md",
+          "file": ".release/changes/mcp-guided-arguments.md",
           "breaking": false,
-          "note": "- Pause and resume the Assistant's automatic work, for example when model usage is running low. In **Tasks → Improvement backlog**, **Pause automatic work** holds new improvement tasks, Dependabot reviews, automatic pull request follow-ups and scheduled runs of the jobs that feed the backlog, until you choose **Resume automatic work**. **Pause and stop running work** also stops what is under way; stopped tasks carry on when you resume. Your chats, other jobs and tasks you start yourself are not affected. Before, you had to turn off each repository setting and job separately."
+          "note": "- Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments."
+        },
+        {
+          "file": ".release/changes/mcp-import-review.md",
+          "breaking": false,
+          "note": "- MCP JSON imports now keep excluded servers and conflict choices across status refreshes. Previously, a refresh could silently select excluded servers again and discard renames. A successful rename no longer shows a duplicate-name error when the saved server appears. After an import finishes, you can change your choices and apply another batch without pasting the JSON again."
+        },
+        {
+          "file": ".release/changes/delegated-proposal-restore.md",
+          "breaking": false,
+          "note": "- Background agents can now restore their own approved edits after formatting changes an owned file. Previously, AgentLink mistook the temporary proposal for a second write destination and blocked the restore."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.97.2",
+      "baselineRef": "cli-v0.97.2",
+      "reserved": "0.97.2",
+      "commits": [
+        "b185336d14545f4643e209b0a19fc44251257829",
+        "5fec473758038ed3c47f859a055b7deefe79217c",
+        "343c2ec53df14154bb494b84dd6f926b45fb6fb8",
+        "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+        "98a81e7040675fd88166efa97bfd287f8ca1ce96"
+      ],
+      "changes": [
+        ".release/changes/cli-activity-shelf.md",
+        ".release/changes/cli-image-buffer.md",
+        ".release/changes/cli-transcript-layout.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.97.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.97.3",
+      "notes": [
+        {
+          "sha": "b185336d14545f4643e209b0a19fc44251257829",
+          "subject": "perf: reuse CLI transcript layout and index activity by turn (#81)",
+          "breaking": false
+        },
+        {
+          "sha": "5fec473758038ed3c47f859a055b7deefe79217c",
+          "subject": "perf: reuse decoded images while CLI attachments are visible (#82)",
+          "breaking": false
+        },
+        {
+          "sha": "343c2ec53df14154bb494b84dd6f926b45fb6fb8",
+          "subject": "perf: reuse CLI activity rows and defer hidden tool details (#83)",
+          "breaking": false
+        },
+        {
+          "sha": "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+          "subject": "refactor: share the lazy headless turn stream lifecycle (#85)",
+          "breaking": false
+        },
+        {
+          "sha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+          "subject": "refactor: remove the unused tool authorization set (#84)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/cli-activity-shelf.md",
+          "breaking": false,
+          "note": "- The CLI uses less CPU while the spinner runs, especially when recent tools have large inputs."
+        },
+        {
+          "file": ".release/changes/cli-image-buffer.md",
+          "breaking": false,
+          "note": "- The CLI uses less CPU and allocates less memory while you type or wait for a reply with large images visible in the transcript."
+        },
+        {
+          "file": ".release/changes/cli-transcript-layout.md",
+          "breaking": false,
+          "note": "- The CLI stays more responsive when typing or streaming replies in long chats with many tool calls."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.77.1",
+      "baselineRef": "sdk-v0.77.1",
+      "reserved": "0.77.1",
+      "commits": [
+        "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+        "98a81e7040675fd88166efa97bfd287f8ca1ce96"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.77.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.77.2",
+      "notes": [
+        {
+          "sha": "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+          "subject": "refactor: share the lazy headless turn stream lifecycle (#85)",
+          "breaking": false
+        },
+        {
+          "sha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+          "subject": "refactor: remove the unused tool authorization set (#84)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.122.0",
+      "baselineRef": "assistant-v0.122.0",
+      "reserved": "0.122.0",
+      "commits": [
+        "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+        "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+        "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+        "e89f35cd5f22ceb145eaccd34286883020f2f437",
+        "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+        "98a81e7040675fd88166efa97bfd287f8ca1ce96"
+      ],
+      "changes": [
+        ".release/changes/mcp-guided-arguments.md",
+        ".release/changes/mcp-import-review.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.122.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.122.1",
+      "notes": [
+        {
+          "sha": "67a8c9a5b774334a57fbe040f395c8f98da3719a",
+          "subject": "fix(delegation): allow agents to restore their own approved edits (#78)",
+          "breaking": false
+        },
+        {
+          "sha": "ddd6004cfc9c2fbcef20af7bcdd650386102bee7",
+          "subject": "fix: reject stale regex replacements in VS Code (#79)",
+          "breaking": false
+        },
+        {
+          "sha": "a1e97f0f7c2dccf54edef0fd0521dad0475cffce",
+          "subject": "refactor: share the lazy headless turn stream lifecycle (#85)",
+          "breaking": false
+        },
+        {
+          "sha": "e89f35cd5f22ceb145eaccd34286883020f2f437",
+          "subject": "fix: preserve MCP import choices across status refreshes (#89)",
+          "breaking": false
+        },
+        {
+          "sha": "4b78c61a683cf96d6918d47d5c1110a2a884d845",
+          "subject": "fix: preserve stdio arguments in guided MCP edits (#90)",
+          "breaking": false
+        },
+        {
+          "sha": "98a81e7040675fd88166efa97bfd287f8ca1ce96",
+          "subject": "refactor: remove the unused tool authorization set (#84)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-guided-arguments.md",
+          "breaking": false,
+          "note": "- Editing a local MCP server in Guided setup now preserves its command arguments and leaves the Arguments field blank when there are none. Numeric arguments in hand-written configurations open as text. Previously, saving an unrelated change could split multiline arguments, trim spaces or drop empty arguments."
+        },
+        {
+          "file": ".release/changes/mcp-import-review.md",
+          "breaking": false,
+          "note": "- MCP JSON imports now keep excluded servers and conflict choices across status refreshes. Previously, a refresh could silently select excluded servers again and discard renames. A successful rename no longer shows a duplicate-name error when the saved server appears. After an import finishes, you can change your choices and apply another batch without pasting the JSON again."
         }
       ]
     }
