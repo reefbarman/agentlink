@@ -26,6 +26,10 @@ import {
  */
 export const ASSISTANT_PARTITION = "persist:agentlink-assistant";
 const LOAD_TIMEOUT_MS = 15_000;
+interface LoadAttempt {
+  timeout?: ReturnType<typeof setTimeout>;
+}
+
 /** Chromium's `net::ERR_ABORTED`: a superseded load, not a failure. */
 const ERR_ABORTED = -3;
 
@@ -69,7 +73,7 @@ export class DesktopAssistantView {
   private status: DesktopAssistantState["status"] = "idle";
   private error: DesktopAssistantState["error"];
   private loaded = false;
-  private loading = false;
+  private activeLoad?: LoadAttempt;
   private certificateRejected = false;
   private disposed = false;
   /** The page draws the desktop chrome (it called the bridge's `ready`). */
@@ -220,7 +224,7 @@ export class DesktopAssistantView {
       !paired ||
       this.disposed ||
       this.loaded ||
-      this.loading ||
+      this.activeLoad ||
       this.config.origin !== origin
     )
       return;
@@ -236,6 +240,12 @@ export class DesktopAssistantView {
     if (!changed || this.disposed) {
       this.publish();
       return;
+    }
+    // stop() can settle loadURL asynchronously, after the next load starts.
+    if (this.activeLoad) {
+      clearTimeout(this.activeLoad.timeout);
+      this.activeLoad = undefined;
+      this.view.webContents.stop();
     }
     // Connections verified under the old trust must not be reused.
     void this.assistantSession.closeAllConnections().catch(() => undefined);
@@ -429,33 +439,34 @@ export class DesktopAssistantView {
   };
 
   private async load(): Promise<void> {
-    if (this.disposed || this.loading) return;
-    this.loading = true;
+    if (this.disposed || this.activeLoad) return;
+    const attempt: LoadAttempt = {};
+    this.activeLoad = attempt;
     this.certificateRejected = false;
     this.failedInBackground = false;
     this.error = undefined;
     this.setStatus("connecting");
-    let timeout: ReturnType<typeof setTimeout> | undefined;
+
     try {
       await Promise.race([
         this.view.webContents.loadURL(`${this.config.origin}/`),
         new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(
+          attempt.timeout = setTimeout(
             () => reject(new Error("assistant_load_timeout")),
             LOAD_TIMEOUT_MS,
           );
         }),
       ]);
-      if (this.disposed) return;
+      if (this.disposed || this.activeLoad !== attempt) return;
       this.loaded = true;
       this.setStatus("ready");
     } catch {
-      if (this.disposed) return;
+      if (this.disposed || this.activeLoad !== attempt) return;
       this.view.webContents.stop();
       this.loadFailed(this.certificateRejected ? "certificate" : "load");
     } finally {
-      clearTimeout(timeout);
-      this.loading = false;
+      clearTimeout(attempt.timeout);
+      if (this.activeLoad === attempt) this.activeLoad = undefined;
     }
   }
 

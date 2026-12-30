@@ -548,6 +548,43 @@ describe("desktop Assistant view", () => {
     f.assistant.dispose();
   });
 
+  it.each(["resolves", "rejects"])(
+    "loads the new address even when the previous navigation %s late",
+    async (outcome) => {
+      const f = fixture();
+      let finishOld!: () => void;
+      let finishReplacement!: () => void;
+      const origin = "https://framework16.local:8443";
+      const contents = f.view.webContents;
+      contents.loadURL
+        .mockReturnValueOnce(
+          new Promise<void>((resolve, reject) => {
+            finishOld =
+              outcome === "resolves"
+                ? resolve
+                : () => reject(new Error("offline"));
+          }),
+        )
+        .mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishReplacement = resolve;
+          }),
+        );
+      f.layout("assistant");
+      f.assistant.configure({ origin });
+      await flush();
+      finishOld();
+      await flush();
+      expect(f.lastState()).toMatchObject({ origin, status: "connecting" });
+      expect(contents.stop).toHaveBeenCalledOnce();
+      expect(contents.loadURL).toHaveBeenNthCalledWith(2, `${origin}/`);
+      finishReplacement();
+      await flush();
+      expect(f.lastState()).toMatchObject({ origin, status: "ready" });
+      f.assistant.dispose();
+    },
+  );
+
   it("reloads with fresh connections when Settings change the address or CA", async () => {
     const f = fixture();
     f.layout("assistant");
