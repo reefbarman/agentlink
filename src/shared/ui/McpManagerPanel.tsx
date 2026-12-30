@@ -281,6 +281,18 @@ function Feedback({ state }: { state: SubmissionState }) {
   );
 }
 
+function formatArguments(rawArgs?: readonly unknown[]): string {
+  if (!rawArgs?.length) return "";
+  const args = rawArgs.map(String);
+  if (
+    args[0].startsWith("[") ||
+    args.some((arg) => !arg || arg.trim() !== arg || /[\r\n]/.test(arg))
+  ) {
+    return JSON.stringify(args);
+  }
+  return args.join("\n");
+}
+
 function parseStringList(
   value: string,
   fieldName: string,
@@ -470,7 +482,7 @@ function GuidedEditor({
       : (entry?.config.type ?? "stdio"),
   );
   const [command, setCommand] = useState(entry?.config.command ?? "");
-  const [args, setArgs] = useState(entry?.config.args?.join("\n") ?? "");
+  const [args, setArgs] = useState(() => formatArguments(entry?.config.args));
   const [url, setUrl] = useState(entry?.config.url ?? "");
   const [timeout, setTimeoutValue] = useState(
     entry?.config.timeout ? String(entry.config.timeout) : "",
@@ -515,6 +527,7 @@ function GuidedEditor({
       onSubmit={(event) => {
         event.preventDefault();
         const parsedArgs = parseStringList(args, "Arguments");
+        if (!args && entry?.config.args?.length === 0) parsedArgs.value = [];
         const parsedAllowedTools = parseStringList(
           allowedTools,
           "Allowed tools",

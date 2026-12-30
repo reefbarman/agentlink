@@ -558,6 +558,43 @@ describe("McpManagerPanel", () => {
     ).toBe("configured-only");
   });
 
+  it.each([
+    { args: ["-c", "first line\nsecond line"] },
+    { args: ["", "value"] },
+    { args: [" padded "] },
+    { args: ['["literal"]'] },
+    { args: [] },
+    { args: ["--port", "3000"], raw: ["--port", 3000] },
+    { args: ["3000", " padded "], raw: [3000, " padded "] },
+  ])("saves $args on timeout edits", async ({ args, raw }) => {
+    const config = snapshot();
+    // Hand-written mcp.json entries can reach the snapshot without validation.
+    config.entries[0].config.args = (raw ?? args) as string[];
+    const onMutateConfig = vi.fn(async (batch: McpConfigBatchMutation) =>
+      successfulResult(batch),
+    );
+    render(
+      <McpManagerPanel snapshot={config} onMutateConfig={onMutateConfig} />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit configured-only" }),
+    );
+    if (!args.length) {
+      expect(screen.getByLabelText(/^Arguments/)).toHaveProperty("value", "");
+    }
+    fireEvent.click(screen.getByText("Advanced settings"));
+    fireEvent.input(screen.getByLabelText("Timeout (ms)"), {
+      target: { value: "30000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save server" }));
+
+    await waitFor(() => expect(onMutateConfig).toHaveBeenCalledTimes(1));
+    expect(onMutateConfig.mock.calls[0][0].operations[0]).toMatchObject({
+      server: { args, timeout: 30000 },
+    });
+  });
+
   it("locks server selection during saves and confirms completion", async () => {
     let resolveSave: ((result: McpConfigMutationResult) => void) | undefined;
     const onMutateConfig = vi.fn(
