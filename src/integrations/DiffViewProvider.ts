@@ -1162,9 +1162,10 @@ export function snapshotDiagnostics(filePath: string): {
         current === openAtSnapshot.document &&
         current.version === openAtSnapshot.version &&
         !current.isDirty;
+      const diagnosed = baseline.targetDiagnosed || gotEvent;
       baseline = settled
-        ? captureDiagnosticBaseline(filePath)
-        : await settleDiagnosticBaseline(filePath, delayMs, gotEvent);
+        ? captureDiagnosticBaseline(filePath, diagnosed)
+        : await settleDiagnosticBaseline(filePath, delayMs, diagnosed);
       gotEvent = false;
       observedDocument = findTargetDocument(filePath);
       observedVersion = observedDocument?.version;
