@@ -448,7 +448,7 @@ export function createWatcher(options: {
       const verdict = parseVerdict(text);
       if (!target) return { record: { outcome: "changed", relevant: false } };
       const { pendingChange, ...state } = stateFor(job, target);
-      if (!pendingChange || !verdict.relevant) {
+      if (!verdict.relevant) {
         if (pendingChange) await store.save(state);
         return {
           record: { outcome: "changed", relevant: false },

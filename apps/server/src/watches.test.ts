@@ -394,6 +394,7 @@ async function setupWatch(fields: Partial<JobFields> = {}) {
     root,
     store,
     watchStore,
+    watcher,
     runner,
     fake,
     page,
@@ -437,6 +438,39 @@ describe("watch runs", () => {
     });
     expect(harness.page.requests).toEqual([{}, { etag: '"1"' }]);
     expect(harness.fake.calls.createSession).not.toHaveBeenCalled();
+  });
+
+  it("records a relevant verdict from a turn started before pending changes were stored", async () => {
+    const { job, watcher, watchStore, runOnce } = await setupWatch();
+    const run = await runOnce();
+    const judged = await watcher.judge(job, run, "RELEVANT: v2 is out");
+    expect(judged.record).toEqual({
+      outcome: "changed",
+      relevant: true,
+      notified: true,
+    });
+    expect(watchStore.get(job.id)?.findings).toMatchObject([
+      { runId: run.runId, summary: "v2 is out", notified: true },
+    ]);
+    expect(inboxEntryForRun({ ...run, watch: judged.record }, job)?.kind).toBe(
+      "watch_changed",
+    );
+  });
+
+  it("only reports consecutive identical judging failures once", async () => {
+    const { job, page, fake, runOnce } = await setupWatch();
+    await runOnce();
+    page.page.text = "v2 released";
+    fake.calls.startTurn.mockRejectedValue(new Error("provider failed"));
+    const first = await runOnce();
+    const retry = await runOnce();
+    expect(inboxEntryForRun(first, job)?.kind).toBe("run_failed");
+    expect(inboxEntryForRun(retry, job, first)).toBeUndefined();
+    const blocked = { ...retry, status: "blocked_auth" as const };
+    expect(inboxEntryForRun(blocked, job, first)?.kind).toBe("run_blocked");
+    expect(inboxEntryForRun(blocked, job, blocked)).toBeUndefined();
+    const different = { ...retry, errorDetail: "different" };
+    expect(inboxEntryForRun(different, job, first)?.kind).toBe("run_failed");
   });
 
   it("retries a failed judging turn after restart exactly once", async () => {
