@@ -580,40 +580,81 @@ describe("WorkspaceBackgroundSupervisor", () => {
       currentTool: "write_file",
       steeringQueued: 1,
     };
+    const pending = ["durable_interaction", "host_operation"].map((source) => ({
+      ...record,
+      childSessionId: `child-${source}`,
+      scopes: [{ ...record.scopes[0], path: `src/${source}.ts` }],
+      lifecycle: "awaiting_approval",
+      phase: "awaiting_approval",
+      partialOutput: `partial ${source}`,
+      approval: {
+        source,
+        interactionId: `approval-${source}`,
+        toolName: "write_file",
+        summary: `Write src/${source}.ts`,
+        createdAt: 2,
+      },
+    }));
+    const records = [record, ...pending];
+    const statePath = path.join(stateDirectory, "background-agents.json");
     await fs.writeFile(
-      path.join(stateDirectory, "background-agents.json"),
+      statePath,
       `${JSON.stringify({
         version: 1,
-        records: [record],
-        steering: { "child-old": ["continue"] },
+        records,
+        steering: Object.fromEntries(
+          records.map(({ childSessionId }) => [childSessionId, ["continue"]]),
+        ),
       })}\n`,
     );
     const runTurn = vi.fn(async () => completed("child-new", "unexpected"));
+    const resumeInteraction = vi.fn(async () =>
+      completed("child-new", "unexpected"),
+    );
     const supervisor = await WorkspaceBackgroundSupervisor.create({
       stateDirectory,
       projectRoot,
       projectId: "project-a",
       createChildSession: async () => ({ sessionId: "child-new" }),
-      runTurn: async () => await runTurn(),
-      resumeInteraction: async () => completed("child-new", "unexpected"),
+      runTurn,
+      resumeInteraction,
       cancelSession: async () => undefined,
     });
     try {
-      expect(
-        supervisor.status({
+      const recovered = JSON.parse(await fs.readFile(statePath, "utf8"));
+      expect(supervisor.listPendingApprovals("parent-a")).toEqual([]);
+      for (const { childSessionId, partialOutput, scopes } of records) {
+        const status = supervisor.status({
           callerSessionId: "parent-a",
-          childSessionId: "child-old",
-        }),
-      ).toMatchObject({
-        lifecycle: "interrupted",
-        resultState: "interrupted",
-        terminalReason: "host_restarted_during_run",
-        partialOutput: "partial evidence",
-        approval: undefined,
-        currentTool: undefined,
-        steeringQueued: 0,
-      });
+          childSessionId,
+        });
+        expect(status).toMatchObject({
+          lifecycle: "interrupted",
+          resultState: "interrupted",
+          terminalReason: "host_restarted_during_run",
+          partialOutput,
+          approval: undefined,
+          currentTool: undefined,
+          steeringQueued: 0,
+        });
+        expect(recovered.records).toContainEqual(status);
+        expect(recovered.steering[childSessionId]).toEqual([]);
+        const file = scopes[0]!.path;
+        expect(supervisor.assertWriteAllowed("parent-a", file)).toBe(true);
+        expect(supervisor.assertWriteAllowed(childSessionId, file)).toBe(false);
+      }
+      for (const { childSessionId, approval } of pending) {
+        await expect(
+          supervisor.respondToApproval({
+            callerSessionId: "parent-a",
+            childSessionId,
+            interactionId: approval.interactionId,
+            decision: "allow",
+          }),
+        ).rejects.toThrow("background_approval_not_current");
+      }
       expect(runTurn).not.toHaveBeenCalled();
+      expect(resumeInteraction).not.toHaveBeenCalled();
     } finally {
       await supervisor.close();
       await fs.rm(root, { recursive: true, force: true });
