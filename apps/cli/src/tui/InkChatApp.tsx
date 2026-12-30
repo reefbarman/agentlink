@@ -50,6 +50,7 @@ import { sanitizeTerminalText } from "./terminalText.js";
 import { formatElapsed, tuiTheme } from "./theme.js";
 import { Wordmark } from "./Wordmark.js";
 import {
+  expandedToolDetails,
   indexTurnActivity,
   initialTuiShellState,
   layoutTranscript,
@@ -1253,7 +1254,9 @@ function ToolGroup({
                   <Text
                     color={label === "error" ? tuiTheme.danger : tuiTheme.muted}
                   >
-                    {value}
+                    {label === "error"
+                      ? singleLineStatus(value)
+                      : formatToolJson(value)}
                   </Text>
                 </Text>
               </Box>
@@ -1284,27 +1287,6 @@ function toolStatusMarker(
   return tool.status === "completed" ? "✓" : "✗";
 }
 
-function expandedToolDetails(
-  tool: StandaloneToolActivity,
-): readonly { readonly label: string; readonly value: string }[] {
-  if (tool.error)
-    return [{ label: "error", value: singleLineStatus(tool.error) }];
-  return [
-    tool.displayInput === undefined
-      ? undefined
-      : { label: "input", value: formatToolJson(tool.displayInput) },
-    tool.displayContent === undefined
-      ? undefined
-      : { label: "result", value: formatToolJson(tool.displayContent) },
-  ].filter(
-    (
-      section,
-    ): section is {
-      readonly label: string;
-      readonly value: string;
-    } => section !== undefined,
-  );
-}
 
 function formatToolJson(value: unknown): string {
   try {

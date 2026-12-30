@@ -1,4 +1,7 @@
-import type { StandaloneSessionProjection } from "../sessionProjection.js";
+import type {
+  StandaloneSessionProjection,
+  StandaloneToolActivity,
+} from "../sessionProjection.js";
 
 export type TuiFocus = "transcript" | "activity" | "composer";
 export type TuiPickerKind = "commands" | "files";
@@ -499,6 +502,22 @@ function messageRows(
   return rows;
 }
 
+type ToolDetail =
+  | { readonly label: "error"; readonly value: string }
+  | { readonly label: "input" | "result"; readonly value: unknown };
+
+export function expandedToolDetails(
+  tool: StandaloneToolActivity,
+): readonly ToolDetail[] {
+  if (tool.error) return [{ label: "error", value: tool.error }];
+  const details: ToolDetail[] = [];
+  if (tool.displayInput !== undefined)
+    details.push({ label: "input", value: tool.displayInput });
+  if (tool.displayContent !== undefined)
+    details.push({ label: "result", value: tool.displayContent });
+  return details;
+}
+
 function turnActivityRows(
   activity: TurnActivityIndex,
   turnId: string,
@@ -512,13 +531,7 @@ function turnActivityRows(
       : expandedToolTurnIds.has(turnId)
         ? 1 +
           tools.reduce(
-            (rows, tool) =>
-              rows +
-              1 +
-              (tool.error
-                ? 1
-                : Number(tool.displayInput !== undefined) +
-                  Number(tool.displayContent !== undefined)),
+            (rows, tool) => rows + 1 + expandedToolDetails(tool).length,
             0,
           )
         : 1;
