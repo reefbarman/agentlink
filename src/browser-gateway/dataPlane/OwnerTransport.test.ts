@@ -105,6 +105,18 @@ function command(operationId = "operation-1"): BrowserGatewayOwnerCommand {
   };
 }
 
+function helloFrame(): string {
+  return `event: control\ndata: ${JSON.stringify({
+    protocolVersion: BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION,
+    helperGenerationId,
+    ownerId: effectiveOwnerId,
+    ownerGenerationId,
+    kind: "hello",
+    emittedAt: 1_000,
+    payload: { publicationCursor: 0, subscriberCount: 0 },
+  })}\n\n`;
+}
+
 function registrationResponse(): Response {
   return Response.json({
     ok: true,
@@ -151,6 +163,7 @@ function transport(
   fetchImpl: typeof fetch,
   options: {
     getCheckpoint?: () => BrowserGatewayOwnerCheckpoint;
+    now?: () => number;
     retryAttempts?: number;
   } = {},
 ) {
@@ -171,7 +184,7 @@ function transport(
       instanceId: "instance-1",
     },
     fetch: fetchImpl,
-    now: () => 1_100,
+    now: options.now ?? (() => 1_100),
     random: () => 0.5,
     retryBaseMs: 1,
     retryAttempts: options.retryAttempts,
@@ -863,15 +876,7 @@ describe("HttpBrowserGatewayOwnerTransport", () => {
 
     commandStreamController.enqueue(
       encoder.encode(
-        `event: control\ndata: ${JSON.stringify({
-          protocolVersion: BROWSER_GATEWAY_DATA_PLANE_PROTOCOL_VERSION,
-          helperGenerationId,
-          ownerId: effectiveOwnerId,
-          ownerGenerationId,
-          kind: "hello",
-          emittedAt: 1_000,
-          payload: { publicationCursor: 0, subscriberCount: 0 },
-        })}\n\nevent: command\ndata: ${JSON.stringify(command())}\n\n`,
+        `${helloFrame()}event: command\ndata: ${JSON.stringify(command())}\n\n`,
       ),
     );
     await vi.waitFor(() => expect(received).toHaveLength(1));
@@ -900,6 +905,61 @@ describe("HttpBrowserGatewayOwnerTransport", () => {
 
     commandStreamController.close();
     await ownerTransport.close();
+  });
+
+  it("skips a queued session.send that reaches its deadline behind another handler", async () => {
+    let now = 1_100;
+    const send: BrowserGatewayOwnerCommand = {
+      ...command("queued"),
+      idempotency: BROWSER_GATEWAY_COMMAND_IDEMPOTENCY["session.send"],
+      command: {
+        kind: "session.send",
+        sessionId: "session-1",
+        text: "hello",
+        detailHandles: [],
+      },
+    };
+    const last = {
+      ...command("last"),
+      emittedAt: now,
+      deadlineAt: now + BROWSER_GATEWAY_DATA_PLANE_LIMITS.commandDeadlineMs,
+    };
+    const frames = [command("first"), send, last]
+      .map((value) => `event: command\ndata: ${JSON.stringify(value)}\n\n`)
+      .join("");
+    const ownerTransport = transport(
+      async (input) => {
+        const pathname = new URL(String(input)).pathname;
+        if (pathname.endsWith("/register")) return registrationResponse();
+        if (pathname.endsWith("/commands")) {
+          return new Response(helloFrame() + frames, {
+            headers: { "Content-Type": "text/event-stream" },
+          });
+        }
+        throw new Error(`unexpected ${pathname}`);
+      },
+      { now: () => now },
+    );
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const received: string[] = [];
+    ownerTransport.onCommand(async ({ operationId }) => {
+      received.push(operationId);
+      if (operationId === "first") await blocked;
+    });
+    try {
+      await ownerTransport.register();
+      await vi.waitFor(() => expect(received).toContain("first"));
+      now = send.deadlineAt;
+      release();
+      await vi.waitFor(() => expect(received).toContain("last"));
+      expect(received).toEqual(["first", "last"]);
+    } finally {
+      release();
+      await ownerTransport.close();
+    }
   });
 
   it("reposts a failed terminal acknowledgement on reconnect without sending chat twice", async () => {
