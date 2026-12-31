@@ -262,9 +262,10 @@ async function mergeMcpConfigs(
             ? raw.oauthForceDcr
             : existing?.oauthForceDcr,
         timeout: existing?.timeout,
-        ...(raw.followReadOnlyTasks === true
-          ? { followReadOnlyTasks: true }
-          : {}),
+        followReadOnlyTasks:
+          typeof raw.followReadOnlyTasks === "boolean"
+            ? raw.followReadOnlyTasks
+            : existing?.followReadOnlyTasks,
         headers: existing?.headers,
         toolPolicy: existing?.toolPolicy ?? "ask",
         toolDisclosure: existing?.toolDisclosure ?? "auto",

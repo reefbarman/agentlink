@@ -1,7 +1,9 @@
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
   createTaskSessionFromClient,
-  resultFromTaskOutcome,
+  DispatchError,
+  JsonRpcResponseError,
+  TaskFailedError,
   toolDeclarationFromMcpTool,
 } from "@modelcontextprotocol/ext-tasks/client";
 import {
@@ -4079,24 +4081,51 @@ export class McpClientHub {
             // The SDK adapter owns client callbacks: share one per connection.
             const session = (server.taskSession ??= createTaskSessionFromClient(
               server.client,
-              { endpointId: serverName },
+              {
+                endpointId: serverName,
+                tools: {
+                  currentTool: (name) => {
+                    const tool = server.taskTools?.get(name);
+                    return tool && toolDeclarationFromMcpTool(tool);
+                  },
+                },
+                onError: (error) =>
+                  this.log(
+                    `[mcp:${serverName}] task error: ${this.summarizeUnknown(error)}`,
+                  ),
+              },
             ));
             const execution = await session.callTool(
               toolName,
               input as Parameters<typeof session.callTool>[1],
               {
-                declaration: toolDeclarationFromMcpTool(taskTool),
                 task: { preference: "prefer" },
                 signal: options?.signal,
                 requestTimeoutMs: timeout,
-                resetTimeoutOnProgress: true,
                 metadata: sessionContext
                   ? { [MCP_SESSION_CONTEXT_EXTENSION]: { ...sessionContext } }
                   : undefined,
               },
             );
+            const cancel = () => {
+              if (
+                execution.kind === "task" &&
+                server.client.getServerCapabilities()?.tasks?.cancel
+              ) {
+                void execution
+                  .cancel()
+                  .catch(() =>
+                    this.log(
+                      `[mcp:${serverName}] task cancellation unconfirmed`,
+                    ),
+                  );
+              }
+            };
+            options?.signal?.addEventListener("abort", cancel, { once: true });
+            if (options?.signal?.aborted) cancel();
             try {
               const { outcome } = await execution.settle({
+                close: false,
                 signal: options?.signal,
                 onEvent: (event) => {
                   if (event.type !== "task") return;
@@ -4114,8 +4143,31 @@ export class McpClientHub {
                   }
                 },
               });
-              return resultFromTaskOutcome(outcome);
+              if (outcome.status === "completed") return outcome.result;
+              // The adapter also represents failed *requests* as failed outcomes.
+              // Only a terminal server snapshot confirms a remote failure.
+              if (
+                outcome.status === "failed" &&
+                outcome.task?.status !== "failed"
+              ) {
+                throw outcome.error;
+              }
+              const reason =
+                outcome.task?.statusMessage ??
+                (outcome.status === "failed"
+                  ? outcome.error.message
+                  : "Cancelled by server");
+              return {
+                isError: true,
+                content: [
+                  {
+                    type: "text",
+                    text: `MCP task ${outcome.status}: ${reason}`,
+                  },
+                ],
+              };
             } finally {
+              options?.signal?.removeEventListener("abort", cancel);
               await execution.close();
             }
           }
@@ -4211,7 +4263,8 @@ export class McpClientHub {
       return normalizeMcpToolResult(result, (message) =>
         this.log(`[mcp:${serverName}] ${message}`),
       );
-    } catch (err) {
+    } catch (caught) {
+      let err = caught;
       if (options?.signal?.aborted) {
         return unknownCompletionResult(
           "mcp_request_cancelled",
@@ -4219,6 +4272,27 @@ export class McpClientHub {
           toolName,
           `MCP tool '${toolName}' was cancelled.`,
         );
+      }
+      if (taskTool) {
+        // Preserve SDK error identity for transport and OAuth recovery below.
+        while (
+          (err instanceof TaskFailedError || err instanceof DispatchError) &&
+          err.cause instanceof Error
+        ) {
+          err = err.cause;
+        }
+        if (err instanceof JsonRpcResponseError) {
+          return {
+            isError: true,
+            error: { kind: "mcp_protocol_error", message: err.message },
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({ code: err.code, error: err.message }),
+              },
+            ],
+          };
+        }
       }
       if (isHttpNotFound(err) && server.status !== "connected") {
         return expiredSessionResult(serverName, toolName);
@@ -4231,11 +4305,14 @@ export class McpClientHub {
       );
       if (transportFailure) return transportFailure;
       if (taskTool) {
+        const message = this.isAuthFailureError(err)
+          ? await this.handleRuntimeAuthFailure(serverName, err)
+          : `Could not obtain a final result for MCP task '${toolName}'.`;
         return unknownCompletionResult(
           "mcp_tool_error",
           serverName,
           toolName,
-          `Could not obtain a final result for MCP task '${toolName}'.`,
+          message,
         );
       }
       const outputSchemaError = describeOutputSchemaError(err, toolName);

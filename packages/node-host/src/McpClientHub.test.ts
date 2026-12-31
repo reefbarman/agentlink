@@ -1,4 +1,9 @@
 import { createHash } from "node:crypto";
+import {
+  UnauthorizedError,
+  SdkError,
+  SdkErrorCode,
+} from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   JSONRPCMessage,
@@ -78,7 +83,10 @@ class PeerTransport implements Transport {
     if (!("method" in message) || !("id" in message)) return;
     const capabilities = {
       ...(this.taskReadOnly !== undefined
-        ? { tools: {}, tasks: { requests: { tools: { call: {} } } } }
+        ? {
+            tools: {},
+            tasks: { cancel: {}, requests: { tools: { call: {} } } },
+          }
         : {}),
       resources: { subscribe: true, listChanged: true },
       extensions: {
@@ -304,7 +312,102 @@ it.each([
   },
 );
 
-it("stops observing on cancellation without retrying the original call", async () => {
+function reportTask(status: string, statusMessage?: string) {
+  const now = new Date().toISOString();
+  return {
+    taskId: "report",
+    status,
+    ...(statusMessage ? { statusMessage } : {}),
+    createdAt: now,
+    lastUpdatedAt: now,
+    ttl: 60000,
+    pollInterval: 5,
+  };
+}
+
+async function taskPeer() {
+  const { hub, peer } = createPeerHub(false);
+  peer.taskReadOnly = true;
+  await hub.connect([
+    {
+      name: "peer",
+      command: "unused",
+      protocol: "legacy",
+      followReadOnlyTasks: true,
+    },
+  ]);
+  return { hub, peer };
+}
+
+it.each(["failed", "cancelled"])(
+  "returns the server's terminal %s reason",
+  async (status) => {
+    const { hub, peer } = await taskPeer();
+    peer.onTaskRequest = ({ id, method }) =>
+      peer.result(
+        id,
+        method === "tools/call"
+          ? { task: reportTask("working") }
+          : reportTask(status, "Report unavailable"),
+      );
+    const result = await hub.callTool("peer__report", {});
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain(
+      `${status}: Report unavailable`,
+    );
+    expect(
+      peer.messages.filter((m) => "method" in m && m.method === "tools/list"),
+    ).toHaveLength(1);
+  },
+);
+
+it("preserves invalid arguments returned by task dispatch", async () => {
+  const { hub, peer } = await taskPeer();
+  peer.onTaskRequest = ({ id }) =>
+    peer.onmessage?.({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32602, message: "Missing report date" },
+    });
+  const result = await hub.callTool("peer__report", {});
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result.content)).toContain("Missing report date");
+});
+
+it.each(["timeout", "unauthorized"])(
+  "classifies wrapped %s during task polling without replay",
+  async (failure) => {
+    const { hub, peer } = await taskPeer();
+    const reconnect = vi
+      .spyOn(
+        hub as unknown as {
+          triggerRuntimeReconnect(config: McpServerConfig): void;
+        },
+        "triggerRuntimeReconnect",
+      )
+      .mockImplementation(() => {});
+    peer.onTaskRequest = ({ id, method }) => {
+      if (method === "tools/call")
+        return peer.result(id, { task: reportTask("working") });
+      throw failure === "timeout"
+        ? new SdkError(SdkErrorCode.RequestTimeout, "Request timed out")
+        : new UnauthorizedError("Unauthorized");
+    };
+    const result = await hub.callTool("peer__report", {});
+    expect(result.data).toMatchObject({
+      completionState: "unknown",
+      retrySafe: false,
+    });
+    if (failure === "timeout")
+      expect(result.error?.kind).toBe("mcp_request_timeout");
+    else expect(reconnect).toHaveBeenCalledOnce();
+    expect(
+      peer.messages.filter((m) => "method" in m && m.method === "tools/call"),
+    ).toHaveLength(1);
+  },
+);
+
+it("requests cancellation without retrying the original call", async () => {
   const { hub, peer } = createPeerHub(false);
   peer.taskReadOnly = true;
   const methods: string[] = [];
@@ -312,17 +415,9 @@ it("stops observing on cancellation without retrying the original call", async (
   peer.onTaskRequest = (request) => {
     methods.push(request.method);
     if (request.method === "tools/call") {
-      const now = new Date().toISOString();
-      peer.result(request.id, {
-        task: {
-          taskId: "report",
-          status: "working",
-          createdAt: now,
-          lastUpdatedAt: now,
-          ttl: 60000,
-          pollInterval: 5,
-        },
-      });
+      peer.result(request.id, { task: reportTask("working") });
+    } else if (request.method === "tasks/cancel") {
+      peer.result(request.id, reportTask("cancelled"));
     } else controller.abort();
   };
   await hub.connect([
@@ -344,6 +439,7 @@ it("stops observing on cancellation without retrying the original call", async (
     error: "mcp_request_cancelled",
   });
   expect(methods.filter((method) => method === "tools/call")).toHaveLength(1);
+  expect(methods.filter((method) => method === "tasks/cancel")).toHaveLength(1);
 });
 
 const callbacks = () => ({

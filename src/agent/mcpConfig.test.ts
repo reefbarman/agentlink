@@ -169,6 +169,32 @@ describe("loadMcpConfigs", () => {
     expect(new Set(configs.map((config) => config.name)).size).toBe(2);
   });
 
+  it.each([
+    [undefined, true],
+    [false, false],
+    [true, true],
+  ] as const)(
+    "merges task tracking across an approval overlay (%s)",
+    async (override, expected) => {
+      await writeJson(join(home, ".agentlink", "mcp.json"), {
+        mcpServers: {
+          reports: {
+            command: "reports",
+            followReadOnlyTasks: override !== true,
+          },
+        },
+      });
+      await writeJson(join(cwd, ".agentlink", "mcp.json"), {
+        mcpServers: {
+          reports: { allowedTools: ["read"], followReadOnlyTasks: override },
+        },
+      });
+      expect(await loadMcpConfigs(cwd)).toMatchObject([
+        { name: "reports", followReadOnlyTasks: expected },
+      ]);
+    },
+  );
+
   it("merges explicit parallel tool call support from higher-priority config", async () => {
     await writeJson(join(home, ".agentlink", "mcp.json"), {
       mcpServers: {
@@ -726,11 +752,13 @@ describe("loadMcpConfigs", () => {
     expect(await loadAskAgentMcpConfigs()).toEqual([]);
   });
 
-  it("preserves forced DCR when the manager disables a remote server", async () => {
+  it("preserves forced DCR and task tracking when the manager disables a remote server", async () => {
     const configPath = join(home, ".agentlink", "ask-agent", "mcp.json");
     const server = { type: "http", url: "https://example.com/mcp" } as const;
     await writeJson(configPath, {
-      mcpServers: { records: { ...server, oauthForceDcr: true } },
+      mcpServers: {
+        records: { ...server, oauthForceDcr: true, followReadOnlyTasks: true },
+      },
     });
 
     const result = await mutateMcpConfigBatch({
@@ -752,6 +780,7 @@ describe("loadMcpConfigs", () => {
     expect(written.mcpServers.records).toMatchObject({
       disabled: true,
       oauthForceDcr: true,
+      followReadOnlyTasks: true,
     });
   });
 

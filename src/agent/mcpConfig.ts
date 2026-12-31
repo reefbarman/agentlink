@@ -900,6 +900,7 @@ function applySecretMutation(
 const MANAGER_PRESERVED_FIELDS = [
   "cwd",
   "oauthForceDcr",
+  "followReadOnlyTasks",
   "protocol",
   "promptPolicy",
   "allowedPrompts",

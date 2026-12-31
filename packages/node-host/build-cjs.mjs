@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 
+import { createRequire } from "node:module";
 import { build } from "esbuild";
 
 const modules = (await readdir("src", { withFileTypes: true }))
@@ -21,8 +22,18 @@ await build({
   sourcemap: true,
   // unpdf carries PDF.js (about 1.7 MB) and is loaded lazily on the first PDF
   // read, so CJS consumers resolve it at runtime instead of inlining it.
-  external: ["@agentlink/*", "@modelcontextprotocol/*", "@napi-rs/*", "unpdf"],
+  // ext-tasks has no require export; bundle it but share the SDK classes.
+  external: [
+    "@agentlink/*",
+    "@modelcontextprotocol/client",
+    "@modelcontextprotocol/core",
+    "@napi-rs/*",
+    "unpdf",
+  ],
 });
+
+// Exercise the public require condition, including external dependencies.
+createRequire(import.meta.url)("@agentlink/node-host");
 
 await mkdir("dist/cjs", { recursive: true });
 await Promise.all(
