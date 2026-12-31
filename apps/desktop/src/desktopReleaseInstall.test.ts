@@ -284,10 +284,42 @@ it("allows a restart retry after the already-drained helper has exited", async (
 });
 
 describe.skipIf(process.platform !== "darwin")("Desktop release host", () => {
-  it("does not download without install consent", async () => {
-    const f = await fixture({ confirmInstall: async () => false });
+  it("ignores overlapping installs while consent is pending", async () => {
+    let approve!: () => void;
+    const confirmation = new Promise<boolean>((resolve) => {
+      approve = () => resolve(true);
+    });
+    const confirmInstall = vi
+      .fn(async () => false)
+      .mockReturnValueOnce(confirmation);
+    const f = await fixture({ confirmInstall });
+    const idle = f.installer.snapshot();
+    const first = f.installer.install();
+    await vi.waitFor(() => expect(confirmInstall).toHaveBeenCalledTimes(1));
+
+    expect(await f.installer.install()).toEqual(idle);
+    expect(confirmInstall).toHaveBeenCalledTimes(1);
+    expect(f.options.download).not.toHaveBeenCalled();
+
+    approve();
+    expect(await first).toMatchObject({
+      phase: "ready_to_restart",
+      version: "1.1.0",
+    });
+    expect(f.options.download).toHaveBeenCalledTimes(1);
+    expect(f.options.confirmRestart).toHaveBeenCalledTimes(1);
+    expect((await f.pending()).version).toBe("1.1.0");
+  });
+
+  it("skips the download on decline and allows a fresh install attempt", async () => {
+    const confirmInstall = vi.fn(async () => true).mockResolvedValueOnce(false);
+    const f = await fixture({ confirmInstall });
     expect((await f.installer.install()).phase).toBe("idle");
     expect(f.options.download).not.toHaveBeenCalled();
+
+    expect((await f.installer.install()).phase).toBe("ready_to_restart");
+    expect(confirmInstall).toHaveBeenCalledTimes(2);
+    expect(f.options.download).toHaveBeenCalledTimes(1);
   });
 
   it("only stages after verified download, persists Later, and leaves destination untouched", async () => {
