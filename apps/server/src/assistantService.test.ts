@@ -1209,6 +1209,10 @@ describe("assistant service chat-created jobs", () => {
     });
     expect((await backlog()).body).not.toHaveProperty("pausedAt");
     expect(JSON.stringify(reports[2])).not.toContain("Scheduled report 1");
+    // Only the code review job is told what was reported before.
+    expect(JSON.stringify(reports[1])).not.toContain("not looked at yet");
+    expect(JSON.stringify(reports[2])).toContain("Report idea");
+    expect(JSON.stringify(reports[2])).toContain("not looked at yet");
     const recall = [
       "search_workspace_sessions",
       "read_workspace_session_excerpt",

@@ -111,6 +111,7 @@ function fakePublisher() {
       truncated: false,
     })),
     dependencyUpdates: vi.fn(),
+    relatedPulls: vi.fn(),
     commentOnPull: vi.fn(),
     publish: vi.fn(),
     snapshot: vi.fn(),

@@ -8,6 +8,7 @@ import type { TaskTriage } from "./improvementTriage.js";
 import type { PublisherClient } from "./publisherClient.js";
 import { PublisherRequestError } from "./publisherClient.js";
 import { quiet } from "./pullReplies.js";
+import { quoted } from "./quotedEvidence.js";
 import type { TaskAudit } from "./taskAudit.js";
 import type {
   RepositorySettings,
@@ -147,11 +148,6 @@ export function updateComment(task: TaskRun): string | undefined {
     "",
     `Reviewed at ${update.head}. I do not approve or merge: that is your decision.`,
   ].join("\n");
-}
-
-/** One line of JSON whose text cannot close a fenced block. */
-function quoted(value: unknown): string {
-  return JSON.stringify(value).replace(/`/gu, "\\u0060");
 }
 
 export function updateObjective(

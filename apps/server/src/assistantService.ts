@@ -84,7 +84,11 @@ import {
 import { openFileSessionEventLog } from "./FileSessionEventLog.js";
 import { openSessionApprovalModes } from "./SessionApprovalModes.js";
 import { createJobRoutes } from "./jobRoutes.js";
-import { createJobRunner, type JobRunner } from "./jobRunner.js";
+import {
+  createJobRunner,
+  type JobRunner,
+  type RunPreparation,
+} from "./jobRunner.js";
 import { createJobTools } from "./jobTools.js";
 import { createTurnFailureLog, describeTurnFailure } from "./turnFailures.js";
 import { serverTimeZone } from "./jobSchedule.js";
@@ -190,6 +194,7 @@ import { feedbackStatuses } from "./feedbackStatus.js";
 import { createFeedbackTool } from "./feedbackTool.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 import { createFactoryPause } from "./factoryPause.js";
+import { withEarlierReports } from "./relatedWork.js";
 import { createImprovementRoutes } from "./improvementRoutes.js";
 import { openDependencyUpdates } from "./dependencyUpdates.js";
 import {
@@ -2196,6 +2201,38 @@ export async function startAssistantService(
           mcpRegistry.runRefusal(serverId, tool),
         ),
     });
+    const prepareRun = async (
+      job: JobDefinition,
+      signal: AbortSignal,
+    ): Promise<RunPreparation | undefined> => {
+      if (job.briefing) {
+        const prepared = briefings.prepare(job, jobStore.runs(job.id));
+        return {
+          prompt: prepared.prompt,
+          record: { briefing: prepared.record },
+        };
+      }
+      if (!job.watch) return undefined;
+      const check = await watcher.check(job, signal);
+      switch (check.kind) {
+        case "quiet":
+          return {
+            finish: { status: "completed", summary: check.summary },
+            record: { watch: check.record },
+          };
+        case "failed":
+          return {
+            finish: {
+              status: "failed",
+              error: check.error,
+              errorDetail: check.detail,
+            },
+            record: { watch: check.record },
+          };
+        case "changed":
+          return { prompt: check.prompt, record: { watch: check.record } };
+      }
+    };
     // Each run acts for the owner in the job's project.
     const jobs = createJobRunner({
       store: jobStore,
@@ -2210,35 +2247,13 @@ export async function startAssistantService(
         turnFailures.take(projectId, sessionId),
       paused: workPaused,
       held: factory.holdsJob,
-      prepareRun: async (job, _run, signal) => {
-        if (job.briefing) {
-          const prepared = briefings.prepare(job, jobStore.runs(job.id));
-          return {
-            prompt: prepared.prompt,
-            record: { briefing: prepared.record },
-          };
-        }
-        if (!job.watch) return undefined;
-        const check = await watcher.check(job, signal);
-        switch (check.kind) {
-          case "quiet":
-            return {
-              finish: { status: "completed", summary: check.summary },
-              record: { watch: check.record },
-            };
-          case "failed":
-            return {
-              finish: {
-                status: "failed",
-                error: check.error,
-                errorDetail: check.detail,
-              },
-              record: { watch: check.record },
-            };
-          case "changed":
-            return { prompt: check.prompt, record: { watch: check.record } };
-        }
-      },
+      prepareRun: async (job, _run, signal) =>
+        withEarlierReports(
+          job,
+          await prepareRun(job, signal),
+          backlog.snapshot(),
+          taskStore.get,
+        ),
       finishRun: async (job, run, text) => {
         if (text && backlog.collectsFrom(job.id)) {
           await backlog
@@ -2597,6 +2612,7 @@ export async function startAssistantService(
             runner: automaticRunner,
             repositories: repositorySettings,
             audit: taskAudit,
+            publisher,
             updates: await openDependencyUpdates({
               file: path.join(config.dataRoot, "tasks", "updates.json"),
               repository: IMPROVEMENT_REPOSITORY,

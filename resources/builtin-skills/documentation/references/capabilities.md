@@ -98,6 +98,7 @@ Building code review findings is a separate setting, also off by default. Choose
 
 - Findings about missing tests, refactors, bugs and performance are built. Feature ideas have their own setting below.
 - The task checks the finding against the current code first: a bug has to be reproduced with a failing test, and a performance gain has to be measured. If it does not hold, the reason goes to the backlog and Inbox.
+- The task is also shown earlier findings and open pull requests, yours included, that touch the same files. If one already makes the change, it stops and records a link to it. The code review job gets a list of its earlier reports and what became of them. Both make duplicates unlikely, not impossible.
 - A draft pull request opens without asking only when validation passes, a model from another provider approves the commit and the change keeps to its kind of files: only test files for a test finding, only source code for a refactor, and source code, release notes and user documentation for a bug or performance fix. Anything else waits in Inbox for you to publish or drop. There is no size limit, so a refactor can be large.
 - It runs one task at a time and starts at most 50 in 24 hours, however many pull requests are open. These limits are separate from feedback triage, and feedback goes first.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.

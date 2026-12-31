@@ -52,7 +52,7 @@ type Evidence =
   | Feature
   | Finding
   | (FeedbackReport & { kind: "feedback"; at: number });
-interface Candidate {
+export interface Candidate {
   id: string;
   title: string;
   evidence: Evidence[];

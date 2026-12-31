@@ -16,6 +16,7 @@ import {
   isAppPrivateKey,
   parseGitHubRepository,
   type DependencyUpdate,
+  type RelatedPull,
   type GitHubApi,
   type GitHubAppKey,
   type GitHubRepository,
@@ -59,6 +60,8 @@ import { TASK_BRANCH_PREFIX, isSafeBranchName } from "./taskStore.js";
 
 export const PUBLISHER_PROTOCOL = 1;
 const MAX_BODY_BYTES = 256 * 1024;
+/** Files asked about in one request for related pull requests. */
+export const MAX_RELATED_FILES = 100;
 const MAX_TITLE_LENGTH = 256;
 const MAX_PR_BODY_LENGTH = 60_000;
 /** Refresh a token this long before it expires. */
@@ -381,7 +384,7 @@ export async function startPublisher(
       return;
     }
     const match =
-      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity|\/pull-comment|\/dependency-updates)?$/u.exec(
+      /^\/v1\/connections\/([^/]+)(\/device|\/token|\/key|\/repositories|\/pull-activity|\/pull-comment|\/dependency-updates|\/related-pulls)?$/u.exec(
         url.pathname,
       );
     if (match) {
@@ -431,6 +434,35 @@ export async function startPublisher(
         sendJson(response, 200, {
           updates: await service.dependencyUpdates(id, repository),
         });
+        return;
+      }
+      if (action === "/related-pulls" && method === "POST") {
+        const { repository, files, ...rest } = await readBody(request);
+        if (
+          typeof repository !== "string" ||
+          !Array.isArray(files) ||
+          files.length === 0 ||
+          files.length > MAX_RELATED_FILES ||
+          !files.every((file) => typeof file === "string") ||
+          Object.keys(rest).length > 0
+        ) {
+          throw new PublisherError(400, "related_pulls_invalid");
+        }
+        // Stop asking GitHub once the server no longer waits for the answer.
+        const gone = new AbortController();
+        response.once("close", () => gone.abort());
+        try {
+          sendJson(response, 200, {
+            pulls: await service.relatedPulls(
+              id,
+              repository,
+              files,
+              gone.signal,
+            ),
+          });
+        } catch (error) {
+          if (!gone.signal.aborted) throw error;
+        }
         return;
       }
       if (action === "/repositories" && method === "GET") {
@@ -863,6 +895,24 @@ export function createPublisherService(dependencies: {
       if (!repository) throw new PublisherError(400, "repository_invalid");
       return github
         .dependencyUpdates(await usableToken(id, repository), repository)
+        .catch(rethrowGitHub);
+    },
+    /** Open pull requests, whoever opened them, that change these files. */
+    async relatedPulls(
+      id: string,
+      url: string,
+      files: readonly string[],
+      signal?: AbortSignal,
+    ): Promise<readonly RelatedPull[]> {
+      const repository = parseGitHubRepository(url);
+      if (!repository) throw new PublisherError(400, "repository_invalid");
+      return github
+        .relatedPulls(
+          await usableToken(id, repository),
+          repository,
+          files,
+          signal,
+        )
         .catch(rethrowGitHub);
     },
     /**

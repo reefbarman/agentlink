@@ -3,7 +3,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
-import type { DependencyUpdate } from "./githubApi.js";
+import type { DependencyUpdate, RelatedPull } from "./githubApi.js";
 import {
   ARCHIVE_COMMIT_HEADER,
   MAX_ARCHIVE_BYTES,
@@ -66,6 +66,16 @@ export interface PublisherClient {
     connectionId: string,
     repository: string,
   ): Promise<readonly DependencyUpdate[]>;
+  /**
+   * The newest open pull requests, whoever opened them, that change any of
+   * these files (at most `MAX_RELATED_FILES`).
+   */
+  relatedPulls(
+    connectionId: string,
+    repository: string,
+    files: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<readonly RelatedPull[]>;
   /**
    * Comment on a task's own open pull request, or one of Dependabot's, at
    * most once per key.
@@ -231,6 +241,15 @@ export function createPublisherClient(options: {
           { repository },
         )
       ).updates,
+    relatedPulls: async (id, repository, files, signal) =>
+      (
+        await call<{ pulls: readonly RelatedPull[] }>(
+          "POST",
+          `${connection(id)}/related-pulls`,
+          { repository, files },
+          signal,
+        )
+      ).pulls,
     commentOnPull: (id, request, signal) =>
       call("POST", `${connection(id)}/pull-comment`, request, signal),
     publish: (request) => call("POST", "/v1/publish", request),

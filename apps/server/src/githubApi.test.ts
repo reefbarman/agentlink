@@ -347,6 +347,106 @@ describe("GitHub API", () => {
     expect(new Set(updates.map(({ fingerprint }) => fingerprint)).size).toBe(4);
   });
 
+  it("finds anyone's open pull requests that change the files asked about", async () => {
+    const pull = (number: number, login: string) => ({
+      number,
+      html_url: `https://github.com/octo/hello/pull/${number}`,
+      title: `Change ${number}`,
+      body: "x".repeat(2_000),
+      draft: number === 2,
+      user: { login },
+    });
+    const other = Array.from({ length: 100 }, (_, index) => ({
+      filename: `docs/${index}.md`,
+      patch: "@@",
+    }));
+    const requested: string[] = [];
+    const api = createGitHubApi({
+      fetch: async (url) => {
+        const { pathname, search } = new URL(String(url));
+        requested.push(`${pathname}${search}`);
+        if (pathname.endsWith("/pulls")) {
+          return respond(200, [
+            pull(1, "someone"),
+            pull(2, "factory[bot]"),
+            pull(3, "someone"),
+          ]);
+        }
+        if (pathname.endsWith("/1/files")) return respond(200, other.slice(1));
+        if (pathname.endsWith("/3/files")) {
+          return respond(200, [
+            { filename: "src/new.ts", previous_filename: "src/b.ts" },
+          ]);
+        }
+        // Its match is on the second page.
+        return respond(
+          200,
+          search.endsWith("&page=1")
+            ? other
+            : [
+                { filename: "src/b.ts", patch: "+b" },
+                { filename: "src/a.ts", patch: "+".repeat(5_000) },
+              ],
+        );
+      },
+    });
+    const pulls = await api.relatedPulls(
+      "ghs_x",
+      { owner: "octo", name: "hello" },
+      ["src/a.ts", "src/b.ts"],
+    );
+    expect(requested[0]).toContain("state=open&sort=created&direction=desc");
+    expect(pulls).toEqual([
+      {
+        number: 2,
+        url: "https://github.com/octo/hello/pull/2",
+        title: "Change 2",
+        author: "factory[bot]",
+        draft: true,
+        description: `${"x".repeat(999)}…`,
+        files: [
+          { path: "src/a.ts", patch: `${"+".repeat(3_999)}…` },
+          { path: "src/b.ts", patch: "+b" },
+        ],
+      },
+      expect.objectContaining({
+        number: 3,
+        author: "someone",
+        files: [{ path: "src/b.ts" }],
+      }),
+    ]);
+
+    const failing = createGitHubApi({
+      fetch: async () => respond(403, { message: "No" }),
+    });
+    await expect(
+      failing.relatedPulls("ghs_x", { owner: "octo", name: "hello" }, ["a"]),
+    ).rejects.toMatchObject({ code: "github_pulls_failed" });
+
+    // Nothing more is asked once the caller has gone.
+    const gone = new AbortController();
+    const asked: string[] = [];
+    const stopped = createGitHubApi({
+      fetch: async (url) => {
+        asked.push(new URL(String(url)).pathname);
+        if (asked.length === 2) gone.abort();
+        return respond(200, asked.length === 1 ? [pull(1, "a")] : other);
+      },
+    });
+    await expect(
+      stopped.relatedPulls(
+        "ghs_x",
+        { owner: "octo", name: "hello" },
+        ["a"],
+        gone.signal,
+      ),
+    ).rejects.toThrow();
+    expect(asked).toEqual([
+      "/repos/octo/hello/pulls",
+      "/repos/octo/hello/pulls/1/files",
+    ]);
+  });
+
   it("lists every installation's repositories for an app token, page by page", async () => {
     const urls: string[] = [];
     const page = Array.from({ length: 100 }, (_, index) =>

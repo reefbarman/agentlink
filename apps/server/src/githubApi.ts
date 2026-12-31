@@ -226,6 +226,35 @@ function dependencyUpdate(
   };
 }
 
+/** Pages of files read for one pull request, 100 on each. */
+const MAX_PULL_FILE_PAGES = 3;
+const MAX_PATCH_LENGTH = 4_000;
+const MAX_PULL_DESCRIPTION_LENGTH = 1_000;
+
+/**
+ * An open pull request, whoever opened it, that changes files someone asked
+ * about. All text is written by others: untrusted.
+ */
+export interface RelatedPull {
+  readonly number: number;
+  readonly url: string;
+  readonly title: string;
+  readonly author?: string;
+  readonly draft: boolean;
+  /** Shortened. */
+  readonly description: string;
+  /** Only the files asked about, in that order. */
+  readonly files: readonly {
+    readonly path: string;
+    /** Shortened, with `…` at the end; absent for a binary or huge file. */
+    readonly patch?: string;
+  }[];
+}
+
+function shortened(text: string, length: number): string {
+  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+}
+
 export interface PullComment {
   /** Unique to this comment; it is posted at most once. */
   readonly key: string;
@@ -330,6 +359,16 @@ export interface GitHubApi {
     token: string,
     repository: GitHubRepository,
   ): Promise<readonly DependencyUpdate[]>;
+  /**
+   * The newest open pull requests here that change any of `files`, newest
+   * first. It can take many requests: `signal` stops them.
+   */
+  relatedPulls(
+    token: string,
+    repository: GitHubRepository,
+    files: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<readonly RelatedPull[]>;
   createDraftPull(
     token: string,
     repository: GitHubRepository,
@@ -387,6 +426,7 @@ export function createGitHubApi(
       readonly token?: string;
       readonly body?: Record<string, unknown>;
       readonly form?: Record<string, string>;
+      readonly signal?: AbortSignal | undefined;
     },
   ): Promise<{ status: number; body: Record<string, unknown> }> => {
     let response: Response;
@@ -412,7 +452,9 @@ export function createGitHubApi(
           ? { body: new URLSearchParams(init.form).toString() }
           : {}),
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: init.signal
+          ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+          : AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new GitHubError(
@@ -771,6 +813,65 @@ export function createGitHubApi(
         if (list.length < PAGE_SIZE || found.length >= MAX_UPDATES) break;
       }
       return found.slice(0, MAX_UPDATES);
+    },
+    async relatedPulls(token, repository, files, signal) {
+      const list = async (route: string) => {
+        signal?.throwIfAborted();
+        const result = await send(`${repoPath(repository)}${route}`, {
+          method: "GET",
+          token,
+          signal,
+        });
+        if (result.status !== 200 || !Array.isArray(result.body.items)) {
+          return fail("github_pulls_failed", result);
+        }
+        return result.body.items as Record<string, unknown>[];
+      };
+      const found: RelatedPull[] = [];
+      for (const item of await list(
+        `/pulls?state=open&sort=created&direction=desc&per_page=${PAGE_SIZE}`,
+      )) {
+        const { number, url } = pullRequest(item);
+        const patches = new Map<string, string | undefined>();
+        for (let page = 1; page <= MAX_PULL_FILE_PAGES; page += 1) {
+          const changed = await list(
+            `/pulls/${number}/files?per_page=${PAGE_SIZE}&page=${page}`,
+          );
+          for (const { filename, previous_filename, patch } of changed) {
+            for (const name of [filename, previous_filename]) {
+              if (typeof name !== "string" || !files.includes(name)) continue;
+              patches.set(
+                name,
+                typeof patch === "string"
+                  ? shortened(patch, MAX_PATCH_LENGTH)
+                  : undefined,
+              );
+            }
+          }
+          if (changed.length < PAGE_SIZE) break;
+        }
+        if (patches.size === 0) continue;
+        const author = (item.user as { login?: unknown } | null | undefined)
+          ?.login;
+        found.push({
+          number,
+          url,
+          title:
+            typeof item.title === "string" ? shortened(item.title, 300) : "",
+          ...(typeof author === "string" ? { author } : {}),
+          draft: item.draft === true,
+          description:
+            typeof item.body === "string"
+              ? shortened(item.body, MAX_PULL_DESCRIPTION_LENGTH)
+              : "",
+          files: files.flatMap((path) => {
+            if (!patches.has(path)) return [];
+            const patch = patches.get(path);
+            return [{ path, ...(patch === undefined ? {} : { patch }) }];
+          }),
+        });
+      }
+      return found;
     },
     async createDraftPull(token, repository, request) {
       const result = await send(`${repoPath(repository)}/pulls`, {

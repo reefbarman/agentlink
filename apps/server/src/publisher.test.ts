@@ -211,6 +211,16 @@ function fakeGitHub(overrides: Partial<GitHubApi> = {}) {
       url: `https://github.com/octo/hello/pull/${number}#${comment.key}`,
     }),
     dependencyUpdates: async () => [],
+    relatedPulls: async (_token, { owner, name }, files) => [
+      {
+        number: 7,
+        url: `https://github.com/${owner}/${name}/pull/7`,
+        title: "Theirs",
+        draft: false,
+        description: "",
+        files: files.map((file) => ({ path: file })),
+      },
+    ],
     pullActivity: async () => ({
       state: "open",
       head: "a".repeat(40),
@@ -1529,6 +1539,52 @@ describe("archives", { timeout: 30_000 }, () => {
 });
 
 describe("publisher HTTP", { timeout: 30_000 }, () => {
+  it("stops asking GitHub about related pull requests when the server gives up", async () => {
+    const setup = await fixture();
+    let tellAsked!: (signal: AbortSignal) => void;
+    const asked = new Promise<AbortSignal>((resolve) => (tellAsked = resolve));
+    const publisher = await startPublisher({
+      host: "127.0.0.1",
+      port: 0,
+      token: "shared-token",
+      tasksRoot: setup.tasksRoot,
+      dataDirectory: path.join(setup.root, "publisher-data"),
+      vaultKey: KEY,
+      github: {
+        ...fakeGitHub().api,
+        relatedPulls: (_token, _repository, _files, signal) =>
+          new Promise((_resolve, reject) => {
+            signal!.addEventListener("abort", () => reject(signal!.reason));
+            tellAsked(signal!);
+          }),
+      },
+      git: setup.localGit,
+    });
+    try {
+      const client = createPublisherClient({
+        host: "127.0.0.1",
+        port: publisher.port,
+        token: async () => "shared-token",
+      });
+      await client.importToken(CONNECTION, TOKEN);
+      const caller = new AbortController();
+      const answer = client.relatedPulls(
+        CONNECTION,
+        REPOSITORY,
+        ["src/a.ts"],
+        caller.signal,
+      );
+      const refused = expect(answer).rejects.toThrow();
+      const signal = await asked;
+      expect(signal.aborted).toBe(false);
+      caller.abort();
+      await refused;
+      await vi.waitFor(() => expect(signal.aborted).toBe(true));
+    } finally {
+      await publisher.close();
+    }
+  });
+
   it("streams an archive to the server's client", async () => {
     const setup = await fixture();
     const dataDirectory = path.join(setup.root, "publisher-data");
@@ -1560,6 +1616,12 @@ describe("publisher HTTP", { timeout: 30_000 }, () => {
       await expect(
         client.dependencyUpdates(CONNECTION, REPOSITORY),
       ).resolves.toEqual([]);
+      await expect(
+        client.relatedPulls(CONNECTION, REPOSITORY, ["src/a.ts"]),
+      ).resolves.toMatchObject([{ number: 7, files: [{ path: "src/a.ts" }] }]);
+      await expect(
+        client.relatedPulls(CONNECTION, REPOSITORY, []),
+      ).rejects.toMatchObject({ code: "related_pulls_invalid" });
       // Reaches the service: no such pull request is open.
       await expect(
         client.commentOnPull(CONNECTION, {
