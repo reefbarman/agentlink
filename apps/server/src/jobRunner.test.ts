@@ -338,6 +338,39 @@ describe("job runner while draining", () => {
     expect(harness.runner.activeRuns()).toEqual([]);
   });
 
+  it("keeps a queued run through a maintenance drain and starts it once on wake", async () => {
+    let paused = false;
+    const harness = await setup({
+      maxConcurrentRuns: 1,
+      paused: () => paused,
+    });
+    const busy = await createJob(harness, { name: "Busy" });
+    const waiting = await createJob(harness, { name: "Waiting" });
+    const first = await harness.runner.runNow(busy.id);
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
+    const queued = await harness.runner.runNow(waiting.id);
+    await harness.waitForRun(waiting.id, "queued");
+
+    paused = true;
+    const stopped = await harness.runner.interruptRuns("upgrade");
+    expect(stopped.map((run) => run.runId)).toEqual([first.runId]);
+    expect(harness.runner.activeRuns()).toEqual([]);
+    expect(harness.latestRun(waiting.id)).toMatchObject({
+      runId: queued.runId,
+      status: "queued",
+    });
+    expect(harness.fake.turns).toHaveLength(1);
+
+    paused = false;
+    harness.runner.wake();
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(2));
+    expect(harness.latestRun(waiting.id)).toMatchObject({
+      runId: queued.runId,
+      status: "running",
+      sessionId: harness.fake.turns[1]!.sessionId,
+    });
+  });
+
   it("leaves a run waiting for an approval waiting, and does not wait on it", async () => {
     const harness = await setup();
     const job = await createJob(harness);
