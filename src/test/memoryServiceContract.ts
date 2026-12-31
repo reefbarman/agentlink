@@ -773,6 +773,28 @@ export function describeMemoryServiceContract(
       });
     });
 
+    it.each([
+      [500, "archive record limit"],
+      [5_001, "invalid record"],
+    ] as const)("checks archive size at quota %i", async (quota, error) => {
+      await withService(
+        factory,
+        async ({ service }) => {
+          const archive = await service.exportArchive(scope);
+          // Sparse rows distinguish the size check from subsequent row validation.
+          archive.records.length = 5_001;
+          await expect(
+            service.importArchive({
+              archive,
+              targetScope: scope,
+              provenance: foreground,
+            }),
+          ).rejects.toThrow(error);
+        },
+        { maxRecordsPerScope: quota },
+      );
+    });
+
     it("round-trips forgotten history and enforces the merged scope quota", async () => {
       await withService(
         factory,

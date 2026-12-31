@@ -41,7 +41,15 @@ import {
 
 const DEFAULT_MAX_STATEMENT_CHARS = 1_000;
 const DEFAULT_MAX_RECORDS_PER_SCOPE = 500;
-const MAX_ARCHIVE_RECORDS = 5_000;
+const DEFAULT_MAX_ARCHIVE_RECORDS = 5_000;
+
+function archiveDuplicateKey(record: MemoryRecord): string {
+  return JSON.stringify([
+    record.kind,
+    record.status,
+    normalizeMemoryStatement(record.statement),
+  ]);
+}
 
 function countsTowardQuota(record: MemoryRecord): boolean {
   return record.status !== "forgotten";
@@ -476,7 +484,13 @@ export class AutonomousMemoryService {
     request: ImportMemoryArchiveRequest,
   ): Promise<ImportMemoryArchiveResult> {
     validateProvenance(request.targetScope, request.provenance);
-    validateArchive(request.archive, this.maxStatementChars);
+    validateArchive(
+      request.archive,
+      this.maxStatementChars,
+      Number.isFinite(this.maxRecordsPerScope)
+        ? Math.max(DEFAULT_MAX_ARCHIVE_RECORDS, this.maxRecordsPerScope)
+        : DEFAULT_MAX_ARCHIVE_RECORDS,
+    );
     const checkpointId = `archive:${request.archive.archiveId}:${request.targetScope.kind}:${request.targetScope.id}`;
     const existing = await this.repository.getImportCheckpoint(checkpointId);
     if (existing?.status === "complete") {
@@ -505,15 +519,9 @@ export class AutonomousMemoryService {
       const targetRecords = existingRecords.filter((record) =>
         sameMemoryScope(record.scope, request.targetScope),
       );
+      const targetKeys = new Set(targetRecords.map(archiveDuplicateKey));
       const incoming = request.archive.records.filter(
-        (archived) =>
-          !targetRecords.some(
-            (record) =>
-              normalizeMemoryStatement(record.statement) ===
-                normalizeMemoryStatement(archived.statement) &&
-              record.kind === archived.kind &&
-              record.status === archived.status,
-          ),
+        (archived) => !targetKeys.has(archiveDuplicateKey(archived)),
       );
       const skippedCount = request.archive.records.length - incoming.length;
       const additions = incoming.filter(countsTowardQuota).length;
@@ -1145,6 +1153,7 @@ function validateProvenance(
 function validateArchive(
   archive: MemoryArchiveV1,
   maxStatementChars: number,
+  maxArchiveRecords: number,
 ): void {
   if (
     !isObject(archive) ||
@@ -1158,7 +1167,7 @@ function validateArchive(
   ) {
     throw new Error("Unsupported or invalid memory archive");
   }
-  if (archive.records.length > MAX_ARCHIVE_RECORDS) {
+  if (archive.records.length > maxArchiveRecords) {
     throw new Error("Memory archive exceeds the archive record limit");
   }
   const ids = new Set<string>();
