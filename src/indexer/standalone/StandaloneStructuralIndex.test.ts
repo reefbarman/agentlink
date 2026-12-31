@@ -136,6 +136,46 @@ describe("StandaloneStructuralIndex", () => {
     ]);
   });
 
+  it.each([false, true])(
+    "rechecks the snapshot after a one-file edit (replaced: %s)",
+    async (replace) => {
+      const { project, indexRoot } = fixture({
+        "a.ts": "export const a = 1;",
+        "b.ts": "export const b = 2;",
+      });
+      const first = await index(project, indexRoot).read();
+      const file = path.join(first.storePath, "snapshot.json");
+      const original = fs.readFileSync(file, "utf8");
+      const replacement = JSON.parse(original);
+      const marker = "2000-01-01T00:00:00.000Z";
+      replacement.files["b.ts"].indexedAt = marker;
+      touch(path.join(project, "a.ts"), "export const edited = 1;");
+
+      const parse = JSON.parse;
+      let snapshotParses = 0;
+      const spy = vi
+        .spyOn(JSON, "parse")
+        .mockImplementation((text, reviver) => {
+          const value = parse(text, reviver);
+          if (value?.generation === replacement.generation) snapshotParses++;
+          if (replace && text === original) {
+            writeAtomicJsonFile(file, replacement);
+          }
+          return value;
+        });
+      try {
+        const edited = await index(project, indexRoot).read();
+        expect(snapshotParses).toBe(replace ? 2 : 1);
+        expect(edited.graph.files["b.ts"]!.indexedAt).toBe(
+          replace ? marker : first.graph.files["b.ts"]!.indexedAt,
+        );
+        expect(edited.graph.files["a.ts"]!.exports[0]!.name).toBe("edited");
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
   it("does not rebuild for files it cannot extract", async () => {
     const { project, indexRoot } = fixture({
       "a.ts": "export const a = 1;\n",
