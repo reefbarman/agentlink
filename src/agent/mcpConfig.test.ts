@@ -3,6 +3,7 @@ import {
   buildMcpConfigEntries,
   getMcpConfigRevision,
   getMcpConfigSources,
+  inspectAskAgentMcpConfigs,
   loadAskAgentMcpConfigs,
   loadMcpConfigs,
   loadWorkspaceMcpConfigs,
@@ -56,6 +57,18 @@ describe("loadMcpConfigs", () => {
   afterEach(async () => {
     vi.clearAllMocks();
     await rm(root, { recursive: true, force: true });
+  });
+
+  it("keeps skipped servers visible to credential checks", async () => {
+    await writeJson(join(home, ".agentlink", "mcp.json"), {
+      mcpServers: {
+        scoped: { command: "node", cwd: "${workspaceFolder}", env: { X: "v" } },
+      },
+    });
+    expect(await loadAskAgentMcpConfigs()).toEqual([]);
+    expect(await inspectAskAgentMcpConfigs()).toMatchObject([
+      { name: "scoped", env: { X: "v" } },
+    ]);
   });
 
   it("scopes global stdio servers to each project only when requested", async () => {

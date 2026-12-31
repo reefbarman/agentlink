@@ -25,6 +25,7 @@ import {
   askAgentMcpConfigSources,
   defaultMcpTransportType,
   globalMcpConfigSources,
+  inspectMcpConfigsFromSources,
   loadMcpConfigsFromSources,
   projectMcpConfigSources,
   readMcpConfig,
@@ -486,6 +487,11 @@ export async function loadWorkspaceMcpConfigs(
  */
 export async function loadAskAgentMcpConfigs(): Promise<McpServerConfig[]> {
   return loadMcpConfigsFromSources(askAgentMcpConfigSources(os.homedir()));
+}
+
+/** Credential checks must include servers that Ask Agent cannot launch. */
+export async function inspectAskAgentMcpConfigs(): Promise<McpServerConfig[]> {
+  return inspectMcpConfigsFromSources(askAgentMcpConfigSources(os.homedir()));
 }
 
 /** Paths to watch for global main-agent MCP config changes. */

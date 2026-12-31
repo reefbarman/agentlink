@@ -195,18 +195,43 @@ export function defaultMcpTransportType(
   return config.url && !config.command ? "http" : "stdio";
 }
 
+const workspaceCwd = "${workspaceFolder}";
+type McpProject = {
+  readonly root: string;
+  readonly sources?: readonly string[];
+};
+
 export async function loadMcpConfigsFromSources(
   sources: readonly string[],
   environment: NodeJS.ProcessEnv = process.env,
-  project?: { readonly root: string; readonly sources?: readonly string[] },
+  project?: McpProject,
 ): Promise<McpServerConfig[]> {
+  const configs = await mergeMcpConfigs(sources, environment, project);
+  for (const [name, config] of configs) {
+    if (config.type !== "stdio" || config.cwd !== workspaceCwd) continue;
+    if (project?.root) config.cwd = path.resolve(project.root);
+    else configs.delete(name);
+  }
+  return Array.from(configs.values());
+}
+
+/** Inspect stored settings before launch filtering, including project-only servers. */
+export async function inspectMcpConfigsFromSources(sources: readonly string[]) {
+  const configs = await mergeMcpConfigs(sources, process.env);
+  return Array.from(configs.values());
+}
+
+async function mergeMcpConfigs(
+  sources: readonly string[],
+  environment: NodeJS.ProcessEnv,
+  project?: McpProject,
+): Promise<Map<string, McpServerConfig>> {
   const merged = new Map<string, McpServerConfig>();
   const explicitTypes = new Set<string>();
   const canonical = async (filePath: string) =>
     await fs.realpath(filePath).catch(() => path.resolve(filePath));
   // Only hosts that request project provenance supply a project source list.
   const globalSourceCount = sources.length - (project?.sources?.length ?? 0);
-  const workspaceCwd = "${workspaceFolder}";
   const globalSources = new Set(
     await Promise.all(sources.slice(0, globalSourceCount).map(canonical)),
   );
@@ -312,13 +337,8 @@ export async function loadMcpConfigsFromSources(
   }
   for (const [name, config] of merged) {
     if (!explicitTypes.has(name)) config.type = defaultMcpTransportType(config);
-    // Wait for overrides before excluding project-only servers from global hosts.
-    if (config.type === "stdio" && config.cwd === workspaceCwd) {
-      if (project?.root) config.cwd = path.resolve(project.root);
-      else merged.delete(name);
-    }
   }
-  return Array.from(merged.values());
+  return merged;
 }
 
 /**

@@ -117,7 +117,7 @@ import {
   buildMcpConfigRevision,
   getMcpConfigSources,
   getAskAgentMcpConfigPaths,
-  loadAskAgentMcpConfigs,
+  inspectAskAgentMcpConfigs,
   mutateMcpConfigBatch,
 } from "../../agent/mcpConfig.js";
 import { persistStandaloneMcpGlobalApproval } from "./standaloneMcpApprovalPolicy.js";
@@ -4915,7 +4915,7 @@ export class BrowserGatewayHelper {
       } as McpConfigBatchMutation;
       const run = async (): Promise<void> => {
         if (origin === "non-loopback") {
-          const existing = await loadAskAgentMcpConfigs();
+          const existing = await inspectAskAgentMcpConfigs();
           if (
             operations.some(
               (operation) =>
