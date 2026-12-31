@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.150.1
+
+- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ "$a" == "$b" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command.
+- Fixed the first model in the dropdown being unclickable when the menu overlapped the window title bar in a short Desktop window.
+- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again.
+
 ## 0.150.0
 
 - feat(assistant): ask the owner clear questions and take answers in VS Code

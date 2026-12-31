@@ -1,69 +1,142 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-  "createdAt": "2026-12-31T01:32:14.346Z",
+  "sourceSha": "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63",
+  "createdAt": "2026-12-31T02:35:00.848Z",
   "units": {
     "vscode": {
-      "published": "1.150.5",
-      "baselineRef": "v1.150.5",
-      "reserved": "1.150.5",
-      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
-      "changes": [".release/changes/vscode-owner-decisions.md"],
+      "published": "1.151.0",
+      "baselineRef": "v1.151.0",
+      "reserved": "1.151.0",
+      "commits": [
+        "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+        "3f86c055bf526b09b8230867bbab7be59b379761",
+        "26506aa5a500fcde2dc9e669ace658bef74dad00",
+        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
+      ],
+      "changes": [
+        ".release/changes/sandbox-zsh-compatibility.md",
+        ".release/changes/protected-write-card-options.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.151.0",
-      "effectiveBump": "minor",
+      "version": "1.151.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.151.0",
+      "tag": "v1.151.1",
       "notes": [
         {
-          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+          "subject": "fix(desktop): keep dropdown options clickable over the draggable header",
+          "breaking": false
+        },
+        {
+          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
+          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "breaking": false
+        },
+        {
+          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
+          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
+          "breaking": false
+        },
+        {
+          "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
+          "subject": "fix(assistant): stop code review work from repeating what is already open",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/vscode-owner-decisions.md",
+          "file": ".release/changes/sandbox-zsh-compatibility.md",
           "breaking": false,
-          "note": "- Development builds that forward feedback to AgentLink Assistant now show what it needs you to decide. The sidebar's **Feedback** section lists each question with its proposals, so you can pick one, add your thoughts or write your own answer. VS Code notifies you once about each new decision and the AgentLink icon shows how many are waiting. Feedback on hold now also shows why. Needs an Assistant with this feature."
+          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
+        },
+        {
+          "file": ".release/changes/protected-write-card-options.md",
+          "breaking": false,
+          "note": "- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again."
         }
       ]
     },
     "desktop": {
-      "published": "0.149.5",
-      "baselineRef": "desktop-v0.149.5",
-      "reserved": "0.149.5",
-      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
-      "changes": [],
+      "published": "0.150.0",
+      "baselineRef": "desktop-v0.150.0",
+      "reserved": "0.150.0",
+      "commits": [
+        "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+        "3f86c055bf526b09b8230867bbab7be59b379761",
+        "26506aa5a500fcde2dc9e669ace658bef74dad00",
+        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
+      ],
+      "changes": [
+        ".release/changes/sandbox-zsh-compatibility.md",
+        ".release/changes/desktop-model-dropdown.md",
+        ".release/changes/protected-write-card-options.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.150.0",
-      "effectiveBump": "minor",
+      "version": "0.150.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.150.0",
+      "tag": "desktop-v0.150.1",
       "notes": [
         {
-          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+          "subject": "fix(desktop): keep dropdown options clickable over the draggable header",
+          "breaking": false
+        },
+        {
+          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
+          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "breaking": false
+        },
+        {
+          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
+          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
+          "breaking": false
+        },
+        {
+          "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
+          "subject": "fix(assistant): stop code review work from repeating what is already open",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/sandbox-zsh-compatibility.md",
+          "breaking": false,
+          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
+        },
+        {
+          "file": ".release/changes/desktop-model-dropdown.md",
+          "breaking": false,
+          "note": "- Fixed the first model in the dropdown being unclickable when the menu overlapped the window title bar in a short Desktop window."
+        },
+        {
+          "file": ".release/changes/protected-write-card-options.md",
+          "breaking": false,
+          "note": "- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again."
+        }
+      ]
     },
     "cli": {
       "published": "0.97.6",
       "baselineRef": "cli-v0.97.6",
-      "reserved": "0.97.6",
-      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
+      "reserved": "0.98.0",
+      "commits": [
+        "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+        "3f86c055bf526b09b8230867bbab7be59b379761",
+        "26506aa5a500fcde2dc9e669ace658bef74dad00",
+        "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
@@ -72,71 +145,121 @@
       "version": "0.98.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "cli-v0.98.0",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
           "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "breaking": false
+        },
+        {
+          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
+          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "breaking": false
+        },
+        {
+          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
+          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
+          "breaking": false
+        },
+        {
+          "sha": "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63",
+          "subject": "chore(cli): refresh third-party notices",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.77.5",
-      "baselineRef": "sdk-v0.77.5",
-      "reserved": "0.77.5",
-      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.78.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.78.0",
-      "notes": [
-        {
-          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
-          "breaking": false
-        }
+      "published": "0.78.0",
+      "baselineRef": "sdk-v0.78.0",
+      "reserved": "0.78.0",
+      "commits": [
+        "3f86c055bf526b09b8230867bbab7be59b379761",
+        "26506aa5a500fcde2dc9e669ace658bef74dad00"
       ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.124.5",
-      "baselineRef": "assistant-v0.124.5",
-      "reserved": "0.124.5",
-      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
-      "changes": [".release/changes/assistant-owner-decisions.md"],
+      "changes": [".release/changes/sandbox-zsh-compatibility.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.125.0",
-      "effectiveBump": "minor",
+      "version": "0.78.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.125.0",
+      "tag": "sdk-v0.78.1",
       "notes": [
         {
-          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
+          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "breaking": false
+        },
+        {
+          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
+          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-owner-decisions.md",
+          "file": ".release/changes/sandbox-zsh-compatibility.md",
           "breaking": false,
-          "note": "- When automatic improvement work needs a decision from you, it now asks a clear question with up to four proposals, the recommended one first. The question appears in **Inbox** as \"Needs your decision\" and in **Tasks → Improvement backlog**, where you can pick a proposal or write your own answer and have the item checked again. VS Code development builds that forward feedback can answer from their sidebar too; a relay between them must also allow `POST /api/feedback/decisions` and `POST /api/feedback/answer`. Before, such items were only put on hold with a reason, which was easy to miss."
+          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.125.0",
+      "baselineRef": "assistant-v0.125.0",
+      "reserved": "0.125.0",
+      "commits": [
+        "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+        "3f86c055bf526b09b8230867bbab7be59b379761",
+        "26506aa5a500fcde2dc9e669ace658bef74dad00",
+        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
+      ],
+      "changes": [".release/changes/assistant-duplicate-work.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.125.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.125.1",
+      "notes": [
+        {
+          "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
+          "subject": "fix(desktop): keep dropdown options clickable over the draggable header",
+          "breaking": false
+        },
+        {
+          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
+          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "breaking": false
+        },
+        {
+          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
+          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
+          "breaking": false
+        },
+        {
+          "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
+          "subject": "fix(assistant): stop code review work from repeating what is already open",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/assistant-duplicate-work.md",
+          "breaking": false,
+          "note": "- Automatic code review work is much less likely to open a second pull request for a problem it already reported in other words. Each run of the **Code review job** now gets a list of what was reported before and what became of it. Before a finding is built, its task is also shown earlier findings and recent open pull requests that change the same files, whoever opened them, and is told to stop with a link when one already makes the change. Before, only identical titles were recognised, and a fix waiting in an open pull request still looked missing. Update the publisher together with the server: with an older one, tasks start without the check of open pull requests."
         }
       ]
     }

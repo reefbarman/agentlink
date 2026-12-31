@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.125.1
+
+- Automatic code review work is much less likely to open a second pull request for a problem it already reported in other words. Each run of the **Code review job** now gets a list of what was reported before and what became of it. Before a finding is built, its task is also shown earlier findings and recent open pull requests that change the same files, whoever opened them, and is told to stop with a link when one already makes the change. Before, only identical titles were recognised, and a fix waiting in an open pull request still looked missing. Update the publisher together with the server: with an older one, tasks start without the check of open pull requests.
+
 ## 0.125.0
 
 - When automatic improvement work needs a decision from you, it now asks a clear question with up to four proposals, the recommended one first. The question appears in **Inbox** as "Needs your decision" and in **Tasks → Improvement backlog**, where you can pick a proposal or write your own answer and have the item checked again. VS Code development builds that forward feedback can answer from their sidebar too; a relay between them must also allow `POST /api/feedback/decisions` and `POST /api/feedback/answer`. Before, such items were only put on hold with a reason, which was easy to miss.

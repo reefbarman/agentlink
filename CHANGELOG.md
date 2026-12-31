@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.151.1
+
+- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ "$a" == "$b" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command.
+- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again.
+
 ## 1.151.0
 
 - Development builds that forward feedback to AgentLink Assistant now show what it needs you to decide. The sidebar's **Feedback** section lists each question with its proposals, so you can pick one, add your thoughts or write your own answer. VS Code notifies you once about each new decision and the AgentLink icon shows how many are waiting. Feedback on hold now also shows why. Needs an Assistant with this feature.
