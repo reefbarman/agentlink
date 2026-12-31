@@ -29,7 +29,11 @@ import type {
   RequestOptions,
   McpSubscription,
 } from "@modelcontextprotocol/client";
-import { ResultSchema, ToolSchema } from "@modelcontextprotocol/core";
+import {
+  CallToolResultSchema,
+  ResultSchema,
+  ToolSchema,
+} from "@modelcontextprotocol/core";
 import type {
   CoreModelJsonSchema as JsonSchema,
   CoreModelToolDefinition as ToolDefinition,
@@ -4156,11 +4160,35 @@ export class McpClientHub {
               if (outcome.status === "completed") return outcome.result;
               // The adapter also represents failed *requests* as failed outcomes.
               // Only a terminal server snapshot confirms a remote failure.
-              if (
-                outcome.status === "failed" &&
-                outcome.task?.status !== "failed"
-              ) {
-                throw outcome.error;
+              if (outcome.status === "failed") {
+                if (outcome.task?.status !== "failed") throw outcome.error;
+                // ext-tasks v1 stops at failed, even when the server retained
+                // the original tool error. Fetch that result, never tools/call.
+                try {
+                  const failed = await server.client.request(
+                    {
+                      method: "tasks/result",
+                      params: { taskId: outcome.task.taskId },
+                    },
+                    CallToolResultSchema,
+                    { signal: options?.signal, timeout },
+                  );
+                  if (failed.content.length || failed.structuredContent) {
+                    return { ...failed, isError: true };
+                  }
+                } catch (error) {
+                  if (
+                    options?.signal?.aborted ||
+                    error instanceof ProtocolError
+                  )
+                    throw error;
+                  if (this.isAuthFailureError(error))
+                    await this.handleRuntimeAuthFailure(serverName, error);
+                  this.log(
+                    `[mcp:${serverName}] failed task result unavailable: ${this.summarizeUnknown(error)}`,
+                  );
+                  // The failure is confirmed even if its payload has expired.
+                }
               }
               const reason =
                 outcome.task?.statusMessage ??
@@ -4291,7 +4319,10 @@ export class McpClientHub {
         ) {
           err = err.cause;
         }
-        if (err instanceof JsonRpcResponseError) {
+        if (
+          err instanceof JsonRpcResponseError ||
+          err instanceof ProtocolError
+        ) {
           return {
             isError: true,
             error: { kind: "mcp_protocol_error", message: err.message },
@@ -4306,6 +4337,15 @@ export class McpClientHub {
       }
       if (isHttpNotFound(err) && server.status !== "connected") {
         return expiredSessionResult(serverName, toolName);
+      }
+      // Between polls the Tasks adapter reports closure as a plain Error.
+      if (
+        taskTool &&
+        server.status !== "connected" &&
+        err instanceof Error &&
+        err.message === "MCP client connection closed"
+      ) {
+        err = new SdkError(SdkErrorCode.ConnectionClosed, err.message);
       }
       const transportFailure = describeMcpTransportFailure(
         err,

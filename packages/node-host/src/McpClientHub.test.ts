@@ -339,6 +339,58 @@ async function taskPeer() {
   return { hub, peer };
 }
 
+it.each(["tool error", "JSON-RPC error"])(
+  "retrieves a failed task's %s once without a status message",
+  async (kind) => {
+    const { hub, peer } = await taskPeer();
+    const methods: string[] = [];
+    peer.onTaskRequest = ({ id, method }) => {
+      methods.push(method);
+      if (method === "tools/call")
+        return peer.result(id, { task: reportTask("working") });
+      if (method === "tasks/get") return peer.result(id, reportTask("failed"));
+      if (kind === "tool error")
+        return peer.result(id, {
+          isError: true,
+          content: [{ type: "text", text: "Choose a valid date" }],
+        });
+      peer.onmessage?.({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Choose a valid date" },
+      });
+    };
+    const result = await hub.callTool("peer__report", {});
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("Choose a valid date");
+    expect(methods).toEqual(["tools/call", "tasks/get", "tasks/result"]);
+    expect(peer.messages).toContainEqual(
+      expect.objectContaining({
+        method: "tasks/result",
+        params: expect.objectContaining({ taskId: "report" }),
+      }),
+    );
+  },
+);
+
+it("reports a lost connection between task polls", async () => {
+  const { hub, peer } = await taskPeer();
+  peer.onTaskRequest = ({ id }) =>
+    peer.result(id, {
+      task: { ...reportTask("working"), pollInterval: 30000 },
+    });
+  const result = await hub.callTool(
+    "peer__report",
+    {},
+    { onProgress: () => peer.onclose?.() },
+  );
+  expect(result.error?.kind).toBe("mcp_connection_closed");
+  expect(result.data).toMatchObject({
+    completionState: "unknown",
+    retrySafe: false,
+  });
+});
+
 it.each(["failed", "cancelled"])(
   "returns the server's terminal %s reason",
   async (status) => {

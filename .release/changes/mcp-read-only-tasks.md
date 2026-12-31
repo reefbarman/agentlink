@@ -2,8 +2,7 @@
 vscode: minor
 desktop: minor
 cli: minor
-assistant: minor
 sdk: minor
 ---
 
-Opt in to waiting for final results from read-only MCP Tasks tools on servers using protocol 2025-11-25 with `followReadOnlyTasks`.
+Set `followReadOnlyTasks` to `true` to wait for final results from read-only tools on MCP 2025-11-25 servers that support tasks. If a task requests input, AgentLink stops waiting and asks the server to cancel when supported.
