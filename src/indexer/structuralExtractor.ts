@@ -544,6 +544,19 @@ export function refreshStructuralAliasLinks(
   const goResolutionCache = createGoResolutionCache();
   const files = Object.fromEntries(
     Object.entries(graph.files).map(([key, entry]) => {
+      const refreshImports =
+        entry.language === "go"
+          ? entry.imports.length > 0
+          : entry.imports.some((item) => !isRelativeSpecifier(item.specifier));
+      if (
+        !refreshImports &&
+        !entry.exports.some(
+          (item) => item.source && !isRelativeSpecifier(item.source),
+        )
+      ) {
+        return [key, entry];
+      }
+
       const identity = resolveContainedCodeIndexPath(
         graph.workspaceRoot,
         path.resolve(graph.workspaceRoot, entry.relPath),
