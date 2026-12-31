@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.150.0
+
+- feat(assistant): ask the owner clear questions and take answers in VS Code
+
 ## 0.149.5
 
 - fix(assistant): recover coding tasks when a GitHub download drops

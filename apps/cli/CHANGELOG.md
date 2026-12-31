@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.98.0
+
+- feat(assistant): ask the owner clear questions and take answers in VS Code
+
 ## 0.97.6
 
 - Chat history searches are faster when many long messages match the query.

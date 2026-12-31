@@ -1,53 +1,59 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "abbe181550c3967f3618f63416a1536b25d82cc2",
-  "createdAt": "2026-12-31T00:23:49.744Z",
+  "sourceSha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+  "createdAt": "2026-12-31T01:32:14.346Z",
   "units": {
     "vscode": {
-      "published": "1.150.4",
-      "baselineRef": "v1.150.4",
-      "reserved": "1.150.4",
-      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
-      "changes": [],
+      "published": "1.150.5",
+      "baselineRef": "v1.150.5",
+      "reserved": "1.150.5",
+      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
+      "changes": [".release/changes/vscode-owner-decisions.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.150.5",
-      "effectiveBump": "patch",
+      "version": "1.151.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.5",
+      "tag": "v1.151.0",
       "notes": [
         {
-          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
-          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
+          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/vscode-owner-decisions.md",
+          "breaking": false,
+          "note": "- Development builds that forward feedback to AgentLink Assistant now show what it needs you to decide. The sidebar's **Feedback** section lists each question with its proposals, so you can pick one, add your thoughts or write your own answer. VS Code notifies you once about each new decision and the AgentLink icon shows how many are waiting. Feedback on hold now also shows why. Needs an Assistant with this feature."
+        }
+      ]
     },
     "desktop": {
-      "published": "0.149.4",
-      "baselineRef": "desktop-v0.149.4",
-      "reserved": "0.149.4",
-      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
+      "published": "0.149.5",
+      "baselineRef": "desktop-v0.149.5",
+      "reserved": "0.149.5",
+      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.149.5",
-      "effectiveBump": "patch",
+      "version": "0.150.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.149.5",
+      "tag": "desktop-v0.150.0",
       "notes": [
         {
-          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
-          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
+          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
           "breaking": false
         }
       ],
@@ -57,58 +63,80 @@
       "published": "0.97.6",
       "baselineRef": "cli-v0.97.6",
       "reserved": "0.97.6",
-      "commits": [],
+      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.98.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.98.0",
+      "notes": [
+        {
+          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.77.5",
       "baselineRef": "sdk-v0.77.5",
       "reserved": "0.77.5",
-      "commits": [],
+      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.124.4",
-      "baselineRef": "assistant-v0.124.4",
-      "reserved": "0.124.4",
-      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
-      "changes": [".release/changes/assistant-download-retry.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.124.5",
-      "effectiveBump": "patch",
+      "version": "0.78.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.5",
+      "tag": "sdk-v0.78.0",
       "notes": [
         {
-          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
-          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
+          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.124.5",
+      "baselineRef": "assistant-v0.124.5",
+      "reserved": "0.124.5",
+      "commits": ["2fa5b81069caeb04c6c3c227c474c39eabe01bdc"],
+      "changes": [".release/changes/assistant-owner-decisions.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.125.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.125.0",
+      "notes": [
+        {
+          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
+          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-download-retry.md",
+          "file": ".release/changes/assistant-owner-decisions.md",
           "breaking": false,
-          "note": "- A dropped connection to GitHub no longer ends a coding task before it starts. The publisher tries a failed download up to three times, unless GitHub refused it. If a task the Assistant started by itself still cannot download the repository, it is resumed after 5 minutes, 30 minutes and 2 hours, and reaches Inbox only if the last try fails. Before, one dropped connection left the task failed until you resumed it, and its report or finding was not picked up again. Dependabot reviews are not resumed this way."
+          "note": "- When automatic improvement work needs a decision from you, it now asks a clear question with up to four proposals, the recommended one first. The question appears in **Inbox** as \"Needs your decision\" and in **Tasks → Improvement backlog**, where you can pick a proposal or write your own answer and have the item checked again. VS Code development builds that forward feedback can answer from their sidebar too; a relay between them must also allow `POST /api/feedback/decisions` and `POST /api/feedback/answer`. Before, such items were only put on hold with a reason, which was easy to miss."
         }
       ]
     }
