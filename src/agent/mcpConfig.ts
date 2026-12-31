@@ -360,10 +360,11 @@ async function buildConfigEntries(
  * 6. <cwd>/.agentlink/mcp.json (project, highest)
  */
 export async function loadMcpConfigs(cwd: string): Promise<McpServerConfig[]> {
-  return loadMcpConfigsFromSources([
-    ...globalMcpConfigSources(os.homedir()),
-    ...projectMcpConfigSources(cwd),
-  ]);
+  return loadMcpConfigsFromSources(
+    [...globalMcpConfigSources(os.homedir()), ...projectMcpConfigSources(cwd)],
+    process.env,
+    { root: cwd },
+  );
 }
 
 function workspaceConfigFingerprint(config: McpServerConfig): string {
