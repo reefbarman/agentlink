@@ -9824,6 +9824,7 @@ describe("ChatViewProvider session state sync", () => {
             title: string;
             choices: Array<{ label: string; value: string }>;
             writeChoices?: Array<{ label: string; value: string }>;
+            targetPath?: string;
             fileWrite?: {
               operation: "create" | "modify";
               outsideWorkspace: boolean;
@@ -9832,6 +9833,7 @@ describe("ChatViewProvider session state sync", () => {
         ) => {
           writeChoices?: Array<{ label: string; value: string }>;
           outsideWorkspace?: boolean;
+          alwaysRequiresApproval?: boolean;
         };
       }
     ).buildApprovalRequest.bind(provider);
@@ -9844,6 +9846,23 @@ describe("ChatViewProvider session state sync", () => {
         fileWrite: { operation: "modify", outsideWorkspace: true },
       }).outsideWorkspace,
     ).toBe(true);
+    // Protected files always ask, so the card must know to hide rule options.
+    for (const [targetPath, expected] of [
+      ["/workspace/project/AGENTS.md", true],
+      ["/workspace/project/.agents/skills/demo/SKILL.md", true],
+      ["/workspace/project/src/file.ts", undefined],
+    ] as const) {
+      expect(
+        buildApprovalRequest("protected-approval", {
+          kind: "write",
+          title: "Modify `file`?",
+          choices: [],
+          targetPath,
+          fileWrite: { operation: "modify", outsideWorkspace: false },
+        }).alwaysRequiresApproval,
+        targetPath,
+      ).toBe(expected);
+    }
     const choices = [
       { label: "Generate", value: "accept" },
       { label: "Generate for Session", value: "accept-session" },

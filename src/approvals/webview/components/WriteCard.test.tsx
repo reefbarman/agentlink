@@ -102,6 +102,34 @@ describe("WriteCard", () => {
     });
   });
 
+  it("offers no folder or rule options for files that always need approval", () => {
+    const submit = vi.fn<(data: Omit<DecisionMessage, "type">) => void>();
+    render(
+      <WriteCard
+        request={{
+          kind: "write",
+          id: "protected-write",
+          filePath: ".agents/skills/demo/SKILL.md",
+          writeOperation: "modify",
+          alwaysRequiresApproval: true,
+        }}
+        submit={submit}
+        followUpRef={{ current: "" }}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Allow Folder for Session" }),
+    ).toBeNull();
+    expect(screen.queryByText("Auto Approval Rules")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(submit).toHaveBeenCalledWith({
+      id: "protected-write",
+      decision: "accept",
+      followUp: undefined,
+    });
+  });
+
   it("uses the same editor inside the workspace, plus an All files option", () => {
     const submit = vi.fn<(data: Omit<DecisionMessage, "type">) => void>();
     render(

@@ -36,6 +36,9 @@ export function WriteCard({
     (choice) => choice !== primaryChoice,
   );
   const outsideWorkspace = request.outsideWorkspace ?? false;
+  // Saved rules never apply to protected files, so don't offer to create one.
+  const canSaveRule =
+    explicitChoices.length === 0 && !request.alwaysRequiresApproval;
   const purpose =
     explicitChoices.length > 0
       ? filePath
@@ -118,8 +121,8 @@ export function WriteCard({
       targetProject={request.targetProject}
       targetPath={request.targetPath}
       purpose={purpose}
-      rulesContent={explicitChoices.length > 0 ? undefined : rulesJsx}
-      rulesModified={explicitChoices.length > 0 ? false : !isSkipped}
+      rulesContent={canSaveRule ? rulesJsx : undefined}
+      rulesModified={canSaveRule && !isSkipped}
       primaryLabel={primaryChoice?.label ?? "Accept"}
       primaryWithRulesLabel="Save Rule & Accept"
       onAccept={handleAccept}
@@ -135,7 +138,7 @@ export function WriteCard({
                   followUp: followUpRef.current?.trim() || undefined,
                 }),
             }
-          : explicitChoices.length === 0 && folder && isSkipped
+          : canSaveRule && folder && isSkipped
             ? {
                 label: "Allow Folder for Session",
                 title: `Accept now and auto-approve writes under ${folder} for this session`,

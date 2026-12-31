@@ -142,6 +142,11 @@ export interface ApprovalRequest {
   writeOperation?: "create" | "modify";
   /** For writes: whether the file is outside workspace */
   outsideWorkspace?: boolean;
+  /**
+   * For writes: the file is protected (agent instructions, skills, memory), so
+   * every write asks and saved rules never apply. Cards hide rule options.
+   */
+  alwaysRequiresApproval?: boolean;
   /** For non-file write approvals, such as quota-consuming image generation. */
   writeChoices?: Array<{
     label: string;

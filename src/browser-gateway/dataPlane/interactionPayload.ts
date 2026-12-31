@@ -107,6 +107,12 @@ function approvalRequest(value: unknown): ApprovalRequest {
     source.outsideWorkspace,
     booleanValue,
   );
+  copyOptional(
+    result,
+    "alwaysRequiresApproval",
+    source.alwaysRequiresApproval,
+    booleanValue,
+  );
   copyOptional(result, "oldName", source.oldName, stringValue);
   copyOptional(result, "newName", source.newName, stringValue);
   copyOptional(result, "affectedFiles", source.affectedFiles, (item) =>

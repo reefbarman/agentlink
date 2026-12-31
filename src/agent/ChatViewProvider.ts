@@ -4405,6 +4405,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           writeOperation: isCreate ? "create" : "modify",
           // Without this the card falls back to the in-workspace rule layout.
           outsideWorkspace: request.fileWrite?.outsideWorkspace,
+          ...(request.fileWrite &&
+          request.targetPath &&
+          isMemoryProtectedPath(request.targetPath)
+            ? { alwaysRequiresApproval: true }
+            : {}),
           detail: request.detail,
           writeChoices: request.writeChoices,
         };

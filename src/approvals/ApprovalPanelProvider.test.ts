@@ -338,6 +338,30 @@ describe("requeueCommandApprovalsForPolicyChange", () => {
     provider.dispose();
   });
 
+  it("marks protected file writes as always requiring approval", () => {
+    const { provider } = createProvider();
+    const forwarded: Array<{ alwaysRequiresApproval?: boolean }> = [];
+    provider.onForwardApproval = ({ request }) => forwarded.push(request);
+
+    for (const [sessionId, targetPath] of [
+      ["session-a", "/workspace/project/AGENTS.md"],
+      ["session-b", "/workspace/project/src/file.ts"],
+    ] as const) {
+      provider.enqueueWriteApproval(targetPath, {
+        operation: "modify",
+        outsideWorkspace: false,
+        sessionId,
+        targetPath,
+      });
+    }
+
+    expect(forwarded.map((request) => request.alwaysRequiresApproval)).toEqual([
+      true,
+      undefined,
+    ]);
+    provider.dispose();
+  });
+
   it("leaves other sessions and non-command approvals pending", () => {
     const { provider } = createProvider();
     const cancelled: string[] = [];

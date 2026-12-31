@@ -2158,7 +2158,7 @@ The approval panel's collapsible "Auto Approval Rules" section lets you scope th
 
 Switching match mode replaces an untouched pattern with that mode's default and keeps a pattern you have edited. The pattern field wraps so long paths stay visible in a narrow panel. Choosing a scope or a match mode switches the rule on; choosing a match mode on a skipped rule uses Session scope. Command rule rows behave the same way.
 
-**Allow Folder for Session** on the card accepts the request and saves a Session prefix rule for the file's folder in one click. It is hidden while you are editing a rule.
+**Allow Folder for Session** on the card accepts the request and saves a Session prefix rule for the file's folder in one click. It is hidden while you are editing a rule. Writes to files that always require approval (such as `AGENTS.md` and skills) show neither this button nor **Auto Approval Rules**, because saved rules never apply to them.
 
 Rules can be scoped to session, project, or global. Manage them from the sidebar.
 

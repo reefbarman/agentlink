@@ -41,6 +41,21 @@ describe("projectBrowserGatewayOwnerInteractionPayload", () => {
     );
   });
 
+  it("keeps the always-requires-approval flag on protected file writes", () => {
+    const source = {
+      ...payload(undefined),
+      approval: {
+        id: "protected-write",
+        kind: "write" as const,
+        filePath: "AGENTS.md",
+        alwaysRequiresApproval: true,
+      },
+    };
+    expect(projectBrowserGatewayOwnerInteractionPayload(source)).toEqual(
+      source,
+    );
+  });
+
   it("keeps an Ask Agent command's sandbox description for relay clients", () => {
     expect(
       projectBrowserGatewayOwnerInteractionPayload(

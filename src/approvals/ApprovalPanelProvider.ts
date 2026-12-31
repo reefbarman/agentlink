@@ -981,6 +981,9 @@ export class ApprovalPanelProvider implements vscode.Disposable {
       filePath: request.filePath,
       writeOperation: request.writeOperation,
       outsideWorkspace: request.outsideWorkspace,
+      ...(this.isProtectedWriteRequest(request)
+        ? { alwaysRequiresApproval: true }
+        : {}),
       oldName: request.oldName,
       newName: request.newName,
       affectedFiles: request.affectedFiles,
