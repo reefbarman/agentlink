@@ -3536,6 +3536,78 @@ describe("ChatViewProvider session state sync", () => {
     }
   });
 
+  it.each(["project", "global"] as const)(
+    "saves a %s MCP tool approval under the configured server name",
+    async (target) => {
+      const projectRoot = fs.mkdtempSync(
+        path.join(os.tmpdir(), "agentlink-mcp-promote-"),
+      );
+      const { getMcpConfigFilePaths } = await import("./mcpConfig.js");
+      const configPath = getMcpConfigFilePaths(projectRoot)[target];
+      const { ChatViewProvider } = await import("./ChatViewProvider.js");
+      const provider = new ChatViewProvider(
+        { fsPath: "/tmp/ext" } as never,
+        { get: vi.fn(), update: vi.fn() } as never,
+      );
+      const approveMcpTool = vi.fn();
+      const getServerConfig = vi.fn(() => ({
+        name: "promote-runtime",
+        sourceServerName: "promote-source",
+        command: "node",
+      }));
+      const session = {
+        id: "session-1",
+        projectScope: {
+          schemaVersion: 1,
+          kind: "project",
+          projectId: "project-a",
+          workspaceFolderUri: `file://${projectRoot}`,
+          displayName: "project-a",
+          rootPath: projectRoot,
+        },
+      };
+      const internals = provider as unknown as {
+        approvalManager: unknown;
+        sessionManager: unknown;
+        getCurrentProjectMcpHub(): unknown;
+        handleWebviewMessage(message: Record<string, unknown>): Promise<void>;
+      };
+      internals.approvalManager = { approveMcpTool };
+      internals.sessionManager = {
+        getSession: () => session,
+        getForegroundSession: () => session,
+      };
+      internals.getCurrentProjectMcpHub = () => ({ getServerConfig });
+      try {
+        await internals.handleWebviewMessage({
+          command: "agentPromoteMcpToolApproval",
+          sessionId: session.id,
+          serverName: "promote-runtime",
+          bareToolName: "search",
+          scope: target,
+        });
+
+        expect(getServerConfig).toHaveBeenCalledWith("promote-runtime");
+        // The live session is keyed by runtime name, the saved rule is not.
+        expect(approveMcpTool).toHaveBeenCalledWith(
+          session.id,
+          "promote-runtime__search",
+        );
+        const { mcpServers } = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+        expect(mcpServers["promote-source"]).toMatchObject({
+          allowedTools: ["search"],
+        });
+        expect(mcpServers).not.toHaveProperty("promote-runtime");
+      } finally {
+        internals.approvalManager = undefined;
+        internals.sessionManager = undefined;
+        provider.dispose();
+        fs.rmSync(configPath, { force: true });
+        fs.rmSync(projectRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("warns instead of claiming a reconnect when /mcp-refresh cannot replace a project hub", async () => {
     const { ChatViewProvider } = await import("./ChatViewProvider.js");
     const vscode = await import("vscode");

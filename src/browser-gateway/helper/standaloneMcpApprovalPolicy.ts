@@ -8,7 +8,7 @@ import {
 } from "../../agent/mcpConfig.js";
 import {
   globalMcpConfigSources,
-  loadMcpConfigsFromSources,
+  inspectMcpConfigsFromSources,
   readMcpConfig,
 } from "@agentlink/node-host";
 
@@ -21,8 +21,10 @@ export async function persistStandaloneMcpGlobalApproval(request: {
   const global = await readMcpConfig(filePath);
   if (global.status === "invalid" || global.status === "unreadable")
     throw new Error("mcp_approval_save_failed");
+  // Include servers the shared config only starts in a project: a Desktop
+  // override of their `cwd` lets them run here too.
   const shared = (
-    await loadMcpConfigsFromSources(globalMcpConfigSources())
+    await inspectMcpConfigsFromSources(globalMcpConfigSources())
   ).find((config) => config.name === request.serverName);
   const hasConnection =
     shared &&

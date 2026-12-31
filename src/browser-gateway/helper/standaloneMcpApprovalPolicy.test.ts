@@ -69,6 +69,28 @@ describe("Desktop shared Global MCP approvals", () => {
   });
 
   it.each(["tool", "server"] as const)(
+    "saves a %s rule for a project-only shared server that Desktop overrides to run",
+    async (target) => {
+      const shared = { command: "node", cwd: "${workspaceFolder}" };
+      await writeJson(sharedPath, { mcpServers: { local: shared } });
+      await writeJson(desktopPath, { mcpServers: { local: { cwd: home } } });
+
+      await persistStandaloneMcpGlobalApproval({ ...request, target });
+
+      const rule =
+        target === "server"
+          ? { toolPolicy: "allow" }
+          : { allowedTools: ["search"] };
+      expect(JSON.parse(await fs.readFile(sharedPath, "utf-8"))).toEqual({
+        mcpServers: { local: { ...shared, ...rule } },
+      });
+      expect(await mcpConfig.loadAskAgentMcpConfigs()).toMatchObject([
+        { name: "local", cwd: home, ...rule },
+      ]);
+    },
+  );
+
+  it.each(["tool", "server"] as const)(
     "mirrors a %s rule when a Desktop override would hide the shared approval",
     async (target) => {
       await writeJson(sharedPath, {
