@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BrowserGatewayService } from "./BrowserGatewayService.js";
+import { McpClientHub } from "@agentlink/node-host";
+import type { Transport } from "@modelcontextprotocol/client";
 import { InMemoryAgentUiEventHub } from "../agent/AgentUiPublisher.js";
 import type { SessionApprovalMode } from "../agent/AgentSessionManager.js";
 import type { SessionInfo } from "../agent/types.js";
@@ -258,6 +260,143 @@ describe("BrowserGatewayService", () => {
       hub.dispose();
     },
   );
+
+  it("restores one MCP task result on browser reconnect without replaying tools/call", async () => {
+    const events = new InMemoryAgentUiEventHub();
+    const manager = makeSessionManagerStub();
+    const foreground = manager.getForegroundSession();
+    manager.getForegroundSession.mockReturnValue(foreground);
+    const messages: unknown[] = [
+      { role: "user", content: "Read report" },
+      {
+        role: "assistant",
+        content: [
+          { type: "tool_use", id: "call-1", name: "peer__report", input: {} },
+        ],
+      },
+    ];
+    foreground.getAllMessages.mockImplementation(
+      () => messages as ReturnType<typeof foreground.getAllMessages>,
+    );
+    let gateway = makeService(events, manager);
+    const mcp = new McpClientHub({
+      authorizeNativeConnection: () => true,
+      notify: async () => undefined,
+      baseEnvironment: () => ({}),
+      buildPluginEnvironment: (base) => base,
+      fetch: globalThis.fetch,
+      createNativeFetch: (_config, fetch) => fetch,
+      createPluginFetch: (_url, _headers, fetch) => fetch,
+      createPluginSseTransport: () => {
+        throw new Error("unused");
+      },
+      createSchemaValidator: async () => {
+        throw new Error("unused");
+      },
+    });
+    const methods: string[] = [];
+    const task = {
+      taskId: "report-1",
+      status: "working",
+      ttl: 60000,
+      pollInterval: 5,
+      createdAt: new Date().toISOString(),
+      lastUpdatedAt: new Date().toISOString(),
+    };
+    let finish: (() => void) | undefined;
+    const peer: Transport = {
+      async start() {},
+      async close() {},
+      async send(message) {
+        if (!("method" in message && "id" in message)) return;
+        methods.push(message.method);
+        const reply = (result: Record<string, unknown>) =>
+          peer.onmessage?.({ jsonrpc: "2.0", id: message.id, result });
+        switch (message.method) {
+          case "initialize":
+            return reply({
+              protocolVersion: "2025-11-25",
+              serverInfo: { name: "peer", version: "1" },
+              capabilities: {
+                tools: {},
+                tasks: { requests: { tools: { call: {} } } },
+              },
+            });
+          case "tools/list":
+            return reply({
+              tools: [
+                {
+                  name: "report",
+                  inputSchema: { type: "object" },
+                  annotations: { readOnlyHint: true },
+                  execution: { taskSupport: "optional" },
+                },
+              ],
+            });
+          case "tools/call":
+            return reply(message.params?.task ? { task } : { content: [] });
+          case "tasks/get":
+            return reply({ ...task, status: "completed" });
+          case "tasks/result":
+            finish = () =>
+              reply({ content: [{ type: "text", text: "report-ready" }] });
+            return;
+          default:
+            return reply({ resources: [], prompts: [] });
+        }
+      },
+    };
+    vi.spyOn(
+      mcp as unknown as { createTransport(): Transport },
+      "createTransport",
+    ).mockReturnValue(peer);
+    try {
+      await mcp.connect([
+        {
+          name: "peer",
+          command: "unused",
+          protocol: "legacy",
+          followReadOnlyTasks: true,
+        },
+      ]);
+      const pending = mcp.callTool("peer__report", {});
+      await vi.waitFor(() => expect(methods).toContain("tasks/result"));
+      const reconnect = () => {
+        gateway.dispose();
+        gateway = makeService(events, manager);
+        return gateway
+          .getSerializableSnapshotState()
+          .session.foreground?.projectedMessages.map(({ id, blocks }) => ({
+            id,
+            blocks,
+          }));
+      };
+      expect(JSON.stringify(reconnect())).not.toContain("report-ready");
+      finish!();
+      const result = await pending;
+      expect(result.isError).not.toBe(true);
+      messages.push({
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "call-1",
+            content: result.content,
+          },
+        ],
+      });
+      const restored = reconnect();
+      expect(JSON.stringify(restored).match(/report-ready/g)).toHaveLength(1);
+      expect(reconnect()).toEqual(restored);
+      expect(methods.filter((method) => method === "tools/call")).toHaveLength(
+        1,
+      );
+    } finally {
+      await mcp.disconnectAll();
+      gateway.dispose();
+      events.dispose();
+    }
+  });
 
   it("serializes project catalog and foreground identity without local roots", () => {
     const hub = new InMemoryAgentUiEventHub();

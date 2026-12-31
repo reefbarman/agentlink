@@ -1,5 +1,10 @@
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
+  createTaskSessionFromClient,
+  resultFromTaskOutcome,
+  toolDeclarationFromMcpTool,
+} from "@modelcontextprotocol/ext-tasks/client";
+import {
   ProtocolError,
   Client,
   SSEClientTransport,
@@ -427,6 +432,8 @@ interface CatalogRefreshState {
 }
 
 interface ConnectedServer {
+  taskSession?: ReturnType<typeof createTaskSessionFromClient>;
+  taskTools?: Map<string, Tool>;
   name: string;
   config: McpServerConfig;
   client: Client;
@@ -1470,6 +1477,7 @@ export class McpClientHub {
   ): Promise<
     | {
         tools: ToolDefinition[];
+        taskTools: Map<string, Tool>;
         parallelSafeToolNames: Set<string>;
         outputValidators: Map<string, McpOutputValidator>;
       }
@@ -1540,6 +1548,16 @@ export class McpClientHub {
             properties: {},
           }) as JsonSchema,
         })),
+        taskTools: new Map(
+          tools
+            .filter(
+              (tool) =>
+                tool.annotations?.readOnlyHint === true &&
+                (tool.execution?.taskSupport === "optional" ||
+                  tool.execution?.taskSupport === "required"),
+            )
+            .map((tool) => [tool.name, tool]),
+        ),
         parallelSafeToolNames: new Set(
           tools
             .filter((tool) => tool.annotations?.readOnlyHint === true)
@@ -1599,10 +1617,12 @@ export class McpClientHub {
       if (kind === "tools") {
         const toolCatalog = catalog as {
           tools: ToolDefinition[];
+          taskTools: Map<string, Tool>;
           parallelSafeToolNames: Set<string>;
           outputValidators: Map<string, McpOutputValidator>;
         };
         entry.tools = toolCatalog.tools;
+        entry.taskTools = toolCatalog.taskTools;
         entry.parallelSafeToolNames = toolCatalog.parallelSafeToolNames;
         entry.outputValidators = toolCatalog.outputValidators;
       } else if (kind === "resources") {
@@ -3336,6 +3356,7 @@ export class McpClientHub {
     }
     entry.status = "disconnected";
     try {
+      await entry.taskSession?.close().catch(() => undefined);
       await entry.client.close();
     } catch {
       // best effort
@@ -4044,37 +4065,90 @@ export class McpClientHub {
       configuredTimeout >= 1
         ? configuredTimeout
         : 60_000;
+    const taskTool =
+      server.config.followReadOnlyTasks === true &&
+      server.client.getNegotiatedProtocolVersion() === "2025-11-25" &&
+      server.client.getServerCapabilities()?.tasks?.requests?.tools?.call
+        ? server.taskTools?.get(toolName)
+        : undefined;
     try {
-      const result = await this.withInteractiveAuthForUse(serverName, () =>
-        server.client.callTool(
-          {
-            name: toolName,
-            arguments: input,
-            ...(sessionContext
-              ? {
-                  _meta: {
-                    [MCP_SESSION_CONTEXT_EXTENSION]: { ...sessionContext },
-                  },
-                }
-              : {}),
-          },
-          {
-            signal: options?.signal,
-            timeout,
-            // Requesting progress also lets a live server extend the timeout.
-            onprogress: (progress) => {
-              if (!options?.onProgress) return;
-              try {
-                options.onProgress(normalizeMcpProgress(progress));
-              } catch (error) {
-                this.log(
-                  `[mcp:${serverName}] progress listener failed: ${this.summarizeUnknown(error)}`,
-                );
-              }
+      const result = await this.withInteractiveAuthForUse(
+        serverName,
+        async () => {
+          if (taskTool) {
+            // The SDK adapter owns client callbacks: share one per connection.
+            const session = (server.taskSession ??= createTaskSessionFromClient(
+              server.client,
+              { endpointId: serverName },
+            ));
+            const execution = await session.callTool(
+              toolName,
+              input as Parameters<typeof session.callTool>[1],
+              {
+                declaration: toolDeclarationFromMcpTool(taskTool),
+                task: { preference: "prefer" },
+                signal: options?.signal,
+                requestTimeoutMs: timeout,
+                resetTimeoutOnProgress: true,
+                metadata: sessionContext
+                  ? { [MCP_SESSION_CONTEXT_EXTENSION]: { ...sessionContext } }
+                  : undefined,
+              },
+            );
+            try {
+              const { outcome } = await execution.settle({
+                signal: options?.signal,
+                onEvent: (event) => {
+                  if (event.type !== "task") return;
+                  try {
+                    options?.onProgress?.(
+                      normalizeMcpProgress({
+                        progress: 0,
+                        message: event.task.statusMessage ?? event.task.status,
+                      }),
+                    );
+                  } catch {
+                    this.log(
+                      `[mcp:${serverName}] task progress listener failed`,
+                    );
+                  }
+                },
+              });
+              return resultFromTaskOutcome(outcome);
+            } finally {
+              await execution.close();
+            }
+          }
+          return server.client.callTool(
+            {
+              name: toolName,
+              arguments: input,
+              ...(sessionContext
+                ? {
+                    _meta: {
+                      [MCP_SESSION_CONTEXT_EXTENSION]: { ...sessionContext },
+                    },
+                  }
+                : {}),
             },
-            resetTimeoutOnProgress: true,
-          },
-        ),
+            {
+              signal: options?.signal,
+              timeout,
+              // Requesting progress also lets a live server extend the timeout.
+              onprogress: (progress) => {
+                if (!options?.onProgress) return;
+                try {
+                  options.onProgress(normalizeMcpProgress(progress));
+                } catch (error) {
+                  this.log(
+                    `[mcp:${serverName}] progress listener failed: ${this.summarizeUnknown(error)}`,
+                  );
+                }
+              },
+              resetTimeoutOnProgress: true,
+            },
+          );
+        },
       );
       if (!isCallToolResult(result)) {
         return {
@@ -4156,6 +4230,14 @@ export class McpClientHub {
         timeout,
       );
       if (transportFailure) return transportFailure;
+      if (taskTool) {
+        return unknownCompletionResult(
+          "mcp_tool_error",
+          serverName,
+          toolName,
+          `Could not obtain a final result for MCP task '${toolName}'.`,
+        );
+      }
       const outputSchemaError = describeOutputSchemaError(err, toolName);
       if (outputSchemaError) {
         return {

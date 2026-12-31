@@ -55,6 +55,8 @@ class PeerTransport implements Transport {
   partialFilter = false;
   closeAfterAck = false;
   sessionMeta = true;
+  taskReadOnly?: boolean;
+  onTaskRequest?: (request: JSONRPCRequest) => void;
   skills = false;
   onSkillsList?: (request: JSONRPCRequest) => void;
   onRead?: (request: JSONRPCRequest) => void;
@@ -75,6 +77,9 @@ class PeerTransport implements Transport {
       this.elicitationAnswered?.();
     if (!("method" in message) || !("id" in message)) return;
     const capabilities = {
+      ...(this.taskReadOnly !== undefined
+        ? { tools: {}, tasks: { requests: { tools: { call: {} } } } }
+        : {}),
       resources: { subscribe: true, listChanged: true },
       extensions: {
         ...(this.sessionMeta ? { [MCP_SESSION_CONTEXT_EXTENSION]: {} } : {}),
@@ -99,7 +104,24 @@ class PeerTransport implements Transport {
       if (this.closeAfterAck)
         this.streams.get(message.id)?.onRequestStreamEnd?.();
     } else if (message.method === "tools/list") {
-      this.result(message.id, { tools: [] });
+      this.result(message.id, {
+        tools:
+          this.taskReadOnly === undefined
+            ? []
+            : [
+                {
+                  name: "report",
+                  inputSchema: { type: "object" },
+                  annotations: { readOnlyHint: this.taskReadOnly },
+                  execution: { taskSupport: "optional" },
+                },
+              ],
+      });
+    } else if (
+      this.onTaskRequest &&
+      (message.method === "tools/call" || message.method.startsWith("tasks/"))
+    ) {
+      this.onTaskRequest(message);
     } else if (message.method === "skills/list") {
       if (this.onSkillsList) this.onSkillsList(message);
       else this.result(message.id, { skills: [skillWireEntry] });
@@ -253,6 +275,76 @@ async function setup(
   ).toBe("connected");
   return { hub, peer, transportFactory, config };
 }
+
+it.each([
+  [false, true],
+  [true, false],
+])(
+  "keeps ordinary calls for opt-in %s and read-only hint %s",
+  async (enabled, readOnly) => {
+    const { hub, peer } = createPeerHub(false);
+    peer.taskReadOnly = readOnly;
+    const requests: JSONRPCRequest[] = [];
+    peer.onTaskRequest = (request) => {
+      requests.push(request);
+      peer.result(request.id, { content: [] });
+    };
+    await hub.connect([
+      {
+        name: "peer",
+        command: "unused",
+        protocol: "legacy",
+        followReadOnlyTasks: enabled,
+        supportsParallelToolCalls: true,
+      },
+    ]);
+    await hub.callTool("peer__report", {});
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.params).not.toHaveProperty("task");
+  },
+);
+
+it("stops observing on cancellation without retrying the original call", async () => {
+  const { hub, peer } = createPeerHub(false);
+  peer.taskReadOnly = true;
+  const methods: string[] = [];
+  const controller = new AbortController();
+  peer.onTaskRequest = (request) => {
+    methods.push(request.method);
+    if (request.method === "tools/call") {
+      const now = new Date().toISOString();
+      peer.result(request.id, {
+        task: {
+          taskId: "report",
+          status: "working",
+          createdAt: now,
+          lastUpdatedAt: now,
+          ttl: 60000,
+          pollInterval: 5,
+        },
+      });
+    } else controller.abort();
+  };
+  await hub.connect([
+    {
+      name: "peer",
+      command: "unused",
+      protocol: "legacy",
+      followReadOnlyTasks: true,
+    },
+  ]);
+  const result = await hub.callTool(
+    "peer__report",
+    {},
+    { signal: controller.signal },
+  );
+  expect(result.data).toMatchObject({
+    completionState: "unknown",
+    retrySafe: false,
+    error: "mcp_request_cancelled",
+  });
+  expect(methods.filter((method) => method === "tools/call")).toHaveLength(1);
+});
 
 const callbacks = () => ({
   onUpdated: vi.fn(),

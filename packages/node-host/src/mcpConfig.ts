@@ -43,6 +43,7 @@ export interface McpServerConfig {
   /** Use dynamic registration even when the server advertises CIMD. */
   oauthForceDcr?: boolean;
   timeout?: number;
+  followReadOnlyTasks?: boolean;
   headers?: Record<string, string>;
   toolPolicy?: "ask" | "allow";
   toolDisclosure?: "inline" | "deferred" | "auto";
@@ -261,6 +262,9 @@ async function mergeMcpConfigs(
             ? raw.oauthForceDcr
             : existing?.oauthForceDcr,
         timeout: existing?.timeout,
+        ...(raw.followReadOnlyTasks === true
+          ? { followReadOnlyTasks: true }
+          : {}),
         headers: existing?.headers,
         toolPolicy: existing?.toolPolicy ?? "ask",
         toolDisclosure: existing?.toolDisclosure ?? "auto",

@@ -107,6 +107,7 @@ Standard `mcpServers` object:
       "command": "example-mcp-server",
       "args": ["--stdio"],
       "timeout": 300000,
+      "followReadOnlyTasks": false,
       "toolPolicy": "ask",
       "supportsParallelToolCalls": false,
       "disabled": false
@@ -120,6 +121,8 @@ Standard `mcpServers` object:
 - JSONC, UTF-8 BOM, and a single complete ```json fence are accepted on import; unknown client-specific fields are reported as **Not imported**, not silently written.
 - Prefer `${VAR}` references for secrets in env values and headers — AgentLink expands them at runtime. Values are masked in the UI but stored plaintext in the file. URL userinfo is rejected; don't put credentials in args or query strings.
 - `disabled: true` persists across refresh/reload and removes the server's tools from the runtime.
+- Set `followReadOnlyTasks: true` only for trusted servers using MCP `2025-11-25` that advertise task-backed tool calls. It defaults to off. AgentLink requests tasks only for tools marked `readOnlyHint: true` with optional or required task support. These are server claims, not permission grants. Normal approvals still apply. The timeout applies per request, including follow-ups.
+- The original turn waits for the result. You can use another chat or reconnect the browser without resubmitting the tool. Keep the host running: pending tasks are not restored after restart. Stopping the wait does not guarantee remote cancellation.
 - `timeout` is the per-tool-call inactivity timeout in milliseconds (default: `60000`). AgentLink respects any positive finite configured value; MCP progress notifications reset the inactivity window, and HTTP/SSE transport deadlines do not shorten it. There is no separate hidden total cap: an active server can extend the call by continuing to report progress, while caller cancellation still stops it.
 - MCP tools run concurrently only when the tool advertises the read-only annotation, or when the server opts in via `supportsParallelToolCalls: true`.
 - To start a trusted global stdio server in each project's root, set `"cwd": "${workspaceFolder}"` on that server in `~/.agentlink/mcp.json`. Use the exact value, without a subpath. Each root gets a separate connection. Projectless sessions such as Ask Agent skip this server. Only opt in if you trust the projects you open: the server may load project-controlled files or scripts at startup. Use absolute paths for the executable and any startup scripts.
