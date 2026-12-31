@@ -1773,7 +1773,7 @@ describe("BrowserGatewayServer", () => {
 
     const mcpConfig = await import("../agent/mcpConfig.js");
     const storedConfigs = vi
-      .spyOn(mcpConfig, "loadAskAgentMcpConfigs")
+      .spyOn(mcpConfig, "inspectAskAgentMcpConfigs")
       .mockResolvedValue([
         {
           name: "credentialed",

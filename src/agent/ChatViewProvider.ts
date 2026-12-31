@@ -10266,14 +10266,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             : serverName;
         const promotionScope =
           this.sessionManager?.getSession(sessionId)?.projectScope;
-        if (
-          promotionScope &&
-          isProjectFileMcpConfig(
-            this.getCurrentProjectMcpHub(promotionScope)?.getServerConfig(
+        const promotionConfig = promotionScope
+          ? this.getCurrentProjectMcpHub(promotionScope)?.getServerConfig(
               runtimeServerName,
-            ),
-          )
-        ) {
+            )
+          : undefined;
+        if (isProjectFileMcpConfig(promotionConfig)) {
           void vscode.window.showWarningMessage(
             `"${serverName}" comes from .mcp.json, so its tools can only be allowed from an approval prompt, for one session at a time.`,
           );
@@ -10320,7 +10318,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             } else {
               const configPaths = getMcpConfigFilePaths(cwd);
               await persistMcpToolApproval(
-                serverName,
+                promotionConfig?.sourceServerName ?? serverName,
                 bareToolName,
                 scope === "project" ? configPaths.project : configPaths.global,
               );

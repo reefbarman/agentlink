@@ -34,7 +34,7 @@ import {
   verifyBrowserGatewayHelperTrust,
 } from "./browserGatewayRequestTrust.js";
 
-import { loadAskAgentMcpConfigs } from "../agent/mcpConfig.js";
+import { inspectAskAgentMcpConfigs } from "../agent/mcpConfig.js";
 import {
   parseEditInForkRequest,
   parseRewindToUserMessageRequest,
@@ -3237,7 +3237,7 @@ export class BrowserGatewayServer implements vscode.Disposable {
         return;
       }
       if (origin === "non-loopback") {
-        const existing = await loadAskAgentMcpConfigs();
+        const existing = await inspectAskAgentMcpConfigs();
         if (
           servers.some((server) =>
             existing.some(

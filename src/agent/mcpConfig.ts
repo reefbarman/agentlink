@@ -25,6 +25,7 @@ import {
   askAgentMcpConfigSources,
   defaultMcpTransportType,
   globalMcpConfigSources,
+  inspectMcpConfigsFromSources,
   loadMcpConfigsFromSources,
   projectMcpConfigSources,
   readMcpConfig,
@@ -360,10 +361,11 @@ async function buildConfigEntries(
  * 6. <cwd>/.agentlink/mcp.json (project, highest)
  */
 export async function loadMcpConfigs(cwd: string): Promise<McpServerConfig[]> {
-  return loadMcpConfigsFromSources([
-    ...globalMcpConfigSources(os.homedir()),
-    ...projectMcpConfigSources(cwd),
-  ]);
+  return loadMcpConfigsFromSources(
+    [...globalMcpConfigSources(os.homedir()), ...projectMcpConfigSources(cwd)],
+    process.env,
+    { root: cwd },
+  );
 }
 
 function workspaceConfigFingerprint(config: McpServerConfig): string {
@@ -485,6 +487,11 @@ export async function loadWorkspaceMcpConfigs(
  */
 export async function loadAskAgentMcpConfigs(): Promise<McpServerConfig[]> {
   return loadMcpConfigsFromSources(askAgentMcpConfigSources(os.homedir()));
+}
+
+/** Credential checks must include servers that Ask Agent cannot launch. */
+export async function inspectAskAgentMcpConfigs(): Promise<McpServerConfig[]> {
+  return inspectMcpConfigsFromSources(askAgentMcpConfigSources(os.homedir()));
 }
 
 /** Paths to watch for global main-agent MCP config changes. */

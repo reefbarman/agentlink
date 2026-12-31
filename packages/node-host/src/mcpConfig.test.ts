@@ -45,6 +45,38 @@ describe("shared MCP config", () => {
     );
   });
 
+  it("resolves workspace cwd after overrides without changing global provenance", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-cwd-"));
+    roots.push(root);
+    const scoped = { command: "node", cwd: "${workspaceFolder}" };
+    const global = await source(root, "global", {
+      mcpServers: { untouched: scoped, partial: scoped, replaced: scoped },
+    });
+    const project = await source(root, ".agentlink", {
+      mcpServers: { partial: { args: ["--verbose"] }, replaced: { cwd: "." } },
+    });
+    const sources = [global, project];
+    expect(await loadMcpConfigsFromSources(sources)).toMatchObject([
+      { name: "replaced", command: "node", cwd: root },
+    ]);
+    const configs = await loadMcpConfigsFromSources(
+      sources,
+      {},
+      {
+        root,
+        sources: [project],
+      },
+    );
+    expect(configs[0]).toMatchObject({ name: "untouched", cwd: root });
+    expect(configs[0]?.sourceProjectRoots).toBeUndefined();
+    expect(configs[1]).toMatchObject({
+      name: "partial",
+      args: ["--verbose"],
+      cwd: root,
+      sourceProjectRoots: [root],
+    });
+  });
+
   it("reads extra modes as trimmed strings and lets later sources replace them", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-modes-"));
     roots.push(root);
