@@ -369,6 +369,10 @@ describe("job runner while draining", () => {
       status: "running",
       sessionId: harness.fake.turns[1]!.sessionId,
     });
+
+    harness.fake.endTurn(harness.fake.turns[1]!.sessionId, "completed");
+    await harness.waitForRun(waiting.id, "completed");
+    expect(harness.fake.turns).toHaveLength(2);
   });
 
   it("leaves a run waiting for an approval waiting, and does not wait on it", async () => {
