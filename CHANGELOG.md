@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.150.5
+
+- fix(assistant): recover coding tasks when a GitHub download drops
+
 ## 1.150.4
 
 - Chat history searches are faster when many long messages match the query.

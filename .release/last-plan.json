@@ -1,250 +1,114 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69",
-  "createdAt": "2026-12-30T12:25:56.741Z",
+  "sourceSha": "abbe181550c3967f3618f63416a1536b25d82cc2",
+  "createdAt": "2026-12-31T00:23:49.744Z",
   "units": {
     "vscode": {
-      "published": "1.150.3",
-      "baselineRef": "v1.150.3",
-      "reserved": "1.150.3",
-      "commits": [
-        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
-      ],
-      "changes": [
-        ".release/changes/transcript-search-ranking.md",
-        ".release/changes/workspace-search-revisions.md"
-      ],
+      "published": "1.150.4",
+      "baselineRef": "v1.150.4",
+      "reserved": "1.150.4",
+      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.150.4",
+      "version": "1.150.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.150.4",
+      "tag": "v1.150.5",
       "notes": [
         {
-          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
-          "breaking": false
-        },
-        {
-          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
+          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/transcript-search-ranking.md",
-          "breaking": false,
-          "note": "- Chat history searches are faster when many long messages match the query."
-        },
-        {
-          "file": ".release/changes/workspace-search-revisions.md",
-          "breaking": false,
-          "note": "- Searching workspace history uses less CPU when results include long chats."
-        }
-      ]
+      "changeNotes": []
     },
     "desktop": {
-      "published": "0.149.3",
-      "baselineRef": "desktop-v0.149.3",
-      "reserved": "0.149.3",
-      "commits": [
-        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
-      ],
-      "changes": [
-        ".release/changes/transcript-search-ranking.md",
-        ".release/changes/workspace-search-revisions.md"
-      ],
+      "published": "0.149.4",
+      "baselineRef": "desktop-v0.149.4",
+      "reserved": "0.149.4",
+      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.149.4",
+      "version": "0.149.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.149.4",
+      "tag": "desktop-v0.149.5",
       "notes": [
         {
-          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
-          "breaking": false
-        },
-        {
-          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
+          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/transcript-search-ranking.md",
-          "breaking": false,
-          "note": "- Chat history searches are faster when many long messages match the query."
-        },
-        {
-          "file": ".release/changes/workspace-search-revisions.md",
-          "breaking": false,
-          "note": "- Searching workspace history uses less CPU when results include long chats."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.97.5",
-      "baselineRef": "cli-v0.97.5",
-      "reserved": "0.97.5",
-      "commits": [
-        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-        "1472e206c561d0e5a5687ca2386fbdf17cc735d0",
-        "e4f820e242339868b36a42726ef284db6f80ccdb",
-        "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69"
-      ],
-      "changes": [".release/changes/transcript-search-ranking.md"],
+      "published": "0.97.6",
+      "baselineRef": "cli-v0.97.6",
+      "reserved": "0.97.6",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.97.6",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.97.6",
-      "notes": [
-        {
-          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
-          "breaking": false
-        },
-        {
-          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
-          "breaking": false
-        },
-        {
-          "sha": "1472e206c561d0e5a5687ca2386fbdf17cc735d0",
-          "subject": "refactor: share the CLI active operation lifecycle (#99)",
-          "breaking": false
-        },
-        {
-          "sha": "e4f820e242339868b36a42726ef284db6f80ccdb",
-          "subject": "refactor: share Ctrl+C handling across CLI composer and control panels (#100)",
-          "breaking": false
-        },
-        {
-          "sha": "2d9b25e786d41ad0b55af0af9b24a6cf5cab3d69",
-          "subject": "refactor: share expanded tool detail selection in the CLI (#101)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/transcript-search-ranking.md",
-          "breaking": false,
-          "note": "- Chat history searches are faster when many long messages match the query."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.77.4",
-      "baselineRef": "sdk-v0.77.4",
-      "reserved": "0.77.4",
-      "commits": [
-        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
-      ],
-      "changes": [
-        ".release/changes/transcript-search-ranking.md",
-        ".release/changes/workspace-search-revisions.md"
-      ],
+      "published": "0.77.5",
+      "baselineRef": "sdk-v0.77.5",
+      "reserved": "0.77.5",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.77.5",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.77.5",
-      "notes": [
-        {
-          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
-          "breaking": false
-        },
-        {
-          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/transcript-search-ranking.md",
-          "breaking": false,
-          "note": "- Chat history searches are faster when many long messages match the query."
-        },
-        {
-          "file": ".release/changes/workspace-search-revisions.md",
-          "breaking": false,
-          "note": "- Searching workspace history uses less CPU when results include long chats."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.124.3",
-      "baselineRef": "assistant-v0.124.3",
-      "reserved": "0.124.3",
-      "commits": [
-        "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-        "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1"
-      ],
-      "changes": [
-        ".release/changes/transcript-search-ranking.md",
-        ".release/changes/workspace-search-revisions.md"
-      ],
+      "published": "0.124.4",
+      "baselineRef": "assistant-v0.124.4",
+      "reserved": "0.124.4",
+      "commits": ["abbe181550c3967f3618f63416a1536b25d82cc2"],
+      "changes": [".release/changes/assistant-download-retry.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.124.4",
+      "version": "0.124.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.124.4",
+      "tag": "assistant-v0.124.5",
       "notes": [
         {
-          "sha": "4f62a4e8bc623a382e281b25dbf09d6d9e3a345c",
-          "subject": "perf: reuse transcript revisions in workspace history search (#96)",
-          "breaking": false
-        },
-        {
-          "sha": "90094fdb191b9dab857ee9a26d36f1aec8ebe2c1",
-          "subject": "perf: rank transcript hits without rescanning messages during sort (#97)",
+          "sha": "abbe181550c3967f3618f63416a1536b25d82cc2",
+          "subject": "fix(assistant): recover coding tasks when a GitHub download drops",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/transcript-search-ranking.md",
+          "file": ".release/changes/assistant-download-retry.md",
           "breaking": false,
-          "note": "- Chat history searches are faster when many long messages match the query."
-        },
-        {
-          "file": ".release/changes/workspace-search-revisions.md",
-          "breaking": false,
-          "note": "- Searching workspace history uses less CPU when results include long chats."
+          "note": "- A dropped connection to GitHub no longer ends a coding task before it starts. The publisher tries a failed download up to three times, unless GitHub refused it. If a task the Assistant started by itself still cannot download the repository, it is resumed after 5 minutes, 30 minutes and 2 hours, and reaches Inbox only if the last try fails. Before, one dropped connection left the task failed until you resumed it, and its report or finding was not picked up again. Dependabot reviews are not resumed this way."
         }
       ]
     }
