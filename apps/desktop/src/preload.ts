@@ -7,24 +7,16 @@ import type {
   DesktopAssistantSettings,
   DesktopAssistantSettingsUpdate,
 } from "./desktopAssistantSettings.js";
+import type { DesktopAuthStatus as MainAuthStatus } from "./desktopAuth.js";
+import type { OpenAtLoginStatus } from "./desktopLoginItem.js";
+import type { QuickAskShortcutStatus } from "./DesktopQuickAsk.js";
+import type { KeepRunningOnQuitStatus } from "./desktopQuitBehavior.js";
 
-export type { DesktopAssistantSettings };
-
-export interface QuickAskShortcutStatus {
-  shortcut: string | null;
-  registered: boolean;
-  defaultShortcut: string;
-}
-
-export interface OpenAtLoginStatus {
-  available: boolean;
-  enabled: boolean;
-  requiresApproval: boolean;
-}
-
-export interface KeepRunningOnQuitStatus {
-  enabled: boolean;
-}
+export type {
+  KeepRunningOnQuitStatus,
+  OpenAtLoginStatus,
+  QuickAskShortcutStatus,
+};
 
 export interface DesktopOAuthAccount {
   id: string;
@@ -36,10 +28,10 @@ export interface DesktopOAuthAccount {
   lastUsageLimitAt?: number;
 }
 
-export interface DesktopAuthStatus {
-  hasOpenAiApiKey: boolean;
-  openAiCompatibleCredentialCount?: number;
-  hasUsableOpenAiCompatibleModel?: boolean;
+export interface DesktopAuthStatus extends Omit<
+  MainAuthStatus,
+  "oauthAccounts"
+> {
   oauthAccounts: DesktopOAuthAccount[];
 }
 
