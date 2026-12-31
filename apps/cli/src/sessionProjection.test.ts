@@ -74,6 +74,8 @@ describe("standalone session projection", () => {
     state = reduceStandaloneSessionProjection(state, {
       type: "session.new",
       sessionId: "session-1",
+      mode: "code",
+      writePolicy: "prompt",
     });
     state = reduceStandaloneSessionProjection(state, {
       type: "user.submitted",
@@ -227,7 +229,12 @@ describe("standalone session projection", () => {
     } as const;
     let state = reduceStandaloneSessionProjection(
       initialStandaloneSessionProjection("/project"),
-      { type: "session.new", sessionId: "session-1" },
+      {
+        type: "session.new",
+        sessionId: "session-1",
+        mode: "code",
+        writePolicy: "prompt",
+      },
     );
     state = reduceStandaloneSessionProjection(state, {
       type: "user.submitted",
@@ -523,7 +530,12 @@ describe("standalone session projection", () => {
     };
     let state = reduceStandaloneSessionProjection(
       initialStandaloneSessionProjection("/project"),
-      { type: "session.new", sessionId: "session-1" },
+      {
+        type: "session.new",
+        sessionId: "session-1",
+        mode: "code",
+        writePolicy: "prompt",
+      },
     );
     state = reduceStandaloneSessionProjection(state, {
       type: "user.submitted",

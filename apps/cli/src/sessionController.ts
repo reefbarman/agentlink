@@ -269,20 +269,26 @@ export function createStandaloneSessionController(
         ),
     );
   };
-  // The footer's write policy for a mode: `none` when it cannot edit files.
-  const writePolicyForMode = async (
-    mode: string,
-  ): Promise<StandaloneSessionProjection["writePolicy"]> => {
+  // Match the host's Code fallback when a custom mode disappears.
+  const resolveSessionMode = async (
+    slug = "code",
+  ): Promise<Pick<StandaloneSessionProjection, "mode" | "writePolicy">> => {
     const modes = await options.host.listModes();
-    const found = modes.find((candidate) => candidate.slug === mode);
-    return found && !found.writes ? "none" : "prompt";
+    const found =
+      modes.find((candidate) => candidate.slug === slug) ??
+      modes.find((candidate) => candidate.slug === "code");
+    return {
+      mode: found?.slug ?? "code",
+      writePolicy: found && !found.writes ? "none" : "prompt",
+    };
   };
   const selectExistingSession = async (
     nextSessionId: string,
   ): Promise<StandaloneSessionInitialization> => {
     const hydration = await options.host.readSession(nextSessionId);
-    const mode = hydration.record.mode ?? "code";
-    const writePolicy = await writePolicyForMode(mode);
+    const { mode, writePolicy } = await resolveSessionMode(
+      hydration.record.mode,
+    );
     sessionId = nextSessionId;
     dispatch({
       type: "session.selected",
@@ -399,7 +405,12 @@ export function createStandaloneSessionController(
         recovered = selected.recovered;
       } else {
         sessionId = (await options.host.createSession()).sessionId;
-        dispatch({ type: "session.new", sessionId });
+        dispatch({
+          type: "session.new",
+          sessionId,
+          mode: "code",
+          writePolicy: "prompt",
+        });
       }
       initialization = {
         sessionId,
@@ -533,14 +544,9 @@ export function createStandaloneSessionController(
       if (activeTurn)
         throw new Error("Cannot switch sessions during an active turn");
       await stopChildren("Parent started a new session");
-      // The new session keeps the current mode, when it is still offered.
-      const offered = (await options.host.listModes()).some(
-        (mode) => mode.slug === state.mode,
-      );
+      const { mode, writePolicy } = await resolveSessionMode(state.mode);
       sessionId = (
-        await options.host.createSession(
-          offered && state.mode !== "code" ? { mode: state.mode } : {},
-        )
+        await options.host.createSession(mode === "code" ? {} : { mode })
       ).sessionId;
       initialization = {
         sessionId,
@@ -548,7 +554,7 @@ export function createStandaloneSessionController(
         recovered: false,
         pendingInteraction: undefined,
       };
-      dispatch({ type: "session.new", sessionId });
+      dispatch({ type: "session.new", sessionId, mode, writePolicy });
       refreshActivity();
       await refreshMcpState();
       return sessionId;
@@ -604,8 +610,7 @@ export function createStandaloneSessionController(
       await options.host.setSessionMode(currentSession, mode);
       dispatch({
         type: "session.mode",
-        mode,
-        writePolicy: await writePolicyForMode(mode),
+        ...(await resolveSessionMode(mode)),
       });
     },
     refreshActivity,
@@ -675,10 +680,10 @@ export function createStandaloneSessionController(
     },
     notifyModeChanged(changedSessionId, mode) {
       if (changedSessionId !== sessionId) return;
-      void writePolicyForMode(mode).then(
-        (writePolicy) => {
+      void resolveSessionMode(mode).then(
+        (resolved) => {
           if (changedSessionId !== sessionId) return;
-          dispatch({ type: "session.mode", mode, writePolicy });
+          dispatch({ type: "session.mode", ...resolved });
         },
         () => undefined,
       );
