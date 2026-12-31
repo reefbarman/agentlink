@@ -548,6 +548,82 @@ describe("desktop Assistant view", () => {
     f.assistant.dispose();
   });
 
+  it.each(["resolves", "rejects"])(
+    "loads the new address even when the previous navigation %s late",
+    async (outcome) => {
+      const f = fixture();
+      const origin = "https://framework16.local:8443";
+      const contents = f.view.webContents;
+      // Electron delivers a main-frame result to every pending loadURL.
+      const pending: ((aborted: boolean) => void)[] = [];
+      contents.loadURL.mockImplementation(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            pending.push((aborted) => {
+              if (aborted) reject(new Error("ERR_ABORTED"));
+              else resolve();
+            });
+          }),
+      );
+      const finish = (aborted: boolean) => {
+        for (const settle of pending.splice(0)) settle(aborted);
+      };
+      f.layout("assistant");
+      f.assistant.configure({ origin: "https://intermediate.local" });
+      f.assistant.configure({ origin });
+      f.layout("assistant");
+      await flush();
+      expect(contents.stop).toHaveBeenCalledOnce();
+      expect(contents.loadURL).toHaveBeenCalledOnce();
+      finish(outcome === "rejects");
+      await flush();
+      expect(f.lastState()).toMatchObject({ origin, status: "connecting" });
+      expect(contents.stop).toHaveBeenCalledOnce();
+      expect(contents.loadURL).toHaveBeenNthCalledWith(2, `${origin}/`);
+      finish(false);
+      await flush();
+      expect(f.lastState()).toMatchObject({ origin, status: "ready" });
+      f.assistant.dispose();
+    },
+  );
+
+  it("gives the replacement navigation its own full timeout", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    try {
+      const contents = f.view.webContents;
+      let finishOld!: () => void;
+      contents.loadURL
+        .mockReturnValueOnce(
+          new Promise<void>((resolve) => {
+            finishOld = resolve;
+          }),
+        )
+        .mockReturnValueOnce(new Promise<void>(() => {}));
+      f.layout("assistant");
+      await vi.advanceTimersByTimeAsync(5_000);
+      const origin = "https://framework16.local:8443";
+      f.assistant.configure({ origin });
+      expect(vi.getTimerCount()).toBe(0);
+      finishOld();
+      await flush();
+      expect(contents.loadURL).toHaveBeenNthCalledWith(2, `${origin}/`);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // Past the old deadline, the replacement still has four seconds left.
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(contents.stop).toHaveBeenCalledOnce();
+      expect(f.lastState()).toMatchObject({ origin, status: "connecting" });
+
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(contents.stop).toHaveBeenCalledTimes(2);
+      expect(f.lastState()).toMatchObject({ origin, status: "unavailable" });
+    } finally {
+      f.assistant.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("reloads with fresh connections when Settings change the address or CA", async () => {
     const f = fixture();
     f.layout("assistant");

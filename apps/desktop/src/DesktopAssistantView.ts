@@ -26,6 +26,11 @@ import {
  */
 export const ASSISTANT_PARTITION = "persist:agentlink-assistant";
 const LOAD_TIMEOUT_MS = 15_000;
+interface LoadAttempt {
+  superseded: boolean;
+  timeout?: ReturnType<typeof setTimeout>;
+}
+
 /** Chromium's `net::ERR_ABORTED`: a superseded load, not a failure. */
 const ERR_ABORTED = -3;
 
@@ -69,7 +74,7 @@ export class DesktopAssistantView {
   private status: DesktopAssistantState["status"] = "idle";
   private error: DesktopAssistantState["error"];
   private loaded = false;
-  private loading = false;
+  private activeLoad?: LoadAttempt;
   private certificateRejected = false;
   private disposed = false;
   /** The page draws the desktop chrome (it called the bridge's `ready`). */
@@ -220,7 +225,7 @@ export class DesktopAssistantView {
       !paired ||
       this.disposed ||
       this.loaded ||
-      this.loading ||
+      this.activeLoad ||
       this.config.origin !== origin
     )
       return;
@@ -237,6 +242,13 @@ export class DesktopAssistantView {
       this.publish();
       return;
     }
+    // Electron shares main-frame events across pending loadURL promises.
+    // Keep the guard until the stopped navigation settles in load()'s finally.
+    if (this.activeLoad && !this.activeLoad.superseded) {
+      this.activeLoad.superseded = true;
+      clearTimeout(this.activeLoad.timeout);
+      this.view.webContents.stop();
+    }
     // Connections verified under the old trust must not be reused.
     void this.assistantSession.closeAllConnections().catch(() => undefined);
     this.loaded = false;
@@ -244,6 +256,10 @@ export class DesktopAssistantView {
     this.unread = 0;
     this.error = undefined;
     this.setStatus("idle");
+    if (!this.activeLoad) this.loadConfiguredAssistant();
+  }
+
+  private loadConfiguredAssistant(): void {
     if (this.layout.mode === "assistant") void this.load();
     else void this.preloadIfPaired();
   }
@@ -429,38 +445,40 @@ export class DesktopAssistantView {
   };
 
   private async load(): Promise<void> {
-    if (this.disposed || this.loading) return;
-    this.loading = true;
+    if (this.disposed || this.activeLoad) return;
+    const attempt: LoadAttempt = { superseded: false };
+    this.activeLoad = attempt;
     this.certificateRejected = false;
     this.failedInBackground = false;
     this.error = undefined;
     this.setStatus("connecting");
-    let timeout: ReturnType<typeof setTimeout> | undefined;
+
     try {
       await Promise.race([
         this.view.webContents.loadURL(`${this.config.origin}/`),
         new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(
+          attempt.timeout = setTimeout(
             () => reject(new Error("assistant_load_timeout")),
             LOAD_TIMEOUT_MS,
           );
         }),
       ]);
-      if (this.disposed) return;
+      if (this.disposed || attempt.superseded) return;
       this.loaded = true;
       this.setStatus("ready");
     } catch {
-      if (this.disposed) return;
+      if (this.disposed || attempt.superseded) return;
       this.view.webContents.stop();
       this.loadFailed(this.certificateRejected ? "certificate" : "load");
     } finally {
-      clearTimeout(timeout);
-      this.loading = false;
+      clearTimeout(attempt.timeout);
+      this.activeLoad = undefined;
+      if (attempt.superseded && !this.disposed) this.loadConfiguredAssistant();
     }
   }
 
   private loadFailed(error: NonNullable<DesktopAssistantState["error"]>): void {
-    if (this.disposed) return;
+    if (this.disposed || this.activeLoad?.superseded) return;
     this.loaded = false;
     this.embedded = false;
     this.unread = 0;
