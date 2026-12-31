@@ -25,6 +25,7 @@ import {
   type CoreModelStopReason,
   type CoreModelUsage,
 } from "./modelRuntime.js";
+import { coreUsageFromEvent } from "./modelUsage.js";
 import { CodexRequestError } from "./codex/errors.js";
 import {
   OpenAiCompatibleAbortError,
@@ -1177,31 +1178,6 @@ function cancellationError(
     requestId,
     abort.timedOut(),
   );
-}
-
-function coreUsageFromEvent(
-  event: Extract<
-    import("./modelRuntime.js").CoreModelStreamEvent,
-    { type: "usage" }
-  >,
-): CoreModelUsage {
-  return {
-    inputTokens: event.inputTokens,
-    outputTokens: event.outputTokens,
-    ...(event.cacheReadTokens !== undefined
-      ? { cacheReadTokens: event.cacheReadTokens }
-      : {}),
-    ...(event.cacheCreationTokens !== undefined
-      ? { cacheCreationTokens: event.cacheCreationTokens }
-      : {}),
-    ...(event.inputTokenBreakdownReported !== undefined
-      ? { inputTokenBreakdownReported: event.inputTokenBreakdownReported }
-      : {}),
-    ...(event.serverToolUsage
-      ? { serverToolUsage: event.serverToolUsage }
-      : {}),
-    ...(event.estimated !== undefined ? { estimated: event.estimated } : {}),
-  };
 }
 
 function normalizeClientRunLimits(
