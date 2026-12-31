@@ -243,7 +243,8 @@ export const CODEX_PICKER_MODEL_IDS = [
  * on 2026-09-30 from OpenAI's DevDay announcement. GPT-6.1 Terra was added
  * on 2026-10-27 from OpenAI's launch announcement (Codex and API). GPT-6.2
  * Astra and Sol were added on 2026-11-18 from OpenAI's launch announcement and
- * Codex's bundled catalog (Plus, Pro, Enterprise and Edu at launch).
+ * Codex's bundled catalog (Plus, Pro, Enterprise and Edu at launch; OpenAI's
+ * pricing page also listed Business for Sol by 2026-12-31).
  * GPT-6.3 Astra was added from OpenAI's 2026-12-11 launch announcement and
  * Codex's bundled catalog (Plus, Pro, Business, Enterprise and Edu rollout).
  */
@@ -282,7 +283,7 @@ const CHATGPT_BACKEND_MODEL_SET = new Set<string>(
  * the model for detached helpers (standalone web, image generation). Keep it
  * on the current-generation Sol. Background routing uses CODEX_MODELS tiers.
  */
-export const CODEX_DEFAULT_MODEL = "gpt-6.1-sol";
+export const CODEX_DEFAULT_MODEL = "gpt-6.2-sol";
 
 /** Cheapest OAuth-served Codex model, used for condensing and cheap-tier tasks. */
 export const CODEX_OAUTH_CHEAP_MODEL = "gpt-5.6-luna";

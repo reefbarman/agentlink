@@ -88,7 +88,7 @@ AgentLink lists GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Astra, GPT-6.1 Sol, GPT-6.1 Te
 - AgentLink budgets OAuth Astra against Codex's 872K catalog maximum context window; the bundled 272K value is the CLI's smaller base window, not its maximum.
 - AgentLink does not retry a different account specifically for Astra entitlement, switch to an API key automatically, or remap Astra to another model.
 - OpenAI announced a gradual GPT-6.3 Astra rollout for Plus, Pro, Business, Enterprise and Edu, and for API keys. If your account or API project does not have access yet, select an older model that is available to you.
-- At launch OpenAI offers GPT-6.2 Sol on Plus, Pro, Enterprise and Edu ChatGPT plans (Enterprise and Edu after an admin enables them), not Business. If it fails on your plan, pick GPT-6 Astra or GPT-6.1 Sol, which stay in the picker.
+- GPT-6.2 Sol is AgentLink's default Codex/OpenAI model. OpenAI offers it on Plus, Pro, Business, Enterprise and Edu ChatGPT plans; in managed workspaces an admin may need to enable it. If it fails on your plan, pick another model your account can use, such as GPT-6.1 Sol, which stays in the picker.
 - GPT-6.1 Sol replaced GPT-6 Sol, and saved GPT-6 Sol selections migrate to it. If your account does not have GPT-6.1 Sol yet, pick another model; AgentLink does not fall back to GPT-6 Sol automatically.
 
 ## Codex responses keep retrying

@@ -50,6 +50,7 @@ import {
 import { AskAgentSandboxWorkspace } from "./askAgentSandboxWorkspace.js";
 import { AskAgentCommandPolicy } from "./AskAgentCommandPolicy.js";
 import { Readable } from "node:stream";
+import { CODEX_DEFAULT_MODEL } from "@agentlink/core/codex";
 import type { CoreModelMessage } from "@agentlink/core/model-runtime";
 import { normalizeOpenAiCompatibleConnections } from "@agentlink/core/openai-compatible";
 import { PROMPT_PROFILE_POLICY_REVISION } from "@agentlink/protocol/prompt-profile";
@@ -9055,7 +9056,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
       expect(await response.text()).toContain("Automatic profile applied.");
       expect(bodies).toHaveLength(1);
       expect(bodies[0]?.model).toBe(
-        modelId === "gpt-5.4-pro" ? "gpt-6.1-sol" : modelId,
+        modelId === "gpt-5.4-pro" ? CODEX_DEFAULT_MODEL : modelId,
       );
       const input = bodies[0]?.input as Array<{
         role?: string;
@@ -9455,7 +9456,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
     expect(completionParams[0]?.hostedTools).toBeUndefined();
     expect(executeNativeWebTool).toHaveBeenCalledWith(
       expect.objectContaining({
-        model: "gpt-6.1-sol",
+        model: CODEX_DEFAULT_MODEL,
         kind: "search",
         credential: expect.objectContaining({
           providerId: "openai-codex",
