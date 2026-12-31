@@ -6,87 +6,18 @@ import {
 import type { ReleaseInstallState } from "../../../src/updates/releaseInstall.js";
 import type { ReleaseUpdateState } from "../../../src/updates/releaseUpdateTypes.js";
 
-interface QuickAskShortcutStatus {
-  shortcut: string | null;
-  registered: boolean;
-  defaultShortcut: string;
-}
-
-interface OpenAtLoginStatus {
-  available: boolean;
-  enabled: boolean;
-  requiresApproval: boolean;
-}
-
-interface KeepRunningOnQuitStatus {
-  enabled: boolean;
-}
-
-interface DesktopAssistantSettings {
-  origin: string;
-  defaultOrigin: string;
-  caFingerprint256: string | null;
-}
-
-interface DesktopOAuthAccount {
-  id: string;
-  label: string;
-  email?: string;
-  isActive: boolean;
-  createdAt: number;
-  updatedAt: number;
-  lastUsageLimitAt?: number;
-}
-
-interface DesktopAuthStatus {
-  hasOpenAiApiKey: boolean;
-  openAiCompatibleCredentialCount?: number;
-  hasUsableOpenAiCompatibleModel?: boolean;
-  oauthAccounts: DesktopOAuthAccount[];
-}
+import type { DesktopAssistantSettings } from "./desktopAssistantSettings.js";
+import type {
+  AgentlinkDesktop,
+  DesktopAuthStatus,
+  KeepRunningOnQuitStatus,
+  OpenAtLoginStatus,
+  QuickAskShortcutStatus,
+} from "./preload.js";
 
 declare global {
   interface Window {
-    agentlinkDesktop: {
-      credentialStatus(): Promise<DesktopAuthStatus>;
-      storeOpenAiApiKey(apiKey: string): Promise<{ ok: true }>;
-      signInOAuth(): Promise<{
-        account: DesktopOAuthAccount;
-        status: DesktopAuthStatus;
-      }>;
-      setActiveOAuthAccount(accountId: string): Promise<DesktopAuthStatus>;
-      removeOAuthAccount(accountId: string): Promise<DesktopAuthStatus>;
-      continueToChat(): Promise<{ ok: true }>;
-      quickAskShortcut(): Promise<QuickAskShortcutStatus>;
-      setQuickAskShortcut(
-        accelerator: string | null,
-      ): Promise<QuickAskShortcutStatus>;
-      assistantSettings(): Promise<DesktopAssistantSettings>;
-      setAssistantSettings(update: {
-        origin: string;
-        caPem?: string | null;
-      }): Promise<DesktopAssistantSettings>;
-      openAtLogin(): Promise<OpenAtLoginStatus>;
-      setOpenAtLogin(enabled: boolean): Promise<OpenAtLoginStatus>;
-      keepRunningOnQuitShortcut(): Promise<KeepRunningOnQuitStatus>;
-      setKeepRunningOnQuitShortcut(
-        enabled: boolean,
-      ): Promise<KeepRunningOnQuitStatus>;
-      getReleaseInstallState(): Promise<ReleaseInstallState>;
-      onReleaseInstallState(
-        listener: (state: ReleaseInstallState) => void,
-      ): () => void;
-      installReleaseUpdate(): Promise<ReleaseInstallState>;
-      restartForReleaseUpdate(): Promise<ReleaseInstallState>;
-      getReleaseUpdateState(): Promise<ReleaseUpdateState>;
-      onReleaseUpdateState(
-        listener: (state: ReleaseUpdateState) => void,
-      ): () => void;
-      checkForReleaseUpdate(): Promise<ReleaseUpdateState>;
-      dismissReleaseUpdate(): Promise<ReleaseUpdateState>;
-      setAutomaticUpdateChecks(value: boolean): Promise<ReleaseUpdateState>;
-      openReleaseUpdateLink(url: string): Promise<{ ok: true }>;
-    };
+    agentlinkDesktop: AgentlinkDesktop;
   }
 }
 

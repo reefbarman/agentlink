@@ -3,6 +3,13 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { ReleaseInstallState } from "../../../src/updates/releaseInstall.js";
 import type { ReleaseUpdateState } from "../../../src/updates/releaseUpdateTypes.js";
 
+import type {
+  DesktopAssistantSettings,
+  DesktopAssistantSettingsUpdate,
+} from "./desktopAssistantSettings.js";
+
+export type { DesktopAssistantSettings };
+
 export interface QuickAskShortcutStatus {
   shortcut: string | null;
   registered: boolean;
@@ -17,12 +24,6 @@ export interface OpenAtLoginStatus {
 
 export interface KeepRunningOnQuitStatus {
   enabled: boolean;
-}
-
-export interface DesktopAssistantSettings {
-  origin: string;
-  defaultOrigin: string;
-  caFingerprint256: string | null;
 }
 
 export interface DesktopOAuthAccount {
@@ -42,7 +43,9 @@ export interface DesktopAuthStatus {
   oauthAccounts: DesktopOAuthAccount[];
 }
 
-contextBridge.exposeInMainWorld("agentlinkDesktop", {
+type Unsubscribe = () => void;
+
+const agentlinkDesktop = {
   credentialStatus: (): Promise<DesktopAuthStatus> =>
     ipcRenderer.invoke("agentlink:credentials:status"),
   storeOpenAiApiKey: (apiKey: string): Promise<{ ok: true }> =>
@@ -65,10 +68,9 @@ contextBridge.exposeInMainWorld("agentlinkDesktop", {
     ipcRenderer.invoke("agentlink:quick-ask:shortcut:set", accelerator),
   assistantSettings: (): Promise<DesktopAssistantSettings> =>
     ipcRenderer.invoke("agentlink:assistant:get"),
-  setAssistantSettings: (update: {
-    origin: string;
-    caPem?: string | null;
-  }): Promise<DesktopAssistantSettings> =>
+  setAssistantSettings: (
+    update: DesktopAssistantSettingsUpdate,
+  ): Promise<DesktopAssistantSettings> =>
     ipcRenderer.invoke("agentlink:assistant:set", update),
   openAtLogin: (): Promise<OpenAtLoginStatus> =>
     ipcRenderer.invoke("agentlink:open-at-login:get"),
@@ -86,7 +88,9 @@ contextBridge.exposeInMainWorld("agentlinkDesktop", {
     ipcRenderer.invoke("agentlink:release-update:install"),
   restartForReleaseUpdate: (): Promise<ReleaseInstallState> =>
     ipcRenderer.invoke("agentlink:release-update:restart"),
-  onReleaseInstallState: (listener: (state: ReleaseInstallState) => void) => {
+  onReleaseInstallState: (
+    listener: (state: ReleaseInstallState) => void,
+  ): Unsubscribe => {
     const handler = (
       _event: Electron.IpcRendererEvent,
       state: ReleaseInstallState,
@@ -100,7 +104,9 @@ contextBridge.exposeInMainWorld("agentlinkDesktop", {
   },
   getReleaseUpdateState: (): Promise<ReleaseUpdateState> =>
     ipcRenderer.invoke("agentlink:release-update:get"),
-  onReleaseUpdateState: (listener: (state: ReleaseUpdateState) => void) => {
+  onReleaseUpdateState: (
+    listener: (state: ReleaseUpdateState) => void,
+  ): Unsubscribe => {
     const handler = (
       _event: Electron.IpcRendererEvent,
       state: ReleaseUpdateState,
@@ -117,4 +123,8 @@ contextBridge.exposeInMainWorld("agentlinkDesktop", {
     ipcRenderer.invoke("agentlink:release-update:automatic", value),
   openReleaseUpdateLink: (url: string): Promise<{ ok: true }> =>
     ipcRenderer.invoke("agentlink:release-update:open-link", url),
-});
+};
+
+export type AgentlinkDesktop = typeof agentlinkDesktop;
+
+contextBridge.exposeInMainWorld("agentlinkDesktop", agentlinkDesktop);
