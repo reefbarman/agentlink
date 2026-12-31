@@ -215,7 +215,7 @@ export class StandaloneStructuralIndex {
     }
     try {
       // Another writer may have published while this client waited.
-      const base = this.loadSnapshot()?.snapshot;
+      const base = this.loadSnapshot(published)?.snapshot;
       const next = await this.build(base, discovered, lease, signal);
       await withCodeIndexWriterFence(lease, async () => {
         writeAtomicJsonFile(this.snapshotPath, next);
@@ -233,7 +233,7 @@ export class StandaloneStructuralIndex {
     const deadline = this.now() + this.waitForWriterMs;
     while (this.now() < deadline && !signal?.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      const current = this.loadSnapshot(published?.stamp)?.snapshot;
+      const current = this.loadSnapshot(published)?.snapshot;
       if (current && current.generation !== published?.snapshot.generation) {
         return this.remember(current, "fresh");
       }
@@ -381,7 +381,7 @@ export class StandaloneStructuralIndex {
     return { candidates, partial };
   }
 
-  private loadSnapshot(skipStamp?: string): LoadedSnapshot | undefined {
+  private loadSnapshot(previous?: LoadedSnapshot): LoadedSnapshot | undefined {
     let parsed: unknown;
     let stamp: string | undefined;
     try {
@@ -390,7 +390,7 @@ export class StandaloneStructuralIndex {
       const fd = fs.openSync(this.snapshotPath, "r");
       try {
         stamp = snapshotStamp(fd);
-        if (stamp !== undefined && stamp === skipStamp) return undefined;
+        if (stamp !== undefined && stamp === previous?.stamp) return previous;
         parsed = JSON.parse(fs.readFileSync(fd, "utf8"));
       } finally {
         fs.closeSync(fd);
