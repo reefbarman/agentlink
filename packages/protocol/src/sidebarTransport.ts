@@ -107,6 +107,24 @@ export interface FeedbackStatus {
   reason?: string;
 }
 
+/** Longest answer to a `FeedbackDecision`, with the chosen proposal. */
+export const MAX_FEEDBACK_ANSWER = 1_000;
+
+/** Something Assistant's automatic work left for the owner to decide. */
+export interface FeedbackDecision {
+  id: string;
+  /** When it was asked; sent back with the answer. */
+  askedAt: number;
+  kind: "feedback" | "finding" | "idea";
+  title: string;
+  reason: string;
+  question?: string;
+  /** Proposals, the recommended one first. */
+  options?: string[];
+  /** Feedback reports it is about. */
+  feedbackIds: string[];
+}
+
 export interface FeedbackEntry {
   id: string;
   status?: FeedbackStatus;
@@ -147,7 +165,11 @@ export interface FeedbackEntry {
 export type ExtensionMessage =
   | { type: "stateUpdate"; state: SidebarState }
   | { type: "updateToolCalls"; calls: TrackedCallInfo[] }
-  | { type: "updateFeedback"; entries: FeedbackEntry[] }
+  | {
+      type: "updateFeedback";
+      entries: FeedbackEntry[];
+      decisions?: FeedbackDecision[];
+    }
   | { type: "updateContextHealth"; health: ContextHealthSnapshot }
   | { type: "updateIndexStatus"; status: IndexStatusInfo };
 
@@ -258,6 +280,12 @@ export type WebviewCommand =
   | { command: "clearSessionRules"; sessionId: string }
   | ToolCallControlMessage
   | { command: "deleteFeedbackEntry"; id: string }
+  | {
+      command: "answerFeedbackDecision";
+      id: string;
+      askedAt: number;
+      answer: string;
+    }
   | {
       command: "triageFeedbackEntry";
       id: string;

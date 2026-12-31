@@ -1,22 +1,19 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AssistantServerAuth } from "./assistantServer.js";
 import type { FactoryPause } from "./factoryPause.js";
+import type { ImprovementDecisions } from "./feedbackDecisions.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
-import {
-  decisions,
-  isUndecided,
-  type ImprovementBacklog,
-} from "./improvementBacklog.js";
+import { decisions, type ImprovementBacklog } from "./improvementBacklog.js";
 import { IMPROVEMENT_REPOSITORY } from "./improvementTriage.js";
 import type { JobStore } from "./jobStore.js";
 import type { TaskAudit } from "./taskAudit.js";
 import type { TaskRunner } from "./taskRunner.js";
-import { isOverTask, parseTaskRequest, type TaskStore } from "./taskStore.js";
+import { parseTaskRequest, type TaskStore } from "./taskStore.js";
 
 const ROOT = "/api/improvements";
 
 /** Trimmed, or undefined unless it is 1 to 1,000 characters. */
-function parseReason(reason: unknown): string | undefined {
+export function parseReason(reason: unknown): string | undefined {
   return typeof reason === "string" && reason.length <= 1000
     ? reason.trim() || undefined
     : undefined;
@@ -26,22 +23,13 @@ export function createImprovementRoutes(options: {
   backlog: ImprovementBacklog;
   jobs: Pick<JobStore, "list">;
   tasks: Pick<TaskStore, "get">;
-  runner: Pick<TaskRunner, "create" | "retire"> | undefined;
+  runner: Pick<TaskRunner, "create"> | undefined;
+  owner: Pick<ImprovementDecisions, "canReopen" | "needsAnswer" | "reopen">;
   audit: Pick<TaskAudit, "request">;
   isOwner: (auth: AssistantServerAuth) => boolean;
   factory: Pick<FactoryPause, "running" | "set">;
-  /** A candidate went back to being undecided. */
-  onReopened?: () => void;
 }) {
-  const { backlog, runner } = options;
-  /**
-   * One that could still publish, or did, has to be deleted before its
-   * candidate gets another. Any other is retired when that happens.
-   */
-  const releasable = (taskId: string) => {
-    const task = options.tasks.get(taskId);
-    return !task || (!!runner && isOverTask(task));
-  };
+  const { backlog, runner, owner } = options;
   const jobs = () => options.jobs.list().map(({ id, name }) => ({ id, name }));
   return async (
     request: IncomingMessage,
@@ -70,9 +58,8 @@ export function createImprovementRoutes(options: {
             ...(c.taskId && !options.tasks.get(c.taskId)
               ? { taskMissing: true }
               : {}),
-            ...(!isUndecided(c) && (!c.taskId || releasable(c.taskId))
-              ? { canReopen: true }
-              : {}),
+            ...(owner.canReopen(c) ? { canReopen: true } : {}),
+            ...(owner.needsAnswer(c) ? { needsAnswer: true } : {}),
           }))
           .reverse(),
       });
@@ -135,14 +122,7 @@ export function createImprovementRoutes(options: {
       const reason = parseReason(body.reason);
       if (fields !== 1 || !reason)
         throw new HttpError(400, "invalid_improvement_reopen");
-      await backlog.reopen(
-        match[1]!,
-        reason,
-        Date.now(),
-        async (taskId) =>
-          releasable(taskId) && (!runner || (await runner.retire(taskId))),
-      );
-      options.onReopened?.();
+      await owner.reopen(match[1]!, reason);
     } else {
       if (!runner) throw new HttpError(409, "tasks_disabled");
       if (

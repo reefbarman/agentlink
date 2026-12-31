@@ -3,6 +3,7 @@ import {
   retriesFollowUp,
   type FollowUpStop,
 } from "./pullFollowUp.js";
+import { needsOwner } from "./improvementTriage.js";
 import type { JobDefinition, JobRun } from "./jobStore.js";
 import type { SessionAlert } from "./sessionWatch.js";
 import {
@@ -408,6 +409,22 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
       }
       if (task.error === "triage_no_change") {
         const { finding, idea, verdict } = task.triage ?? {};
+        if (verdict && needsOwner(verdict)) {
+          return {
+            ...base,
+            kind: "task_blocked",
+            title: `Needs your decision: ${name}`,
+            body: joinLines(
+              verdict.question,
+              verdict.reason,
+              ...(verdict.options ?? []).map(
+                (option, index) =>
+                  `${index + 1}. ${option}${index === 0 ? " (recommended)" : ""}`,
+              ),
+              "Answer in Tasks → Improvement backlog, or in the Feedback section of the VS Code sidebar if it forwards feedback here.",
+            ),
+          };
+        }
         return {
           ...base,
           kind: "task_blocked",

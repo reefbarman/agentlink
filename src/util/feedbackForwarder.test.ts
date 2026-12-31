@@ -9,7 +9,9 @@ import * as path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureBrowserGatewayLocalCertificateAuthority } from "../browser-gateway/helper/localCertificateAuthority.js";
 import {
+  answerFeedbackDecision,
   feedbackOrigin,
+  getFeedbackDecisions,
   getFeedbackStatus,
   postFeedback,
   sendableFeedback,
@@ -272,6 +274,7 @@ it("only retries the unsupported constraint error via the approved Node, with TL
       warn: vi.fn(),
       send,
       status: async () => JSON.stringify({ statuses: [] }),
+      ask: async () => "unsupported",
     });
     await worker.flush();
     const report = appendFeedback(entry);
@@ -360,6 +363,116 @@ it("polls scoped IDs once per five minutes and clears only matching completed re
     await worker.poll();
     expect(status).toHaveBeenCalledTimes(2);
     await worker.flush();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lists what Assistant wants decided and sends the answer back over the same connection", async () => {
+  const cert = await ensureBrowserGatewayLocalCertificateAuthority({
+    rootDir: root,
+  });
+  const waiting = {
+    id: randomUUID(),
+    askedAt: 7,
+    kind: "feedback",
+    title: "A report",
+    reason: "Needs a product decision",
+    question: "Which one?",
+    options: ["This", "That"],
+    feedbackIds: [randomUUID()],
+  };
+  const replies: [number, unknown][] = [
+    [200, { decisions: [{ ...waiting, later: "ignored" }] }],
+    [500, {}],
+    [409, {}],
+    // The refused answer makes it look again.
+    [200, { decisions: [waiting] }],
+    [200, { id: waiting.id }],
+  ];
+  const requests: unknown[] = [];
+  const server = createServer(
+    { cert: cert.certificatePem, key: cert.privateKeyPem },
+    async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      requests.push([req.url, req.headers.authorization, JSON.parse(body)]);
+      const [code, reply] = replies.shift()!;
+      res.writeHead(code).end(JSON.stringify(reply));
+    },
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const onDecisions = vi.fn();
+  try {
+    worker = startFeedbackForwarder({
+      root,
+      projectId,
+      destination: {
+        ...destination,
+        origin: `https://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        ca: cert.caCertificatePem,
+      },
+      warn: vi.fn(),
+      active: () => true,
+      status: async () => JSON.stringify({ statuses: [] }),
+      onDecisions,
+    });
+    await worker.poll();
+    expect(onDecisions).toHaveBeenLastCalledWith([waiting]);
+    expect(getFeedbackDecisions()).toEqual([waiting]);
+    const answer = () => answerFeedbackDecision(waiting.id, 7, "This");
+    await expect(answer()).rejects.toThrow("Could not send your answer");
+    await expect(answer()).rejects.toThrow("changed or was already answered");
+    await vi.waitFor(() => expect(onDecisions).toHaveBeenCalledTimes(2));
+    expect(getFeedbackDecisions()).toEqual([waiting]);
+    await answer();
+    expect(getFeedbackDecisions()).toEqual([]);
+    const bearer = `Bearer ${destination.token}`;
+    const sent = { id: waiting.id, askedAt: 7, answer: "This" };
+    expect(requests).toEqual([
+      ["/api/feedback/decisions", bearer, {}],
+      ["/api/feedback/answer", bearer, sent],
+      ["/api/feedback/answer", bearer, sent],
+      ["/api/feedback/decisions", bearer, {}],
+      ["/api/feedback/answer", bearer, sent],
+    ]);
+    worker.dispose();
+    await expect(answer()).rejects.toThrow("forwarding is off");
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+}, 20000);
+
+it("shows no decisions from an older Assistant or a malformed reply", async () => {
+  const ask = vi
+    .fn()
+    .mockResolvedValueOnce("unsupported")
+    .mockResolvedValueOnce(JSON.stringify({ decisions: [{ id: "x" }] }))
+    .mockResolvedValue("unsupported");
+  const onDecisions = vi.fn();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    worker = startFeedbackForwarder({
+      root,
+      projectId,
+      destination,
+      warn: vi.fn(),
+      active: () => true,
+      status: async () => JSON.stringify({ statuses: [] }),
+      ask,
+      onDecisions,
+    });
+    await worker.poll();
+    vi.setSystemTime(Date.now() + 300000);
+    await worker.poll();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(onDecisions.mock.calls).toEqual([[[]]]);
+    expect(getFeedbackDecisions()).toEqual([]);
+    await expect(
+      answerFeedbackDecision(randomUUID(), 1, "Yes"),
+    ).rejects.toThrow("did not accept the answer");
   } finally {
     vi.useRealTimers();
   }
@@ -484,7 +597,12 @@ it.each([403, 404])(
       worker.dispose();
       worker = startFeedbackForwarder(options);
       await worker.poll();
-      expect(seen).toEqual(["/api/feedback/status", "/api/feedback/status"]);
+      expect(seen).toEqual([
+        "/api/feedback/status",
+        "/api/feedback/decisions",
+        "/api/feedback/status",
+        "/api/feedback/decisions",
+      ]);
       expect(warn).toHaveBeenCalledOnce();
       expect(readFeedback()[0]?.id).toBe(id);
     } finally {

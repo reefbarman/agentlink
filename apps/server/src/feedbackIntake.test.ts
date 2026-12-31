@@ -6,7 +6,10 @@ import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createAssistantServer } from "./assistantServer.js";
-import { startAssistantService } from "./assistantService.js";
+import {
+  serverTasksDirectory,
+  startAssistantService,
+} from "./assistantService.js";
 import { FEEDBACK_PATH, validateFeedbackToken } from "./feedbackIntake.js";
 import { openInboxStore } from "./inboxStore.js";
 import { parseAssistantServerConfig } from "./serverConfig.js";
@@ -53,6 +56,7 @@ async function startHarness(enabled = true) {
   const inbox = await openInboxStore({ directory });
   const port = await freePort();
   const origin = `https://localhost:${port}`;
+  const answer = vi.fn(async () => undefined);
   const server = await createAssistantServer({
     dataRoot,
     publicOrigins: [origin],
@@ -63,6 +67,8 @@ async function startHarness(enabled = true) {
           feedback: {
             token: TOKEN,
             statuses: () => [],
+            decisions: () => [],
+            answer,
             async submit(input, now) {
               await inbox.addFeedback(input, now);
             },
@@ -73,6 +79,7 @@ async function startHarness(enabled = true) {
   cleanup.push(() => server.close());
   await server.start();
   return {
+    answer,
     directory,
     inbox,
     port,
@@ -124,6 +131,53 @@ it("guards status like intake and accepts only 1–100 v4 IDs", async () => {
   ])
     expect(await post(invalid)).toBe(400);
   expect(await post(Array.from({ length: 100 }, () => randomUUID()))).toBe(200);
+});
+
+it("guards decisions like intake and accepts only a complete answer", async () => {
+  const { answer, port } = await startHarness();
+  const post = (
+    route: string,
+    body: unknown,
+    headers: Record<string, string> = { authorization },
+  ) =>
+    httpsRequest({
+      port,
+      ca: certificate.cert,
+      method: "POST",
+      path: `/api/feedback/${route}`,
+      headers,
+      body,
+    });
+  const valid = { id: report.id, askedAt: 7, answer: " Do this " };
+  for (const [route, body] of [
+    ["decisions", {}],
+    ["answer", valid],
+  ] as const) {
+    expect((await post(route, body, {})).status).toBe(401);
+    expect(
+      (await post(route, body, { authorization, cookie: "session=x" })).status,
+    ).toBe(403);
+    expect((await post(route, { ...body, extra: 1 })).status).toBe(400);
+  }
+  expect(await post("decisions", {})).toMatchObject({
+    status: 200,
+    body: { decisions: [] },
+  });
+  for (const invalid of [
+    { ...valid, id: "x" },
+    { ...valid, askedAt: "7" },
+    { ...valid, askedAt: 1.5 },
+    { ...valid, answer: " " },
+    { ...valid, answer: "x".repeat(1_001) },
+    { id: valid.id, answer: valid.answer },
+  ])
+    expect((await post("answer", invalid)).status).toBe(400);
+  expect(answer).not.toHaveBeenCalled();
+  expect(await post("answer", valid)).toMatchObject({
+    status: 200,
+    body: { id: valid.id },
+  });
+  expect(answer).toHaveBeenCalledExactlyOnceWith(valid.id, 7, "Do this");
 });
 
 function rawSubmit(
@@ -515,6 +569,28 @@ it("makes feedback visible to the owner in the Inbox and backlog without grantin
   // Reopen the same data with tasks enabled. Stop at clone preparation: this
   // exercises the real task runner and store without ever contacting GitHub.
   await service.close();
+  // One that automatic work left to the owner, its task since deleted.
+  const file = path.join(serverTasksDirectory(config), "improvements.json");
+  const stored = JSON.parse(await fs.readFile(file, "utf8"));
+  const asked = {
+    id: randomUUID(),
+    title: "Distinctive finding",
+    evidence: [{ ...report, id: randomUUID(), kind: "feedback", at: 1 }],
+    decisions: [
+      {
+        decision: "defer",
+        reason: "Product decision",
+        question: "Which one?",
+        options: ["This", "That"],
+        at: 7,
+      },
+    ],
+    taskId: "0123456789ab",
+    objective: "Check it",
+  };
+  // First in the file: listed after the newer one.
+  stored.candidates.unshift(asked);
+  await fs.writeFile(file, JSON.stringify(stored));
   const workspace = taskWorkspace.createTaskWorkspaces;
   const prepare = vi.fn().mockRejectedValue(new Error("offline fixture"));
   const stub = vi
@@ -528,6 +604,38 @@ it("makes feedback visible to the owner in the Inbox and backlog without grantin
     log: () => undefined,
   });
   cleanup.push(() => restarted.close());
+  const withToken = (route: string, body: unknown) =>
+    request(`/api/feedback/${route}`, {
+      method: "POST",
+      headers: { authorization },
+      body,
+    });
+  expect((await withToken("decisions", {})).body).toEqual({
+    decisions: [
+      {
+        id: asked.id,
+        askedAt: 7,
+        kind: "feedback",
+        title: asked.title,
+        reason: "Product decision",
+        question: "Which one?",
+        options: ["This", "That"],
+        feedbackIds: [asked.evidence[0]!.id],
+      },
+    ],
+  });
+  const reply = { id: asked.id, askedAt: 7, answer: "This" };
+  expect(await withToken("answer", reply)).toMatchObject({ status: 200 });
+  expect(await withToken("answer", reply)).toMatchObject({ status: 409 });
+  expect((await withToken("decisions", {})).body).toEqual({ decisions: [] });
+  expect(
+    (await request("/api/improvements", { headers: { cookie } })).body,
+  ).toMatchObject({
+    candidates: [
+      {},
+      { decisions: [{}, { decision: "reopen", reason: "This" }] },
+    ],
+  });
   const submit = (payload: unknown) =>
     request(approve, {
       method: "POST",

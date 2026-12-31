@@ -12,6 +12,7 @@ import type {
   RuleScope,
 } from "../approvals/ApprovalManager.js";
 import type {
+  FeedbackDecision,
   FeedbackEntry,
   IndexStatusInfo,
   SidebarState,
@@ -31,6 +32,14 @@ import { renderWebviewShell } from "../adapters/vscode/webviewShell.js";
 import { withPrimaryEditorColumn } from "../util/editorPlacement.js";
 
 export type { SidebarState };
+
+/** What Assistant knows about forwarded feedback, and how to answer it. */
+interface FeedbackSource {
+  status: (id: string) => FeedbackEntry["status"];
+  decisions: () => readonly FeedbackDecision[];
+  /** Rejects with a message for the user. */
+  answer: (id: string, askedAt: number, answer: string) => Promise<void>;
+}
 
 /** True when any folder is the AgentLink extension's own source checkout. */
 export function isAgentLinkProject(folderPaths: readonly string[]): boolean {
@@ -106,12 +115,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.refreshVisibleFeedback();
   }
 
-  private feedbackStatusLookup?: (id: string) => FeedbackEntry["status"];
+  private feedbackSource?: FeedbackSource;
 
-  setFeedbackStatusLookup(
-    lookup: (id: string) => FeedbackEntry["status"],
-  ): void {
-    this.feedbackStatusLookup = lookup;
+  setFeedbackSource(source: FeedbackSource): void {
+    this.feedbackSource = source;
   }
 
   refreshVisibleFeedback(): void {
@@ -138,13 +145,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     if (!this.view) return;
     try {
       const entries = readFeedback().map((entry) => {
-        const status = this.feedbackStatusLookup?.(entry.id);
+        const status = this.feedbackSource?.status(entry.id);
         return status ? { ...entry, status } : entry;
       });
+      const decisions = this.feedbackSource?.decisions() ?? [];
       this.view.webview.postMessage({
         type: "updateFeedback",
         entries,
+        decisions,
       });
+      this.view.badge = decisions.length
+        ? {
+            value: decisions.length,
+            tooltip: `${decisions.length} ${decisions.length === 1 ? "decision" : "decisions"} for you`,
+          }
+        : undefined;
     } catch {
       // feedbackStore may not exist yet
     }
@@ -432,6 +447,19 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           if (__DEV_BUILD__) {
             deleteFeedback({ ids: [message.id] });
             this.refreshFeedback();
+          }
+          break;
+        case "answerFeedbackDecision":
+          if (__DEV_BUILD__ && this.feedbackSource) {
+            this.feedbackSource
+              .answer(message.id, message.askedAt, message.answer)
+              .catch((error: unknown) => {
+                vscode.window.showErrorMessage(
+                  error instanceof Error ? error.message : String(error),
+                );
+              })
+              // Also after a failure: the form waits for it.
+              .finally(() => this.refreshFeedback());
           }
           break;
         case "triageFeedbackEntry":

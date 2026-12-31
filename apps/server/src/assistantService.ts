@@ -185,6 +185,7 @@ import {
   validateFeedbackToken,
   type FeedbackReport,
 } from "./feedbackIntake.js";
+import { createImprovementDecisions } from "./feedbackDecisions.js";
 import { feedbackStatuses } from "./feedbackStatus.js";
 import { createFeedbackTool } from "./feedbackTool.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
@@ -2678,8 +2679,15 @@ export async function startAssistantService(
         log,
       });
     }
+    const improvementDecisions = createImprovementDecisions({
+      backlog,
+      tasks: taskStore,
+      runner: tasks?.runner,
+      onReopened: () => feedbackTriage?.wake(),
+    });
     const improvementRoutes = createImprovementRoutes({
       backlog,
+      owner: improvementDecisions,
       jobs: jobStore,
       tasks: taskStore,
       runner: tasks?.runner,
@@ -2687,7 +2695,6 @@ export async function startAssistantService(
       isOwner: (auth) =>
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
-      onReopened: () => feedbackTriage?.wake(),
       factory,
     });
     const taskRoutes = createTaskRoutes({
@@ -2920,6 +2927,11 @@ export async function startAssistantService(
               token: feedbackToken,
               statuses: (ids) =>
                 feedbackStatuses(ids, backlog.snapshot().candidates, taskStore),
+              decisions: improvementDecisions.pending,
+              async answer(id, askedAt, answer) {
+                await improvementDecisions.answer(id, askedAt, answer);
+                log(`Improvement ${id} answered with the feedback token`);
+              },
               submit: submitFeedback,
             },
           }

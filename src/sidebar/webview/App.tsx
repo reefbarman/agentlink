@@ -1,5 +1,6 @@
 import type {
   ExtensionMessage,
+  FeedbackDecision,
   FeedbackEntry,
   IndexStatusInfo,
   PostCommand,
@@ -31,12 +32,17 @@ interface State {
   sidebar: SidebarState;
   toolCalls: TrackedCallInfo[];
   feedbackEntries: FeedbackEntry[];
+  feedbackDecisions: FeedbackDecision[];
 }
 
 type Action =
   | { type: "stateUpdate"; state: SidebarState }
   | { type: "updateToolCalls"; calls: TrackedCallInfo[] }
-  | { type: "updateFeedback"; entries: FeedbackEntry[] }
+  | {
+      type: "updateFeedback";
+      entries: FeedbackEntry[];
+      decisions?: FeedbackDecision[];
+    }
   | {
       type: "updateContextHealth";
       health: NonNullable<SidebarState["contextHealth"]>;
@@ -50,6 +56,7 @@ const initialState: State = {
   },
   toolCalls: [],
   feedbackEntries: [],
+  feedbackDecisions: [],
 };
 
 function reducer(state: State, action: Action): State {
@@ -59,7 +66,11 @@ function reducer(state: State, action: Action): State {
     case "updateToolCalls":
       return { ...state, toolCalls: action.calls };
     case "updateFeedback":
-      return { ...state, feedbackEntries: action.entries };
+      return {
+        ...state,
+        feedbackEntries: action.entries,
+        feedbackDecisions: action.decisions ?? [],
+      };
     case "updateContextHealth":
       return {
         ...state,
@@ -115,6 +126,7 @@ export function App({ vscodeApi }: AppProps) {
       {__DEV_BUILD__ && state.sidebar.isAgentLinkProject && (
         <FeedbackList
           entries={state.feedbackEntries}
+          decisions={state.feedbackDecisions}
           postCommand={postCommand}
         />
       )}

@@ -1,11 +1,22 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { tokensMatch } from "./commandWorkerProtocol.js";
+import type { PendingDecision } from "./feedbackDecisions.js";
 import { HttpError, sendJson } from "./httpJson.js";
+import { parseReason } from "./improvementRoutes.js";
 import { singleHeader } from "./requestGuard.js";
 
 export const FEEDBACK_PATH = "/api/feedback";
-export const FEEDBACK_STATUS_PATH = `${FEEDBACK_PATH}/status`;
+const FEEDBACK_STATUS_PATH = `${FEEDBACK_PATH}/status`;
+const FEEDBACK_DECISIONS_PATH = `${FEEDBACK_PATH}/decisions`;
+const FEEDBACK_ANSWER_PATH = `${FEEDBACK_PATH}/answer`;
+/** Every route the feedback token opens. */
+export const FEEDBACK_PATHS: readonly (string | undefined)[] = [
+  FEEDBACK_PATH,
+  FEEDBACK_STATUS_PATH,
+  FEEDBACK_DECISIONS_PATH,
+  FEEDBACK_ANSWER_PATH,
+];
 // Fits even if every code unit in the allowed strings is escaped as \uXXXX.
 const MAX_BODY_BYTES = 48 * 1024;
 /** Optional text fields and their limits, in UTF-16 units. */
@@ -46,6 +57,10 @@ export interface FeedbackIntake {
   statuses(
     ids: string[],
   ): ReturnType<typeof import("./feedbackStatus.js").feedbackStatuses>;
+  /** What automatic work left for the owner to decide. */
+  decisions(): readonly PendingDecision[];
+  /** The owner's answer to one of those, asked at `askedAt`. */
+  answer(id: string, askedAt: number, answer: string): Promise<void>;
   /** Resolves only after the report has been durably recorded, or was a duplicate. */
   submit(report: FeedbackReport, now: number): Promise<void>;
 }
@@ -101,6 +116,28 @@ export async function handleFeedbackRequest(
     sendJson(response, 200, {
       statuses: intake.statuses(ids.map((id) => id.toLowerCase())),
     });
+    return;
+  }
+  if (request.url === FEEDBACK_DECISIONS_PATH) {
+    if (Object.keys(body).length !== 0)
+      throw new HttpError(400, "invalid_feedback_decisions");
+    sendJson(response, 200, { decisions: intake.decisions() });
+    return;
+  }
+  if (request.url === FEEDBACK_ANSWER_PATH) {
+    const { id, askedAt } = body;
+    const answer = parseReason(body.answer);
+    if (
+      Object.keys(body).length !== 3 ||
+      !isFeedbackId(id) ||
+      typeof askedAt !== "number" ||
+      !Number.isSafeInteger(askedAt) ||
+      !answer
+    ) {
+      throw new HttpError(400, "invalid_feedback_answer");
+    }
+    await intake.answer(id, askedAt, answer);
+    sendJson(response, 200, { id });
     return;
   }
   const report = parseFeedbackReport(body);

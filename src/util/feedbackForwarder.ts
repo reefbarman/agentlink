@@ -1,6 +1,7 @@
 import {
   feedbackStates,
   isFeedbackPullRequest,
+  type FeedbackDecision,
   type FeedbackStatus,
 } from "@agentlink/protocol/sidebar-transport";
 import * as fs from "node:fs";
@@ -98,12 +99,29 @@ export function postFeedback(
 }
 
 type Query = { ids: string[] };
+const INTAKE_PATH = "/api/feedback";
+const STATUS_PATH = "/api/feedback/status";
+const DECISIONS_PATH = "/api/feedback/decisions";
+const ANSWER_PATH = "/api/feedback/answer";
+
+/** Send to a decision route. An older Assistant or relay has none. */
+export type AskAssistant = (
+  destination: FeedbackDestination,
+  path: typeof DECISIONS_PATH | typeof ANSWER_PATH,
+  body: object,
+  signal: AbortSignal,
+) => Promise<boolean | string>;
+const ask: AskAssistant = (destination, path, body, signal) =>
+  post(destination, body, signal, path);
+
 function post(
   destination: FeedbackDestination,
-  payload: FeedbackPayload | Query,
+  payload: FeedbackPayload | Query | object,
   signal: AbortSignal,
+  path = "ids" in payload ? STATUS_PATH : INTAKE_PATH,
 ): Promise<boolean | string> {
-  const status = "ids" in payload;
+  // Everything but a report gets its answer back as text.
+  const status = path !== INTAKE_PATH;
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(payload);
     const lan = destination.origin.startsWith("http:");
@@ -115,10 +133,7 @@ function post(
       return;
     }
     const request = (lan ? http : https).request(
-      new URL(
-        status ? "/api/feedback/status" : "/api/feedback",
-        destination.origin,
-      ),
+      new URL(path, destination.origin),
       {
         method: "POST",
         signal,
@@ -159,7 +174,9 @@ function post(
           try {
             resolve(
               response.complete &&
-                (status ? text : JSON.parse(text)?.id === payload.id),
+                (status
+                  ? text
+                  : "id" in payload && JSON.parse(text)?.id === payload.id),
             );
           } catch {
             resolve(false);
@@ -236,6 +253,73 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
+let decisions: readonly FeedbackDecision[] = [];
+let sendAnswer:
+  | ((id: string, askedAt: number, answer: string) => Promise<void>)
+  | undefined;
+/** What Assistant is waiting for the owner to decide, newest first. */
+export function getFeedbackDecisions() {
+  return decisions;
+}
+/** Rejects with a message for the user. */
+export async function answerFeedbackDecision(
+  id: string,
+  askedAt: number,
+  answer: string,
+) {
+  if (!sendAnswer)
+    throw new Error("Feedback forwarding is off. Nothing was sent.");
+  await sendAnswer(id, askedAt, answer);
+}
+
+function isText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && !!value && value.length <= limit;
+}
+
+function parseDecisions(text: unknown): FeedbackDecision[] {
+  const invalid = new DeliveryFailure("invalid decisions response");
+  if (typeof text !== "string") throw invalid;
+  let answer;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    throw invalid;
+  }
+  if (!Array.isArray(answer?.decisions) || answer.decisions.length > 100)
+    throw invalid;
+  return answer.decisions.map((item: Partial<FeedbackDecision> | null) => {
+    if (
+      !item ||
+      !isText(item.id, 36) ||
+      !uuid.test(item.id) ||
+      !Number.isSafeInteger(item.askedAt) ||
+      !["feedback", "finding", "idea"].includes(item.kind!) ||
+      !isText(item.title, 1_000) ||
+      !isText(item.reason, 1_000) ||
+      (item.question !== undefined && !isText(item.question, 1_000)) ||
+      (item.options !== undefined &&
+        (!Array.isArray(item.options) ||
+          item.options.length > 10 ||
+          !item.options.every((option) => isText(option, 500)))) ||
+      !Array.isArray(item.feedbackIds) ||
+      !item.feedbackIds.every((id) => isText(id, 36))
+    )
+      throw invalid;
+    // Only what is known, so a newer Assistant can add fields.
+    const { id, askedAt, kind, title, reason, question, options } = item;
+    return {
+      id,
+      askedAt,
+      kind,
+      title,
+      reason,
+      ...(question && { question }),
+      ...(options && { options }),
+      feedbackIds: item.feedbackIds,
+    } as FeedbackDecision;
+  });
+}
+
 // Validate the entire batch before acting on any terminal state. Unknown IDs
 // are omitted by Assistant; absence is never evidence of completion.
 function parseStatuses(text: unknown, ids: string[]): FeedbackStatus[] {
@@ -285,6 +369,9 @@ export function startFeedbackForwarder(options: {
     payload: Query,
     signal: AbortSignal,
   ) => Promise<string>;
+  ask?: AskAssistant;
+  /** Called with the decisions that wait, each time they are checked. */
+  onDecisions?: (decisions: readonly FeedbackDecision[]) => void;
 }) {
   const { destination, projectId } = options;
   const allProjects = destination.allProjects === true;
@@ -478,6 +565,54 @@ export function startFeedbackForwarder(options: {
     }
     statusWarned = false;
   };
+  const askAssistant = (path: Parameters<AskAssistant>[1], body: object) =>
+    (options.ask ?? ask)(
+      destination,
+      path,
+      body,
+      AbortSignal.any([stop.signal, AbortSignal.timeout(15000)]),
+    );
+  const setDecisions = (next: readonly FeedbackDecision[]) => {
+    const changed = JSON.stringify(next) !== JSON.stringify(decisions);
+    decisions = next;
+    if (changed) notify();
+  };
+  const syncDecisions = async () => {
+    if (!active()) return;
+    const result = await askAssistant(DECISIONS_PATH, {});
+    if (!active()) return;
+    const next = result === "unsupported" ? [] : parseDecisions(result);
+    setDecisions(next);
+    options.onDecisions?.(next);
+  };
+  const answerDecision = async (
+    id: string,
+    askedAt: number,
+    answer: string,
+  ) => {
+    let result: boolean | string;
+    try {
+      result = await askAssistant(ANSWER_PATH, { id, askedAt, answer });
+    } catch (error) {
+      if (error instanceof DeliveryFailure && error.message === "HTTP 409") {
+        void syncDecisions().catch(() => undefined);
+        throw new Error(
+          "This decision changed or was already answered. Nothing was sent.",
+          { cause: error },
+        );
+      }
+      throw new Error(
+        `Could not send your answer (${error instanceof DeliveryFailure ? error.message : connectionFailure(error)}). Try again.`,
+        { cause: error },
+      );
+    }
+    if (typeof result !== "string" || !result.includes(id))
+      throw new Error(
+        "Assistant did not accept the answer. It may need an update, or the decision is gone.",
+      );
+    setDecisions(decisions.filter((decision) => decision.id !== id));
+  };
+  sendAnswer = answerDecision;
   let nextPoll = 0;
   const poll = () => {
     if (polling) return polling;
@@ -491,6 +626,8 @@ export function startFeedbackForwarder(options: {
           );
         statusWarned = true;
       })
+      // The status check above already reports a connection that fails.
+      .then(() => syncDecisions().catch(() => undefined))
       .finally(() => {
         polling = undefined;
       });
@@ -520,8 +657,10 @@ export function startFeedbackForwarder(options: {
       subscription.dispose();
       clearInterval(timer);
       stop.abort();
-      if (statuses.size) {
+      if (sendAnswer === answerDecision) sendAnswer = undefined;
+      if (statuses.size || decisions.length) {
         statuses.clear();
+        decisions = [];
         notify();
       }
     },

@@ -327,6 +327,21 @@ describe("SidebarProvider feedback triage", () => {
       state: "declined",
       reason: "Distinctive review reason",
     };
+    const decision = {
+      id: "0d6ecb50-7bd8-4d53-8f3e-6a2a7f1f8b11",
+      askedAt: 7,
+      kind: "finding",
+      title: "A finding",
+      reason: "Needs a product decision",
+      question: "Distinctive question?",
+      options: ["Do it", "Leave it"],
+      feedbackIds: [],
+    };
+    const ask = vi.fn(async (_to: unknown, route: string, _body: object) =>
+      route.endsWith("/decisions")
+        ? JSON.stringify({ decisions: [decision] })
+        : JSON.stringify({ id: decision.id }),
+    );
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feedback-sidebar-"));
     let worker: ReturnType<typeof startFeedbackForwarder> | undefined;
     const subscription = connectFeedbackStatus(provider);
@@ -351,12 +366,35 @@ describe("SidebarProvider feedback triage", () => {
         active: () => true,
         warn: vi.fn(),
         status: async () => JSON.stringify({ statuses: [status] }),
+        ask,
       });
       await worker.poll();
-      expect(webview.postMessage).toHaveBeenCalledWith({
+      const entries = [local, { ...report, status }];
+      expect(webview.postMessage).toHaveBeenLastCalledWith({
         type: "updateFeedback",
-        entries: [local, { ...report, status }],
+        entries,
+        decisions: [decision],
       });
+      expect(webview.view).toMatchObject({ badge: { value: 1 } });
+
+      webview.getMessageHandler()!({
+        command: "answerFeedbackDecision",
+        id: decision.id,
+        askedAt: 7,
+        answer: "Do it",
+      });
+      await vi.waitFor(() =>
+        expect(webview.postMessage).toHaveBeenLastCalledWith({
+          type: "updateFeedback",
+          entries,
+          decisions: [],
+        }),
+      );
+      expect(ask.mock.calls.at(-1)!.slice(1, 3)).toEqual([
+        "/api/feedback/answer",
+        { id: decision.id, askedAt: 7, answer: "Do it" },
+      ]);
+      expect(webview.view).toMatchObject({ badge: undefined });
     } finally {
       subscription.dispose();
       worker?.dispose();
@@ -390,6 +428,7 @@ describe("SidebarProvider feedback triage", () => {
     expect(webview.postMessage).toHaveBeenCalledWith({
       type: "updateFeedback",
       entries: [],
+      decisions: [],
     });
 
     webview.getMessageHandler()!({
@@ -433,6 +472,7 @@ describe("SidebarProvider feedback triage", () => {
     expect(webview.postMessage).toHaveBeenCalledWith({
       type: "updateFeedback",
       entries: [],
+      decisions: [],
     });
   });
 });

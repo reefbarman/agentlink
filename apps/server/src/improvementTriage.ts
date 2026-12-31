@@ -61,12 +61,27 @@ const MAX_REPORTS = 20;
 const MAX_REPORT_TEXT = 14_000;
 const MAX_REASON_LENGTH = 1_000;
 
+const MAX_QUESTION_LENGTH = 500;
+const MAX_OPTIONS = 4;
+const MAX_OPTION_LENGTH = 300;
+
 const VERDICTS = ["decline", "covered", "investigate", "defer"] as const;
 
 /** Why a report or finding led to no change. */
 export interface TriageVerdict {
   readonly decision: (typeof VERDICTS)[number];
   readonly reason: string;
+  /** For `investigate` and `defer`: what the owner has to decide. */
+  readonly question?: string;
+  /** Proposals to choose from, the recommended one first. */
+  readonly options?: readonly string[];
+}
+
+/** Whether a verdict leaves the next step to the owner. */
+export function needsOwner({
+  decision,
+}: Pick<TriageVerdict, "decision">): boolean {
+  return decision === "investigate" || decision === "defer";
 }
 
 /** Stored with a task that was started without the owner. */
@@ -160,6 +175,10 @@ function noChangeLines(example: string): string[] {
     example,
     "```",
     "`decision` is `covered` (already fixed or available), `decline` (wrong, or not worth its cost), `investigate` (real, but the cause cannot be confirmed here) or `defer` (real, but too large or needs a product decision). `reason` says why in one or two plain sentences, with the evidence you found.",
+    "With `investigate` or `defer`, the owner is asked what to do, and their answer starts a new check. So also add:",
+    "- `question`: the one decision or fact you need from them, as a plain question of at most 500 characters. They have not read the code, so explain what is at stake.",
+    "- `options`: two to four different answers, your recommendation first, each a sentence of at most 300 characters saying what would be done and its main drawback. Include leaving it as it is when that is reasonable.",
+    'For example: `{"decision":"defer","reason":"...","question":"Should ...?","options":["Yes, but only when ...","Leave it as it is: ..."]}`',
   ];
 }
 
@@ -173,7 +192,13 @@ function reopenedLines(candidate: Candidate): string[] {
     `The owner reopened this after an earlier check. Their reason: ${quoted(reopened.reason)}`,
     ...(previous
       ? [
-          `The earlier conclusion, which may be wrong: ${quoted({ decision: previous.decision, reason: previous.reason })}`,
+          `The earlier conclusion, which may be wrong: ${quoted({ decision: previous.decision, reason: previous.reason, question: previous.question, options: previous.options })}`,
+          ...(previous.decision === "defer" ||
+          previous.decision === "investigate"
+            ? [
+                "It was left for the owner to decide, and their reason is the answer. Build on it, and do not ask the same thing again.",
+              ]
+            : []),
         ]
       : []),
     "",
@@ -203,7 +228,7 @@ export function triageObjective(candidate: Candidate): string | undefined {
     "",
     "If it is, make the smallest complete fix with a regression test, following the repository's instructions (including a release change file when they ask for one), and commit it.",
     "",
-    "The report may come from someone's private work in another project. Describe the problem generically in everything you write (commits, code, tests, release notes, `reason` and replies): never name or hint at that project, its product, clients, people, files or domain. Use neutral examples instead of the report's own.",
+    "The report may come from someone's private work in another project. Describe the problem generically in everything you write (commits, code, tests, release notes, `reason`, `question`, `options` and replies): never name or hint at that project, its product, clients, people, files or domain. Use neutral examples instead of the report's own.",
     "",
     ...noChangeLines(
       '{"decision":"covered","reason":"Fixed in 1.138.0: read_file now reports ..."}',
@@ -471,11 +496,40 @@ export function parseTriageVerdict(
     const decision = VERDICTS.find((verdict) => verdict === raw?.decision);
     const reason = raw?.reason;
     return decision && typeof reason === "string" && reason.trim()
-      ? { decision, reason: reason.trim().slice(0, MAX_REASON_LENGTH) }
+      ? {
+          decision,
+          reason: reason.trim().slice(0, MAX_REASON_LENGTH),
+          ...(needsOwner({ decision }) ? parseQuestion(raw!) : {}),
+        }
       : undefined;
   } catch {
     return undefined;
   }
+}
+
+/** One line of plain text, cut to `limit`. */
+function plainLine(value: unknown, limit: number): string {
+  if (typeof value !== "string") return "";
+  const text = value.replace(/`/gu, "'").replace(/\s+/gu, " ").trim();
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+}
+
+/** The question for the owner. Without a usable one, the reason has to do. */
+function parseQuestion(
+  raw: Record<string, unknown>,
+): Pick<TriageVerdict, "options" | "question"> {
+  const question = plainLine(raw.question, MAX_QUESTION_LENGTH);
+  if (!question) return {};
+  const options = Array.isArray(raw.options)
+    ? [
+        ...new Set(
+          raw.options
+            .map((option) => plainLine(option, MAX_OPTION_LENGTH))
+            .filter(Boolean),
+        ),
+      ].slice(0, MAX_OPTIONS)
+    : [];
+  return { question, ...(options.length > 1 ? { options } : {}) };
 }
 
 export function createImprovementTriage(options: {

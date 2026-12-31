@@ -2922,7 +2922,7 @@ function followUpPrompt(
         return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid review that says no fix is needed. Either commit the update with its fix on ${task.branch}, or recommend \`merge\`, \`check\` or \`hold\`. End your next message with the JSON block the objective describes.`;
       }
       if (task.triage) {
-        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | "investigate" | "defer","reason":"why, in one or two plain sentences"}.`;
+        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | "investigate" | "defer","reason":"why, in one or two plain sentences"}. With "investigate" or "defer", add "question" and "options" as the objective describes.`;
       }
       return `The task is not finished: ${task.branch} has no commits beyond the base. Make the change and commit it on ${task.branch}. If you are sure no change is needed, explain why in one paragraph.`;
   }

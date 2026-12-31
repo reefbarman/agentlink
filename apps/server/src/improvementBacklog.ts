@@ -17,6 +17,10 @@ type Decision = {
   /** `reopen` is recorded by `reopen`, never chosen as a decision. */
   decision: (typeof decisions)[number] | "reopen";
   reason: string;
+  /** What automatic work asks the owner, when it left the decision to them. */
+  question?: string;
+  /** Its proposals, the recommended one first. */
+  options?: readonly string[];
   at: number;
 };
 type Feature = {
@@ -495,13 +499,15 @@ export async function openImprovementBacklog(
     /**
      * Put a decided candidate back in the queue, for the owner only. The
      * history stays; its task is let go, so a new one can start. `retire`
-     * keeps that task from working again, or says it is not over yet.
+     * keeps that task from working again, or says it is not over yet. With
+     * `decidedAt`, only while the latest decision is the one made then.
      */
     reopen(
       id: string,
       reason: string,
       at: number,
       retire: (taskId: string) => boolean | Promise<boolean>,
+      decidedAt?: number,
     ) {
       return serial(async () => {
         const {
@@ -512,6 +518,11 @@ export async function openImprovementBacklog(
         } = find(id);
         if (isUndecided(candidate))
           throw new HttpError(409, "improvement_not_decided");
+        if (
+          decidedAt !== undefined &&
+          candidate.decisions.at(-1)?.at !== decidedAt
+        )
+          throw new HttpError(409, "improvement_decision_changed");
         if (taskId && !(await retire(taskId)))
           throw new HttpError(409, "improvement_task_open");
         await replace({

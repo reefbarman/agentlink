@@ -330,6 +330,46 @@ describe("Assistant improvements in Tasks", () => {
     expect(screen.getAllByText(/Reopened/)).toHaveLength(2);
   });
 
+  it("shows the question and proposals of an item left to the owner", async () => {
+    const calls = stubFetch({
+      [`GET ${API}`]: () => ({
+        ...backlog(),
+        candidates: [
+          {
+            ...candidate,
+            taskId: "t1",
+            canReopen: true,
+            needsAnswer: true,
+            decisions: [
+              {
+                decision: "defer",
+                reason: "Needs a product decision",
+                question: "Which one?",
+                options: ["Do this", "Leave it"],
+                at: 2,
+              },
+            ],
+          },
+        ],
+      }),
+      [`POST ${CANDIDATE_API}/reopen`]: () => ({}),
+    });
+    await showBacklog();
+    await showCandidate();
+    expect(screen.getByText(/^Needs your decision/)).toBeTruthy();
+    expect(screen.getByText("Which one?")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Do this (recommended)" }),
+    );
+    fireEvent.click(button("Send answer"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        route: `POST ${CANDIDATE_API}/reopen`,
+        body: { reason: "Do this" },
+      }),
+    );
+  });
+
   it("pauses automatic work, stops what is running and resumes", async () => {
     let state: { pausedAt?: number; running: number } = { running: 1 };
     const calls = stubFetch({

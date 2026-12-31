@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import type { FeedbackDecision } from "@agentlink/protocol/sidebar-transport";
 import type { ProjectScopeResolver } from "../core/workspaceProjects.js";
 import {
   feedbackOrigin,
@@ -10,6 +11,7 @@ import {
 } from "../util/feedbackForwarder.js";
 
 const command = "agentlink.configureFeedbackForwarding";
+const SEEN_DECISIONS = "feedbackDecisions.seen.v1";
 
 function validateAddress(value: string) {
   if (/^https:/i.test(value))
@@ -55,6 +57,24 @@ export async function registerFeedbackForwarding(
   let current: FeedbackDestination | undefined;
   let revision = 0;
   const active = () => project()?.id === selected.id;
+  /** Say once that Assistant is waiting for an answer. */
+  const announce = async (decisions: readonly FeedbackDecision[]) => {
+    const seen = context.workspaceState.get<string[]>(SEEN_DECISIONS, []);
+    const keyOf = ({ id, askedAt }: FeedbackDecision) => `${id}:${askedAt}`;
+    const fresh = decisions.filter((item) => !seen.includes(keyOf(item)));
+    if (!fresh.length) return;
+    await context.workspaceState.update(SEEN_DECISIONS, decisions.map(keyOf));
+    const review = "Review";
+    const [first] = fresh;
+    const picked = await vscode.window.showInformationMessage(
+      fresh.length === 1
+        ? `AgentLink Assistant needs your decision: ${(first!.question ?? first!.title).slice(0, 200)}`
+        : `AgentLink Assistant needs ${fresh.length} decisions from you.`,
+      review,
+    );
+    if (picked === review)
+      await vscode.commands.executeCommand("agentLink.statusView.focus");
+  };
   const stop = () => {
     revision++;
     worker?.dispose();
@@ -78,6 +98,8 @@ export async function registerFeedbackForwarding(
         destination,
         active,
         warn,
+        onDecisions: (decisions) =>
+          void announce(decisions).catch(() => undefined),
       });
     } catch {
       warn(
@@ -223,7 +245,7 @@ export async function registerFeedbackForwarding(
       {
         modal: true,
         detail:
-          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}feedback token and filtered feedback. Use only on a trusted LAN. Raw tool inputs and results stay local. Status checks send this folder’s report IDs and clear reports when pull requests merge or close. ` +
+          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}feedback token and filtered feedback, and use the token to answer questions Assistant asks you about improvements. Use only on a trusted LAN. Raw tool inputs and results stay local. Status checks send this folder’s report IDs and clear reports when pull requests merge or close. ` +
           (reuse
             ? "Pending reports will retry."
             : "Previous report text stays local."),

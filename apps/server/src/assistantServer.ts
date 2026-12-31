@@ -17,8 +17,7 @@ import {
 } from "./accessPages.js";
 import { AttemptLimiter } from "./AttemptLimiter.js";
 import {
-  FEEDBACK_PATH,
-  FEEDBACK_STATUS_PATH,
+  FEEDBACK_PATHS,
   handleFeedbackRequest,
   type FeedbackIntake,
 } from "./feedbackIntake.js";
@@ -312,8 +311,7 @@ export async function createAssistantServer(
       response.setHeader(name, value);
     }
     const feedbackPost =
-      request.method === "POST" &&
-      (request.url === FEEDBACK_PATH || request.url === FEEDBACK_STATUS_PATH);
+      request.method === "POST" && FEEDBACK_PATHS.includes(request.url);
     const envelope = checkRequestEnvelope(
       request.headers,
       request.method,

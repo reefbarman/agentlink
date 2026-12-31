@@ -354,6 +354,77 @@ h3 {
   color: var(--vscode-testing-iconPassed, #4ec94e);
 }
 
+/* Decisions Assistant waits for */
+.feedback-decisions {
+  margin-bottom: 10px;
+}
+.feedback-decisions-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.feedback-decision {
+  border-left: 2px solid var(--vscode-editorWarning-foreground);
+}
+.feedback-decision p {
+  margin: 4px 0;
+  word-break: break-word;
+}
+.feedback-options {
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  font-size: 11px;
+}
+.feedback-options legend {
+  padding: 0;
+  margin-bottom: 2px;
+  color: var(--vscode-descriptionForeground);
+}
+.feedback-options label {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 0;
+  cursor: pointer;
+}
+.feedback-options label span {
+  min-width: 0;
+  word-break: break-word;
+}
+.feedback-options input {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+}
+.feedback-options .btn-inline {
+  margin-left: 0;
+  color: var(--vscode-textLink-foreground);
+}
+.feedback-answer {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 4px 6px;
+  resize: vertical;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 3px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: 11px;
+}
+.feedback-answer:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+.feedback-decision .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Feedback list */
 .feedback-actions {
   display: flex;

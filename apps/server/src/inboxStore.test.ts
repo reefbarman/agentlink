@@ -258,6 +258,33 @@ describe("inboxEntryForTask", () => {
     ).toBe("task_failed");
   });
 
+  it("asks the owner's decision when automatic work left it to them", () => {
+    const ended = (decision: "covered" | "defer") =>
+      inboxEntryForTask(
+        task({
+          state: "cancelled",
+          error: "triage_no_change",
+          triage: {
+            grantedAt: 1,
+            verdict: {
+              decision,
+              reason: "Product decision",
+              question: "Which one?",
+              options: ["This", "That"],
+            },
+          },
+        }),
+      );
+    expect(ended("defer")).toMatchObject({
+      kind: "task_blocked",
+      title: expect.stringMatching(/^Needs your decision: /u),
+      body: expect.stringMatching(
+        /Which one\?[^]*Product decision[^]*1\. This \(recommended\)[^]*2\. That[^]*Improvement backlog/u,
+      ),
+    });
+    expect(ended("covered")?.title).not.toContain("decision");
+  });
+
   it("raises nothing while working or when the owner cancelled it", () => {
     for (const state of [
       "queued",

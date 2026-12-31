@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DependencyUpdates } from "./dependencyUpdates.js";
+import { createImprovementDecisions } from "./feedbackDecisions.js";
 import { HttpError } from "./httpJson.js";
 import { openImprovementBacklog } from "./improvementBacklog.js";
 import {
@@ -403,6 +404,91 @@ it("checks a reopened candidate again with the owner's reason, within the daily 
   expect(test.runner.create).toHaveBeenCalledTimes(MAX_DAILY_TRIAGE);
 });
 
+it("leaves a question to the owner, and checks again with their answer", async () => {
+  const test = await setup();
+  await test.backlog.feedback(feedback(1), 1);
+  const onReopened = vi.fn();
+  const retire = vi.fn(async () => true);
+  const owner = createImprovementDecisions({
+    backlog: test.backlog,
+    tasks: { get: (id) => test.tasks.get(id) },
+    runner: { retire },
+    onReopened,
+  });
+  await test.triage.check();
+  // Still working on it.
+  expect(owner.pending()).toEqual([]);
+  const question = {
+    question: "Should it `ask` first?",
+    options: ["Yes, always", "Leave it"],
+  };
+  test.end({
+    state: "cancelled",
+    error: "triage_no_change",
+    triage: {
+      grantedAt: 5,
+      verdict: { decision: "defer", reason: "Product decision", ...question },
+    },
+  });
+  await test.triage.check();
+  const { id } = test.backlog.snapshot().candidates[0]!;
+  const askedAt = 10 * DAY;
+  // Also after a restart.
+  const reopened = await openImprovementBacklog(
+    path.join(directory, "backlog.json"),
+  );
+  expect(reopened.snapshot()).toEqual(test.backlog.snapshot());
+  expect(owner.pending()).toEqual([
+    {
+      id,
+      askedAt,
+      kind: "feedback",
+      title: "Problem 1",
+      reason: "Product decision",
+      ...question,
+      feedbackIds: [feedback(1).id],
+    },
+  ]);
+
+  await expect(owner.answer("other", askedAt, "Yes")).rejects.toMatchObject({
+    status: 404,
+  });
+  await expect(owner.answer(id, askedAt - 1, "Yes")).rejects.toMatchObject({
+    code: "improvement_decision_changed",
+  });
+  expect(retire).not.toHaveBeenCalled();
+  const taskId = test.latest().id;
+  await owner.answer(id, askedAt, "Yes, always");
+  expect(retire).toHaveBeenCalledWith(taskId);
+  expect(onReopened).toHaveBeenCalledOnce();
+  expect(owner.pending()).toEqual([]);
+  await expect(owner.answer(id, askedAt, "Again")).rejects.toMatchObject({
+    code: "improvement_decision_changed",
+  });
+
+  await test.triage.check();
+  const { objective } = test.runner.create.mock.calls[1]![0];
+  expect(objective).toContain('Their reason: "Yes, always"');
+  expect(objective).toContain("Should it \\u0060ask\\u0060 first?");
+  expect(objective).toContain("do not ask the same thing again");
+});
+
+it("does not ask about decisions the owner made", async () => {
+  const test = await setup();
+  await test.backlog.feedback(feedback(1), 1);
+  const { id } = test.backlog.snapshot().candidates[0]!;
+  await test.backlog.decide(id, { decision: "defer", reason: "Mine", at: 2 });
+  const owner = createImprovementDecisions({
+    backlog: test.backlog,
+    tasks: { get: () => undefined },
+    runner: undefined,
+  });
+  expect(owner.pending()).toEqual([]);
+  await expect(owner.answer(id, 2, "Yes")).rejects.toMatchObject({
+    code: "improvement_decision_changed",
+  });
+});
+
 it("quotes the full report, and shortens older ones to fit a task", async () => {
   const test = await setup();
   const full = (index: number) => ({
@@ -435,7 +521,13 @@ it("stays within a task's objective limit, whatever is quoted", async () => {
     );
   const { id } = test.backlog.snapshot().candidates[0]!;
   const reason = "`".repeat(1_000);
-  await test.backlog.decide(id, { decision: "covered", reason, at: 9 });
+  await test.backlog.decide(id, {
+    decision: "defer",
+    reason,
+    question: "x".repeat(500),
+    options: Array(4).fill("x".repeat(300)),
+    at: 9,
+  });
   await test.backlog.reopen(id, reason, 10, () => true);
   const objective = triageObjective(test.backlog.snapshot().candidates[0]!)!;
   expect(objective.length).toBeLessThanOrEqual(MAX_OBJECTIVE_LENGTH);
@@ -448,6 +540,28 @@ it("reads only a complete verdict from the last JSON block", () => {
   expect(
     parseTriageVerdict(block({ decision: "decline", reason: " No " })),
   ).toEqual({ decision: "decline", reason: "No" });
+  const asked = (decision: string, options: unknown) =>
+    parseTriageVerdict(
+      block({ decision, reason: "x", question: " Which\n`one`? ", options }),
+    );
+  expect(
+    asked("defer", ["A", " A ", 3, "b".repeat(301), "C", "D", "E"]),
+  ).toEqual({
+    decision: "defer",
+    reason: "x",
+    question: "Which 'one'?",
+    options: ["A", `${"b".repeat(299)}…`, "C", "D"],
+  });
+  // One proposal is no choice.
+  expect(asked("investigate", ["A"])).toEqual({
+    decision: "investigate",
+    reason: "x",
+    question: "Which 'one'?",
+  });
+  expect(asked("covered", ["A", "B"])).toEqual({
+    decision: "covered",
+    reason: "x",
+  });
   for (const text of [
     undefined,
     "No change needed.",

@@ -1,5 +1,6 @@
 import {
   isFeedbackPullRequest,
+  type FeedbackDecision,
   type FeedbackEntry,
   type FeedbackPriority,
   type PostCommand,
@@ -7,9 +8,11 @@ import {
 import { useMemo, useState } from "preact/hooks";
 
 import { CollapsibleSection } from "./common/CollapsibleSection.js";
+import { FeedbackDecisions } from "./FeedbackDecisions.js";
 
 interface Props {
   entries: FeedbackEntry[];
+  decisions?: FeedbackDecision[];
   postCommand: PostCommand;
 }
 
@@ -31,22 +34,28 @@ const STATUS_LABELS = {
 
 function FeedbackStatus({
   status,
+  undecided,
 }: {
   status: NonNullable<FeedbackEntry["status"]>;
+  /** It is in the list of decisions above. */
+  undecided: boolean;
 }) {
   const { state, pullRequestUrl, reason } = status;
   return (
     <div class="feedback-text">
-      <span>{STATUS_LABELS[state]}</span>
+      <span>
+        {undecided ? "Needs your decision (above)" : STATUS_LABELS[state]}
+      </span>
       {isFeedbackPullRequest(pullRequestUrl) && (
         <>
           {" "}
           <a href={pullRequestUrl}>View pull request</a>
         </>
       )}
-      {(state === "declined" || state === "covered") && reason && (
-        <div>{reason}</div>
-      )}
+      {(state === "declined" ||
+        state === "covered" ||
+        (state === "on_hold" && !undecided)) &&
+        reason && <div>{reason}</div>}
     </div>
   );
 }
@@ -120,7 +129,7 @@ function groupEntries(
   return keys.map((label) => ({ label, entries: grouped.get(label) ?? [] }));
 }
 
-export function FeedbackList({ entries, postCommand }: Props) {
+export function FeedbackList({ entries, decisions = [], postCommand }: Props) {
   const [triageFilter, setTriageFilter] = useState<TriageFilter>("untriaged");
   const [priorities, setPriorities] = useState<FeedbackPriority[]>(PRIORITIES);
   const [groupBy, setGroupBy] = useState<GroupBy>("tool");
@@ -169,12 +178,19 @@ export function FeedbackList({ entries, postCommand }: Props) {
     visibleGroupKeys.length > 0 &&
     visibleGroupKeys.every((key) => collapsedGroups.has(key));
   const badge = (
-    <span
-      class={`badge ${entries.length > 0 ? "badge-warn" : ""}`}
-      style={{ marginLeft: "6px" }}
-    >
-      {entries.length}
-    </span>
+    <>
+      <span
+        class={`badge ${entries.length > 0 ? "badge-warn" : ""}`}
+        style={{ marginLeft: "6px" }}
+      >
+        {entries.length}
+      </span>
+      {decisions.length > 0 && (
+        <span class="badge badge-warn" style={{ marginLeft: "6px" }}>
+          {decisions.length} to decide
+        </span>
+      )}
+    </>
   );
 
   const togglePriority = (priority: FeedbackPriority) => {
@@ -201,7 +217,12 @@ export function FeedbackList({ entries, postCommand }: Props) {
         </span>
       </div>
       <div class="feedback-text">{entry.feedback}</div>
-      {entry.status && <FeedbackStatus status={entry.status} />}
+      {entry.status && (
+        <FeedbackStatus
+          status={entry.status}
+          undecided={decisions.some((d) => d.feedbackIds.includes(entry.id))}
+        />
+      )}
       {entry.content_status === "preview" && (
         <div class="feedback-preview-notice">
           Preview only: shortened or omitted{" "}
@@ -297,6 +318,7 @@ export function FeedbackList({ entries, postCommand }: Props) {
 
   return (
     <CollapsibleSection title="Feedback" titleExtra={badge}>
+      <FeedbackDecisions decisions={decisions} postCommand={postCommand} />
       <div class="feedback-actions">
         <button
           class="btn"

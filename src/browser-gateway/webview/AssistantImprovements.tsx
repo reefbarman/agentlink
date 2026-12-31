@@ -52,10 +52,19 @@ type Candidate = {
   id: string;
   title: string;
   evidence: Evidence[];
-  decisions: { decision: Decision | "reopen"; reason: string; at: number }[];
+  decisions: {
+    decision: Decision | "reopen";
+    reason: string;
+    /** What automatic work asks the owner, and its proposals, best first. */
+    question?: string;
+    options?: string[];
+    at: number;
+  }[];
   taskId?: string;
   taskMissing?: boolean;
   canReopen?: boolean;
+  /** Automatic work left the decision to the owner. */
+  needsAnswer?: boolean;
   objective?: string;
 };
 type Backlog = {
@@ -401,7 +410,11 @@ function CandidateDetail({
       <summary>
         <strong>{candidate.title}</strong>{" "}
         <span class="assistant-job-meta">
-          {latest ? decisionLabel(latest.decision) : "Needs a decision"}
+          {candidate.needsAnswer
+            ? "Needs your decision"
+            : latest
+              ? decisionLabel(latest.decision)
+              : "Needs a decision"}
           {taskMissing ? " · Task missing" : taskId ? " · Task approved" : ""}
         </span>
       </summary>
@@ -481,8 +494,35 @@ function CandidateDetail({
                 setReopenReason("");
             }}
           >
+            {candidate.needsAnswer && latest?.question && (
+              <p class="assistant-task-text">
+                <strong>{latest.question}</strong>
+              </p>
+            )}
+            {candidate.needsAnswer && latest?.options && (
+              <fieldset>
+                <legend>Proposals</legend>
+                {latest.options.map((option, index) => (
+                  <label class="assistant-project-choice" key={index}>
+                    <input
+                      type="radio"
+                      name={`answer-${candidate.id}`}
+                      checked={reopenReason === option}
+                      disabled={disabled}
+                      onChange={() => setReopenReason(option)}
+                    />
+                    <span>
+                      {option}
+                      {index === 0 && " (recommended)"}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <label>
-              <span>Why reopen this?</span>
+              <span>
+                {candidate.needsAnswer ? "Your answer" : "Why reopen this?"}
+              </span>
               <textarea
                 rows={2}
                 value={reopenReason}
@@ -503,7 +543,7 @@ function CandidateDetail({
                 class="assistant-panel-action"
                 disabled={!canReopen}
               >
-                Reopen
+                {candidate.needsAnswer ? "Send answer" : "Reopen"}
               </button>
             </div>
           </form>

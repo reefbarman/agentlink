@@ -10,6 +10,7 @@ const ui = vi.hoisted(() => ({
   showInputBox: vi.fn(),
   showInformationMessage: vi.fn(),
   registerCommand: vi.fn(),
+  executeCommand: vi.fn(),
   start: vi.fn(),
   sendable: vi.fn(),
 }));
@@ -80,6 +81,67 @@ it("shows earlier reports as they will be sent, and sends only the confirmed sel
     "1 from other projects",
   );
   expect(send).toHaveBeenCalledWith(["two"]);
+  for (const mock of Object.values(ui)) mock.mockReset();
+});
+
+it("announces each decision once, across restarts, and opens the sidebar", async () => {
+  const saved = {
+    origin: "http://192.168.50.160:8445",
+    token: "a".repeat(64),
+    lanHttp: true,
+    queueId: "queue",
+  };
+  const state = new Map<string, unknown>();
+  const context = {
+    storageUri: { fsPath: "/storage" },
+    subscriptions: [],
+    secrets: { onDidChange: vi.fn(), get: async () => JSON.stringify(saved) },
+    workspaceState: {
+      get: (key: string, fallback: unknown) => state.get(key) ?? fallback,
+      update: async (key: string, value: unknown) => state.set(key, value),
+    },
+  } as unknown as ExtensionContext;
+  const catalog = {
+    listProjects: () => [
+      { id: "project-1234", name: "Project", rootPath: "/project" },
+    ],
+  } as unknown as ProjectScopeResolver;
+  ui.start.mockReturnValue({ dispose: vi.fn() });
+  const start = async () => {
+    await registerFeedbackForwarding(context, catalog);
+    return ui.start.mock.calls.at(-1)![0].onDecisions;
+  };
+  const first = {
+    id: "one",
+    askedAt: 1,
+    title: "A report",
+    question: "Which?",
+  };
+  const onDecisions = await start();
+  onDecisions([]);
+  ui.showInformationMessage.mockResolvedValueOnce("Review");
+  onDecisions([first]);
+  await vi.waitFor(() =>
+    expect(ui.executeCommand).toHaveBeenCalledWith(
+      "agentLink.statusView.focus",
+    ),
+  );
+  expect(ui.showInformationMessage.mock.calls).toEqual([
+    ["AgentLink Assistant needs your decision: Which?", "Review"],
+  ]);
+  const restarted = await start();
+  restarted([first]);
+  // Asked again after an answer: that is a new decision.
+  restarted([
+    { ...first, askedAt: 2 },
+    { ...first, id: "two" },
+  ]);
+  await vi.waitFor(() =>
+    expect(ui.showInformationMessage).toHaveBeenCalledTimes(2),
+  );
+  expect(ui.showInformationMessage.mock.calls.at(-1)![0]).toContain(
+    "2 decisions",
+  );
   for (const mock of Object.values(ui)) mock.mockReset();
 });
 

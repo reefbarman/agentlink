@@ -87,6 +87,7 @@ it("pins webview-to-extension command discriminants", () => {
     | "cancelToolCall"
     | "completeToolCall"
     | "continueToolCallInBackground"
+    | "answerFeedbackDecision"
     | "deleteFeedbackEntry"
     | "triageFeedbackEntry"
     | "setupSemanticSearch"
