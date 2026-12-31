@@ -7,7 +7,7 @@
     "https://192.168.1.20:8443"
   ],
   "tls": { "localCa": true },
-  "defaultModel": { "providerId": "codex", "modelId": "gpt-6.1-sol" },
+  "defaultModel": { "providerId": "codex", "modelId": "gpt-6.2-sol" },
   "modelRoles": {
     "review": { "providerId": "claude", "modelId": "claude-opus-5-5" }
   },

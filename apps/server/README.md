@@ -241,7 +241,7 @@ A guided installation can use an OpenAI API key instead of (or as well as) ChatG
 
 The model picker shows every model the providers declare, each with its own thinking levels.
 
-- **Codex and OpenAI.** Without `modelIds` the provider offers the full catalog, with each model's context window, image support, and thinking levels taken from AgentLink's catalog. `"modelIds": ["gpt-6.1-sol"]` limits the list; unknown IDs are refused at startup.
+- **Codex and OpenAI.** Without `modelIds` the provider offers the full catalog, with each model's context window, image support, and thinking levels taken from AgentLink's catalog. `"modelIds": ["gpt-6.2-sol"]` limits the list; unknown IDs are refused at startup.
 - **OpenAI-compatible.** Each entry in `models` declares its own limits: `contextWindow`, `maxOutputTokens`, `supportsToolUse`, `supportsThinking`, `supportsImages`, and optionally `reasoningEfforts` (any of `low`, `medium`, `high`, `xhigh`, `max`) with a `defaultReasoningEffort` from that list. A model without `reasoningEfforts` has no thinking control. The provider's `reasoningEffortMode` says how the level is sent: `reasoning_effort` (Meridian and most OpenAI-compatible servers), `reasoning.effort` (OpenRouter), `output_config.effort`, or `none`. `timeoutMs` raises the request timeout for slow models.
 - These match the extension's `agentlink.openaiCompatible.connections` settings, so a connection can be copied across: `baseUrl` becomes `baseURL`, and the API key moves to a file (`"apiKey": { "file": "/run/secrets/<name>" }`) instead of the extension's secret storage.
 

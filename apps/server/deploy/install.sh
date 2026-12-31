@@ -966,7 +966,7 @@ cat > "$deploy/server.json" <<JSON
   "listen": {"host": "0.0.0.0", "port": 8443},
   "publicOrigins": ["$origin"],
   "tls": {"localCa": true},
-  "defaultModel": {"providerId": "codex", "modelId": "gpt-6.1-sol"},
+  "defaultModel": {"providerId": "codex", "modelId": "gpt-6.2-sol"},
   "providers": [{"type": "codex"}],
   "projects": [{"id": "home", "label": "Home", "root": "/srv/agentlink/projects/home"}],
   "projectsRoot": "/srv/agentlink/projects",

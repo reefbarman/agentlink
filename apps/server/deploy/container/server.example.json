@@ -7,7 +7,7 @@
     "https://192.168.1.20:8443"
   ],
   "tls": { "localCa": true },
-  "defaultModel": { "providerId": "codex", "modelId": "gpt-6.1-sol" },
+  "defaultModel": { "providerId": "codex", "modelId": "gpt-6.2-sol" },
   "providers": [{ "type": "codex" }],
   "projects": [
     { "id": "home", "label": "Home", "root": "/srv/agentlink/projects/home" }
