@@ -1221,7 +1221,6 @@ async function awaitTreeSitterStartup(total: number): Promise<boolean> {
 interface BatchConfig {
   repository: RetrievalRepository;
   stagedPublicationPort: StagedRepositoryPublicationPort;
-  writerFenceToken: string;
   embeddingBearerToken: string | undefined;
   cachePath: string;
   workspaceRoot: string;
@@ -1453,7 +1452,6 @@ async function processFileBatch(
             checkpoints: config.checkpoints,
           }),
           port: config.stagedPublicationPort,
-          fenceToken: config.writerFenceToken,
           isCancelled: () => aborted,
           onFileActivated: (activatedCount) =>
             config.onActivity?.(
@@ -1953,7 +1951,6 @@ async function handleStart(msg: StartIndexMessage): Promise<void> {
       {
         repository,
         stagedPublicationPort: writer.port,
-        writerFenceToken: writer.lease.fenceToken,
         embeddingBearerToken: msg.embeddingBearerToken,
         cachePath: msg.cachePath,
         workspaceRoot: msg.workspaceRoot,
@@ -2305,7 +2302,6 @@ async function handleIncrementalUpdate(
         {
           repository,
           stagedPublicationPort: writer.port,
-          writerFenceToken: writer.lease.fenceToken,
           embeddingBearerToken: msg.embeddingBearerToken,
           cachePath: msg.cachePath,
           workspaceRoot: msg.workspaceRoot,
