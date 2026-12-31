@@ -443,6 +443,14 @@ async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
   options: HeadlessTurnKernelOptions<TPrincipal>,
   request: IssueTurnInteractionResponseTokenRequest<TPrincipal>,
 ): Promise<string> {
+  const { interactionTokens } = await readPendingInteraction(options, request);
+  return interactionTokens.issue(request);
+}
+
+async function readPendingInteraction<TPrincipal extends AgentPrincipal>(
+  options: HeadlessTurnKernelOptions<TPrincipal>,
+  request: IssueTurnInteractionResponseTokenRequest<TPrincipal>,
+) {
   if (!options.interactions || !options.interactionTokens) {
     throw new HeadlessTurnKernelError(
       "interaction_not_configured",
@@ -455,13 +463,10 @@ async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
     interactionId: request.interactionId,
   });
   if (!read.ok) {
-    throw new TurnInteractionResumeError(
+    throw resumeConflict(
       read.reason === "consumed"
         ? "interaction_consumed"
         : "interaction_not_found",
-      read.reason === "consumed"
-        ? "Interaction has already been consumed"
-        : "Interaction was not found",
     );
   }
   const record = read.record;
@@ -471,76 +476,28 @@ async function issueInteractionResponseToken<TPrincipal extends AgentPrincipal>(
     record.sessionId !== request.sessionId ||
     record.turnId !== request.turnId
   ) {
-    throw new TurnInteractionResumeError(
-      "interaction_scope_mismatch",
-      "Interaction does not belong to this principal, session, or turn",
-    );
+    throw resumeConflict("interaction_scope_mismatch");
   }
   if (read.interactionRevision !== request.interactionRevision) {
-    throw new TurnInteractionResumeError(
-      "interaction_revision_conflict",
-      "Interaction revision is stale",
-    );
+    throw resumeConflict("interaction_revision_conflict");
   }
   if (read.sessionRevision !== request.expectedSessionRevision) {
-    throw new TurnInteractionResumeError(
-      "session_revision_conflict",
-      "Session revision is stale",
-    );
+    throw resumeConflict("session_revision_conflict");
   }
-  return options.interactionTokens.issue(request);
+  return {
+    record,
+    interactions: options.interactions,
+    interactionTokens: options.interactionTokens,
+  };
 }
 
 async function prepareResumedInteraction<TPrincipal extends AgentPrincipal>(
   options: HeadlessTurnKernelOptions<TPrincipal>,
   request: ResumeToolInteractionRequest<TPrincipal>,
 ): Promise<HeadlessTurnContinuation<TPrincipal>> {
-  if (!options.interactions || !options.interactionTokens) {
-    throw new HeadlessTurnKernelError(
-      "interaction_not_configured",
-      "Durable interactions are not configured",
-    );
-  }
-  const read = await options.interactions.readInteraction({
-    principal: request.principal,
-    sessionId: request.sessionId,
-    interactionId: request.interactionId,
-  });
-  if (!read.ok) {
-    throw new TurnInteractionResumeError(
-      read.reason === "consumed"
-        ? "interaction_consumed"
-        : "interaction_not_found",
-      read.reason === "consumed"
-        ? "Interaction has already been consumed"
-        : "Interaction was not found",
-    );
-  }
-  const record = read.record;
-  if (
-    record.principal.tenantId !== request.principal.tenantId ||
-    record.principal.subjectId !== request.principal.subjectId ||
-    record.sessionId !== request.sessionId ||
-    record.turnId !== request.turnId
-  ) {
-    throw new TurnInteractionResumeError(
-      "interaction_scope_mismatch",
-      "Interaction does not belong to this principal, session, or turn",
-    );
-  }
-  if (read.interactionRevision !== request.interactionRevision) {
-    throw new TurnInteractionResumeError(
-      "interaction_revision_conflict",
-      "Interaction revision is stale",
-    );
-  }
-  if (read.sessionRevision !== request.expectedSessionRevision) {
-    throw new TurnInteractionResumeError(
-      "session_revision_conflict",
-      "Session revision is stale",
-    );
-  }
-  const claims = options.interactionTokens.verify({
+  const { record, interactions, interactionTokens } =
+    await readPendingInteraction(options, request);
+  const claims = interactionTokens.verify({
     token: request.responseToken,
     interactionId: request.interactionId,
     interactionRevision: request.interactionRevision,
@@ -551,7 +508,7 @@ async function prepareResumedInteraction<TPrincipal extends AgentPrincipal>(
     fencingToken: request.fencingToken,
     decision: request.decision,
   });
-  const consumed = await options.interactions.consumeInteraction({
+  const consumed = await interactions.consumeInteraction({
     principal: request.principal,
     sessionId: request.sessionId,
     interactionId: request.interactionId,
@@ -573,7 +530,7 @@ async function prepareResumedInteraction<TPrincipal extends AgentPrincipal>(
             : consumed.reason === "stale_fence"
               ? "turn_lease_lost"
               : "session_revision_conflict";
-    throw new TurnInteractionResumeError(code, resumeConflictMessage(code));
+    throw resumeConflict(code);
   }
   return {
     interactionId: request.interactionId,
@@ -587,6 +544,12 @@ async function prepareResumedInteraction<TPrincipal extends AgentPrincipal>(
       },
     },
   };
+}
+
+function resumeConflict(
+  code: TurnInteractionResumeError["code"],
+): TurnInteractionResumeError {
+  return new TurnInteractionResumeError(code, resumeConflictMessage(code));
 }
 
 function resumeConflictMessage(
