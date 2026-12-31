@@ -101,6 +101,22 @@ function validateEnvironment(
   return environment;
 }
 
+/**
+ * Agents write bash-flavoured commands. By default zsh expands a word starting
+ * with `=` to a command path (so `echo ===` and `[ a == b ]` fail) and aborts
+ * on an unmatched glob. The sandbox runtime only launches `<shell> -c <command>`,
+ * so the options go in the command text, on its first line to keep zsh's error
+ * line numbers. Approval stays bound to the original command.
+ */
+const ZSH_COMPATIBILITY_PREFIX = "builtin setopt NO_EQUALS NO_NOMATCH; ";
+
+function shellCommand(shell: string, command: string): string {
+  // An empty command stays empty so frame validation still sees it.
+  return command && path.basename(shell) === "zsh"
+    ? `${ZSH_COMPATIBILITY_PREFIX}${command}`
+    : command;
+}
+
 export function compileSandboxHelperLaunchRequest(
   request: SandboxPolicyCompileRequest,
 ): SandboxHelperLaunchRequest {
@@ -240,7 +256,7 @@ export function compileSandboxHelperLaunchRequest(
     channelId: request.channelId,
     commandId: request.commandId,
     generation: request.generation,
-    command: request.command,
+    command: shellCommand(shell, request.command),
     cwd,
     shell,
     environment,

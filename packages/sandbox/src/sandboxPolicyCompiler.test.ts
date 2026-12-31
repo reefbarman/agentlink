@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
 import {
   CURRENT_SANDBOX_POLICY_VERSION,
   type SandboxLaunchAuthorization,
@@ -39,14 +42,17 @@ function authorization(
   };
 }
 
-function compile(auth = authorization()) {
+function compile(
+  auth = authorization(),
+  { command = "npm test", shell = "/bin/zsh" } = {},
+) {
   return compileSandboxHelperLaunchRequest({
     channelId: "channel-1",
     commandId: "command-1",
     generation: 1,
-    command: "npm test",
+    command,
     cwd: "/workspace",
-    shell: "/bin/zsh",
+    shell,
     dimensions: { columns: 80, rows: 24 },
     authorization: auth,
   });
@@ -60,7 +66,7 @@ describe("compileSandboxHelperLaunchRequest", () => {
       channelId: "channel-1",
       commandId: "command-1",
       generation: 1,
-      command: "npm test",
+      command: "builtin setopt NO_EQUALS NO_NOMATCH; npm test",
       cwd: "/workspace",
       shell: "/bin/zsh",
       dimensions: { columns: 80, rows: 24 },
@@ -81,6 +87,30 @@ describe("compileSandboxHelperLaunchRequest", () => {
       structurallyProtectedRoots: ["/workspace/.git"],
     });
   });
+
+  it.each(["/bin/bash", "/bin/sh"])("leaves %s commands unchanged", (shell) => {
+    expect(compile(authorization(), { shell }).command).toBe("npm test");
+  });
+
+  it("still rejects an empty zsh command", () => {
+    expect(() => compile(authorization(), { command: "" })).toThrow(
+      "launch request is invalid",
+    );
+  });
+
+  it.skipIf(!existsSync("/bin/zsh"))(
+    "runs bash-style separators, comparisons and unmatched globs in zsh",
+    () => {
+      const { command, shell } = compile(authorization(), {
+        command:
+          "# note\necho === a\n[ a == a ] && echo equal\necho /agentlink-missing*x\nexit 3",
+      });
+      const result = spawnSync(shell, ["-c", command], { encoding: "utf8" });
+      expect(result.stderr).toBe("");
+      expect(result.stdout).toBe("=== a\nequal\n/agentlink-missing*x\n");
+      expect(result.status).toBe(3);
+    },
+  );
 
   it("compiles public proxy only with request intent and a consumed matching grant", () => {
     const base = authorization();

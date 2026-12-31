@@ -548,7 +548,10 @@ describe("BaselineSandboxLaunchAuthorizer", () => {
         expect(launch.policy.environment.values.PATH).not.toContain(
           "/desired/bin",
         );
-        expect(launch.activate().helperRequest.command).toBe(command);
+        // zsh launches carry a leading `setopt`; the command itself is intact.
+        expect(launch.activate().helperRequest.command.endsWith(command)).toBe(
+          true,
+        );
       } finally {
         launch.finalize();
       }
@@ -724,7 +727,7 @@ describe("BaselineSandboxLaunchAuthorizer", () => {
         expect(active.helperRequest.environment.npm_config_cache).toBe(
           environment.npm_config_cache,
         );
-        expect(active.helperRequest.command).toBe(command);
+        expect(active.helperRequest.command.endsWith(command)).toBe(true);
         expect(active.metadata.capabilities.warnings).toContainEqual(
           expect.stringContaining(
             "npm cache environment uses writable per-command",
