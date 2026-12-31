@@ -58,7 +58,7 @@ A coding session requires an interactive terminal. Status, session listing, prov
 Interactive chat starts as a compact AgentLink-branded composer, then expands into an Ink terminal application with a persistent Markdown transcript and multiline composer after the first submission or live session activity:
 
 - `Enter` sends. `Ctrl+J`, `Shift+Enter`, `Alt+Enter`, or supported `Ctrl+Enter` inserts a newline.
-- `/new` keeps the current mode if it is still available. If a custom mode has been removed, starting a new session or restoring one saved in that mode falls back to Code, which can propose edits.
+- `/new` keeps the current mode if it is still available. If a custom mode has been removed, starting a new session or restoring one saved in that mode falls back to Code, which can propose edits by default.
 - `Tab` and `Shift+Tab` move between the composer, transcript, and bounded activity shelf. Arrow keys, Page Up/Down, Home, and End scroll the focused transcript. Tool calls are collapsed by default; press `Enter` while the transcript is focused to expand or collapse the newest visible tool group. In the activity shelf, Up/Down/Home/End select a section and Enter or Space expands its details. `Ctrl+T` jumps directly to the expanded TODO list.
 - Press `Ctrl+O` for the control centre. It provides keyboard-only access to approvals, retained processes, background agents, sessions, model and reasoning selectors, mode/write-policy status, and shortcut help.
 - Type `/` for command completion. Selecting an action command such as `/model`, `/reasoning`, or `/help` runs it immediately. The model selector uses AgentLink's maintained provider catalogue and shows each model's supported reasoning levels.

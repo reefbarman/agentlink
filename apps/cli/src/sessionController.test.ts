@@ -271,6 +271,19 @@ describe("standalone session controller", () => {
     });
   });
 
+  it("uses the project's Code write policy for the first session", async () => {
+    const { controller } = fixture({
+      listModes: async () => [
+        { slug: "code", name: "Code", custom: true, writes: false },
+      ],
+    });
+    await controller.initialize();
+    expect(controller.getState()).toMatchObject({
+      mode: "code",
+      writePolicy: "none",
+    });
+  });
+
   it("switches the session's mode and keeps it for a new session", async () => {
     const { host, controller } = fixture();
     await controller.initialize();

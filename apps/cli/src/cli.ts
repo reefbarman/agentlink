@@ -1813,7 +1813,8 @@ async function runInkInteractiveChat(
     if (!mode) {
       return `Unknown mode "${slug}". Modes: ${modes.map((candidate) => candidate.slug).join(", ")}`;
     }
-    if (controller.getState().mode === slug)
+    // Code can be the displayed fallback without being the saved mode.
+    if (slug !== "code" && controller.getState().mode === slug)
       return `Already in ${mode.name} mode`;
     await controller.setMode(slug);
     return `Mode: ${mode.name}`;
@@ -1840,7 +1841,7 @@ async function runInkInteractiveChat(
       })),
     });
     if (response.cancelled || !response.optionId) return;
-    if (response.optionId !== current)
+    if (response.optionId === "code" || response.optionId !== current)
       await controller.setMode(response.optionId);
   };
   const showWritePolicy = async () => {

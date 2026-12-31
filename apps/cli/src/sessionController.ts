@@ -404,13 +404,9 @@ export function createStandaloneSessionController(
         const selected = await selectExistingSession(sessionId);
         recovered = selected.recovered;
       } else {
+        const resolved = await resolveSessionMode();
         sessionId = (await options.host.createSession()).sessionId;
-        dispatch({
-          type: "session.new",
-          sessionId,
-          mode: "code",
-          writePolicy: "prompt",
-        });
+        dispatch({ type: "session.new", sessionId, ...resolved });
       }
       initialization = {
         sessionId,

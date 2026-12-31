@@ -1537,6 +1537,7 @@ describe("Ink chat app", () => {
       readSessionInteractions: () => ({ todos: [] }),
       readMcpConfiguration: async () => undefined,
       listSessions: async () => [],
+      listModes: async () => [],
       createSession: async () => ({ sessionId: "session-1" }),
       runTurn: vi.fn(
         async (
