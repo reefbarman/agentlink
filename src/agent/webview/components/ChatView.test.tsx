@@ -496,6 +496,34 @@ describe("ChatView jump navigation", () => {
     expect(latestButton()).toBeNull();
   });
 
+  it("keeps previous hidden when there are no user messages", () => {
+    const { container } = render(
+      h(ChatView, {
+        messages: makeMessages(1).map((message) => ({
+          ...message,
+          role: "assistant" as const,
+        })),
+        streaming: false,
+        sessionId: "session-1",
+      }),
+    );
+    fireEvent.scroll(container.querySelector(".chat-messages")!);
+    expect(previousButton()).toBeNull();
+  });
+
+  it("checks only the first message against the padded reading boundary", () => {
+    const { transcript, scrollTo } = renderWithGeometry(10);
+    transcript.style.scrollPaddingTop = "2px";
+    const list = transcript.querySelector(".chat-message-list")!;
+    const collect = vi.spyOn(list, "querySelectorAll");
+
+    scrollTo(2);
+    expect(previousButton()).toBeNull();
+    scrollTo(3);
+    expect(previousButton()).toBeTruthy();
+    expect(collect).not.toHaveBeenCalledWith(".user-message");
+  });
+
   it("shows only the previous-message button while following the latest output", () => {
     const { scrollTo } = renderWithGeometry(10);
     scrollTo(700);

@@ -32,20 +32,21 @@ function scrollPaddingTop(container: HTMLElement): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-/**
- * Finds the nearest rendered user message whose top sits above the current
- * reading position. User messages are in document order, so a binary search
- * keeps scroll handling cheap for long transcripts.
- */
+function userMessageReadingTop(container: HTMLElement): number {
+  return (
+    container.getBoundingClientRect().top +
+    scrollPaddingTop(container) -
+    USER_MESSAGE_ANCHOR_TOLERANCE
+  );
+}
+
+/** Find the nearest rendered user message above the reading position. */
 function findPreviousUserMessage(
   container: HTMLElement,
   content: HTMLElement,
 ): HTMLElement | null {
   const userMessages = content.querySelectorAll<HTMLElement>(".user-message");
-  const readingTop =
-    container.getBoundingClientRect().top +
-    scrollPaddingTop(container) -
-    USER_MESSAGE_ANCHOR_TOLERANCE;
+  const readingTop = userMessageReadingTop(container);
   let low = 0;
   let high = userMessages.length - 1;
   let found: HTMLElement | null = null;
@@ -297,8 +298,11 @@ export function ChatView({
     const latest =
       !shouldAutoScrollRef.current &&
       distanceFromBottom > JUMP_TO_LATEST_MIN_DISTANCE;
+    // Messages are in reading order, so only a click needs the nearest match.
+    const first = content.querySelector<HTMLElement>(".user-message");
     const previousUserMessage =
-      findPreviousUserMessage(container, content) !== null;
+      first !== null &&
+      first.getBoundingClientRect().top < userMessageReadingTop(container);
     setJumpTargets((current) =>
       current.latest === latest &&
       current.previousUserMessage === previousUserMessage
