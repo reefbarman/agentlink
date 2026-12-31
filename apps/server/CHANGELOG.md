@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.126.2
+
+- The Linux and macOS example configurations for running the Assistant without containers now use GPT-6.2 Sol instead of GPT-5.5. Existing `server.json` files are unchanged.
+- New Assistant installations now start with GPT-6.2 Sol as the default model instead of GPT-6.1 Sol. Existing installations keep the `defaultModel` in their `server.json`.
+
 ## 0.126.1
 
 - The default Codex/OpenAI model is now GPT-6.2 Sol instead of GPT-6.1 Sol. It is used when no model is chosen, and in place of most retired models on ChatGPT/Codex sign-in. Where available, image generation and web tools lent to other providers' models use it too. Saved GPT-6.1 Sol selections are unchanged, and GPT-6.1 Sol stays in the model picker.
