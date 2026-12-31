@@ -9479,7 +9479,7 @@ describe("handleExecuteCommand", () => {
     }
   });
 
-  it("returns streamed early grep matches when the raw tail lost them", async () => {
+  it.each(["noise tail\n", ""])("keeps matches with tail %j", async (tail) => {
     const { StreamingOutputFilter } =
       await import("../terminal/output/StreamingOutputFilter.js");
     const streaming = new StreamingOutputFilter({
@@ -9489,7 +9489,7 @@ describe("handleExecuteCommand", () => {
     streaming.append("0x2148A4F4C ldr\n0x2148A4F50 ret\nnoise\n");
     executeCommand.mockResolvedValue({
       exit_code: null,
-      output: "noise tail\n",
+      output: tail,
       output_captured: true,
       output_complete: false,
       output_finalized: false,
@@ -9503,7 +9503,7 @@ describe("handleExecuteCommand", () => {
       command_sent: true,
     });
     const getRetainedOutput = vi.fn(() => ({
-      output: "noise tail\n",
+      output: tail,
       complete: false,
       finalized: false,
       total_bytes: 133 * 1024 * 1024,
