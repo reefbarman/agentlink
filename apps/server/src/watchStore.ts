@@ -49,6 +49,8 @@ export interface WatchState {
   readonly pendingChange?: {
     readonly added: string[];
     readonly removed: string[];
+    /** Judging turns that failed on it so far. */
+    readonly failures?: number;
   };
   /** Oldest first. */
   readonly snapshots: readonly WatchSnapshot[];

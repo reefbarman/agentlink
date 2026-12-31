@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AssistantServerAuth } from "./assistantServer.js";
-import { inboxEntryForRun } from "./inboxStore.js";
+import { inboxEntryForRun, previousRun } from "./inboxStore.js";
 import { createJobRunner, type JobRunner } from "./jobRunner.js";
 import {
   openJobStore,
@@ -21,6 +21,7 @@ import { SessionEventHub } from "./SessionEventHub.js";
 import {
   createWatcher,
   describeChange,
+  MAX_JUDGING_FAILURES,
   feedItems,
   parseVerdict,
   selectHtml,
@@ -294,11 +295,34 @@ function createOperations(events: SessionEventHub) {
       status: "completed",
     });
   };
+  /** The provider refuses the judging turn for a usage limit. */
+  const block = (sessionId: string) => {
+    const key = `home/${sessionId}`;
+    events.publish(key, {
+      kind: "turn",
+      event: event(sessionId, {
+        type: "turn.failed",
+        result: {
+          status: "failed",
+          sessionId,
+          turnId: "turn",
+          error: { code: "rate_limited", category: "rate_limit" },
+        },
+      }),
+    });
+    events.publish(key, {
+      kind: "task",
+      state: "finished",
+      taskId: `t-${sessionId}`,
+      status: "failed",
+    });
+  };
   return {
     operations: operations as unknown as AssistantSessionOperations,
     calls: operations,
     turns,
     answer,
+    block,
   };
 }
 
@@ -358,6 +382,11 @@ async function setupWatch(fields: Partial<JobFields> = {}) {
         watch: judged.record,
         ...(judged.summary ? { summary: judged.summary } : {}),
       };
+    },
+    failRun: async (job, run) => {
+      if (run.watch?.outcome !== "changed") return {};
+      const given = await watcher.judgingFailed(job);
+      return given ? { watch: given.record, summary: given.summary } : {};
     },
     onJobDeleted: (jobId) => void watcher.forget(jobId),
   });
@@ -476,6 +505,69 @@ describe("watch runs", () => {
     expect(inboxEntryForRun(countdown, job, quota)).toBeUndefined();
     const different = { ...retry, error: "different" };
     expect(inboxEntryForRun(different, job, first)?.kind).toBe("run_failed");
+  });
+
+  it("hands over a change it keeps failing to judge, then checks the page again", async () => {
+    const { job, page, fake, watchStore, runOnce } = await setupWatch();
+    await runOnce();
+    page.page.text = "v2 released";
+    fake.calls.startTurn.mockRejectedValue(new Error("provider failed"));
+    const runs: JobRun[] = [];
+    for (let index = 0; index < MAX_JUDGING_FAILURES; index += 1) {
+      runs.push(await runOnce());
+    }
+    const last = runs.pop()!;
+    expect(runs.every((run) => !run.watch?.abandoned)).toBe(true);
+    expect(page.requests).toHaveLength(2);
+    expect(last).toMatchObject({
+      status: "failed",
+      watch: { outcome: "changed", abandoned: true },
+    });
+    // Told even though the same failure was already reported.
+    const entry = inboxEntryForRun(last, job, runs.at(-1));
+    expect(entry).toMatchObject({
+      kind: "run_failed",
+      title: "Releases: could not judge a change",
+    });
+    expect(entry?.body).toContain("https://example.com/releases + v2 released");
+    expect(watchStore.get(job.id)?.pendingChange).toBeUndefined();
+
+    expect((await runOnce()).watch?.outcome).toBe("unchanged");
+    page.page.text = "v3 released";
+    await runOnce();
+    expect(watchStore.get(job.id)?.pendingChange).toEqual({
+      added: ["v3 released"],
+      removed: ["v2 released"],
+      failures: 1,
+    });
+  });
+
+  it("does not count usage limits towards giving a change up", async () => {
+    const { page, fake, store, runner, watchStore, job, runOnce } =
+      await setupWatch();
+    await runOnce();
+    page.page.text = "v2 released";
+    const { runId } = await runner.runNow(job.id);
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1));
+    fake.block(store.run(runId)!.sessionId!);
+    await vi.waitFor(() =>
+      expect(store.run(runId)!.status).toBe("blocked_quota"),
+    );
+    expect(watchStore.get(job.id)?.pendingChange).toEqual({
+      added: ["v2 released"],
+      removed: ["v1 released"],
+    });
+  });
+
+  it("looks past skipped checks for the run to compare a watch with", async () => {
+    const { job, runOnce } = await setupWatch();
+    const run = await runOnce();
+    const failed = { ...run, runId: "failed", status: "failed" as const };
+    const skipped = { ...run, runId: "skipped", status: "skipped" as const };
+    const active = { ...run, runId: "active", status: "running" as const };
+    const history = [run, active, skipped, failed];
+    expect(previousRun(run, job, history)).toBe(failed);
+    expect(previousRun(run, { watch: undefined }, history)).toBe(skipped);
   });
 
   it("retries a failed judging turn after restart exactly once", async () => {

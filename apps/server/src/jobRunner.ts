@@ -91,6 +91,14 @@ export interface JobRunnerOptions {
     run: JobRun,
     text: string | undefined,
   ) => Promise<Partial<Pick<JobRun, "summary" | "watch" | "briefing">>>;
+  /**
+   * After a run's chat failed (not blocked, stopped or interrupted): fields
+   * to add to its final record.
+   */
+  readonly failRun?: (
+    job: JobDefinition,
+    run: JobRun,
+  ) => Promise<Partial<Pick<JobRun, "summary" | "watch">>>;
   /** A job was deleted: drop what else is kept for it. */
   readonly onJobDeleted?: (jobId: string) => void;
   /** A run a previous process left open, now recorded as interrupted. */
@@ -662,15 +670,18 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
         ? options.failureDetail?.(job.projectId, runSessionId)
         : undefined);
     let finished: Partial<Pick<JobRun, "summary" | "watch" | "briefing">> = {};
-    if (final.status === "completed" && runSessionId && options.finishRun) {
-      finished = await options
-        .finishRun(job, entry.run, final.text)
-        .catch((error: unknown) => {
-          log(
-            `Could not finish job run ${entry.run.runId}: ${describe(error)}`,
-          );
-          return {};
-        });
+    const finishing = !runSessionId
+      ? undefined
+      : final.status === "completed"
+        ? options.finishRun?.(job, entry.run, final.text)
+        : final.status === "failed"
+          ? options.failRun?.(job, entry.run)
+          : undefined;
+    if (finishing) {
+      finished = await finishing.catch((error: unknown) => {
+        log(`Could not finish job run ${entry.run.runId}: ${describe(error)}`);
+        return {};
+      });
     }
     // Free the job before its final record: whoever sees that may run it.
     if (live.get(job.id) === entry) live.delete(job.id);

@@ -4,7 +4,7 @@ import {
   type FollowUpStop,
 } from "./pullFollowUp.js";
 import { needsOwner } from "./improvementTriage.js";
-import type { JobDefinition, JobRun } from "./jobStore.js";
+import { isActiveRun, type JobDefinition, type JobRun } from "./jobStore.js";
 import type { SessionAlert } from "./sessionWatch.js";
 import {
   AUTOMATIC_WORK_PAUSED,
@@ -169,6 +169,21 @@ const FEEDBACK_TITLES = {
   uncategorized: "Feedback",
 } as const;
 
+/** The finished run to compare `run` with, from the job's newest-first runs. */
+export function previousRun(
+  run: JobRun,
+  job: Pick<JobDefinition, "watch">,
+  history: readonly JobRun[],
+): JobRun | undefined {
+  return history.find(
+    (other) =>
+      other.runId !== run.runId &&
+      !isActiveRun(other) &&
+      // A skipped watch never checked the page or retried the judgement.
+      (!job.watch || other.status !== "skipped"),
+  );
+}
+
 /**
  * The inbox entry a run's new record calls for, if any. Runs that are
  * queued, running, skipped or cancelled by the owner raise none.
@@ -213,8 +228,22 @@ export function inboxEntryForRun(
           }
         : undefined;
     }
-    // A failed judgement is retried until it succeeds. Alert again only
-    // when the failure changes or another outcome breaks the streak.
+    // Judging kept failing: hand the change over, whatever was said before.
+    if (run.watch?.abandoned) {
+      return {
+        ...base,
+        kind: "run_failed",
+        title: `${job.name}: could not judge a change`,
+        ...body(
+          joinLines(
+            "The page changed, but the model kept failing to judge it, so please look yourself. The watch is checking for new changes again.",
+            run.summary,
+          ),
+        ),
+      };
+    }
+    // A failed judgement is retried. Alert again only when the failure
+    // changes or another outcome breaks the streak.
     if (
       (run.status === "failed" ||
         run.status === "blocked_auth" ||

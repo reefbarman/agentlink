@@ -94,6 +94,7 @@ export interface JobRun {
     relevant?: boolean;
     notified?: boolean;
     heldForBriefing?: boolean;
+    abandoned?: boolean;
   };
   /** A briefing run: what it covered and how well it was sourced. */
   briefing?: {
@@ -253,6 +254,7 @@ export function watchOutcomeLabel(run: JobRun): string | undefined {
     case "fetch_failed":
       return "Could not read the page";
     case "changed":
+      if (watch.abandoned) return "Changed, could not be judged";
       if (watch.relevant === undefined) return "Changed";
       if (!watch.relevant) return "Changed, not relevant";
       return watch.notified

@@ -42,6 +42,8 @@ export interface WatchRunRecord {
   readonly notified?: boolean;
   /** Relevant but over the day's cap: kept for the next briefing. */
   readonly heldForBriefing?: boolean;
+  /** Judging kept failing: the owner was given the change to look at. */
+  readonly abandoned?: boolean;
 }
 
 export class WatchTargetError extends Error {

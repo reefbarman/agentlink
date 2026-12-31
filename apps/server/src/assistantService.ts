@@ -130,6 +130,7 @@ import {
   inboxEntryForMcpChange,
   inboxEntryForRestore,
   inboxEntryForRun,
+  previousRun,
   inboxEntryForSessionAlert,
   inboxEntryForTask,
   inboxEntryForUnusualUsage,
@@ -2075,14 +2076,9 @@ export async function startAssistantService(
           await inbox.markRunRead(run.runId, "needs_approval");
         }
         const history = jobStore.runs(job.id);
-        // A skipped watch never checked the page or retried the judgement.
-        const previous = history.find(
-          (other) =>
-            other.runId !== run.runId &&
-            !isActiveRun(other) &&
-            (!job.watch || other.status !== "skipped"),
+        await addToInbox(
+          inboxEntryForRun(run, job, previousRun(run, job, history)),
         );
-        await addToInbox(inboxEntryForRun(run, job, previous));
         // The usage guard: notice only, the run already finished.
         if (!isActiveRun(run) && run.usage) {
           const usual = unusualUsage(run, history);
@@ -2284,6 +2280,11 @@ export async function startAssistantService(
           watch: judged.record,
           ...(judged.summary ? { summary: judged.summary } : {}),
         };
+      },
+      failRun: async (job, run) => {
+        if (run.watch?.outcome !== "changed") return {};
+        const given = await watcher.judgingFailed(job);
+        return given ? { watch: given.record, summary: given.summary } : {};
       },
       onJobDeleted: (jobId) => {
         void watcher.forget(jobId).catch((error: unknown) => {

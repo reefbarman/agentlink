@@ -269,6 +269,12 @@ export function dayKey(at: number, timeZone: string): string {
   }
 }
 
+/**
+ * Failed judging turns before a change is handed to the owner instead, so
+ * one change the model cannot judge never stops the page being checked.
+ */
+export const MAX_JUDGING_FAILURES = 5;
+
 export type WatchFetch = (request: {
   readonly url: string;
   readonly policy: NetworkPolicy;
@@ -312,6 +318,12 @@ export interface Watcher {
     run: JobRun,
     text: string | undefined,
   ): Promise<WatchJudgement>;
+  /**
+   * After a changed run's turn failed: count it, and give the change up at
+   * the limit. Resolves to what to record then. Sign-in problems and usage
+   * limits are not counted: they pass, and say nothing about the change.
+   */
+  judgingFailed(job: JobDefinition): Promise<WatchJudgement | undefined>;
   /** The watch was deleted (or is no longer a watch). */
   forget(jobId: string): Promise<void>;
 }
@@ -499,6 +511,32 @@ export function createWatcher(options: {
         ...(totalToday === WATCH_NOTICES_PER_DAY_GUARD + 1
           ? { noisy: { count: totalToday } }
           : {}),
+      };
+    },
+
+    async judgingFailed(job) {
+      const target = job.watch;
+      if (!target) return undefined;
+      const { pendingChange, ...state } = stateFor(job, target);
+      if (!pendingChange) return undefined;
+      const failures = (pendingChange.failures ?? 0) + 1;
+      if (failures < MAX_JUDGING_FAILURES) {
+        await store.save({
+          ...state,
+          pendingChange: { ...pendingChange, failures },
+        });
+        return undefined;
+      }
+      // The snapshot already holds this change: the next check looks for
+      // what came after it.
+      await store.save(state);
+      return {
+        record: { outcome: "changed", abandoned: true },
+        summary: [
+          target.url,
+          ...pendingChange.added.map((line) => `+ ${line}`),
+          ...pendingChange.removed.map((line) => `- ${line}`),
+        ].join("\n"),
       };
     },
 
