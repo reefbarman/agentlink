@@ -213,6 +213,19 @@ export function inboxEntryForRun(
           }
         : undefined;
     }
+    // A failed judgement is retried until it succeeds. Alert again only
+    // when the failure changes or another outcome breaks the streak.
+    if (
+      (run.status === "failed" ||
+        run.status === "blocked_auth" ||
+        run.status === "blocked_quota") &&
+      run.watch?.outcome === "changed" &&
+      previous?.watch?.outcome === "changed" &&
+      previous.status === run.status &&
+      previous.error === run.error
+    ) {
+      return undefined;
+    }
     if (
       run.status === "failed" &&
       run.watch?.outcome === "fetch_failed" &&

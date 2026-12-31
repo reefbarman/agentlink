@@ -352,6 +352,14 @@ export function createWatcher(options: {
       const target = job.watch;
       if (!target) throw new Error("Not a watch job");
       const state = stateFor(job, target);
+      const changed = (
+        change: NonNullable<WatchState["pendingChange"]>,
+      ): WatchCheck => ({
+        kind: "changed",
+        record: { outcome: "changed" },
+        prompt: changePrompt(job, target, change),
+      });
+      if (state.pendingChange) return changed(state.pendingChange);
       const last = state.snapshots.at(-1);
       const at = now();
       let page: FetchedPage;
@@ -418,11 +426,13 @@ export function createWatcher(options: {
           summary: "No change since the last check.",
         };
       }
+      const pendingChange = last ? describeChange(last.text, text) : undefined;
       await store.save({
         ...base,
+        ...(pendingChange ? { pendingChange } : {}),
         snapshots: [...state.snapshots, { at, hash, text }],
       });
-      if (!last) {
+      if (!pendingChange) {
         return {
           kind: "quiet",
           record: { outcome: "baseline" },
@@ -430,17 +440,16 @@ export function createWatcher(options: {
             "First check: remembered the page. Changes from now on are judged.",
         };
       }
-      return {
-        kind: "changed",
-        record: { outcome: "changed" },
-        prompt: changePrompt(job, target, describeChange(last.text, text)),
-      };
+      return changed(pendingChange);
     },
 
     async judge(job, run, text) {
       const target = job.watch;
       const verdict = parseVerdict(text);
-      if (!target || !verdict.relevant) {
+      if (!target) return { record: { outcome: "changed", relevant: false } };
+      const { pendingChange, ...state } = stateFor(job, target);
+      if (!verdict.relevant) {
+        if (pendingChange) await store.save(state);
         return {
           record: { outcome: "changed", relevant: false },
           ...(verdict.summary ? { summary: verdict.summary } : {}),
@@ -449,7 +458,7 @@ export function createWatcher(options: {
       const at = now();
       const zone = options.timeZone();
       const today = dayKey(at, zone);
-      const state = stateFor(job, target);
+
       const sentToday = state.notifiedAt.filter(
         (time) => dayKey(time, zone) === today,
       ).length;
