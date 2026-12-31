@@ -4,12 +4,12 @@
   "listen": { "host": "192.168.1.21", "port": 8443 },
   "publicOrigins": ["https://assistant-mini.home.arpa:8443"],
   "tls": { "localCa": true },
-  "defaultModel": { "providerId": "openai", "modelId": "gpt-5.5" },
+  "defaultModel": { "providerId": "openai", "modelId": "gpt-6.2-sol" },
   "providers": [
     {
       "type": "openai",
       "id": "openai",
-      "modelIds": ["gpt-5.5"],
+      "modelIds": ["gpt-6.2-sol"],
       "apiKey": {
         "file": "/usr/local/etc/agentlink/credentials/openai-api-key"
       }
