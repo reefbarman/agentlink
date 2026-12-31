@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.151.0
+
+- Allowing an MCP tool or server globally from Ask Agent now works when the shared configuration uses `${workspaceFolder}` as the server's `cwd` and Ask Agent overrides it. Previously the approval failed to save.
+- Changing the Assistant address or trusted CA while Desktop is connecting now stops the old connection and reconnects automatically using the latest saved settings. Previously, Desktop could show the old page or a connection error instead.
+- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports.
+- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index.
+
 ## 0.150.1
 
 - Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ "$a" == "$b" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command.

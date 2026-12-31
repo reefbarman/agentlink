@@ -1,238 +1,317 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63",
-  "createdAt": "2026-12-31T02:35:00.848Z",
+  "sourceSha": "d91112d773dbe7f9e60799b92465607b7a3e25fc",
+  "createdAt": "2026-12-31T03:31:39.396Z",
   "units": {
     "vscode": {
-      "published": "1.151.0",
-      "baselineRef": "v1.151.0",
-      "reserved": "1.151.0",
+      "published": "1.151.1",
+      "baselineRef": "v1.151.1",
+      "reserved": "1.151.1",
       "commits": [
-        "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
-        "3f86c055bf526b09b8230867bbab7be59b379761",
-        "26506aa5a500fcde2dc9e669ace658bef74dad00",
-        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
+        "3c4212f9360948bd6f20582a1b8e007c253ffaf9",
+        "cdb4b132129c418770fccdeaf5b588cf7b138439",
+        "22e3e6665ac1f82f2b7330a64ac31115ae9ffeb3",
+        "215a54933c34e69e6cb7db0ce99f649f76afec3a",
+        "0c03957b2f6e085e7a761f034091a2423b1e4418",
+        "29429d0242e65f70f66c01d85f866ea6aa294d89",
+        "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+        "d91112d773dbe7f9e60799b92465607b7a3e25fc"
       ],
       "changes": [
-        ".release/changes/sandbox-zsh-compatibility.md",
-        ".release/changes/protected-write-card-options.md"
+        ".release/changes/global-allow-project-mcp-server.md",
+        ".release/changes/mcp-workspace-cwd.md",
+        ".release/changes/structural-link-refresh.md"
       ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "1.151.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "v1.151.1",
-      "notes": [
-        {
-          "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
-          "subject": "fix(desktop): keep dropdown options clickable over the draggable header",
-          "breaking": false
-        },
-        {
-          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
-          "subject": "fix(approvals): hide rule options on writes that always need approval",
-          "breaking": false
-        },
-        {
-          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
-          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
-          "breaking": false
-        },
-        {
-          "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
-          "subject": "fix(assistant): stop code review work from repeating what is already open",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/sandbox-zsh-compatibility.md",
-          "breaking": false,
-          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
-        },
-        {
-          "file": ".release/changes/protected-write-card-options.md",
-          "breaking": false,
-          "note": "- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again."
-        }
-      ]
-    },
-    "desktop": {
-      "published": "0.150.0",
-      "baselineRef": "desktop-v0.150.0",
-      "reserved": "0.150.0",
-      "commits": [
-        "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
-        "3f86c055bf526b09b8230867bbab7be59b379761",
-        "26506aa5a500fcde2dc9e669ace658bef74dad00",
-        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
-      ],
-      "changes": [
-        ".release/changes/sandbox-zsh-compatibility.md",
-        ".release/changes/desktop-model-dropdown.md",
-        ".release/changes/protected-write-card-options.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.150.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.150.1",
-      "notes": [
-        {
-          "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
-          "subject": "fix(desktop): keep dropdown options clickable over the draggable header",
-          "breaking": false
-        },
-        {
-          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
-          "subject": "fix(approvals): hide rule options on writes that always need approval",
-          "breaking": false
-        },
-        {
-          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
-          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
-          "breaking": false
-        },
-        {
-          "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
-          "subject": "fix(assistant): stop code review work from repeating what is already open",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/sandbox-zsh-compatibility.md",
-          "breaking": false,
-          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
-        },
-        {
-          "file": ".release/changes/desktop-model-dropdown.md",
-          "breaking": false,
-          "note": "- Fixed the first model in the dropdown being unclickable when the menu overlapped the window title bar in a short Desktop window."
-        },
-        {
-          "file": ".release/changes/protected-write-card-options.md",
-          "breaking": false,
-          "note": "- Approval cards for files that always need approval, such as `AGENTS.md`, `CLAUDE.md` and skills, no longer show **Allow Folder for Session** or **Auto Approval Rules**. Before, choosing them saved a rule that never applied to those files, so the next write asked again."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.97.6",
-      "baselineRef": "cli-v0.97.6",
-      "reserved": "0.98.0",
-      "commits": [
-        "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-        "3f86c055bf526b09b8230867bbab7be59b379761",
-        "26506aa5a500fcde2dc9e669ace658bef74dad00",
-        "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63"
-      ],
-      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.98.0",
+      "version": "1.152.0",
       "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": true,
-      "consumedIntent": false,
-      "tag": "cli-v0.98.0",
-      "pendingBump": "minor",
-      "notes": [
-        {
-          "sha": "2fa5b81069caeb04c6c3c227c474c39eabe01bdc",
-          "subject": "feat(assistant): ask the owner clear questions and take answers in VS Code",
-          "breaking": false
-        },
-        {
-          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
-          "subject": "fix(approvals): hide rule options on writes that always need approval",
-          "breaking": false
-        },
-        {
-          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
-          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
-          "breaking": false
-        },
-        {
-          "sha": "7d39eb74f3c98d6bdf237fc5081d03c6a1b42b63",
-          "subject": "chore(cli): refresh third-party notices",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.78.0",
-      "baselineRef": "sdk-v0.78.0",
-      "reserved": "0.78.0",
-      "commits": [
-        "3f86c055bf526b09b8230867bbab7be59b379761",
-        "26506aa5a500fcde2dc9e669ace658bef74dad00"
-      ],
-      "changes": [".release/changes/sandbox-zsh-compatibility.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.78.1",
-      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.78.1",
+      "tag": "v1.152.0",
       "notes": [
         {
-          "sha": "3f86c055bf526b09b8230867bbab7be59b379761",
-          "subject": "fix(approvals): hide rule options on writes that always need approval",
+          "sha": "3c4212f9360948bd6f20582a1b8e007c253ffaf9",
+          "subject": "refactor: share single-file approval between write_file and apply_diff (#106)",
           "breaking": false
         },
         {
-          "sha": "26506aa5a500fcde2dc9e669ace658bef74dad00",
-          "subject": "fix(sandbox): accept bash-style commands in sandboxed zsh",
+          "sha": "cdb4b132129c418770fccdeaf5b588cf7b138439",
+          "subject": "refactor: share pending interaction validation across token issuance and resume (#111)",
+          "breaking": false
+        },
+        {
+          "sha": "22e3e6665ac1f82f2b7330a64ac31115ae9ffeb3",
+          "subject": "perf: reuse unchanged structural snapshots after taking the writer lease (#104)",
+          "breaking": false
+        },
+        {
+          "sha": "215a54933c34e69e6cb7db0ce99f649f76afec3a",
+          "subject": "perf: skip path resolution for files without refreshable links (#105)",
+          "breaking": false
+        },
+        {
+          "sha": "0c03957b2f6e085e7a761f034091a2423b1e4418",
+          "subject": "fix: reconnect Desktop Assistant when settings change during a load (#103)",
+          "breaking": false
+        },
+        {
+          "sha": "29429d0242e65f70f66c01d85f866ea6aa294d89",
+          "subject": "feat: let stdio MCP servers opt into the project working directory (#112)",
+          "breaking": false
+        },
+        {
+          "sha": "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+          "subject": "fix(assistant): stop a page watch getting stuck on a change it cannot judge",
+          "breaking": false
+        },
+        {
+          "sha": "d91112d773dbe7f9e60799b92465607b7a3e25fc",
+          "subject": "fix(browser): let Ask Agent globally allow servers that use the project folder",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/sandbox-zsh-compatibility.md",
+          "file": ".release/changes/global-allow-project-mcp-server.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ \"$a\" == \"$b\" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command."
+          "note": "- Allowing an MCP tool or server globally from Ask Agent now works when the shared configuration uses `${workspaceFolder}` as the server's `cwd` and Ask Agent overrides it. Previously the approval failed to save."
+        },
+        {
+          "file": ".release/changes/mcp-workspace-cwd.md",
+          "breaking": false,
+          "note": "- Set `\"cwd\": \"${workspaceFolder}\"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server."
+        },
+        {
+          "file": ".release/changes/structural-link-refresh.md",
+          "breaking": false,
+          "note": "- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports."
+        }
+      ]
+    },
+    "desktop": {
+      "published": "0.150.1",
+      "baselineRef": "desktop-v0.150.1",
+      "reserved": "0.150.1",
+      "commits": [
+        "3c4212f9360948bd6f20582a1b8e007c253ffaf9",
+        "cdb4b132129c418770fccdeaf5b588cf7b138439",
+        "22e3e6665ac1f82f2b7330a64ac31115ae9ffeb3",
+        "215a54933c34e69e6cb7db0ce99f649f76afec3a",
+        "0c03957b2f6e085e7a761f034091a2423b1e4418",
+        "29429d0242e65f70f66c01d85f866ea6aa294d89",
+        "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+        "d91112d773dbe7f9e60799b92465607b7a3e25fc"
+      ],
+      "changes": [
+        ".release/changes/global-allow-project-mcp-server.md",
+        ".release/changes/desktop-assistant-reconnect.md",
+        ".release/changes/structural-link-refresh.md",
+        ".release/changes/structural-snapshot-reuse.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.151.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.151.0",
+      "notes": [
+        {
+          "sha": "3c4212f9360948bd6f20582a1b8e007c253ffaf9",
+          "subject": "refactor: share single-file approval between write_file and apply_diff (#106)",
+          "breaking": false
+        },
+        {
+          "sha": "cdb4b132129c418770fccdeaf5b588cf7b138439",
+          "subject": "refactor: share pending interaction validation across token issuance and resume (#111)",
+          "breaking": false
+        },
+        {
+          "sha": "22e3e6665ac1f82f2b7330a64ac31115ae9ffeb3",
+          "subject": "perf: reuse unchanged structural snapshots after taking the writer lease (#104)",
+          "breaking": false
+        },
+        {
+          "sha": "215a54933c34e69e6cb7db0ce99f649f76afec3a",
+          "subject": "perf: skip path resolution for files without refreshable links (#105)",
+          "breaking": false
+        },
+        {
+          "sha": "0c03957b2f6e085e7a761f034091a2423b1e4418",
+          "subject": "fix: reconnect Desktop Assistant when settings change during a load (#103)",
+          "breaking": false
+        },
+        {
+          "sha": "29429d0242e65f70f66c01d85f866ea6aa294d89",
+          "subject": "feat: let stdio MCP servers opt into the project working directory (#112)",
+          "breaking": false
+        },
+        {
+          "sha": "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+          "subject": "fix(assistant): stop a page watch getting stuck on a change it cannot judge",
+          "breaking": false
+        },
+        {
+          "sha": "d91112d773dbe7f9e60799b92465607b7a3e25fc",
+          "subject": "fix(browser): let Ask Agent globally allow servers that use the project folder",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/global-allow-project-mcp-server.md",
+          "breaking": false,
+          "note": "- Allowing an MCP tool or server globally from Ask Agent now works when the shared configuration uses `${workspaceFolder}` as the server's `cwd` and Ask Agent overrides it. Previously the approval failed to save."
+        },
+        {
+          "file": ".release/changes/desktop-assistant-reconnect.md",
+          "breaking": false,
+          "note": "- Changing the Assistant address or trusted CA while Desktop is connecting now stops the old connection and reconnects automatically using the latest saved settings. Previously, Desktop could show the old page or a connection error instead."
+        },
+        {
+          "file": ".release/changes/structural-link-refresh.md",
+          "breaking": false,
+          "note": "- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports."
+        },
+        {
+          "file": ".release/changes/structural-snapshot-reuse.md",
+          "breaking": false,
+          "note": "- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.98.0",
+      "baselineRef": "cli-v0.98.0",
+      "reserved": "0.98.0",
+      "commits": [
+        "cdb4b132129c418770fccdeaf5b588cf7b138439",
+        "29429d0242e65f70f66c01d85f866ea6aa294d89"
+      ],
+      "changes": [
+        ".release/changes/mcp-workspace-cwd.md",
+        ".release/changes/structural-link-refresh.md",
+        ".release/changes/structural-snapshot-reuse.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.99.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.99.0",
+      "notes": [
+        {
+          "sha": "cdb4b132129c418770fccdeaf5b588cf7b138439",
+          "subject": "refactor: share pending interaction validation across token issuance and resume (#111)",
+          "breaking": false
+        },
+        {
+          "sha": "29429d0242e65f70f66c01d85f866ea6aa294d89",
+          "subject": "feat: let stdio MCP servers opt into the project working directory (#112)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-workspace-cwd.md",
+          "breaking": false,
+          "note": "- Set `\"cwd\": \"${workspaceFolder}\"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server."
+        },
+        {
+          "file": ".release/changes/structural-link-refresh.md",
+          "breaking": false,
+          "note": "- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports."
+        },
+        {
+          "file": ".release/changes/structural-snapshot-reuse.md",
+          "breaking": false,
+          "note": "- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.78.1",
+      "baselineRef": "sdk-v0.78.1",
+      "reserved": "0.78.1",
+      "commits": [
+        "cdb4b132129c418770fccdeaf5b588cf7b138439",
+        "29429d0242e65f70f66c01d85f866ea6aa294d89"
+      ],
+      "changes": [".release/changes/mcp-workspace-cwd.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.79.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.79.0",
+      "notes": [
+        {
+          "sha": "cdb4b132129c418770fccdeaf5b588cf7b138439",
+          "subject": "refactor: share pending interaction validation across token issuance and resume (#111)",
+          "breaking": false
+        },
+        {
+          "sha": "29429d0242e65f70f66c01d85f866ea6aa294d89",
+          "subject": "feat: let stdio MCP servers opt into the project working directory (#112)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/mcp-workspace-cwd.md",
+          "breaking": false,
+          "note": "- Set `\"cwd\": \"${workspaceFolder}\"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server."
         }
       ]
     },
     "assistant": {
       "published": "0.125.0",
       "baselineRef": "assistant-v0.125.0",
-      "reserved": "0.125.0",
+      "reserved": "0.125.1",
       "commits": [
         "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
         "3f86c055bf526b09b8230867bbab7be59b379761",
         "26506aa5a500fcde2dc9e669ace658bef74dad00",
-        "944bf06b1f799c1d8abf57c13a5942161c73ca0c"
+        "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
+        "cdb4b132129c418770fccdeaf5b588cf7b138439",
+        "0c03957b2f6e085e7a761f034091a2423b1e4418",
+        "155578a6c4168f266d8b7bb11207ef155b1abe63",
+        "29429d0242e65f70f66c01d85f866ea6aa294d89",
+        "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+        "d91112d773dbe7f9e60799b92465607b7a3e25fc"
       ],
-      "changes": [".release/changes/assistant-duplicate-work.md"],
+      "changes": [
+        ".release/changes/watch-judging-limit.md",
+        ".release/changes/retry-watch-changes.md",
+        ".release/changes/structural-link-refresh.md",
+        ".release/changes/structural-snapshot-reuse.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.125.1",
-      "effectiveBump": "patch",
+      "version": "0.126.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.125.1",
+      "tag": "assistant-v0.126.0",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "8a55cf73aeea9e55416bab90f5f873ce40c087a5",
@@ -253,13 +332,58 @@
           "sha": "944bf06b1f799c1d8abf57c13a5942161c73ca0c",
           "subject": "fix(assistant): stop code review work from repeating what is already open",
           "breaking": false
+        },
+        {
+          "sha": "cdb4b132129c418770fccdeaf5b588cf7b138439",
+          "subject": "refactor: share pending interaction validation across token issuance and resume (#111)",
+          "breaking": false
+        },
+        {
+          "sha": "0c03957b2f6e085e7a761f034091a2423b1e4418",
+          "subject": "fix: reconnect Desktop Assistant when settings change during a load (#103)",
+          "breaking": false
+        },
+        {
+          "sha": "155578a6c4168f266d8b7bb11207ef155b1abe63",
+          "subject": "fix: retry page watch changes after a failed judging turn (#109)",
+          "breaking": false
+        },
+        {
+          "sha": "29429d0242e65f70f66c01d85f866ea6aa294d89",
+          "subject": "feat: let stdio MCP servers opt into the project working directory (#112)",
+          "breaking": false
+        },
+        {
+          "sha": "3ce89a840456e2e2cb4d7a0366f04c5f85752b80",
+          "subject": "fix(assistant): stop a page watch getting stuck on a change it cannot judge",
+          "breaking": false
+        },
+        {
+          "sha": "d91112d773dbe7f9e60799b92465607b7a3e25fc",
+          "subject": "fix(browser): let Ask Agent globally allow servers that use the project folder",
+          "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/assistant-duplicate-work.md",
+          "file": ".release/changes/watch-judging-limit.md",
           "breaking": false,
-          "note": "- Automatic code review work is much less likely to open a second pull request for a problem it already reported in other words. Each run of the **Code review job** now gets a list of what was reported before and what became of it. Before a finding is built, its task is also shown earlier findings and recent open pull requests that change the same files, whoever opened them, and is told to stop with a link when one already makes the change. Before, only identical titles were recognised, and a fix waiting in an open pull request still looked missing. Update the publisher together with the server: with an older one, tasks start without the check of open pull requests."
+          "note": "- A page watch no longer gets stuck on a change the model keeps failing to judge. After 5 failed attempts it adds an Inbox entry showing what changed and goes back to checking the page. Sign-in problems and usage limits do not count towards the limit."
+        },
+        {
+          "file": ".release/changes/retry-watch-changes.md",
+          "breaking": false,
+          "note": "- Page watches now retry changes after a failed model turn, even after a restart, without repeating alerts for the same error or usage limit. Skipped checks do not reset this suppression. Previously, an unchanged page could cause the watch to miss the change permanently."
+        },
+        {
+          "file": ".release/changes/structural-link-refresh.md",
+          "breaking": false,
+          "note": "- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports."
+        },
+        {
+          "file": ".release/changes/structural-snapshot-reuse.md",
+          "breaking": false,
+          "note": "- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index."
         }
       ]
     }

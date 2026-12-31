@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.99.0
+
+- Set `"cwd": "${workspaceFolder}"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server.
+- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports.
+- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index.
+
 ## 0.98.0
 
 - feat(assistant): ask the owner clear questions and take answers in VS Code

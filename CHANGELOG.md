@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.152.0
+
+- Allowing an MCP tool or server globally from Ask Agent now works when the shared configuration uses `${workspaceFolder}` as the server's `cwd` and Ask Agent overrides it. Previously the approval failed to save.
+- Set `"cwd": "${workspaceFolder}"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server.
+- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports.
+
 ## 1.151.1
 
 - Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ "$a" == "$b" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command.

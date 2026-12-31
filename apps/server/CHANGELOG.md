@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.126.0
+
+- A page watch no longer gets stuck on a change the model keeps failing to judge. After 5 failed attempts it adds an Inbox entry showing what changed and goes back to checking the page. Sign-in problems and usage limits do not count towards the limit.
+- Page watches now retry changes after a failed model turn, even after a restart, without repeating alerts for the same error or usage limit. Skipped checks do not reset this suppression. Previously, an unchanged page could cause the watch to miss the change permanently.
+- Code maps refresh faster in large workspaces where many files use only relative imports and re-exports.
+- Repository maps and module lookups refresh faster after edits in large standalone projects by avoiding a second read of an unchanged index.
+
 ## 0.125.1
 
 - Automatic code review work is much less likely to open a second pull request for a problem it already reported in other words. Each run of the **Code review job** now gets a list of what was reported before and what became of it. Before a finding is built, its task is also shown earlier findings and recent open pull requests that change the same files, whoever opened them, and is told to stop with a link when one already makes the change. Before, only identical titles were recognised, and a fix waiting in an open pull request still looked missing. Update the publisher together with the server: with an older one, tasks start without the check of open pull requests.

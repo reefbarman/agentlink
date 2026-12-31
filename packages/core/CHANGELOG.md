@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.79.0 — 2026-12-31
+
+- Set `"cwd": "${workspaceFolder}"` on a trusted stdio server in your global `mcp.json` to start it in each project's root. Sessions without a project skip that server.
+
 ## 0.78.1 — 2026-12-31
 
 - Sandboxed commands on macOS now accept common bash habits in zsh: `echo === name` and `[ "$a" == "$b" ]` work, and a glob that matches nothing is passed through as text. Before, zsh stopped with errors such as `== not found` or `no matches found` and could skip the rest of the command.
