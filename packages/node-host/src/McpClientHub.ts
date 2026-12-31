@@ -787,6 +787,8 @@ export function normalizeMcpProgress(progress: {
   };
 }
 
+class TaskInputRequiredError extends Error {}
+
 function unknownCompletionResult(
   error: string,
   server: string,
@@ -799,6 +801,7 @@ function unknownCompletionResult(
     server,
     tool,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(error === "mcp_task_input_required" ? { message } : {}),
     completionState: "unknown",
     retrySafe: false,
     guidance:
@@ -4129,6 +4132,13 @@ export class McpClientHub {
                 signal: options?.signal,
                 onEvent: (event) => {
                   if (event.type !== "task") return;
+                  // The v1 driver polls status but cannot answer input via tasks/result.
+                  if (event.task.status === "input_required") {
+                    cancel();
+                    throw new TaskInputRequiredError(
+                      `MCP task '${toolName}' requires input that AgentLink cannot provide in task mode. Check its remote status before trying without followReadOnlyTasks.`,
+                    );
+                  }
                   try {
                     options?.onProgress?.(
                       normalizeMcpProgress({
@@ -4305,9 +4315,22 @@ export class McpClientHub {
       );
       if (transportFailure) return transportFailure;
       if (taskTool) {
-        const message = this.isAuthFailureError(err)
-          ? await this.handleRuntimeAuthFailure(serverName, err)
-          : `Could not obtain a final result for MCP task '${toolName}'.`;
+        if (err instanceof TaskInputRequiredError) {
+          return unknownCompletionResult(
+            "mcp_task_input_required",
+            serverName,
+            toolName,
+            err.message,
+          );
+        }
+        let message = `Could not obtain a final result for MCP task '${toolName}'.`;
+        if (this.isAuthFailureError(err)) {
+          message = await this.handleRuntimeAuthFailure(serverName, err);
+        } else {
+          this.log(
+            `[mcp:${serverName}] ${message} ${this.summarizeUnknown(err)}`,
+          );
+        }
         return unknownCompletionResult(
           "mcp_tool_error",
           serverName,

@@ -361,6 +361,46 @@ it.each(["failed", "cancelled"])(
   },
 );
 
+it("stops polling and requests cancellation when a task needs input", async () => {
+  const { hub, peer } = await taskPeer();
+  const methods: string[] = [];
+  peer.onTaskRequest = ({ id, method }) => {
+    methods.push(method);
+    if (method === "tools/call")
+      peer.result(id, { task: reportTask("working") });
+    else
+      peer.result(
+        id,
+        reportTask(method === "tasks/cancel" ? "cancelled" : "input_required"),
+      );
+  };
+  const result = await hub.callTool("peer__report", {});
+  expect(result.data).toMatchObject({
+    error: "mcp_task_input_required",
+    completionState: "unknown",
+    retrySafe: false,
+  });
+  expect(JSON.stringify(result.content)).toContain("requires input");
+  expect(methods).toEqual(["tools/call", "tasks/get", "tasks/cancel"]);
+});
+
+it("logs unexpected task errors without exposing diagnostics as a result", async () => {
+  const { hub, peer } = await taskPeer();
+  hub.onLog = vi.fn();
+  peer.onTaskRequest = () => {
+    throw new Error("Unexpected report response");
+  };
+  const result = await hub.callTool("peer__report", {});
+  expect(hub.onLog).toHaveBeenCalledWith(
+    expect.stringContaining("Unexpected report response"),
+  );
+  expect(JSON.stringify(result)).not.toContain("Unexpected report response");
+  expect(result.data).toMatchObject({
+    completionState: "unknown",
+    retrySafe: false,
+  });
+});
+
 it("preserves invalid arguments returned by task dispatch", async () => {
   const { hub, peer } = await taskPeer();
   peer.onTaskRequest = ({ id }) =>
