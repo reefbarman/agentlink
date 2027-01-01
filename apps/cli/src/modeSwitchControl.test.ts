@@ -4,7 +4,22 @@ import type {
 } from "./tui/controlTypes.js";
 import { describe, expect, it, vi } from "vitest";
 
-import { confirmModeSwitchInControlPanel } from "./modeSwitchControl.js";
+import {
+  confirmModeSwitchInControlPanel,
+  shouldSaveModeSelection,
+} from "./modeSwitchControl.js";
+
+describe("shouldSaveModeSelection", () => {
+  it("saves an explicit Code choice even when Code is the displayed fallback", () => {
+    expect(shouldSaveModeSelection("code", "code")).toBe(true);
+  });
+
+  it("skips an unchanged non-Code mode but saves switches in either direction", () => {
+    expect(shouldSaveModeSelection("ask", "ask")).toBe(false);
+    expect(shouldSaveModeSelection("ask", "code")).toBe(true);
+    expect(shouldSaveModeSelection("code", "ask")).toBe(true);
+  });
+});
 
 function presenter(response: {
   readonly cancelled: boolean;
