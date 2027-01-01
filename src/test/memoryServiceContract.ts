@@ -689,6 +689,45 @@ export function describeMemoryServiceContract(
       });
     });
 
+    it("finds forgotten memories sharing a term with active memories without recalling them", async () => {
+      await withService(factory, async ({ service }) => {
+        const remember = (statement: string) =>
+          service.manage({
+            operation: "remember",
+            scope,
+            kind: "project_fact",
+            statement,
+            provenance: foreground,
+          });
+        const first = await remember("Orchid uses blue labels.");
+        await service.manage({
+          operation: "forget",
+          scope,
+          targetId: first.record!.id,
+          expectedRevision: first.record!.revision,
+          provenance: foreground,
+        });
+        const active = await remember("Orchid meetings happen weekly.");
+        const search = { scopes: [scope], query: "Orchid" };
+        expect(
+          await service.query({ ...search, statuses: ["forgotten"] }),
+        ).toMatchObject({
+          total: 1,
+          records: [{ id: first.record!.id, status: "forgotten" }],
+        });
+        expect(
+          await service.query({ ...search, statuses: ["active"] }),
+        ).toMatchObject({
+          total: 1,
+          records: [{ id: active.record!.id }],
+        });
+        expect((await service.query({ ...search, limit: 1 })).total).toBe(2);
+        expect((await service.recall(search)).memories).toMatchObject([
+          { record: { id: active.record!.id } },
+        ]);
+      });
+    });
+
     it("exports and imports versioned archives idempotently", async () => {
       await withService(factory, async ({ repository, service }) => {
         await service.manage({

@@ -31,6 +31,7 @@ import type {
 import {
   memoryAuthority,
   memoryIsExpired,
+  memoryLexicalScore,
   memoryStatementsAgree,
   normalizeMemoryStatement,
   recordAuthority,
@@ -363,20 +364,15 @@ export class AutonomousMemoryService {
       throw new Error("Memory query limit must be an integer from 1 to 200");
     }
 
-    const query = request.query?.trim();
-    const candidates = query
-      ? (
-          await this.repository.searchLexical({
-            text: normalizeMemoryStatement(query),
-            scopes: request.scopes,
-            limit: 200,
-          })
-        ).map((candidate) => candidate.record)
-      : (
-          await Promise.all(
-            request.scopes.map((scope) => this.repository.list(scope)),
-          )
-        ).flat();
+    const query = request.query?.trim()
+      ? normalizeMemoryStatement(request.query)
+      : undefined;
+    // The bounded recall index can omit non-active records the manager needs.
+    const candidates = (
+      await Promise.all(
+        request.scopes.map((scope) => this.repository.list(scope)),
+      )
+    ).flat();
     const records = candidates
       .filter((record) =>
         request.kinds?.length ? request.kinds.includes(record.kind) : true,
@@ -392,6 +388,9 @@ export class AutonomousMemoryService {
               request.sources!.includes(item.source),
             )
           : true,
+      )
+      .filter(
+        (record) => !query || memoryLexicalScore(query, record.statement) > 0,
       )
       .sort(
         (left, right) =>
