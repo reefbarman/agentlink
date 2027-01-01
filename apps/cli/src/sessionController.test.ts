@@ -271,6 +271,19 @@ describe("standalone session controller", () => {
     });
   });
 
+  it("uses the project's Code write policy for the first session", async () => {
+    const { controller } = fixture({
+      listModes: async () => [
+        { slug: "code", name: "Code", custom: true, writes: false },
+      ],
+    });
+    await controller.initialize();
+    expect(controller.getState()).toMatchObject({
+      mode: "code",
+      writePolicy: "none",
+    });
+  });
+
   it("switches the session's mode and keeps it for a new session", async () => {
     const { host, controller } = fixture();
     await controller.initialize();
@@ -290,6 +303,40 @@ describe("standalone session controller", () => {
     expect(host.createSession).toHaveBeenLastCalledWith({ mode: "ask" });
     expect(controller.getState().mode).toBe("ask");
   });
+
+  it.each(["new", "restore"])(
+    "shows Code when a custom mode was removed before %s",
+    async (action) => {
+      const modes = [
+        { slug: "code", name: "Code", custom: false, writes: true },
+        { slug: "audit", name: "Audit", custom: true, writes: false },
+      ];
+      const { host, controller } = fixture({
+        listModes: async () => modes,
+        readSession: vi.fn(async () => ({
+          record: { mode: "audit", messages: [], runState: { phase: "idle" } },
+        })) as never,
+      });
+      await controller.initialize();
+      await controller.setMode("audit");
+      expect(controller.getState()).toMatchObject({
+        mode: "audit",
+        writePolicy: "none",
+      });
+      modes.pop();
+
+      if (action === "new") {
+        await controller.newSession();
+        expect(host.createSession).toHaveBeenLastCalledWith({});
+      } else {
+        await controller.selectSession("session-2");
+      }
+      expect(controller.getState()).toMatchObject({
+        mode: "code",
+        writePolicy: "prompt",
+      });
+    },
+  );
 
   it("follows a mode change the host made for the current session only", async () => {
     const { controller } = fixture();

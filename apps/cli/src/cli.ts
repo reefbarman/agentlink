@@ -57,7 +57,10 @@ import {
   type WorkspaceQuestionsResponse,
 } from "@agentlink/workspace-host";
 import { askQuestionsInControlPanel } from "./questionControls.js";
-import { confirmModeSwitchInControlPanel } from "./modeSwitchControl.js";
+import {
+  confirmModeSwitchInControlPanel,
+  shouldSaveModeSelection,
+} from "./modeSwitchControl.js";
 import { randomUUID } from "node:crypto";
 import { auth } from "@modelcontextprotocol/client";
 import { readdir } from "node:fs/promises";
@@ -1813,7 +1816,7 @@ async function runInkInteractiveChat(
     if (!mode) {
       return `Unknown mode "${slug}". Modes: ${modes.map((candidate) => candidate.slug).join(", ")}`;
     }
-    if (controller.getState().mode === slug)
+    if (!shouldSaveModeSelection(controller.getState().mode, slug))
       return `Already in ${mode.name} mode`;
     await controller.setMode(slug);
     return `Mode: ${mode.name}`;
@@ -1840,7 +1843,7 @@ async function runInkInteractiveChat(
       })),
     });
     if (response.cancelled || !response.optionId) return;
-    if (response.optionId !== current)
+    if (shouldSaveModeSelection(current, response.optionId))
       await controller.setMode(response.optionId);
   };
   const showWritePolicy = async () => {
