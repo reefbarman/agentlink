@@ -7505,6 +7505,15 @@ describe("dispatchToolCall", () => {
       isError: true,
       data: { status: "invalid_native_tool_input" },
     });
+    const misplaced = await runtime.executeTool({
+      name: "call_native_tool",
+      input: { name: "close_terminals", input: {}, names: ["term_1"] },
+      context,
+    });
+    expect(misplaced).toMatchObject({
+      isError: true,
+      data: { status: "invalid_bridge_input" },
+    });
     expect(handleCloseTerminals).not.toHaveBeenCalled();
     await close({});
     expect(handleCloseTerminals).toHaveBeenCalledWith(
