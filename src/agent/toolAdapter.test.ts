@@ -7482,6 +7482,37 @@ describe("dispatchToolCall", () => {
     );
   });
 
+  it("rejects unknown terminal selectors before they can become close-all calls", async () => {
+    const { handleCloseTerminals } = await import("../tools/closeTerminals.js");
+    const runtime = createAgentToolRuntime(mockCtx);
+    const nativeToolDisclosure = createNativeToolDisclosureSnapshot(
+      runtime.listTools({}),
+    );
+    const context = {
+      sessionId: "request-session",
+      availableToolNames: new Set(
+        nativeToolDisclosure.inlineTools.map((tool) => tool.name),
+      ),
+      nativeToolDisclosure,
+    };
+    const close = (input: Record<string, unknown>) =>
+      runtime.executeTool({
+        name: "call_native_tool",
+        input: { name: "close_terminals", input },
+        context,
+      });
+    expect(await close({ ids: ["term_1"] })).toMatchObject({
+      isError: true,
+      data: { status: "invalid_native_tool_input" },
+    });
+    expect(handleCloseTerminals).not.toHaveBeenCalled();
+    await close({});
+    expect(handleCloseTerminals).toHaveBeenCalledWith(
+      {},
+      { terminalProvider: mockCtx.terminalProvider },
+    );
+  });
+
   it("dispatches close_terminals with a terminal provider", async () => {
     const { handleCloseTerminals } = await import("../tools/closeTerminals.js");
     await dispatchToolCall("close_terminals", { names: ["Server"] }, mockCtx);

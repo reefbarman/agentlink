@@ -2162,6 +2162,21 @@ export function resolveAgentToolCall(
       : request.name;
   const rawInput =
     request.name === "call_native_tool" ? request.input.input : request.input;
+  // Validate before native target parsing strips unknown keys: {} closes every terminal.
+  if (targetName === "close_terminals") {
+    const parsed = z
+      .object(schemas.closeTerminalsSchema)
+      .strict()
+      .safeParse(rawInput);
+    if (!parsed.success) {
+      return nativeToolResolutionError(
+        request,
+        "Invalid input for native tool 'close_terminals'",
+        "invalid_native_tool_input",
+        parsed.error.issues,
+      );
+    }
+  }
   if (rawInput && typeof rawInput === "object" && !Array.isArray(rawInput)) {
     const inputError = getSearchInputError(targetName, rawInput);
     if (inputError)
