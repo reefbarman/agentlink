@@ -1,5 +1,4 @@
 ---
-vscode: patch
 desktop: patch
 ---
 

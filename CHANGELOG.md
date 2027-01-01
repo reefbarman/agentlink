@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.152.4
+
+- `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result.
+
 ## 1.152.3
 
 - Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.

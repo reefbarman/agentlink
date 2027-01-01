@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.126.5
+
+- fix: return streamed matches when the cleaned terminal tail is empty (#126)
+
 ## 0.126.4
 
 - Memory search now filters before applying the 200-result limit, so earlier versions of corrected memories no longer push out current matches.
