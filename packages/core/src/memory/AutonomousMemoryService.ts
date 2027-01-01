@@ -52,8 +52,8 @@ function archiveDuplicateKey(record: MemoryRecord): string {
   ]);
 }
 
-function countsTowardQuota(record: MemoryRecord): boolean {
-  return record.status !== "forgotten";
+function countsTowardQuota(record: MemoryRecord | null): boolean {
+  return record !== null && record.status !== "forgotten";
 }
 const MEMORY_KINDS = new Set([
   "preference",
@@ -950,19 +950,7 @@ export class AutonomousMemoryService {
         ? { forgottenAt: now }
         : { forgottenAt: undefined }),
     };
-    if (!countsTowardQuota(current) && countsTowardQuota(after)) {
-      const scopeRecords = await transaction.list(request.scope);
-      const recordCount = scopeRecords.filter(countsTowardQuota).length;
-      if (recordCount >= this.maxRecordsPerScope) {
-        return await this.reject(
-          transaction,
-          request,
-          "rejected-quota",
-          "scope-quota",
-          current.statement.length,
-        );
-      }
-    }
+
     return await this.commit(
       transaction,
       request,
@@ -1038,6 +1026,26 @@ export class AutonomousMemoryService {
     relatedRecords: MemoryRecord[],
     undoneAuditEventId?: string,
   ): Promise<ManageMemoryResult> {
+    if (disposition === "restored" || disposition === "undone") {
+      let increase = 0;
+      for (const { before, after } of changes) {
+        if (countsTowardQuota(before)) increase--;
+        if (countsTowardQuota(after)) increase++;
+      }
+      if (increase > 0) {
+        const records = await transaction.list(request.scope);
+        const count = records.filter(countsTowardQuota).length;
+        if (count + increase > this.maxRecordsPerScope) {
+          return await this.reject(
+            transaction,
+            request,
+            "rejected-quota",
+            "scope-quota",
+            record?.statement.length ?? 0,
+          );
+        }
+      }
+    }
     const occurredAt = this.now().toISOString();
     for (const change of changes) {
       if (!change.after) {

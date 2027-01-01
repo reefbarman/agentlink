@@ -6,4 +6,4 @@ sdk: patch
 assistant: patch
 ---
 
-Restoring a forgotten memory no longer exceeds the scope’s record limit. If the scope is full, the memory stays forgotten until you free a slot and retry.
+Restore and Undo no longer let memories exceed the scope’s record limit. If undoing a clear would exceed the limit, no memories are restored until you free enough slots and retry.
