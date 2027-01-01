@@ -6,4 +6,4 @@ sdk: patch
 assistant: patch
 ---
 
-Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a clear if the scope was already over the limit, without increasing its previous size.
+Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget or clear if the scope was already over the limit, without increasing its previous size.

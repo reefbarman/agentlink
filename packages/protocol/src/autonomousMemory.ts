@@ -129,6 +129,8 @@ export interface MemoryAuditEvent {
   actor: MemoryProvenance;
   scope: MemoryScope;
   changes: MemoryAuditChange[];
+  /** Non-forgotten records in the scope immediately before forget or clear. */
+  scopeCountBefore?: number;
   undoneAuditEventId?: string;
   rejection?: {
     reason: "sensitive" | "record-length" | "scope-quota";

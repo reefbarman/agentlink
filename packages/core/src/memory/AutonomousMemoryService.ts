@@ -431,7 +431,7 @@ export class AutonomousMemoryService {
       const changes: MemoryAuditChange[] = (
         await transaction.list(request.scope)
       )
-        .filter((record) => record.status !== "forgotten")
+        .filter(countsTowardQuota)
         .map((record) => ({
           recordId: record.id,
           before: record,
@@ -461,6 +461,7 @@ export class AutonomousMemoryService {
         actor: request.provenance,
         scope: request.scope,
         changes,
+        scopeCountBefore: changes.length,
       });
       return { clearedCount: changes.length, auditEventId };
     });
@@ -1012,7 +1013,7 @@ export class AutonomousMemoryService {
       changes
         .slice(1)
         .flatMap((change) => (change.after ? [change.after] : [])),
-      target.id,
+      target,
     );
   }
 
@@ -1023,8 +1024,13 @@ export class AutonomousMemoryService {
     changes: MemoryAuditChange[],
     record: MemoryRecord | undefined,
     relatedRecords: MemoryRecord[],
-    undoneAuditEventId?: string,
+    undoTarget?: MemoryAuditEvent,
   ): Promise<ManageMemoryResult> {
+    let scopeCountBefore: number | undefined;
+    if (disposition === "forgotten") {
+      const records = await transaction.list(request.scope);
+      scopeCountBefore = records.filter(countsTowardQuota).length;
+    }
     if (disposition === "restored" || disposition === "undone") {
       let beforeCount = 0;
       let afterCount = 0;
@@ -1036,12 +1042,13 @@ export class AutonomousMemoryService {
       if (increase > 0) {
         const records = await transaction.list(request.scope);
         const count = records.filter(countsTowardQuota).length;
-        // Undo's after-images are the original event's before-images. Allow
-        // clearing an over-quota scope to be reversed, but not to grow it.
-        const limit =
-          disposition === "undone"
-            ? Math.max(this.maxRecordsPerScope, afterCount)
-            : this.maxRecordsPerScope;
+        // Older events only prove how many records the undo itself restores.
+        const limit = undoTarget
+          ? Math.max(
+              this.maxRecordsPerScope,
+              undoTarget.scopeCountBefore ?? afterCount,
+            )
+          : this.maxRecordsPerScope;
         if (count + increase > limit) {
           return await this.reject(
             transaction,
@@ -1076,7 +1083,8 @@ export class AutonomousMemoryService {
       actor: request.provenance,
       scope: request.scope,
       changes,
-      ...(undoneAuditEventId ? { undoneAuditEventId } : {}),
+      ...(scopeCountBefore !== undefined ? { scopeCountBefore } : {}),
+      ...(undoTarget ? { undoneAuditEventId: undoTarget.id } : {}),
     });
     return {
       disposition,

@@ -949,6 +949,43 @@ export function describeMemoryServiceContract(
       );
     }
 
+    it("can undo a forget immediately in an over-quota scope", async () => {
+      await withService(
+        factory,
+        async ({ service }) => {
+          const remember = (statement: string, conflictKey: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              conflictKey,
+              provenance: foreground,
+            });
+          const first = await remember("Use Vitest", "test-runner");
+          await remember("Use yarn", "package-manager");
+          await remember("Use npm", "package-manager");
+          const forgotten = await service.manage({
+            operation: "forget",
+            scope,
+            targetId: first.record!.id,
+            provenance: currentUser,
+          });
+          const result = await service.manage({
+            operation: "undo",
+            scope,
+            undoAuditEventId: forgotten.auditEventId,
+            provenance: currentUser,
+          });
+          expect(result).toMatchObject({
+            disposition: "undone",
+            record: { id: first.record!.id, status: "active" },
+          });
+        },
+        { maxRecordsPerScope: 2 },
+      );
+    });
+
     it("can undo an over-quota clear without growing the original scope", async () => {
       await withService(
         factory,
