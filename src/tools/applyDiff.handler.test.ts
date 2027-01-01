@@ -1577,6 +1577,56 @@ describe("handleApplyDiff", () => {
     });
   });
 
+  it("reports only the blocks still applied after non-atomic reapplication under lock", async () => {
+    const relativePath = "src/partial-reapply.ts";
+    const filePath = path.join(workspaceDir, relativePath);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, "old one\nold two", "utf-8");
+    const editReviewProvider: EditReviewProvider = {
+      reviewAndApply: vi.fn(async (params) => {
+        const prepared = await params.prepareContent?.("old one\nchanged two");
+        if (prepared?.status !== "continue") {
+          throw new Error("Expected a partial edit to continue");
+        }
+        expect(prepared.content).toBe("new one\nchanged two");
+        return {
+          status: "accepted" as const,
+          path: relativePath,
+          operation: "modified" as const,
+          ...durable(prepared.content),
+        };
+      }),
+    };
+    const diff = [
+      searchReplaceDiff("old one", "new one"),
+      searchReplaceDiff("old two", "new two"),
+    ].join("\n");
+
+    const { handleApplyDiff } = await import("./applyDiff.js");
+    const result = await handleApplyDiff(
+      { path: relativePath, diff },
+      {} as never,
+      {} as never,
+      "session-1",
+      undefined,
+      "code",
+      {
+        editReviewProvider,
+        writeApprovalPolicyProvider: createApprovalPolicy(true),
+      },
+    );
+
+    expect(toolJson(result)).toMatchObject({
+      status: "accepted",
+      partial: true,
+      failed_blocks: [1],
+      block_results: [
+        { index: 0, status: "applied" },
+        { index: 1, status: "failed" },
+      ],
+    });
+  });
+
   it("omits stale ambiguity selectors from accepted partial results", async () => {
     const filePath = path.join(workspaceDir, "src", "partial-ambiguous.ts");
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
