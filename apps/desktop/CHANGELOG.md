@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.151.3
+
+- `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result.
+- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
 ## 0.151.2
 
 - Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.

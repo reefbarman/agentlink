@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.126.7
+
+- fix: show the CLI’s Code fallback after a custom mode is removed (#122)
+- ci(release): retry the final publish call after a GitHub server error
+
 ## 0.126.6
 
 - Automatic pull request follow-ups no longer work on a pull request you have already merged or closed. Assistant now checks it again just before a waiting follow-up starts, drops the follow-up without using a model, and goes on to the next task. Previously it could spend a full attempt on the closed pull request, holding up everything behind it, before the push was refused.

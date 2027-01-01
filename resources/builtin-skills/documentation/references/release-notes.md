@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.152.6
+
+- fix: show the CLI’s Code fallback after a custom mode is removed (#122)
+- ci(release): retry the final publish call after a GitHub server error
+
 ## 1.152.5
 
 - fix(assistant): drop a queued follow-up when its pull request has closed
