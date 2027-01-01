@@ -193,6 +193,8 @@ interface LiveRun {
   run: JobRun;
   readonly job: JobDefinition;
   readonly controller: AbortController;
+  /** Stop preparation without revoking the auth needed to cancel a turn. */
+  preparation?: AbortController;
   readonly auth: AssistantServerAuth;
   /** Why the runner is stopping this run, once it is. */
   stopping:
@@ -443,11 +445,14 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
           startedAt: now(),
           title: runTitle(job, now()),
         });
+        assertNotStopping(entry);
+        entry.preparation = new AbortController();
         const prepared = await options.prepareRun?.(
           job,
           entry.run,
-          entry.controller.signal,
+          entry.preparation.signal,
         );
+        delete entry.preparation;
         assertNotStopping(entry);
         if (prepared?.record) await save(entry, prepared.record);
         if (prepared && "finish" in prepared) {
@@ -709,6 +714,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
   ): Promise<void> => {
     if (!entry.stopping) {
       entry.stopping = { reason, status };
+      entry.preparation?.abort(new Error(reason));
       const index = queue.indexOf(entry);
       if (index >= 0) {
         // Never started: nothing to cancel.

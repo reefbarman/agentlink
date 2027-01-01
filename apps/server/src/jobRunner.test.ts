@@ -218,6 +218,7 @@ async function setup(
     ) => string | undefined;
     readonly paused?: () => boolean;
     readonly held?: (jobId: string) => boolean;
+    readonly prepareRun?: Parameters<typeof createJobRunner>[0]["prepareRun"];
     readonly finishRun?: Parameters<typeof createJobRunner>[0]["finishRun"];
     readonly pending?: readonly string[];
   } = {},
@@ -256,6 +257,7 @@ async function setup(
     ...(options.failureDetail ? { failureDetail: options.failureDetail } : {}),
     ...(options.paused ? { paused: options.paused } : {}),
     ...(options.held ? { held: options.held } : {}),
+    ...(options.prepareRun ? { prepareRun: options.prepareRun } : {}),
     ...(options.finishRun ? { finishRun: options.finishRun } : {}),
     ...(options.sessionCapacityBlocked
       ? { sessionCapacityBlocked: options.sessionCapacityBlocked }
@@ -737,6 +739,55 @@ describe("job runner", () => {
       "home",
       second,
     );
+  });
+
+  it("aborts pending preparation when a job is paused", async () => {
+    let signal!: AbortSignal;
+    let release!: () => void;
+    const harness = await setup({
+      prepareRun: async (_job, _run, pending) => {
+        signal = pending;
+        await new Promise<void>((resolve, reject) => {
+          release = resolve;
+          pending.addEventListener("abort", () => reject(pending.reason));
+        });
+        return undefined;
+      },
+    });
+    const job = await createJob(harness);
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    const stopping = harness.runner.stopJob(job.id, "job_paused");
+    try {
+      expect(signal.aborted).toBe(true);
+    } finally {
+      release();
+      await stopping;
+    }
+    expect(harness.changes.filter((run) => run.status === "cancelled")).toEqual(
+      [expect.objectContaining({ error: "job_paused" })],
+    );
+    expect(harness.fake.calls.createSession).not.toHaveBeenCalled();
+    expect(harness.fake.calls.startTurn).not.toHaveBeenCalled();
+  });
+
+  it("skips preparation if stopped during the running-state save", async () => {
+    const prepareRun = vi.fn(async () => undefined);
+    const harness = await setup({ prepareRun });
+    const job = await createJob(harness);
+    const save = harness.store.saveRun;
+    let stopping: Promise<void> | undefined;
+    vi.spyOn(harness.store, "saveRun").mockImplementation(async (run) => {
+      await save(run);
+      if (run.status === "running") {
+        stopping = harness.runner.stopJob(job.id, "job_deleted");
+      }
+    });
+    await harness.runner.runNow(job.id);
+    await vi.waitFor(() => expect(stopping).toBeDefined());
+    await stopping;
+    expect(prepareRun).not.toHaveBeenCalled();
+    expect(harness.latestRun(job.id)?.status).toBe("cancelled");
   });
 
   it("cancels a turn stopped during startup only after it starts", async () => {
