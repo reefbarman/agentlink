@@ -1108,6 +1108,9 @@ describe("DiffViewProvider durable save lifecycle", () => {
     await expect(provider.open(filePath, "new.ts", "proposal")).rejects.toThrow(
       "Review document changed while preparing diagnostics",
     );
+    // open() needs only the initial workspace scan and the final refresh.
+    const reads = vi.mocked(vscode.languages.getDiagnostics).mock.calls;
+    expect(reads.filter((args) => !args.length)).toHaveLength(2);
     expect(applyEdit).not.toHaveBeenCalled();
     expect(document.getText()).toBe("user edit");
     expect(await fs.readFile(filePath, "utf-8")).toBe("");
