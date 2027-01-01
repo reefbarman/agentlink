@@ -399,7 +399,9 @@ describe("shared MCP workspace tools", () => {
     const expected = `failed\n[image]\n${tail}`.slice(0, 100_000);
     const target = { server: "records", tool: "lookup" };
     for (const name of ["records__lookup", "call_mcp_tool"]) {
-      const tool = resolved.tools.find((item) => item.definition.name === name)!;
+      const tool = resolved.tools.find(
+        (item) => item.definition.name === name,
+      )!;
       const direct = name === "records__lookup";
       const { signal } = new AbortController();
       const result = await tool.execute(
