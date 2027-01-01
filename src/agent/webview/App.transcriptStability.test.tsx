@@ -410,6 +410,78 @@ describe("transcript stability across hydrations", () => {
     expect(transcriptOccurrences(container, "AlphaSegment")).toBe(1);
   });
 
+  it("keeps text still waiting to render when its tab is switched away", async () => {
+    const { container } = render(<App vscodeApi={createVsCodeApi()} />);
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-1") });
+    deliver(
+      sessionLoaded("session-1", { transcriptRevision: 1, streaming: true }),
+    );
+    // Switch in the same task, while the delta is still buffered.
+    deliver({
+      type: "agentTextDelta",
+      sessionId: "session-1",
+      text: "LastWordsBeforeSwitch",
+    });
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-2") });
+    deliver(sessionLoaded("session-2", { transcriptRevision: 1 }));
+    deliver(agentDone("session-1", 2));
+
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-1") });
+    deliver(
+      sessionLoaded("session-1", { transcriptRevision: 2, origin: "focus" }),
+    );
+    await waitFor(() => {
+      expect(transcriptOccurrences(container, "LastWordsBeforeSwitch")).toBe(1);
+    });
+  });
+
+  it("applies missed events before live ones that beat the focus hydration", async () => {
+    const { container } = render(<App vscodeApi={createVsCodeApi()} />);
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-1") });
+    deliver(
+      sessionLoaded("session-1", { transcriptRevision: 1, streaming: true }),
+    );
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-2") });
+    deliver(sessionLoaded("session-2", { transcriptRevision: 1 }));
+    deliver({
+      type: "agentToolStart",
+      sessionId: "session-1",
+      toolCallId: "command-1",
+      toolName: "execute_command",
+      input: { command: "npm test" },
+    });
+
+    // The tab is selected, but the host is still preparing its hydration when
+    // the command and the turn finish.
+    deliver({ type: "chatWorkspaceUpdate", snapshot: createSnapshot("tab-1") });
+    await waitFor(() => {
+      expect(container.querySelector(".tool-running")).toBeTruthy();
+    });
+    deliver({
+      type: "agentToolComplete",
+      sessionId: "session-1",
+      toolCallId: "command-1",
+      toolName: "execute_command",
+      result: "ok",
+      durationMs: 1,
+    });
+    deliver({
+      type: "agentTextDelta",
+      sessionId: "session-1",
+      text: "AllTestsPass",
+    });
+    deliver(agentDone("session-1", 3));
+    deliver(
+      sessionLoaded("session-1", { transcriptRevision: 3, origin: "focus" }),
+    );
+
+    await waitFor(() => {
+      expect(transcriptOccurrences(container, "AllTestsPass")).toBe(1);
+      expect(container.textContent).toContain("npm test");
+      expect(container.querySelector(".tool-running")).toBeNull();
+    });
+  });
+
   it("renders the in-flight live tail delivered with a hydration", async () => {
     const vscodeApi = createVsCodeApi();
     const { container } = render(<App vscodeApi={vscodeApi} />);

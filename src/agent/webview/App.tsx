@@ -30,6 +30,7 @@ import {
   shouldDropSessionScopedEvent,
   shouldProjectBackgroundCompletion,
   type AppAction,
+  type AppState,
 } from "../../shared/chatProjection.js";
 import { getFinalMessageContinueAction } from "@agentlink/protocol/final-status";
 import {
@@ -368,7 +369,18 @@ export function App({
 }) {
   const pinnedPane = pane.surface === "editor" ? pane.address : undefined;
   const pinnedTabId = pinnedPane?.tabId;
-  const [state, dispatch] = useReducer(reducer, initialState);
+  // Preact runs the reducer inside dispatch, before rendering. Mirroring the
+  // result here keeps fullStateRef current for code that reads it in the same
+  // task, such as caching the outgoing chat straight after flushing its deltas.
+  const fullStateRef = useRef(initialState);
+  const [state, dispatch] = useReducer(
+    (current: AppState, action: AppAction) => {
+      const next = reducer(current, action);
+      fullStateRef.current = next;
+      return next;
+    },
+    initialState,
+  );
   const [workspaceSnapshot, setWorkspaceSnapshot] =
     useState<ChatWorkspaceViewSnapshot | null>(null);
   const workspaceSnapshotRef = useRef<ChatWorkspaceViewSnapshot | null>(null);
@@ -440,7 +452,6 @@ export function App({
     agentWriteApproval?: WriteApprovalSelection;
     commandApprovalPolicy?: CommandApprovalPolicy;
   }>({ tabId: null });
-  const fullStateRef = useRef(state);
   fullStateRef.current = state;
   const optimisticFirstSendRef = useRef<{
     tabId: string;
@@ -890,6 +901,24 @@ export function App({
       }
       workspaceSnapshotRef.current = snapshot;
       setWorkspaceSnapshot(snapshot);
+
+      // Catch a restored projection up now rather than when the host's focus
+      // hydration arrives. Live events for this session apply from here on, so
+      // replaying older buffered events after them would reorder the transcript
+      // (a tool's completion before its start leaves it running forever).
+      if (
+        nextSessionId &&
+        restoredCachedSessionRef.current === nextSessionId &&
+        hydratedSessionsRef.current.has(nextSessionId) &&
+        !inactiveProjectionCacheRef.current.wasTruncated(nextSessionId)
+      ) {
+        restoredCachedSessionRef.current = null;
+        for (const event of inactiveProjectionCacheRef.current.take(
+          nextSessionId,
+        )) {
+          replayInactiveSessionMessage(event);
+        }
+      }
     },
     [pinnedTabId],
   );
@@ -1675,10 +1704,12 @@ export function App({
           // resync, webview boot) rewrote or re-established the transcript and
           // must be applied.
           if (msg.origin === "focus" && !msg.restored) {
-            const bufferIntact =
-              !inactiveProjectionCacheRef.current.wasTruncated(msg.sessionId);
-            // (a) The session is already live in the current projection: the
-            // local replica is a superset of this snapshot. Nothing to apply.
+            // The session is already live in the current projection (a cached
+            // one was caught up when its tab was selected): the local replica
+            // is a superset of this snapshot, including rows (API telemetry,
+            // in-turn ask_user context) a persisted-transcript reload cannot
+            // rebuild. A restored projection whose buffer was incomplete still
+            // has restoredCachedSessionRef set and takes the full load below.
             if (
               restoredCachedSessionRef.current !== msg.sessionId &&
               stateRef.current.sessionId === msg.sessionId &&
@@ -1687,26 +1718,6 @@ export function App({
               inactiveProjectionCacheRef.current.take(msg.sessionId);
               recordAcceptedRevision();
               finishWithoutLoad();
-              break;
-            }
-            // (b) A cached projection was just restored for this session and
-            // every event since it was saved is still buffered: replaying the
-            // buffer on top reproduces the live state exactly — including
-            // rows (API telemetry, in-turn ask_user context) a persisted-
-            // transcript reload cannot rebuild.
-            if (
-              restoredCachedSessionRef.current === msg.sessionId &&
-              hydratedSessionsRef.current.has(msg.sessionId) &&
-              bufferIntact
-            ) {
-              const bufferedEvents = inactiveProjectionCacheRef.current.take(
-                msg.sessionId,
-              );
-              recordAcceptedRevision();
-              finishWithoutLoad();
-              for (const inactiveEvent of bufferedEvents) {
-                replayInactiveSessionMessage(inactiveEvent);
-              }
               break;
             }
           }
