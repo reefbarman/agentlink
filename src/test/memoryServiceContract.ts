@@ -894,6 +894,203 @@ export function describeMemoryServiceContract(
       );
     });
 
+    it.each(["restore", "undo"] as const)(
+      "rejects %s of a forget until a scope quota slot is free",
+      checkRestoreQuota,
+    );
+
+    async function checkRestoreQuota(operation: "restore" | "undo") {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              provenance: foreground,
+            });
+          const forget = (targetId: string) =>
+            service.manage({
+              operation: "forget",
+              scope,
+              targetId,
+              provenance: foreground,
+            });
+          const first = await remember("First bounded fact");
+          const forgotten = await forget(first.record!.id);
+          const second = await remember("Second bounded fact");
+          const restore = () =>
+            service.manage({
+              operation,
+              scope,
+              ...(operation === "undo"
+                ? { undoAuditEventId: forgotten.auditEventId }
+                : {
+                    targetId: first.record!.id,
+                    expectedRevision: forgotten.record!.revision,
+                  }),
+              provenance: foreground,
+            });
+          expect(await restore()).toMatchObject({
+            disposition: "rejected-quota",
+          });
+          expect(await repository.get(first.record!.id)).toEqual(
+            forgotten.record,
+          );
+          await forget(second.record!.id);
+          expect(await restore()).toMatchObject({
+            disposition: operation === "undo" ? "undone" : "restored",
+            record: { id: first.record!.id, status: "active" },
+          });
+        },
+        { maxRecordsPerScope: 1 },
+      );
+    }
+
+    it("can undo a forget immediately in an over-quota scope", async () => {
+      await withService(
+        factory,
+        async ({ service }) => {
+          const remember = (statement: string, conflictKey: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              conflictKey,
+              provenance: foreground,
+            });
+          const first = await remember("Use Vitest", "test-runner");
+          await remember("Use yarn", "package-manager");
+          await remember("Use npm", "package-manager");
+          const undo = (undoAuditEventId: string) =>
+            service.manage({
+              operation: "undo",
+              scope,
+              undoAuditEventId,
+              provenance: currentUser,
+            });
+          const forgotten = await service.manage({
+            operation: "forget",
+            scope,
+            targetId: first.record!.id,
+            provenance: currentUser,
+          });
+          const restored = {
+            disposition: "undone",
+            record: { id: first.record!.id, status: "active" },
+          };
+          expect(await undo(forgotten.auditEventId)).toMatchObject(restored);
+
+          // Undoing creation also forgets the record and can itself be undone.
+          const removed = await undo(first.auditEventId);
+          expect(removed.record?.status).toBe("forgotten");
+          expect(await undo(removed.auditEventId)).toMatchObject(restored);
+        },
+        { maxRecordsPerScope: 2 },
+      );
+    });
+
+    it("can undo an over-quota clear without growing the original scope", async () => {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string, conflictKey: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              conflictKey,
+              provenance: foreground,
+            });
+          await remember("Use yarn", "package-manager");
+          await remember("Use npm", "package-manager");
+          const original = await repository.list(scope);
+          const cleared = await service.clearScope({
+            scope,
+            provenance: currentUser,
+          });
+          expect(cleared.clearedCount).toBe(2);
+          const undo = () =>
+            service.manage({
+              operation: "undo",
+              scope,
+              undoAuditEventId: cleared.auditEventId,
+              provenance: currentUser,
+            });
+          const added = await remember("Use Vitest", "test-runner");
+          const before = await repository.list(scope);
+          expect((await undo()).disposition).toBe("rejected-quota");
+          expect(await repository.list(scope)).toEqual(before);
+          await service.manage({
+            operation: "forget",
+            scope,
+            targetId: added.record!.id,
+            provenance: currentUser,
+          });
+          expect((await undo()).disposition).toBe("undone");
+          for (const { id, status } of original) {
+            expect(await repository.get(id)).toMatchObject({ status });
+          }
+
+          // Replay a clear saved before audits included the scope count.
+          const next = await service.clearScope({
+            scope,
+            provenance: currentUser,
+          });
+          const legacy = (await repository.getAuditEvent(next.auditEventId))!;
+          legacy.id = "legacy-clear";
+          delete legacy.scopeCountBefore;
+          await repository.transaction((tx) => tx.appendAudit(legacy));
+          const restored = await service.manage({
+            operation: "undo",
+            scope,
+            undoAuditEventId: legacy.id,
+            provenance: currentUser,
+          });
+          expect(restored.disposition).toBe("undone");
+        },
+        { maxRecordsPerScope: 1 },
+      );
+    });
+
+    it("rejects undo of a clear atomically when only one of two records fits", async () => {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              provenance: foreground,
+            });
+          await remember("First bounded fact");
+          await remember("Second bounded fact");
+          const cleared = await service.clearScope({
+            scope,
+            provenance: currentUser,
+          });
+          expect(cleared.clearedCount).toBe(2);
+          await remember("Third bounded fact");
+          const before = await repository.list(scope);
+          const result = await service.manage({
+            operation: "undo",
+            scope,
+            undoAuditEventId: cleared.auditEventId,
+            provenance: currentUser,
+          });
+          expect(result.disposition).toBe("rejected-quota");
+          expect(await repository.list(scope)).toEqual(before);
+        },
+        { maxRecordsPerScope: 2 },
+      );
+    });
+
     it("enforces atomic scope quotas and expected revisions", async () => {
       await withService(
         factory,
