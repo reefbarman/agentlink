@@ -113,6 +113,7 @@ function harness(
     readClipboard?: () => Promise<string>;
     sandboxChannelHub?: SandboxTerminalChannelHub;
     requestTerminalViewReveal?: () => void;
+    tasksFile?: string;
     log?: (message: string) => void;
     postSurfaceEvent?: (
       event: TerminalSurfaceEvent,
@@ -167,6 +168,8 @@ function harness(
     writeClipboard,
     sandboxChannelHub: options.sandboxChannelHub,
     requestTerminalViewReveal,
+    resolveTasksProjectRoot: async () => "/workspace",
+    readTasksFile: async () => options.tasksFile,
     log: options.log,
     runtimeWatermarks: options.runtimeWatermarks,
     renderQueueLimits: options.renderQueueLimits,
@@ -397,6 +400,162 @@ describe("decideTerminalPaste", () => {
       action: "paste",
       data: "echo ready",
     });
+  });
+});
+
+describe("terminal tasks", () => {
+  const firstNonce = "identifier_5_1234567890";
+  const secondNonce = "identifier_9_1234567890";
+
+  async function taskHarness(
+    terminalCount: number,
+    hub?: SandboxTerminalChannelHub,
+  ) {
+    const test = harness(snapshot("/bin/zsh"), {
+      ensureRuntimeRoot: async () => {},
+      materializeBootstrap: materializer(vi.fn(async () => {})),
+      tasksFile: JSON.stringify({
+        tasks: [{ label: "Build", command: "npm run build" }],
+      }),
+      sandboxChannelHub: hub,
+    });
+    await ready(test);
+    for (let index = 0; index < terminalCount; index += 1) {
+      await test.controller.handleRequest(test.connection, {
+        type: "host-terminal/create",
+        requestId: `create-${index}`,
+      });
+    }
+    const opened = test.events.flatMap((event) =>
+      event.type === "host-terminal/opened" ? [event] : [],
+    );
+    return { test, opened };
+  }
+
+  async function runBuild(test: ReturnType<typeof harness>) {
+    await test.controller.handleRequest(test.connection, {
+      type: "terminal-view/list-tasks",
+      requestId: "list-1",
+    });
+    const listed = test.events.find(
+      (event) => event.type === "terminal-view/tasks",
+    );
+    if (listed?.type !== "terminal-view/tasks" || !listed.revision) {
+      throw new Error("expected a task list");
+    }
+    test.events.length = 0;
+    await test.controller.handleRequest(test.connection, {
+      type: "terminal-view/run-task",
+      requestId: "run-1",
+      revision: listed.revision,
+      taskId: "task-0",
+    });
+  }
+
+  function prompt(nonce: string, cwd = "/workspace"): string {
+    return [
+      shellMarker("P", encodeShellIntegrationValue(cwd), nonce),
+      shellMarker("A", undefined, nonce),
+      "$ ",
+      shellMarker("B", undefined, nonce),
+    ].join("");
+  }
+
+  it("reuses an idle background terminal when the active one is busy", async () => {
+    const { test, opened } = await taskHarness(2);
+    test.processes[0].emitData(prompt(firstNonce));
+    test.processes[1].emitData(
+      shellMarker("C", encodeShellIntegrationValue("sleep 10"), secondNonce),
+    );
+
+    await runBuild(test);
+
+    expect(test.processes).toHaveLength(2);
+    expect(test.processes[0].writes).toEqual(["npm run build\r"]);
+    expect(test.processes[1].writes).toEqual([]);
+    expect(test.events).toContainEqual({
+      type: "host-terminal/activated",
+      terminalId: opened[0].terminal.id,
+      terminalInstanceId: opened[0].terminalInstanceId,
+    });
+    expect(test.events).toContainEqual({
+      type: "terminal-view/task-run-result",
+      requestId: "run-1",
+      status: "started",
+      terminalId: opened[0].terminal.id,
+    });
+  });
+
+  it("reuses an idle user terminal while an agent terminal is active", async () => {
+    const native = nativeHubHarness();
+    const { test, opened } = await taskHarness(1, native.hub);
+    // The agent terminal takes one generated ID before the user terminal.
+    test.processes[0].emitData(prompt("identifier_6_1234567890"));
+    expect(test.controller.revealTerminal("native-agent-1")).toBe(true);
+
+    await runBuild(test);
+
+    expect(test.processes).toHaveLength(1);
+    expect(test.processes[0].writes).toEqual(["npm run build\r"]);
+    expect(native.coordinator.write).not.toHaveBeenCalled();
+    expect(test.events).toContainEqual(
+      expect.objectContaining({
+        type: "host-terminal/activated",
+        terminalId: opened.at(-1)?.terminal.id,
+      }),
+    );
+  });
+
+  it("prefers the active terminal when several are idle", async () => {
+    const { test, opened } = await taskHarness(2);
+    test.processes[0].emitData(prompt(firstNonce));
+    test.processes[1].emitData(prompt(secondNonce));
+    await test.controller.handleRequest(test.connection, {
+      type: "host-terminal/activate",
+      ...target(test, {
+        terminalId: opened[0].terminal.id,
+        terminalInstanceId: opened[0].terminalInstanceId,
+      }),
+    });
+
+    await runBuild(test);
+
+    expect(test.processes[0].writes).toEqual(["npm run build\r"]);
+    expect(test.processes[1].writes).toEqual([]);
+  });
+
+  it("runs from the project folder when the reused terminal is elsewhere", async () => {
+    const { test } = await taskHarness(1);
+    test.processes[0].emitData(prompt(firstNonce, "/tmp"));
+
+    await runBuild(test);
+
+    expect(test.processes[0].writes).toEqual([
+      "(cd '/workspace' && npm run build)\r",
+    ]);
+  });
+
+  it("opens a terminal when every user terminal is busy or has typed input", async () => {
+    const { test, opened } = await taskHarness(2);
+    test.processes[0].emitData(prompt(firstNonce));
+    await test.controller.handleRequest(test.connection, {
+      type: "host-terminal/write",
+      ...target(test, {
+        terminalId: opened[0].terminal.id,
+        terminalInstanceId: opened[0].terminalInstanceId,
+      }),
+      data: "git comm",
+    });
+    test.processes[1].emitData(
+      shellMarker("C", encodeShellIntegrationValue("sleep 10"), secondNonce),
+    );
+
+    await runBuild(test);
+
+    expect(test.processes).toHaveLength(3);
+    expect(test.processes[0].writes).toEqual(["git comm"]);
+    expect(test.processes[1].writes).toEqual([]);
+    test.controller.dispose();
   });
 });
 

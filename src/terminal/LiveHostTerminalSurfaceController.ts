@@ -1433,24 +1433,21 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
         return;
       }
 
-      const active = this.activeUserTerminal();
-      const inPlaceCommand = composeHostTerminalTaskCommand(task, resolvedCwd);
-      if (
-        active &&
-        inPlaceCommand &&
-        active.runtime.authorizeTaskRun() &&
-        active.service.write(active.terminalId, `${inPlaceCommand}\r`)
-      ) {
-        this.state = reduceHostTerminalState(this.state, {
+      const taskCwd = resolvedCwd ?? projectRoot;
+      const reused = this.writeTaskToIdleTerminal(task, taskCwd);
+      if (reused) {
+        const activated: HostTerminalEvent = {
           type: "host-terminal/activated",
-          terminalId: active.terminalId,
-        });
+          terminalId: reused.terminalId,
+        };
+        this.state = reduceHostTerminalState(this.state, activated);
+        await this.postLifecycle(reused, activated);
         this.options.requestTerminalViewReveal?.();
         await this.post(connection, {
           type: "terminal-view/task-run-result",
           requestId: request.requestId,
           status: "started",
-          terminalId: active.terminalId,
+          terminalId: reused.terminalId,
         });
         return;
       }
@@ -1460,7 +1457,7 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
         {
           type: "host-terminal/create",
           requestId: `task-terminal-${this.options.createId()}`,
-          cwd: resolvedCwd ?? projectRoot,
+          cwd: taskCwd,
         },
         { requestId: request.requestId, command: task.command },
       );
@@ -1472,6 +1469,38 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
         message: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Runs a task in a user terminal at a clean idle prompt: the active tab when
+   * it qualifies, otherwise the most recently opened one that does. Agent
+   * commands often take over the active tab, so checking only that tab would
+   * open a new terminal for nearly every task.
+   */
+  private writeTaskToIdleTerminal(
+    task: HostTerminalTaskDefinition,
+    taskCwd: string,
+  ): ManagedSurfaceTerminal | undefined {
+    const active = this.activeUserTerminal();
+    const candidates = [
+      ...(active ? [active] : []),
+      ...[...this.terminals.values()]
+        .reverse()
+        .filter((terminal) => terminal !== active),
+    ];
+    return candidates.find((terminal) => {
+      // A terminal opened for another task is reserved until that task starts.
+      if (terminal.pendingTask) return false;
+      const command = composeHostTerminalTaskCommand(
+        task,
+        terminal.runtime.currentCwd === taskCwd ? undefined : taskCwd,
+      );
+      return (
+        command !== undefined &&
+        terminal.runtime.authorizeTaskRun() &&
+        terminal.service.write(terminal.terminalId, `${command}\r`)
+      );
+    });
   }
 
   private async openTasksFile(

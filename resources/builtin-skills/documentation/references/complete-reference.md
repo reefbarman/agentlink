@@ -156,7 +156,7 @@ The AgentLink Terminal toolbar includes a **Tasks** button. It reads project tas
 }
 ```
 
-Choosing a task runs it in the active user Host Shell only when that shell is at a clean idle prompt. If the active tab is an agent terminal, a command is running, or text has already been typed at the prompt, AgentLink opens a fresh Host Shell instead. Task commands run unsandboxed as the user and require an explicit click; agents cannot invoke this menu as a tool. Optional `cwd` values must resolve inside the project folder.
+Choosing a task reuses a user Host Shell that is at a clean idle prompt and switches to its tab: the active tab if it qualifies, otherwise the most recently opened idle one. Agent terminals, shells running a command, and shells with text already typed at the prompt are never used. If no user shell is idle, AgentLink opens a fresh one. Tasks always run from the project folder, or from the task's `cwd` when set, even if the reused shell is in another directory. Task commands run unsandboxed as the user and require an explicit click; agents cannot invoke this menu as a tool. Optional `cwd` values must resolve inside the project folder.
 
 When the dependency is missing or incompatible, AgentLink:
 
