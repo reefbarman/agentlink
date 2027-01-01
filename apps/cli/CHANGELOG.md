@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.99.3
+
+- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
 ## 0.99.2
 
 - refactor: share usage event conversion across SDK streams and headless turns (#124)

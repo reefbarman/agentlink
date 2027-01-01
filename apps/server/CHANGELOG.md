@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.126.4
+
+- Memory search now filters before applying the 200-result limit, so earlier versions of corrected memories no longer push out current matches.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
 ## 0.126.3
 
 - Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.

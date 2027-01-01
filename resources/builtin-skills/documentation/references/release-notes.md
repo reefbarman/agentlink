@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.152.3
+
+- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
 ## 1.152.2
 
 - Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.

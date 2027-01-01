@@ -1,88 +1,84 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
-  "createdAt": "2027-01-01T03:05:08.784Z",
+  "sourceSha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+  "createdAt": "2027-01-01T03:34:39.554Z",
   "units": {
     "vscode": {
-      "published": "1.152.1",
-      "baselineRef": "v1.152.1",
-      "reserved": "1.152.1",
+      "published": "1.152.2",
+      "baselineRef": "v1.152.2",
+      "reserved": "1.152.2",
       "commits": [
-        "b788ee25cb731182c4ca192445e846b86774738f",
-        "111bf6b42d08ae7ba24193cc327e891fe3054e2f",
-        "1304de4c17ee3e1590903fabb8635a3d944f12bc",
-        "b944c8f9d2fcdf3db90a128c08a51d0739209b4a",
-        "8a9559ffd86ac82abbc0577abbac3cae67f881a8"
+        "e579392ed49f85b098add6c88d776cfbb133f787",
+        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0"
       ],
-      "changes": [".release/changes/transcript-media-size.md"],
+      "changes": [
+        ".release/changes/forgotten-memory-search.md",
+        ".release/changes/memory-archive-quota.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.152.2",
+      "version": "1.152.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.152.2",
+      "tag": "v1.152.3",
       "notes": [
         {
-          "sha": "b788ee25cb731182c4ca192445e846b86774738f",
-          "subject": "perf: check only the first user message for jump button visibility (#119)",
+          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
+          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
           "breaking": false
         },
         {
-          "sha": "111bf6b42d08ae7ba24193cc327e891fe3054e2f",
-          "subject": "refactor: use the staged publication port for the writer fence token (#120)",
-          "breaking": false
-        },
-        {
-          "sha": "1304de4c17ee3e1590903fabb8635a3d944f12bc",
-          "subject": "perf: reject oversized transcript media before JSON encoding (#123)",
-          "breaking": false
-        },
-        {
-          "sha": "b944c8f9d2fcdf3db90a128c08a51d0739209b4a",
-          "subject": "perf: avoid a duplicate workspace diagnostics scan during VS Code edit review (#127)",
-          "breaking": false
-        },
-        {
-          "sha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
-          "subject": "refactor: share usage event conversion across SDK streams and headless turns (#124)",
+          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+          "subject": "fix: find forgotten memories even when active records match (#117)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/transcript-media-size.md",
+          "file": ".release/changes/forgotten-memory-search.md",
           "breaking": false,
-          "note": "- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster."
+          "note": "- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records."
+        },
+        {
+          "file": ".release/changes/memory-archive-quota.md",
+          "breaking": false,
+          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
         }
       ]
     },
     "desktop": {
       "published": "0.151.1",
       "baselineRef": "desktop-v0.151.1",
-      "reserved": "0.151.1",
+      "reserved": "0.151.2",
       "commits": [
         "20b90dfa4b693d3b1757ca5ba989a855a104039e",
         "b788ee25cb731182c4ca192445e846b86774738f",
         "111bf6b42d08ae7ba24193cc327e891fe3054e2f",
         "1304de4c17ee3e1590903fabb8635a3d944f12bc",
         "b944c8f9d2fcdf3db90a128c08a51d0739209b4a",
-        "8a9559ffd86ac82abbc0577abbac3cae67f881a8"
+        "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
+        "e579392ed49f85b098add6c88d776cfbb133f787",
+        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0"
       ],
-      "changes": [".release/changes/transcript-media-size.md"],
+      "changes": [
+        ".release/changes/forgotten-memory-search.md",
+        ".release/changes/memory-archive-quota.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
-      "status": "release",
+      "status": "hold",
       "version": "0.151.2",
       "effectiveBump": "patch",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
-      "tag": "desktop-v0.151.2",
+      "reason": "tag desktop-v0.151.2 already exists without a complete published release; recover it explicitly",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "20b90dfa4b693d3b1757ca5ba989a855a104039e",
@@ -113,108 +109,169 @@
           "sha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
           "subject": "refactor: share usage event conversion across SDK streams and headless turns (#124)",
           "breaking": false
+        },
+        {
+          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
+          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
+          "breaking": false
+        },
+        {
+          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+          "subject": "fix: find forgotten memories even when active records match (#117)",
+          "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/transcript-media-size.md",
+          "file": ".release/changes/forgotten-memory-search.md",
           "breaking": false,
-          "note": "- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster."
+          "note": "- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records."
+        },
+        {
+          "file": ".release/changes/memory-archive-quota.md",
+          "breaking": false,
+          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
         }
       ]
     },
     "cli": {
-      "published": "0.99.1",
-      "baselineRef": "cli-v0.99.1",
-      "reserved": "0.99.1",
-      "commits": ["8a9559ffd86ac82abbc0577abbac3cae67f881a8"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.99.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.99.2",
-      "notes": [
-        {
-          "sha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
-          "subject": "refactor: share usage event conversion across SDK streams and headless turns (#124)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.79.1",
-      "baselineRef": "sdk-v0.79.1",
-      "reserved": "0.79.1",
-      "commits": ["8a9559ffd86ac82abbc0577abbac3cae67f881a8"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.79.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.79.2",
-      "notes": [
-        {
-          "sha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
-          "subject": "refactor: share usage event conversion across SDK streams and headless turns (#124)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.126.2",
-      "baselineRef": "assistant-v0.126.2",
-      "reserved": "0.126.2",
+      "published": "0.99.2",
+      "baselineRef": "cli-v0.99.2",
+      "reserved": "0.99.2",
       "commits": [
-        "b788ee25cb731182c4ca192445e846b86774738f",
-        "1304de4c17ee3e1590903fabb8635a3d944f12bc",
-        "8a9559ffd86ac82abbc0577abbac3cae67f881a8"
+        "e579392ed49f85b098add6c88d776cfbb133f787",
+        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0"
       ],
-      "changes": [".release/changes/transcript-media-size.md"],
+      "changes": [
+        ".release/changes/forgotten-memory-search.md",
+        ".release/changes/memory-archive-quota.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.126.3",
+      "version": "0.99.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.126.3",
+      "tag": "cli-v0.99.3",
       "notes": [
         {
-          "sha": "b788ee25cb731182c4ca192445e846b86774738f",
-          "subject": "perf: check only the first user message for jump button visibility (#119)",
+          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
+          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
           "breaking": false
         },
         {
-          "sha": "1304de4c17ee3e1590903fabb8635a3d944f12bc",
-          "subject": "perf: reject oversized transcript media before JSON encoding (#123)",
-          "breaking": false
-        },
-        {
-          "sha": "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
-          "subject": "refactor: share usage event conversion across SDK streams and headless turns (#124)",
+          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+          "subject": "fix: find forgotten memories even when active records match (#117)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/transcript-media-size.md",
+          "file": ".release/changes/forgotten-memory-search.md",
           "breaking": false,
-          "note": "- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster."
+          "note": "- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records."
+        },
+        {
+          "file": ".release/changes/memory-archive-quota.md",
+          "breaking": false,
+          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.79.2",
+      "baselineRef": "sdk-v0.79.2",
+      "reserved": "0.79.2",
+      "commits": [
+        "e579392ed49f85b098add6c88d776cfbb133f787",
+        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0"
+      ],
+      "changes": [
+        ".release/changes/forgotten-memory-search.md",
+        ".release/changes/memory-archive-quota.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.79.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.79.3",
+      "notes": [
+        {
+          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
+          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
+          "breaking": false
+        },
+        {
+          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+          "subject": "fix: find forgotten memories even when active records match (#117)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/forgotten-memory-search.md",
+          "breaking": false,
+          "note": "- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records."
+        },
+        {
+          "file": ".release/changes/memory-archive-quota.md",
+          "breaking": false,
+          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.126.3",
+      "baselineRef": "assistant-v0.126.3",
+      "reserved": "0.126.3",
+      "commits": [
+        "e579392ed49f85b098add6c88d776cfbb133f787",
+        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0"
+      ],
+      "changes": [
+        ".release/changes/assistant-memory-search.md",
+        ".release/changes/memory-archive-quota.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.126.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.126.4",
+      "notes": [
+        {
+          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
+          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
+          "breaking": false
+        },
+        {
+          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
+          "subject": "fix: find forgotten memories even when active records match (#117)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/assistant-memory-search.md",
+          "breaking": false,
+          "note": "- Memory search now filters before applying the 200-result limit, so earlier versions of corrected memories no longer push out current matches."
+        },
+        {
+          "file": ".release/changes/memory-archive-quota.md",
+          "breaking": false,
+          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
         }
       ]
     }
