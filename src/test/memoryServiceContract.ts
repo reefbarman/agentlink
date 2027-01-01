@@ -894,6 +894,49 @@ export function describeMemoryServiceContract(
       );
     });
 
+    it("rejects restore until a scope quota slot is free", async () => {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              provenance: foreground,
+            });
+          const forget = (targetId: string) =>
+            service.manage({
+              operation: "forget",
+              scope,
+              targetId,
+              provenance: foreground,
+            });
+          const first = await remember("First bounded fact");
+          const forgotten = await forget(first.record!.id);
+          const second = await remember("Second bounded fact");
+          const restore = () =>
+            service.manage({
+              operation: "restore",
+              scope,
+              targetId: first.record!.id,
+              expectedRevision: forgotten.record!.revision,
+              provenance: foreground,
+            });
+          expect(await restore()).toMatchObject({
+            disposition: "rejected-quota",
+          });
+          expect(await repository.get(first.record!.id)).toEqual(
+            forgotten.record,
+          );
+          await forget(second.record!.id);
+          expect(await restore()).toMatchObject({ disposition: "restored" });
+        },
+        { maxRecordsPerScope: 1 },
+      );
+    });
+
     it("enforces atomic scope quotas and expected revisions", async () => {
       await withService(
         factory,

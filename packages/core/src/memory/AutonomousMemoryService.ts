@@ -950,6 +950,19 @@ export class AutonomousMemoryService {
         ? { forgottenAt: now }
         : { forgottenAt: undefined }),
     };
+    if (!countsTowardQuota(current) && countsTowardQuota(after)) {
+      const scopeRecords = await transaction.list(request.scope);
+      const recordCount = scopeRecords.filter(countsTowardQuota).length;
+      if (recordCount >= this.maxRecordsPerScope) {
+        return await this.reject(
+          transaction,
+          request,
+          "rejected-quota",
+          "scope-quota",
+          current.statement.length,
+        );
+      }
+    }
     return await this.commit(
       transaction,
       request,
