@@ -43,6 +43,19 @@ describe("release selection", () => {
     expect(releaseVersionFromTag("sdk-v0.3.0", "cli")).toBeUndefined();
     expect(releaseVersionFromTag("cli-v0.3.0-beta", "cli")).toBeUndefined();
   });
+  it("compares local builds by release number without offering them updates", () => {
+    const local = "1.9.0+dev.1798767376892.3e8e26fe";
+    expect(compareReleaseVersions("1.10.0", local)).toBe(1);
+    expect(compareReleaseVersions("1.9.0", local)).toBe(0);
+    expect(compareReleaseVersions(local, "1.10.0")).toBe(-1);
+    expect(() => compareReleaseVersions("1.9.0", "1.9.0-beta")).toThrow(
+      "invalid_release_version",
+    );
+    expect(releaseVersionFromTag(`v${local}`, "vscode")).toBeUndefined();
+    expect(
+      selectReleaseUpdate([record()], { ...identity, version: local }),
+    ).toBeNull();
+  });
   it("names CLI archives for macOS and Linux targets only", () => {
     expect(expectedReleaseAsset("cli", "0.4.0", "darwin-arm64")).toBe(
       "agentlink-cli-darwin-arm64-v0.4.0.tar.gz",

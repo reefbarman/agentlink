@@ -30,14 +30,24 @@ export function parseReleaseVersion(value: string): number[] | undefined {
   return parts.every(Number.isSafeInteger) ? parts : undefined;
 }
 
+/**
+ * Compares release numbers. A local build (`1.2.3+dev.<build-id>`) ranks equal
+ * to the release it was built from. `parseReleaseVersion` still rejects local
+ * builds, so they are never offered release updates.
+ */
 export function compareReleaseVersions(left: string, right: string): number {
-  const a = parseReleaseVersion(left);
-  const b = parseReleaseVersion(right);
+  const a = parseReleaseVersion(withoutLocalBuildSuffix(left));
+  const b = parseReleaseVersion(withoutLocalBuildSuffix(right));
   if (!a || !b) throw new Error("invalid_release_version");
   for (let index = 0; index < 3; index++) {
     if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
   }
   return 0;
+}
+
+// The suffix is added by scripts/release.sh.
+function withoutLocalBuildSuffix(version: string): string {
+  return version.replace(/\+dev\.\d+\.[0-9a-f]+$/, "");
 }
 
 export function releaseVersionFromTag(

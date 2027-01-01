@@ -62,11 +62,11 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
-function setup(development = false) {
+function setup(development = false, version = "1.0.0") {
   const state = {
     identity: {
       product: "vscode",
-      version: "1.0.0",
+      version,
       target: "darwin-arm64",
       development,
     },
@@ -209,6 +209,18 @@ describe("VS Code self-update", () => {
       expect.anything(),
       "Reload Window",
     );
+  });
+  it("ignores an older install record when running a local build", async () => {
+    const updates = path.join(directory, "updates");
+    await mkdir(updates, { recursive: true });
+    await writeFile(
+      path.join(updates, "installed.json"),
+      JSON.stringify({ version: "1.1.0", target: "darwin-arm64" }),
+    );
+    const { publish } = setup(false, "1.1.0+dev.1798767376892.3e8e26fe");
+    await mocks.commands.get("agentlink.restartForUpdate")!();
+    expect(publish).not.toHaveBeenCalled();
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
   it("does not reinstall the same version from another window", async () => {
     setup();
