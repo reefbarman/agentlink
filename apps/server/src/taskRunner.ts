@@ -154,6 +154,8 @@ const CONTINUE_PROMPT =
 const MAX_HANDLED_EVENTS = 5_000;
 /** The publisher refused an update: someone else changed the PR. */
 const BRANCH_MOVED_ERRORS = new Set(["branch_moved", "pull_request_changed"]);
+/** How long a follow-up waits to hear whether its pull request is open. */
+const PULL_CHECK_TIMEOUT_MS = 30_000;
 /** A reply that could not be posted for this long is dropped. */
 const MAX_REPLY_AGE_MS = 24 * 60 * 60 * 1_000;
 /** There is nowhere left to post it. */
@@ -188,7 +190,7 @@ export interface TaskRunnerOptions {
   /** Publishes ready tasks, and fetches connected repositories' bases. */
   readonly publisher?: Pick<
     PublisherClient,
-    "commentOnPull" | "publish" | "snapshot"
+    "commentOnPull" | "publish" | "pullActivity" | "snapshot"
   >;
   /**
    * The connection to clone a repository with when the owner set none for
@@ -1448,6 +1450,33 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
     );
   };
 
+  /**
+   * GitHub says the pull request was merged or closed while the follow-up
+   * waited its turn. False when GitHub cannot be read: the publisher checks
+   * again before it pushes.
+   */
+  const pullHasClosed = async (task: TaskRun): Promise<boolean> => {
+    const { publisher } = options;
+    if (!publisher || !task.connectionId || !task.pullRequest) return false;
+    try {
+      const { state } = await publisher.pullActivity(
+        task.connectionId,
+        task.repository,
+        task.pullRequest.number,
+        AbortSignal.any([
+          closing.signal,
+          AbortSignal.timeout(PULL_CHECK_TIMEOUT_MS),
+        ]),
+      );
+      return state === "closed";
+    } catch (error) {
+      log(
+        `Task ${task.id}: could not check its pull request before following up: ${describe(error)}`,
+      );
+      return false;
+    }
+  };
+
   /** Triage started it, and may still open its first pull request. */
   const mayOpenTriagePull = (task: TaskRun) =>
     task.triage !== undefined &&
@@ -1796,16 +1825,31 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         return await finish(entry, final);
       }
       if (!options.ownerId()) throw new HttpError(409, "owner_missing");
-      if (entry.task.automaticFollowUp?.running && !mayFollowUp(entry.task)) {
-        // Withdrawn while it waited its turn: start nothing. A failure it
-        // was to retry has not been reported yet.
-        const { failure } = entry.task.automaticFollowUp;
-        await save(entry, { pendingFollowUp: undefined });
-        return await finish(entry, {
-          state: failure === undefined ? "published" : "failed",
-          error: "follow_up_not_allowed",
-          ...(failure === undefined ? {} : { errorDetail: failure }),
-        });
+      if (entry.task.automaticFollowUp?.running) {
+        const closed =
+          mayFollowUp(entry.task) && (await pullHasClosed(entry.task));
+        assertNotStopping(entry);
+        // Read again: the owner may have written meanwhile, making it theirs.
+        const followUp = entry.task.automaticFollowUp;
+        const dropped = !followUp?.running
+          ? undefined
+          : !mayFollowUp(entry.task)
+            ? "follow_up_not_allowed"
+            : closed
+              ? "follow_up_pull_closed"
+              : undefined;
+        if (dropped) {
+          // Withdrawn, or its pull request closed, while it waited its turn:
+          // start nothing. A failure it was to retry has not been reported
+          // yet.
+          const failure = followUp?.failure;
+          await save(entry, { pendingFollowUp: undefined });
+          return await finish(entry, {
+            state: failure === undefined ? "published" : "failed",
+            error: dropped,
+            ...(failure === undefined ? {} : { errorDetail: failure }),
+          });
+        }
       }
       if (entry.task.startedAt === undefined) {
         await save(entry, { startedAt: now() });
@@ -2589,7 +2633,8 @@ function followUpAfter(
 
 /**
  * How an automatic follow-up ended, for its pull request. Undefined when
- * another attempt follows, or the owner stopped or withdrew it.
+ * another attempt follows, the owner stopped or withdrew it, or the pull
+ * request has closed.
  */
 function followUpResult(
   task: TaskRun,
@@ -2598,7 +2643,8 @@ function followUpResult(
 ): FollowUpResult | undefined {
   if (
     !task.automaticFollowUp?.running ||
-    outcome.error === "follow_up_not_allowed"
+    outcome.error === "follow_up_not_allowed" ||
+    outcome.error === "follow_up_pull_closed"
   ) {
     return undefined;
   }

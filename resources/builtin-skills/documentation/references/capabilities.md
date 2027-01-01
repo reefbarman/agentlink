@@ -69,6 +69,7 @@ Automatic follow-ups are off by default. To allow them for one repository, open 
 
 - A newly recorded failed check, or a comment or review from a listed account, continues the original task. Activity already in Inbox before you turned it on does not start anything.
 - GitHub text is given to the models as quoted, untrusted evidence, not as your instructions.
+- A follow-up may wait behind other tasks. Assistant checks the pull request again just before it starts, and drops it without using a model if you have merged or closed the pull request. If GitHub cannot be reached, it goes ahead.
 - A fix is pushed to the same pull request only when validation passes and a model from another provider approves that exact commit.
 - After three attempts it stops and tells you in Inbox. It also stops if the pull request or its branch changed outside the task, and never overwrites commits. A fix that turned out to need no change is reported too.
 - Writing in the task chat puts you back in charge, and later activity gets three new attempts. You publish that work yourself for a backlog task; a task you started publishes as usual.
