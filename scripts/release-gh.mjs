@@ -32,21 +32,26 @@ const sleep = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
- * Runs an idempotent `gh` command, trying again after a GitHub server error
- * (HTTP 5xx). Any other failure, and the last server error, is thrown.
+ * Calls `run(attempt)`, trying again when a `gh` command in it fails with a
+ * GitHub server error (HTTP 5xx). Any other failure, and the last server
+ * error, is thrown. `run` must be safe to repeat.
  */
-export function ghRetryingServerErrors(...args) {
+export function retryServerErrors(label, run) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return gh(...args);
+      return run(attempt);
     } catch (error) {
       const serverError = /\bHTTP 5\d\d\b/u.exec(String(error.stderr ?? ""));
       if (!serverError || attempt === ATTEMPTS) throw error;
       const delay = RETRY_DELAY_MS * attempt;
       console.log(
-        `gh ${args.slice(0, 2).join(" ")} got ${serverError[0]} (attempt ${attempt} of ${ATTEMPTS}); retrying in ${delay} ms.`,
+        `${label} got ${serverError[0]} (attempt ${attempt} of ${ATTEMPTS}); retrying in ${delay} ms.`,
       );
       sleep(delay);
     }
   }
 }
+
+/** Runs one idempotent `gh` command with `retryServerErrors`. */
+export const ghRetryingServerErrors = (...args) =>
+  retryServerErrors(`gh ${args.slice(0, 2).join(" ")}`, () => gh(...args));

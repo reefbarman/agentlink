@@ -17,8 +17,11 @@ import { tmpdir } from "node:os";
 const SCRIPT = fileURLToPath(new URL("./release-publish.mjs", import.meta.url));
 const TARGET = "a".repeat(40);
 
-// Stands in for `gh`: keeps one release in a JSON file and fails the first
-// `editFailures` publish calls with `editError`.
+// Stands in for `gh`: keeps one release in a JSON file. It fails the first
+// `createFailures` create calls with `createError` (leaving an empty draft when
+// `partialDraft` is set), the first `lookupFailures` lookups after a create
+// call with HTTP 502, and the first `editFailures` publish calls with
+// `editError`.
 const FAKE_GH = `#!/usr/bin/env node
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
@@ -37,6 +40,10 @@ const [area, action, ...rest] = process.argv.slice(2);
 if (area === "api") {
   process.stdout.write(JSON.stringify({ assets: state.release.assets }));
 } else if (action === "view") {
+  if (state.createAttempts > 0 && state.lookupFailures > 0) {
+    state.lookupFailures -= 1;
+    fail("HTTP 502: Bad Gateway (https://api.github.com/graphql)");
+  }
   if (!state.release) fail("release not found");
   process.stdout.write(
     JSON.stringify({
@@ -45,7 +52,19 @@ if (area === "api") {
       isPrerelease: state.release.isPrerelease,
     }),
   );
+} else if (action === "delete") {
+  state.deletes += 1;
+  delete state.release;
+  save();
 } else if (action === "create") {
+  if (state.release) fail("a second draft would be created");
+  state.createAttempts += 1;
+  if (state.createAttempts <= state.createFailures) {
+    if (state.partialDraft) {
+      state.release = { isDraft: true, isPrerelease: false, assets: [] };
+    }
+    fail(state.createError);
+  }
   state.release = {
     isDraft: true,
     isPrerelease: rest.includes("--prerelease"),
@@ -78,7 +97,7 @@ const ref = process.argv.find((arg) => arg.startsWith("refs/tags/"));
 if (state.tagCommit) process.stdout.write(state.tagCommit + "\\t" + ref + "\\n");
 `;
 
-function publish({ editFailures, editError }) {
+function publish(failures) {
   const root = mkdtempSync(path.join(tmpdir(), "release-publish-"));
   try {
     const bin = path.join(root, "bin");
@@ -97,7 +116,15 @@ function publish({ editFailures, editError }) {
     const stateFile = path.join(root, "state.json");
     writeFileSync(
       stateFile,
-      JSON.stringify({ editAttempts: 0, editFailures, editError }),
+      JSON.stringify({
+        createAttempts: 0,
+        createFailures: 0,
+        deletes: 0,
+        editAttempts: 0,
+        editFailures: 0,
+        lookupFailures: 0,
+        ...failures,
+      }),
     );
     const result = spawnSync(
       process.execPath,
@@ -131,6 +158,66 @@ function publish({ editFailures, editError }) {
     rmSync(root, { recursive: true, force: true });
   }
 }
+
+const CREATE_ERROR = "HTTP 500 (https://api.github.com/repos/o/r/releases)";
+
+test("publishes after a GitHub server error creating the draft", () => {
+  const result = publish({ createFailures: 1, createError: CREATE_ERROR });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.state.createAttempts, 2);
+  assert.equal(result.state.deletes, 0);
+  assert.equal(result.state.release.isDraft, false);
+  assert.match(
+    result.stdout,
+    /gh release create got HTTP 500 \(attempt 1 of 4\)/u,
+  );
+});
+
+test("deletes a partial draft before creating it again", () => {
+  const result = publish({
+    createFailures: 2,
+    createError: CREATE_ERROR,
+    partialDraft: true,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.state.createAttempts, 3);
+  assert.equal(result.state.deletes, 2);
+  assert.equal(result.state.release.isDraft, false);
+  assert.deepEqual(
+    result.state.release.assets.map((asset) => asset.name),
+    ["app.zip", "SHA256SUMS"],
+  );
+});
+
+test("does not create a second draft when looking for a partial one fails", () => {
+  const result = publish({
+    createFailures: 1,
+    createError: CREATE_ERROR,
+    lookupFailures: 1,
+    partialDraft: true,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.state.createAttempts, 2);
+  assert.equal(result.state.deletes, 1);
+});
+
+test("gives up when creating the draft keeps failing", () => {
+  const result = publish({ createFailures: 10, createError: CREATE_ERROR });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.state.createAttempts, 4);
+  assert.equal(result.state.editAttempts, 0);
+  assert.match(result.stderr, /HTTP 500/u);
+});
+
+test("does not retry creating the draft after another kind of failure", () => {
+  const result = publish({
+    createFailures: 10,
+    createError: "HTTP 422: Validation Failed",
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.state.createAttempts, 1);
+  assert.match(result.stderr, /HTTP 422/u);
+});
 
 test("publishes after GitHub server errors on the publish call", () => {
   const result = publish({

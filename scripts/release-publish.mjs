@@ -11,8 +11,10 @@
 //   then publishes. A partial draft from an earlier attempt is replaced as a
 //   whole; a published release is immutable and a retry succeeds only when
 //   its assets and prerelease flag already match exactly.
-// - Retries the final publish call after a GitHub server error (HTTP 5xx). A
-//   failure there can leave a tag with only a draft release, which
+// - Retries creating the draft after a GitHub server error (HTTP 5xx), first
+//   deleting any partial draft the failed attempt left.
+// - Retries the final publish call after a GitHub server error too. A failure
+//   there can leave a tag with only a draft release, which
 //   scripts/release-recover.mjs publishes on the next coordinator run.
 // Callers serialize runs per unit (workflow concurrency), so a draft found
 // here is stale rather than another run's upload in progress.
@@ -26,7 +28,12 @@ import {
   writeFileSync,
 } from "node:fs";
 
-import { gh, ghRetryingServerErrors, tryGh } from "./release-gh.mjs";
+import {
+  gh,
+  ghRetryingServerErrors,
+  retryServerErrors,
+  tryGh,
+} from "./release-gh.mjs";
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -122,6 +129,26 @@ function releaseState(tag) {
   return { ...view, assets: release.assets };
 }
 
+/**
+ * Deletes the draft a failed create call may have left. A failed lookup is
+ * thrown rather than read as "no draft", because GitHub allows a second draft
+ * with the same tag.
+ */
+function deletePartialDraft(tag) {
+  let view;
+  try {
+    view = JSON.parse(gh("release", "view", tag, "--json", "isDraft"));
+  } catch (error) {
+    if (/release not found/u.test(String(error.stderr ?? ""))) return;
+    throw error;
+  }
+  if (!view.isDraft) {
+    throw new Error(`Release ${tag} was published by something else`);
+  }
+  console.log(`Deleting partial draft for ${tag}.`);
+  gh("release", "delete", tag, "--yes");
+}
+
 function assetDigest(tag, asset) {
   if (/^sha256:[0-9a-f]{64}$/u.test(asset.digest ?? "")) {
     return asset.digest.slice("sha256:".length);
@@ -179,20 +206,23 @@ if (existing?.isDraft) {
 }
 
 const names = [...expected.keys()];
-gh(
-  "release",
-  "create",
-  tag,
-  ...names.map((name) => path.join(dir, name)),
-  "--draft",
-  "--target",
-  target,
-  "--title",
-  options.title,
-  "--notes-file",
-  options["notes-file"],
-  ...(options.prerelease ? ["--prerelease"] : []),
-);
+retryServerErrors("gh release create", (attempt) => {
+  if (attempt > 1) deletePartialDraft(tag);
+  gh(
+    "release",
+    "create",
+    tag,
+    ...names.map((name) => path.join(dir, name)),
+    "--draft",
+    "--target",
+    target,
+    "--title",
+    options.title,
+    "--notes-file",
+    options["notes-file"],
+    ...(options.prerelease ? ["--prerelease"] : []),
+  );
+});
 assertAssets(tag, releaseState(tag), expected);
 // Setting draft=false again is harmless if a failed attempt did publish.
 ghRetryingServerErrors(
