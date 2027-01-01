@@ -1207,6 +1207,15 @@ At most 8 images per call. With no source at all, the most recent session image 
 
 Web images keep their source attribution. The transcript shows a caption with a link to the source page (or image URL), the title, and any publisher-supplied creator or licence, which AgentLink does not verify. Retrieved web images become session images and can be referenced later by `image_N`.
 
+### search_images
+
+Find existing images on the web by topic, using the ChatGPT/Codex sign-in. Available in VS Code and Ask Agent when native web search and web images are enabled. See [Generate, present, and save images](tools.md#generate-present-and-save-images) for availability, results, and domain rules.
+
+| Parameter     | Type    | Description                                      |
+| ------------- | ------- | ------------------------------------------------ |
+| `query`       | string  | What the images should show.                     |
+| `max_results` | number? | Maximum images to return. Default 6, maximum 12. |
+
 ### inspect_page_images
 
 List the main images on a public web page so the agent can pick one to show, for example a product photo, album cover, or artwork. AgentLink downloads the HTML itself (no scripts, cookies, or credentials) and extracts candidates from JSON-LD structured data, Open Graph and Twitter card tags, and large `<img>` elements. The agent shows a candidate by putting its `image_url` in a Markdown image; the caption then credits the page. Available in VS Code and Browser Ask Agent.

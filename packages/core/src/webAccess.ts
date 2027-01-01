@@ -237,6 +237,13 @@ export function resolveCoreWebAccessPolicy(
       : activeBackends.size === 1
         ? ([...activeBackends][0] ?? "disabled")
         : "mixed";
+  // Domain restrictions do not hide image search: its executor checks every
+  // image and source page URL itself. Without image retrieval the results
+  // could not be shown, so that switch hides it.
+  const imageSearch =
+    settings.searchBackend === "native" &&
+    providerCapabilities.imageSearch === true &&
+    effectiveCoreWebImageRetrievalMode(settings) !== "disabled";
 
   return {
     backend,
@@ -247,6 +254,7 @@ export function resolveCoreWebAccessPolicy(
       (tool): tool is CoreHostedToolDefinition => Boolean(tool),
     ),
     enabledKinds,
+    ...(imageSearch ? { imageSearch } : {}),
     diagnostics: makeDiagnostics(
       settings,
       providerCapabilities,

@@ -54,6 +54,8 @@ export interface CoreHostedWebToolCapability {
 export interface CoreHostedWebCapabilities {
   search?: CoreHostedWebToolCapability;
   fetch?: CoreHostedWebToolCapability;
+  /** The provider has a standalone image search (ChatGPT/Codex sign-in only). */
+  imageSearch?: boolean;
 }
 
 export interface CoreHostedWebSearchDefinition {
@@ -102,6 +104,8 @@ export interface CoreResolvedWebAccessPolicy {
   /** Provider definitions used only by delegated wrapper execution. */
   hostedTools: CoreHostedToolDefinition[];
   enabledKinds: CoreWebToolKind[];
+  /** Whether provider image search may be offered. Absent when it may not. */
+  imageSearch?: boolean;
   diagnostics: {
     providerSearchSupported: boolean;
     providerFetchSupported: boolean;

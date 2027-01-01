@@ -2286,6 +2286,24 @@ describe("getAgentTools", () => {
     expect(disabled).not.toContain("web_fetch");
   });
 
+  it("exposes search_images only when the request policy allows image search", () => {
+    const names = (kinds: Parameters<typeof getAgentTools>[7]) =>
+      getAgentTools(
+        undefined,
+        undefined,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        kinds,
+      ).map((tool) => tool.name);
+    expect(names(["search", "fetch", "image_search"])).toContain(
+      "search_images",
+    );
+    expect(names(["search", "fetch"])).not.toContain("search_images");
+  });
+
   it("keeps compose out of background, restrictive profile, and skill catalogs", () => {
     expect(
       getAgentTools(
@@ -3731,6 +3749,34 @@ describe("spawn_background_agent tool", () => {
       content_origin: "model_generated",
       content_notice: expect.stringContaining("not an exact file or JSON"),
     });
+  });
+
+  it("dispatches search_images only for requests that offer image search", async () => {
+    const found = { status: "ok", images: [{ image_url: "https://a.test/1" }] };
+    const searchImages = vi.fn(async () => found);
+    const run = (nativeWebToolKinds: Array<"search" | "image_search">) =>
+      dispatchToolCall(
+        "search_images",
+        { query: "cassowary", max_results: 2 },
+        {
+          ...mockCtx,
+          nativeWebToolKinds,
+          nativeWebToolProvider: { execute: vi.fn(), searchImages },
+        },
+      );
+    const text = async (kinds: Parameters<typeof run>[0]) =>
+      (await run(kinds)).content.find((entry) => entry.type === "text")?.text ??
+      "";
+
+    expect(await text(["search"])).toContain("needs a ChatGPT/Codex sign-in");
+    expect(searchImages).not.toHaveBeenCalled();
+
+    expect(JSON.parse(await text(["search", "image_search"]))).toEqual(found);
+    expect(searchImages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: { query: "cassowary", max_results: 2 },
+      }),
+    );
   });
 
   it("dispatches present_images with images from the current session", async () => {

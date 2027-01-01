@@ -15,8 +15,10 @@ const {
   createMock,
   openAiConstructorMock,
   executeCodexStandaloneWebMock,
+  executeCodexImageSearchMock,
   saveOutputTempFileMock,
 } = vi.hoisted(() => ({
+  executeCodexImageSearchMock: vi.fn(),
   createMock: vi.fn(),
   openAiConstructorMock: vi.fn(),
   executeCodexStandaloneWebMock: vi.fn(),
@@ -24,7 +26,9 @@ const {
 }));
 
 vi.mock("../../../core/model/providers/codex/standaloneWeb.js", () => ({
-  canUseCodexStandaloneWeb: () => true,
+  canUseCodexStandaloneWeb: (auth: { method: string }) =>
+    auth.method === "oauth",
+  executeCodexImageSearch: executeCodexImageSearchMock,
   executeCodexStandaloneWeb: executeCodexStandaloneWebMock,
 }));
 
@@ -162,6 +166,27 @@ describe("CodexProvider native web", () => {
 
     expect(executeCodexStandaloneWebMock).toHaveBeenLastCalledWith(
       expect.objectContaining({ model: CODEX_DEFAULT_MODEL }),
+    );
+  });
+
+  it("runs image search with the default model for a borrowing session", async () => {
+    executeCodexImageSearchMock.mockResolvedValueOnce({ status: "ok" });
+    const provider = new CodexProvider(makeAuthManager() as never);
+    const settings = {} as never;
+
+    await expect(
+      provider.searchImages({
+        model: "claude-opus-5-5",
+        input: { query: "cassowary" },
+        settings,
+      }),
+    ).resolves.toEqual({ status: "ok" });
+    expect(executeCodexImageSearchMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        model: CODEX_DEFAULT_MODEL,
+        input: { query: "cassowary" },
+        settings,
+      }),
     );
   });
 });

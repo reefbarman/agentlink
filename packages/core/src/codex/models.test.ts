@@ -482,6 +482,7 @@ describe("Codex hosted web capabilities", () => {
         supportsPageAccess: true,
       },
       fetch: { supported: false },
+      imageSearch: true,
     });
   });
 });

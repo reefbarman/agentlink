@@ -148,7 +148,7 @@ export const TOOL_GROUPS: Record<string, string[]> = {
     "get_code_actions",
     "apply_code_action",
   ],
-  search: ["web_search", "search_files"],
+  search: ["web_search", "search_images", "search_files"],
   memory: ["manage_memory"],
   "read-only-command": ["execute_command"],
   plan: ["write_file", "apply_diff", "execute_command", "get_terminal_output"],

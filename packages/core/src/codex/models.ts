@@ -952,6 +952,8 @@ export function getCodexModelCapabilities(
         supportsPageAccess: true,
       },
       fetch: { supported: false },
+      // Image search exists only on the ChatGPT/Codex standalone endpoint.
+      ...(authMethod === "oauth" ? { imageSearch: true } : {}),
     },
     contextWindow: def?.contextWindow ?? 400_000,
     ...(typeof maxInputTokens === "number" ? { maxInputTokens } : {}),

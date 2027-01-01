@@ -50,9 +50,9 @@ The standalone CLI uses the shared `code` model and thinking preference when tha
 
 ## Web access
 
-- `webAccess.searchBackend`, `webAccess.fetchBackend` — expose native web_search/web_fetch and pick backend
+- `webAccess.searchBackend`, `webAccess.fetchBackend` — expose native web_search/web_fetch and pick backend; `search_images` also needs `searchBackend` set to `native`
 - `webAccess.nativeSearchMode` — external access mode for provider-native transports
-- `webAccess.imageRetrieval` — `enabled` (default), `prompt` (ask before each new site and show a load button for every web image in replies), or `disabled` for web images in chat Markdown, `inspect_page_images` and `present_images`; also disabled when `webAccess.fetchBackend` is `disabled`
+- `webAccess.imageRetrieval` — `enabled` (default), `prompt` (ask before each new site and show a load button for every web image in replies), or `disabled` for web images in chat Markdown, `inspect_page_images` and `present_images` (`disabled` also hides `search_images`); also disabled when `webAccess.fetchBackend` is `disabled`
 - `webAccess.allowedDomains` / `webAccess.blockedDomains` — mutually exclusive domain lists; a native route is omitted for the turn if its provider cannot enforce them
 - `webAccess.maxSearchUsesPerTurn`, `webAccess.maxFetchUsesPerTurn`, `webAccess.maxFetchContentTokens`, `webAccess.maxReplayBytesPerTurn` — per-turn caps
 - `webAccess.approximateLocation` — optional `country` (two-letter code), `region`, `city` and `timezone` sent with ChatGPT/Codex web searches so results can be local; unset by default, and empty fields are not sent. Fields set here override the detected location; setting `country` replaces detection entirely

@@ -177,6 +177,19 @@ export interface ModelProvider {
   }): Promise<unknown | null>;
 
   /**
+   * Optional image search on the provider's standalone web transport. Returning
+   * null means the current sign-in cannot serve it; there is no fallback.
+   */
+  searchImages?(request: {
+    model: string;
+    input: Record<string, unknown>;
+    settings: CoreWebAccessSettings;
+    signal?: AbortSignal;
+    /** Same rule as `executeNativeWebTool`: never set on a lent route. */
+    conversation?: readonly NativeWebConversationMessage[];
+  }): Promise<unknown | null>;
+
+  /**
    * Optional: web capabilities this provider can serve through
    * `executeNativeWebTool` for sessions running on other providers' models.
    * Resolves undefined when the standalone transport is unavailable (for

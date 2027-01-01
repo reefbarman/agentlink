@@ -172,6 +172,14 @@ const toolCapabilities = [
     true,
   ),
   metadata(
+    "search_images",
+    "media",
+    ["web.search", "media.discover", "network.external"],
+    "external",
+    "never",
+    true,
+  ),
+  metadata(
     "inspect_page_images",
     "media",
     ["web.fetch", "media.discover", "network.external"],

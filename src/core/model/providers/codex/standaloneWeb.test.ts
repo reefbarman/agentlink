@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  executeCodexImageSearch,
   executeCodexStandaloneWeb,
+  parseCodexImageSearchOutput,
   prepareCodexStandaloneWebRequest,
   selectCodexWebConversation,
 } from "./standaloneWeb.js";
+import imageQueryResponse from "./fixtures/imageQueryResponse.json";
 
 import { normalizeCoreWebAccessSettings } from "@agentlink/core/web-access";
 
@@ -21,6 +24,155 @@ const auth = {
   accountId: "account-1",
   canRefresh: true,
 };
+
+describe("parseCodexImageSearchOutput", () => {
+  it("parses every image in a captured provider response", () => {
+    const records = parseCodexImageSearchOutput(imageQueryResponse.output);
+
+    expect(records.map((record) => record.refId)).toEqual([
+      "turn0image0",
+      "turn0image1",
+      "turn0image8",
+      "turn0image9",
+      "turn0image10",
+    ]);
+    // A page with no title still parses.
+    expect(records[0]).toMatchObject({
+      imageUrl:
+        "https://upload.wikimedia.org/wikipedia/commons/b/b9/Southern_Cassowary_JCB.jpg",
+      title: "Southern Cassowary in Queensland",
+      sourceUrl: "https://en.wikipedia.org/wiki/List_of_birds_of_Australia",
+      caption: expect.stringMatching(/^A southern cassowary/),
+    });
+    expect(records[0]).not.toHaveProperty("sourceTitle");
+    expect(records[1]).toMatchObject({
+      sourceTitle:
+        "11 Birds Like Ostriches (With Pictures) - Wildlife Informer",
+      sourceUrl: "https://wildlifeinformer.com/birds-like-ostriches/",
+    });
+    // Multi-line page titles and image URLs with query strings.
+    expect(records[2]).toMatchObject({
+      sourceTitle: expect.stringMatching(
+        /^Southern Cassowary from South Mission beach.*…$/,
+      ),
+      sourceUrl: "https://www.inaturalist.org/observations/738742",
+    });
+    expect(records[3]?.imageUrl).toMatch(/\?crop=focalpoint&.*&w=1200$/);
+  });
+
+  it("skips blocks that do not match the format exactly", () => {
+    const separator = "-".repeat(80);
+    const block = (source: string, id: string, image: string) =>
+      `Page (${source})\ncite${id} \nImage URL: ${image}# Title\n\nCaption`;
+    const page = "https://example.com/page";
+    const image = "https://example.com/a.jpg";
+
+    expect(
+      parseCodexImageSearchOutput(
+        [
+          block(page, "turn0search1", image),
+          block("javascript:alert(1)", "turn0image1", image),
+          block(page, "turn0image2", "data:image/png;base64,AAAA"),
+          block(page, "turn0image3", "https://user:secret@example.com/a.jpg"),
+          "Image URL: https://example.com/no-source.jpg# Title",
+          block(page, "turn0image4", image),
+          block(page, "turn0image5", image),
+        ].join(separator),
+      ).map((record) => record.refId),
+    ).toEqual(["turn0image4"]);
+  });
+});
+
+describe("executeCodexImageSearch", () => {
+  const respond = (payload: unknown) =>
+    vi.fn<typeof globalThis.fetch>(
+      async () => new Response(JSON.stringify(payload), { status: 200 }),
+    );
+  const search = (
+    fetch: typeof globalThis.fetch,
+    settings: Parameters<typeof normalizeCoreWebAccessSettings>[0] = {},
+    input: Record<string, unknown> = { query: "southern cassowary" },
+  ) =>
+    executeCodexImageSearch({
+      auth,
+      sessionId: "session-images",
+      model: "gpt-test",
+      input,
+      settings: normalizeCoreWebAccessSettings(settings),
+      fetch,
+    });
+
+  it("sends image_query and caps the results itself", async () => {
+    const fetch = respond(imageQueryResponse);
+    const result = await search(
+      fetch,
+      {},
+      { query: "southern cassowary", max_results: 2 },
+    );
+
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({
+      id: "session-images:web",
+      model: "gpt-test",
+      commands: { image_query: [{ q: "southern cassowary" }] },
+      settings: { image_settings: { max_results: 2 } },
+    });
+    expect(result.status).toBe("ok");
+    expect(result.images).toHaveLength(2);
+    expect(result.images[0]).toMatchObject({
+      image_url:
+        "https://upload.wikimedia.org/wikipedia/commons/b/b9/Southern_Cassowary_JCB.jpg",
+      source_url: "https://en.wikipedia.org/wiki/List_of_birds_of_Australia",
+    });
+    expect(result).not.toHaveProperty("blocked_by_domain_policy");
+  });
+
+  it.each([
+    ["image", "upload.wikimedia.org"],
+    ["source page", "en.wikipedia.org"],
+  ])("drops images whose %s domain is blocked", async (_kind, domain) => {
+    const result = await search(respond(imageQueryResponse), {
+      blockedDomains: [domain],
+    });
+    expect(result.images).toHaveLength(4);
+    expect(result.blocked_by_domain_policy).toBe(1);
+    expect(JSON.stringify(result.images)).not.toContain(domain);
+  });
+
+  it("requires both the image and its page to be on allowed domains", async () => {
+    // images.birdfact.com is a subdomain; iNaturalist serves from S3.
+    const result = await search(respond(imageQueryResponse), {
+      allowedDomains: ["birdfact.com", "inaturalist.org"],
+    });
+    expect(result.images.map((image) => image.source_url)).toEqual([
+      "https://birdfact.com/articles/are-cassowaries-dangerous",
+    ]);
+    expect(result.blocked_by_domain_policy).toBe(4);
+  });
+
+  it("separates an empty answer from an unrecognized format", async () => {
+    await expect(
+      search(respond({ output: "", results: [] })),
+    ).resolves.toMatchObject({ status: "no_results", images: [] });
+    await expect(
+      search(respond({ output: "A new layout", results: [] })),
+    ).rejects.toThrow(/no recognizable image results/);
+  });
+
+  it("requires ChatGPT/Codex OAuth", async () => {
+    const fetch = respond(imageQueryResponse);
+    await expect(
+      executeCodexImageSearch({
+        auth: { method: "apiKey", bearerToken: "key", canRefresh: false },
+        sessionId: "session-images",
+        model: "gpt-test",
+        input: { query: "cassowary" },
+        settings: normalizeCoreWebAccessSettings(),
+        fetch,
+      }),
+    ).rejects.toThrow(/OAuth/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe("prepareCodexStandaloneWebRequest", () => {
   it("maps search preferences, recency, restrictions, and indexed mode", () => {

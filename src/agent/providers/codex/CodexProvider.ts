@@ -89,6 +89,7 @@ import {
 
 import {
   canUseCodexStandaloneWeb,
+  executeCodexImageSearch,
   executeCodexStandaloneWeb,
 } from "../../../core/model/providers/codex/standaloneWeb.js";
 import type {
@@ -278,19 +279,10 @@ export class CodexProvider implements ModelProvider {
   }): Promise<unknown | null> {
     const auth = await this.getModelAuthOrThrow();
     if (!canUseCodexStandaloneWeb(auth)) return null;
-    // Sessions on other providers borrow this transport with their own model
-    // id; use the Codex default quietly instead of logging a remap.
-    const model = this.isCodexModelId(request.model)
-      ? this.resolveEffectiveModel(
-          request.model,
-          auth,
-          `standalone web ${request.kind}`,
-        )
-      : CODEX_DEFAULT_MODEL;
     return await executeCodexStandaloneWeb({
       auth,
       sessionId: this.sessionId,
-      model,
+      model: this.resolveStandaloneWebModel(request.model, auth, request.kind),
       operation: request.kind,
       input: request.input,
       settings: request.settings,
@@ -301,6 +293,41 @@ export class CodexProvider implements ModelProvider {
       resultReferences: true,
       ...(request.conversation ? { conversation: request.conversation } : {}),
     });
+  }
+
+  async searchImages(request: {
+    model: string;
+    input: Record<string, unknown>;
+    settings: CoreWebAccessSettings;
+    signal?: AbortSignal;
+    conversation?: readonly NativeWebConversationMessage[];
+  }): Promise<unknown | null> {
+    const auth = await this.getModelAuthOrThrow();
+    if (!canUseCodexStandaloneWeb(auth)) return null;
+    return await executeCodexImageSearch({
+      ...request,
+      auth,
+      sessionId: this.sessionId,
+      model: this.resolveStandaloneWebModel(
+        request.model,
+        auth,
+        "image search",
+      ),
+    });
+  }
+
+  /**
+   * Sessions on other providers borrow the standalone transport with their own
+   * model id; use the Codex default quietly instead of logging a remap.
+   */
+  private resolveStandaloneWebModel(
+    model: string,
+    auth: OpenAiCodexResolvedAuth,
+    operation: string,
+  ): string {
+    return this.isCodexModelId(model)
+      ? this.resolveEffectiveModel(model, auth, `standalone web ${operation}`)
+      : CODEX_DEFAULT_MODEL;
   }
 
   async getLendableWebCapabilities(): Promise<

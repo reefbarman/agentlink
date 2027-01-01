@@ -841,44 +841,44 @@
     {
       "mode": "code",
       "toolCount": 68,
-      "chars": 111502,
-      "estimatedTokens": 27876,
-      "sha256": "a378a2fcb4ebd78520d385158aaf8fb401396c334bd1b5d94482b8938a0fed11"
+      "chars": 111561,
+      "estimatedTokens": 27891,
+      "sha256": "6f323cd2bec23710d3923bacba65951c9ec1f2f8309a2047bfdd3178dec3dd93"
     },
     {
       "mode": "architect",
       "toolCount": 63,
-      "chars": 104874,
-      "estimatedTokens": 26219,
-      "sha256": "9c11a94ac1d9669beabd0a570c5035094780174fca9af0f8a9791f921ba22973"
+      "chars": 104933,
+      "estimatedTokens": 26234,
+      "sha256": "3d23acbaa707f8b0378b813b6fc00cff2abf5fe8b68f1e5cf609d8125d4ac126"
     },
     {
       "mode": "orchestrate",
       "toolCount": 56,
-      "chars": 74613,
-      "estimatedTokens": 18654,
-      "sha256": "c66c332c812652b142a7280bb5217dcb2896d72519adf25229dbcda10f43b6f1"
+      "chars": 74672,
+      "estimatedTokens": 18668,
+      "sha256": "21459fd4db8dbac15a7a5f6217bf75791e1aa8652a0c81ea17ebc0798e4683b8"
     },
     {
       "mode": "ask",
       "toolCount": 41,
-      "chars": 65885,
-      "estimatedTokens": 16472,
-      "sha256": "e9db2400331a7d507628b1658aa3722b3eba8b7c44879544fde538d842d50a1e"
+      "chars": 65944,
+      "estimatedTokens": 16486,
+      "sha256": "c28c243c608eec53a5034098bf28540e22ea5cd4f3ccc7a347996786c41471c9"
     },
     {
       "mode": "debug",
       "toolCount": 59,
-      "chars": 89797,
-      "estimatedTokens": 22450,
-      "sha256": "46169b4c333b4463129d673f7e7f8929ffa50efc0f4f3bd6c9f3fc9c7b02e31e"
+      "chars": 89856,
+      "estimatedTokens": 22464,
+      "sha256": "7cfb625189dc49081b266ab0050c19386fa9d21606360d63f0368daf901049f9"
     },
     {
       "mode": "review",
       "toolCount": 53,
-      "chars": 86060,
-      "estimatedTokens": 21515,
-      "sha256": "84846ddc3f544e4666ff2b697e819f62c62cbe61683eb02df4a613839cb9b748"
+      "chars": 86119,
+      "estimatedTokens": 21530,
+      "sha256": "757ded798da8fe11f3cdd4ff0fda392bdf90c35961bbeb4af5e0f9453a88db47"
     }
   ],
   "projectedToolsByMode": [
@@ -886,49 +886,49 @@
       "mode": "code",
       "toolCount": 27,
       "deferredToolCount": 41,
-      "chars": 65636,
-      "estimatedTokens": 16409,
-      "sha256": "f609a12d8b889960e96e06c20cf1404f3d9f0cbaacade4a06c62a88e04a9f7a3"
+      "chars": 65695,
+      "estimatedTokens": 16424,
+      "sha256": "7289df445cef3f6b4f2985e18b66687e03bbaffd4dd14b06a66ea2c3c93aa0ea"
     },
     {
       "mode": "architect",
       "toolCount": 26,
       "deferredToolCount": 37,
-      "chars": 63893,
-      "estimatedTokens": 15974,
-      "sha256": "b733887daef42a43e161c6ab59b11a2ac225d21968945fad4c4b5e96dbf16bdb"
+      "chars": 63952,
+      "estimatedTokens": 15988,
+      "sha256": "ae194814971101981fea7e2c40cf1af6360a63e83c384a4b148f5c0e9313c89c"
     },
     {
       "mode": "orchestrate",
       "toolCount": 22,
       "deferredToolCount": 34,
-      "chars": 43932,
-      "estimatedTokens": 10983,
-      "sha256": "b002441d7eb9619a6ad76f1b1edfae3f02877c472306cd0bc6b46aab9ab9914a"
+      "chars": 43991,
+      "estimatedTokens": 10998,
+      "sha256": "d0e538e1bb905668c3bd84cfbf0c1e160113f536a0f06bac6b6c9d22997b6d1a"
     },
     {
       "mode": "ask",
       "toolCount": 21,
       "deferredToolCount": 20,
-      "chars": 44225,
-      "estimatedTokens": 11057,
-      "sha256": "754a67554a9971b09c951bd53bf88afbfbcba0f4250bf69b4878fcc7d675d592"
+      "chars": 44284,
+      "estimatedTokens": 11071,
+      "sha256": "99247b176be3f38dd3e61d169f9f15dc14f1b1911ce73b525d42b5592218f481"
     },
     {
       "mode": "debug",
       "toolCount": 24,
       "deferredToolCount": 35,
-      "chars": 58313,
-      "estimatedTokens": 14579,
-      "sha256": "7fabc38ab8d950c9df1df58a8f4c1ef1413b3e590043cd8e512e8049e56ed5cb"
+      "chars": 58372,
+      "estimatedTokens": 14593,
+      "sha256": "27786716bc4b4a307979b4c4e0e6eb600dc69cb7a2d7a0ccb252831e1c74f983"
     },
     {
       "mode": "review",
       "toolCount": 23,
       "deferredToolCount": 30,
-      "chars": 57709,
-      "estimatedTokens": 14428,
-      "sha256": "3a5c5938891708ee88d4eb2cb7b44236879c9d63bcd82e346ee9956317a86ff6"
+      "chars": 57768,
+      "estimatedTokens": 14442,
+      "sha256": "77580d5e4e4f275e29e93faff0669a148af09297b846bf2a50a1d5408ebe1721"
     }
   ],
   "profileMatrix": {
@@ -963,7 +963,7 @@
     "sha256": "584fd1fd569798e29bf4a33ebbc68f7f2e5e37d51f5dfa24d920ca23b46f2d27"
   },
   "toolInventory": {
-    "count": 79,
+    "count": 80,
     "driftCount": 0,
     "missingBySource": {
       "registry": [],
@@ -973,6 +973,6 @@
       "definition": [],
       "dispatch": []
     },
-    "sha256": "a1443e986e8a57f3df4847df9d18410df440dfefe825cf37da148d97cc575ca2"
+    "sha256": "23e7b2226e96aa638da84d535c687b7862852af27173159c1cb6daaab064d4d0"
   }
 }

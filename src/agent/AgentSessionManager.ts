@@ -77,7 +77,12 @@ import type {
   BackgroundAgentResultsRequest,
 } from "../core/capabilities/background.js";
 import { buildWebSearchConversation } from "./webSearchConversation.js";
-import type { NativeWebToolExecutionRequest } from "../core/capabilities/web.js";
+import {
+  nativeWebToolKindsForPolicy,
+  type NativeImageSearchRequest,
+  type NativeWebToolExecutionRequest,
+  type NativeWebToolKind,
+} from "../core/capabilities/web.js";
 import type { McpSessionContext } from "../core/capabilities/mcp.js";
 import { buildSessionLabel } from "./sessionIdentity.js";
 import type { AutomaticMemoryContext } from "@agentlink/protocol/autonomous-memory";
@@ -2621,7 +2626,7 @@ export class AgentSessionManager {
         expectedResult === "verification"
         ? expectedResult
         : undefined,
-      preparedTurn.policy.enabledKinds,
+      nativeWebToolKindsForPolicy(preparedTurn.policy),
       session.composeEnabled,
       typeof session.getAdvertisedRules === "function" &&
         session.getAdvertisedRules().length > 0,
@@ -2771,6 +2776,29 @@ export class AgentSessionManager {
     return undefined;
   }
 
+  /** Hold a provider permit for one native web call and show queued state. */
+  private async acquireNativeWebPermit(
+    session: AgentSession,
+    providerId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<{ release(): void }> {
+    const scheduler = this.host.providers.requestScheduler;
+    const priority = session.background ? "background" : "interactive";
+    const schedulerQueued = !scheduler.hasCapacity(providerId, priority);
+    const permitPromise = scheduler.acquire(providerId, priority, signal);
+    if (!session.background) {
+      this.setInteractiveExecutionPhase(
+        session.id,
+        schedulerQueued ? "queued_for_provider" : "running",
+      );
+    }
+    const permit = await permitPromise;
+    if (!session.background) {
+      this.setInteractiveExecutionPhase(session.id, "running");
+    }
+    return permit;
+  }
+
   private async prepareTurnExecution(
     session: AgentSession,
     options: {
@@ -2857,8 +2885,46 @@ export class AgentSessionManager {
         context && provider
           ? Object.freeze({
               ...context,
-              nativeWebToolKinds: [...binding.policy.enabledKinds],
+              nativeWebToolKinds: nativeWebToolKindsForPolicy(binding.policy),
               nativeWebToolProvider: {
+                searchImages: async (request: NativeImageSearchRequest) => {
+                  const { owner, policy, webProvider } = binding;
+                  const executor = webProvider ?? owner;
+                  if (!policy.imageSearch || !executor?.searchImages) {
+                    throw new Error(
+                      "Image search is not available for this request.",
+                    );
+                  }
+                  const permit = await this.acquireNativeWebPermit(
+                    session,
+                    executor.id,
+                    request.signal,
+                  );
+                  try {
+                    const result = await executor.searchImages({
+                      model: session.model,
+                      input: request.input,
+                      settings: policy.settings,
+                      signal: request.signal,
+                      // Only the session's own provider gets the conversation.
+                      ...(executor === owner
+                        ? {
+                            conversation: buildWebSearchConversation(
+                              session.getMessages(),
+                            ),
+                          }
+                        : {}),
+                    });
+                    if (result === null || result === undefined) {
+                      throw new Error(
+                        "Image search needs a ChatGPT/Codex sign-in.",
+                      );
+                    }
+                    return result;
+                  } finally {
+                    permit.release();
+                  }
+                },
                 execute: async (request: NativeWebToolExecutionRequest) => {
                   const { owner: provider, policy, webProvider } = binding;
                   if (!provider) throw new Error("Web provider unavailable");
@@ -2872,30 +2938,11 @@ export class AgentSessionManager {
                   }
                   const hostedTool = route.hostedTool;
                   const executor = webProvider ?? provider;
-                  const priority = session.background
-                    ? "background"
-                    : "interactive";
-                  const schedulerQueued =
-                    !this.host.providers.requestScheduler.hasCapacity(
-                      executor.id,
-                      priority,
-                    );
-                  const permitPromise =
-                    this.host.providers.requestScheduler.acquire(
-                      executor.id,
-                      priority,
-                      request.signal,
-                    );
-                  if (!session.background) {
-                    this.setInteractiveExecutionPhase(
-                      session.id,
-                      schedulerQueued ? "queued_for_provider" : "running",
-                    );
-                  }
-                  const permit = await permitPromise;
-                  if (!session.background) {
-                    this.setInteractiveExecutionPhase(session.id, "running");
-                  }
+                  const permit = await this.acquireNativeWebPermit(
+                    session,
+                    executor.id,
+                    request.signal,
+                  );
                   try {
                     if (webProviderIsLent) {
                       // A lent route has no delegated fallback: hosted tools
@@ -9560,7 +9607,7 @@ export class AgentSessionManager {
   private buildCondenseContext(
     session: AgentSession,
     context: Readonly<ToolDispatchContext> | undefined,
-    nativeWebToolKinds: CoreResolvedWebAccessPolicy["enabledKinds"],
+    nativeWebToolKinds: readonly NativeWebToolKind[],
   ): {
     preservedContext: {
       toolNames: string[];
@@ -9644,7 +9691,7 @@ export class AgentSessionManager {
     const { preservedContext, tools } = this.buildCondenseContext(
       session,
       requestToolContext,
-      webAccessPolicy.enabledKinds,
+      nativeWebToolKindsForPolicy(webAccessPolicy),
     );
     const signal =
       boundToolContext && session.abortSignal
@@ -13340,7 +13387,9 @@ export class AgentSessionManager {
               const updated = Object.freeze({
                 ...bgCtx,
                 hookModel: effectiveModel,
-                nativeWebToolKinds: [...preparedTurn.policy.enabledKinds],
+                nativeWebToolKinds: nativeWebToolKindsForPolicy(
+                  preparedTurn.policy,
+                ),
               });
               bgEngine.setToolRuntime(this.host.createToolRuntime(updated));
               this.activeRequestToolContexts.set(session.id, updated);

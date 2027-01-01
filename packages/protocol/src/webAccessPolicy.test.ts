@@ -62,6 +62,7 @@ it("pins web access policy contracts", () => {
   expectTypeOf<CoreHostedWebCapabilities>().toEqualTypeOf<{
     search?: CoreHostedWebToolCapability;
     fetch?: CoreHostedWebToolCapability;
+    imageSearch?: boolean;
   }>();
   expectTypeOf<CoreHostedToolDefinition>().toEqualTypeOf<
     | {
@@ -96,6 +97,7 @@ it("pins web access policy contracts", () => {
     settings: CoreWebAccessSettings;
     hostedTools: CoreHostedToolDefinition[];
     enabledKinds: import("./webActivity.js").CoreWebToolKind[];
+    imageSearch?: boolean;
     diagnostics: {
       providerSearchSupported: boolean;
       providerFetchSupported: boolean;

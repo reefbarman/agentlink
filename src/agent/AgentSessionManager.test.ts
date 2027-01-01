@@ -4375,6 +4375,8 @@ describe("AgentSessionManager host injection", () => {
     } as any);
     const lentResult = { backend: "provider", provider: "lender" };
     const executeNativeWebTool = vi.fn(async () => lentResult as unknown);
+    const lentImages = { status: "ok", images: [] };
+    const searchImages = vi.fn(async () => lentImages as unknown);
     const lenderStream = vi.fn();
     providers.register({
       id: "lender",
@@ -4393,8 +4395,10 @@ describe("AgentSessionManager host injection", () => {
       getLendableWebCapabilities: vi.fn(async () => ({
         search: { supported: true, supportsPageAccess: true },
         fetch: { supported: false },
+        imageSearch: true,
       })),
       executeNativeWebTool,
+      searchImages,
       stream: lenderStream,
       complete: vi.fn(),
     } as any);
@@ -4439,7 +4443,33 @@ describe("AgentSessionManager host injection", () => {
     const prepared = await (mgr as any).prepareTurnExecution(session);
 
     expect(prepared.policy.enabledKinds).toEqual(["search", "fetch"]);
-    expect(prepared.context.nativeWebToolKinds).toEqual(["search", "fetch"]);
+    expect(prepared.context.nativeWebToolKinds).toEqual([
+      "search",
+      "fetch",
+      "image_search",
+    ]);
+
+    await expect(
+      prepared.context.nativeWebToolProvider.searchImages({
+        input: { query: "cassowary" },
+      }),
+    ).resolves.toBe(lentImages);
+    expect(searchImages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: makeConfig().model,
+        input: { query: "cassowary" },
+        settings: prepared.policy.settings,
+      }),
+    );
+    expect((searchImages.mock.calls[0] as unknown[])[0]).not.toHaveProperty(
+      "conversation",
+    );
+    searchImages.mockResolvedValueOnce(null);
+    await expect(
+      prepared.context.nativeWebToolProvider.searchImages({
+        input: { query: "cassowary" },
+      }),
+    ).rejects.toThrow(/ChatGPT\/Codex sign-in/);
 
     await expect(
       prepared.context.nativeWebToolProvider.execute({

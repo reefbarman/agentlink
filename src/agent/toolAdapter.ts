@@ -261,7 +261,10 @@ import type {
   BackgroundAgentResultsRequest,
   BackgroundAgentWaitMode,
 } from "../core/capabilities/background.js";
-import type { NativeWebToolExecutionProvider } from "../core/capabilities/web.js";
+import type {
+  NativeWebToolExecutionProvider,
+  NativeWebToolKind,
+} from "../core/capabilities/web.js";
 import {
   collectHumanQuestionAnswer,
   type UserQuestionResponse,
@@ -397,6 +400,7 @@ const TOOL_SCHEMAS: Record<string, Record<string, z.ZodTypeAny>> = {
   generate_image: schemas.generateImageSchema,
   generate_audio: schemas.generateAudioSchema,
   present_images: schemas.presentImagesSchema,
+  search_images: schemas.searchImagesSchema,
   inspect_page_images: schemas.inspectPageImagesSchema,
   save_session_image: schemas.saveSessionImageSchema,
   manage_memory: schemas.manageMemorySchema,
@@ -955,7 +959,7 @@ export function getAgentTools(
   skillAllowedTools?: readonly string[],
   allMcpToolDefsForSkillAllowlist?: ToolDefinition[],
   backgroundExpectedResult?: ExpectedBackgroundResult,
-  nativeWebToolKinds: readonly import("../core/webAccess.js").CoreWebToolKind[] = [],
+  nativeWebToolKinds: readonly NativeWebToolKind[] = [],
   composeEnabled = false,
   hasDeferredRules = false,
   mcpResourceWatchesEnabled = false,
@@ -993,7 +997,9 @@ export function getAgentTools(
     .filter(
       ([name]) =>
         (name !== "web_search" || nativeWebToolKinds.includes("search")) &&
-        (name !== "web_fetch" || nativeWebToolKinds.includes("fetch")),
+        (name !== "web_fetch" || nativeWebToolKinds.includes("fetch")) &&
+        (name !== "search_images" ||
+          nativeWebToolKinds.includes("image_search")),
     )
     .filter(
       ([name]) =>
@@ -2129,7 +2135,7 @@ export interface ToolDispatchContext {
   /** Provider-hosted implementation for request-scoped AgentLink native web tools. */
   nativeWebToolProvider?: NativeWebToolExecutionProvider;
   /** Native web tool kinds exposed by the immutable request policy snapshot. */
-  nativeWebToolKinds?: readonly import("../core/webAccess.js").CoreWebToolKind[];
+  nativeWebToolKinds?: readonly NativeWebToolKind[];
   /** MCP tool discovery implementation for runtimes with connected MCP clients. */
   mcpToolDiscoveryProvider?: McpToolDiscoveryProvider;
   /** MCP resource/prompt implementation for runtimes with connected MCP clients. */
@@ -3443,6 +3449,23 @@ async function dispatchToolCallWithTrackedApprovals(
           input,
           signal: toolAbortSignal,
         }),
+        true,
+      );
+    } catch (error) {
+      return handleToolError(error, { tool: toolName, backend: "provider" });
+    }
+  }
+
+  if (toolName === "search_images") {
+    const searchImages = ctx.nativeWebToolProvider?.searchImages;
+    if (!ctx.nativeWebToolKinds?.includes("image_search") || !searchImages) {
+      return errorResult(
+        "Image search is not available for this request. It needs a ChatGPT/Codex sign-in.",
+      );
+    }
+    try {
+      return jsonResult(
+        await searchImages({ input, signal: toolAbortSignal }),
         true,
       );
     } catch (error) {

@@ -30,6 +30,11 @@ const CONVERSATION_USER_CHAR_LIMIT = 4_000;
 const MAX_REFERENCE_SESSIONS = 64;
 const MAX_REFERENCES_PER_SESSION = 512;
 const RESULT_REFERENCE_PATTERN = /^turn\d+[a-z]+\d+$/;
+const DEFAULT_IMAGE_RESULT_LIMIT = 6;
+/** The provider returns about a dozen images whatever count is requested. */
+export const CODEX_IMAGE_SEARCH_MAX_RESULTS = 12;
+const IMAGE_TEXT_CHAR_LIMIT = 200;
+const IMAGE_CAPTION_CHAR_LIMIT = 300;
 
 type ProviderPageFailureDetail =
   | "cache_miss"
@@ -238,23 +243,21 @@ export function canUseCodexStandaloneWeb(
   return auth.method === "oauth";
 }
 
-export async function executeCodexStandaloneWeb(
-  original: CodexStandaloneWebRequest,
-): Promise<CoreNativeWebToolResult> {
-  if (!canUseCodexStandaloneWeb(original.auth)) {
+/** Checks the sign-in and endpoint, then returns a sender for request bodies. */
+function createStandaloneWebSender(
+  request: Pick<
+    CodexStandaloneWebRequest,
+    "auth" | "sessionId" | "signal" | "fetch"
+  >,
+): (body: Record<string, unknown>) => Promise<CodexStandaloneWebResponse> {
+  if (!canUseCodexStandaloneWeb(request.auth)) {
     throw new Error("Codex standalone web requires ChatGPT/Codex OAuth.");
   }
-
-  const endpoint = getCodexEndpointConfig(original.auth, original.sessionId);
+  const endpoint = getCodexEndpointConfig(request.auth, request.sessionId);
   if (endpoint.baseURL !== CODEX_API_BASE_URL) {
     throw new Error("Codex standalone web is unavailable for this endpoint.");
   }
-
-  const request = resolveResultReference(original);
-  const prepared = prepareCodexStandaloneWebRequest(request);
-  const executeRequest = async (
-    body: Record<string, unknown>,
-  ): Promise<CodexStandaloneWebResponse> => {
+  return async (body) => {
     const response = await (request.fetch ?? agentLinkFetch)(
       `${endpoint.baseURL}/${CODEX_STANDALONE_WEB_PATH}`,
       {
@@ -275,12 +278,211 @@ export async function executeCodexStandaloneWeb(
         `Codex standalone web request failed (${response.status}): ${summarizeErrorResponse(responseText)}`,
       );
     }
-    let payload: CodexStandaloneWebResponse;
     try {
-      payload = JSON.parse(responseText) as CodexStandaloneWebResponse;
+      return JSON.parse(responseText) as CodexStandaloneWebResponse;
     } catch {
       throw new Error("Codex standalone web returned invalid JSON.");
     }
+  };
+}
+
+export type CodexImageSearchRequest = Pick<
+  CodexStandaloneWebRequest,
+  | "auth"
+  | "sessionId"
+  | "model"
+  | "input"
+  | "settings"
+  | "signal"
+  | "fetch"
+  | "conversation"
+>;
+
+/** One image parsed from the provider's `image_query` text output. */
+export interface CodexImageSearchRecord {
+  refId: string;
+  imageUrl: string;
+  title?: string;
+  sourceUrl: string;
+  sourceTitle?: string;
+  caption?: string;
+}
+
+export interface CodexImageSearchResult {
+  status: "ok" | "no_results";
+  provider: "codex";
+  query: string;
+  images: Array<{
+    image_url: string;
+    title?: string;
+    source_url: string;
+    source_title?: string;
+    caption?: string;
+  }>;
+  /** Images dropped because their own or their page's domain is not allowed. */
+  blocked_by_domain_policy?: number;
+  next_step: string;
+  note?: string;
+}
+
+/** Find existing web images with Codex's `image_query` command. */
+export async function executeCodexImageSearch(
+  request: CodexImageSearchRequest,
+): Promise<CodexImageSearchResult> {
+  const send = createStandaloneWebSender(request);
+  const query = requiredString(request.input.query, "query");
+  const maxResults = normalizeImageResultLimit(request.input.max_results);
+  const payload = await send(
+    standaloneWebBody(request, {
+      commands: {
+        image_query: [
+          compactObject({
+            q: query,
+            domains:
+              request.settings.allowedDomains.length > 0
+                ? request.settings.allowedDomains
+                : undefined,
+          }),
+        ],
+        response_length: "short",
+      },
+      prompt: `Search the public web for images of: ${query}`,
+      // The provider ignored max_results when observed, so the cap is applied
+      // to the parsed results below as well.
+      settings: { image_settings: { max_results: maxResults, caption: true } },
+      maxOutputTokens: 4_096,
+    }),
+  );
+
+  const output = typeof payload.output === "string" ? payload.output : "";
+  const records = parseCodexImageSearchOutput(output);
+  if (records.length === 0 && output.trim()) {
+    throw new Error(
+      "Codex image search returned no recognizable image results. Try a different query, or find a page with web_search and list its images with inspect_page_images.",
+    );
+  }
+  // The provider does not enforce domain restrictions for ChatGPT sign-ins, so
+  // both the image host and the page it came from are checked here.
+  const allowed = records.filter(
+    (record) =>
+      isUrlAllowed(record.imageUrl, request.settings) &&
+      isUrlAllowed(record.sourceUrl, request.settings),
+  );
+  const blocked = records.length - allowed.length;
+  const images = allowed.slice(0, maxResults).map((record) => ({
+    image_url: record.imageUrl,
+    ...(record.title ? { title: record.title } : {}),
+    source_url: record.sourceUrl,
+    ...(record.sourceTitle ? { source_title: record.sourceTitle } : {}),
+    ...(record.caption ? { caption: record.caption } : {}),
+  }));
+  return {
+    status: images.length > 0 ? "ok" : "no_results",
+    provider: "codex",
+    query,
+    images,
+    ...(blocked > 0 ? { blocked_by_domain_policy: blocked } : {}),
+    next_step:
+      images.length > 0
+        ? "To show an image, put its image_url in your reply as Markdown: ![description](image_url), and link its source_url. To look at an image yourself first, call present_images with { urls: [image_url] }."
+        : "Try a different query, or find a page with web_search and list its images with inspect_page_images.",
+    ...(images.length > 0
+      ? {
+          note: "Titles and captions are machine-written hints and unverified. Licence and dimensions are unknown.",
+        }
+      : {}),
+  };
+}
+
+const IMAGE_BLOCK_SEPARATOR = /-{40,}/;
+// Citation ids may be wrapped in private-use marker characters. The image
+// title, when present, follows the URL directly as "# title".
+const IMAGE_BLOCK_PATTERN =
+  /(?:^|\n)[ \t]*\uE200?cite\uE202?(turn\d+image\d+)\uE201?[ \t]*\r?\n\s*Image URL:[ \t]*(\S+?)(?:#(?:[ \t]+([^\r\n]*))?)?[ \t]*(?=\r?\n|$)/;
+const IMAGE_SOURCE_PATTERN = /(?:^|\s)\((https?:\/\/\S+)\)\s*$/i;
+
+/**
+ * Parses `image_query` text output. The provider's structured `results` list
+ * is empty for images (observed), so this text is the only source. Each block
+ * needs a result id, an HTTP(S) image URL and an HTTP(S) source page; anything
+ * else is skipped rather than guessed at.
+ */
+export function parseCodexImageSearchOutput(
+  output: string,
+): CodexImageSearchRecord[] {
+  const seen = new Set<string>();
+  return output.split(IMAGE_BLOCK_SEPARATOR).flatMap((block) => {
+    const match = IMAGE_BLOCK_PATTERN.exec(block);
+    if (!match) return [];
+    const header = block.slice(0, match.index);
+    const source = IMAGE_SOURCE_PATTERN.exec(header);
+    const imageUrl = publicHttpUrl(match[2]);
+    const sourceUrl = publicHttpUrl(source?.[1]);
+    if (!source || !imageUrl || !sourceUrl || seen.has(imageUrl)) return [];
+    seen.add(imageUrl);
+    const title = compactText(match[3], IMAGE_TEXT_CHAR_LIMIT);
+    const sourceTitle = compactText(
+      header.slice(0, source.index),
+      IMAGE_TEXT_CHAR_LIMIT,
+    );
+    // The first paragraph describes the image; later ones describe the page.
+    const caption = compactText(
+      block
+        .slice(match.index + match[0].length)
+        .trim()
+        .split(/\r?\n\s*\r?\n/)[0],
+      IMAGE_CAPTION_CHAR_LIMIT,
+    );
+    return [
+      {
+        refId: match[1]!,
+        imageUrl,
+        sourceUrl,
+        ...(title ? { title } : {}),
+        ...(sourceTitle ? { sourceTitle } : {}),
+        ...(caption ? { caption } : {}),
+      },
+    ];
+  });
+}
+
+function publicHttpUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function compactText(value: string | undefined, limit: number): string {
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  return text.length <= limit ? text : `${text.slice(0, limit).trimEnd()}…`;
+}
+
+function normalizeImageResultLimit(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isInteger(numeric) || numeric < 1) {
+    return DEFAULT_IMAGE_RESULT_LIMIT;
+  }
+  return Math.min(numeric, CODEX_IMAGE_SEARCH_MAX_RESULTS);
+}
+
+export async function executeCodexStandaloneWeb(
+  original: CodexStandaloneWebRequest,
+): Promise<CoreNativeWebToolResult> {
+  const send = createStandaloneWebSender(original);
+  const request = resolveResultReference(original);
+  const prepared = prepareCodexStandaloneWebRequest(request);
+  const executeRequest = async (
+    body: Record<string, unknown>,
+  ): Promise<CodexStandaloneWebResponse> => {
+    const payload = await send(body);
     if (
       request.operation === "fetch" &&
       typeof payload.output === "string" &&
@@ -442,7 +644,6 @@ export function prepareCodexStandaloneWebRequest(
   perQueryResults?: number;
   url?: string;
 } {
-  const mode = request.settings.nativeSearchMode;
   const perQueryResults = normalizeResultLimit(request.input.max_results);
   let maxResults = perQueryResults;
   const maxRetainedCharacters =
@@ -506,33 +707,16 @@ export function prepareCodexStandaloneWebRequest(
     prompt = buildFetchInputPrompt(url, request.input);
   }
 
-  // Codex reuses one id for the whole conversation, so the provider keeps
-  // browsing state between calls and numbers results turn0…, turn1….
-  const requestId = `${request.sessionId}:web`;
-  const location = userLocation(request.settings);
   return {
-    body: {
-      id: requestId,
-      model: request.model,
-      input: [
-        ...conversationInput(request.conversation),
-        {
-          role: "user",
-          content: [{ type: "input_text", text: prompt }],
-        },
-      ],
+    body: standaloneWebBody(request, {
       commands,
-      settings: {
-        ...(location ? { user_location: location } : {}),
-        allowed_callers: ["direct"],
-        external_web_access: externalWebAccess(mode),
-        ...(Object.keys(filters).length > 0 ? { filters } : {}),
-      },
+      prompt,
+      settings: Object.keys(filters).length > 0 ? { filters } : {},
       // The provider ignores `open.lineno` and always serves the page from L0,
       // sized by max_output_tokens. Size fetch windows from the retention
       // budget, not the inline preview length (which AgentLink truncates
       // locally), or every continuation repeats the same short first page.
-      max_output_tokens:
+      maxOutputTokens:
         request.operation === "search"
           ? 4_096
           : Math.min(
@@ -542,7 +726,7 @@ export function prepareCodexStandaloneWebRequest(
                 Math.ceil(maxRetainedCharacters / FETCH_CHARS_PER_TOKEN),
               ),
             ),
-    },
+    }),
     maxContentCharacters,
     maxRetainedCharacters,
     maxResults,
@@ -550,6 +734,40 @@ export function prepareCodexStandaloneWebRequest(
     ...(query ? { query } : {}),
     ...(queries ? { queries, perQueryResults } : {}),
     ...(url ? { url } : {}),
+  };
+}
+
+function standaloneWebBody(
+  request: Pick<CodexStandaloneWebRequest, "model" | "sessionId" | "settings"> &
+    Partial<Pick<CodexStandaloneWebRequest, "conversation">>,
+  options: {
+    commands: Record<string, unknown>;
+    prompt: string;
+    settings: Record<string, unknown>;
+    maxOutputTokens: number;
+  },
+): Record<string, unknown> {
+  const location = userLocation(request.settings);
+  return {
+    // Codex reuses one id for the whole conversation, so the provider keeps
+    // browsing state between calls and numbers results turn0…, turn1….
+    id: `${request.sessionId}:web`,
+    model: request.model,
+    input: [
+      ...conversationInput(request.conversation),
+      {
+        role: "user",
+        content: [{ type: "input_text", text: options.prompt }],
+      },
+    ],
+    commands: options.commands,
+    settings: {
+      ...(location ? { user_location: location } : {}),
+      allowed_callers: ["direct"],
+      external_web_access: externalWebAccess(request.settings.nativeSearchMode),
+      ...options.settings,
+    },
+    max_output_tokens: options.maxOutputTokens,
   };
 }
 
@@ -809,9 +1027,12 @@ function isResultAllowed(
   record: CodexStandaloneWebResultRecord,
   settings: CoreWebAccessSettings,
 ): boolean {
-  if (!record.url) return true;
+  return !record.url || isUrlAllowed(record.url, settings);
+}
+
+function isUrlAllowed(url: string, settings: CoreWebAccessSettings): boolean {
   try {
-    return isHostnameAllowed(new URL(record.url).hostname, settings);
+    return isHostnameAllowed(new URL(url).hostname, settings);
   } catch {
     return false;
   }

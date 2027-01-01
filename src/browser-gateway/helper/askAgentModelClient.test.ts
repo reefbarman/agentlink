@@ -7,6 +7,7 @@ import {
   ASK_AGENT_DEFERRED_NATIVE_TOOL_VALIDATORS,
   ASK_AGENT_NATIVE_DISCLOSURE_BRIDGE_TOOLS,
   ASK_AGENT_SAFE_PROJECTLESS_TOOLS,
+  ASK_AGENT_SEARCH_IMAGES_TOOL,
   BrowserGatewayAskAgentModelClient,
   parseAskAgentDeferredNativeToolInput,
 } from "./askAgentModelClient.js";
@@ -171,6 +172,8 @@ describe("BrowserGatewayAskAgentModelClient", () => {
 
     const disclosure = createNativeToolDisclosureSnapshot([
       ...ASK_AGENT_SAFE_PROJECTLESS_TOOLS,
+      // Added per turn when the web policy allows image search.
+      ASK_AGENT_SEARCH_IMAGES_TOOL,
       ...ASK_AGENT_NATIVE_DISCLOSURE_BRIDGE_TOOLS,
     ]);
     expect(disclosure.deferredTools.map((tool) => tool.name)).toEqual(
@@ -373,6 +376,43 @@ describe("BrowserGatewayAskAgentModelClient", () => {
       provider: "codex",
       operation: "search",
       content: expect.stringContaining("Example result"),
+    });
+  });
+
+  it("searches images only with OAuth credentials", async () => {
+    const webFetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            output:
+              "Page (https://example.com/page)\nciteturn0image0 \nImage URL: https://example.com/a.jpg# A bird\n\nCaption",
+            results: [],
+          }),
+          { status: 200 },
+        ),
+    );
+    const client = new BrowserGatewayAskAgentModelClient({
+      sessionId: "session-1",
+      webFetch,
+    });
+    const search = (method: "oauth" | "apiKey") =>
+      client.searchImages({
+        credential: { ...baseCredential, method, accountId: "acct" },
+        model: "gpt-5.5",
+        input: { query: "bird" },
+        settings: normalizeCoreWebAccessSettings(),
+      });
+
+    await expect(search("apiKey")).resolves.toBeNull();
+    expect(webFetch).not.toHaveBeenCalled();
+    await expect(search("oauth")).resolves.toMatchObject({
+      status: "ok",
+      images: [
+        {
+          image_url: "https://example.com/a.jpg",
+          source_url: "https://example.com/page",
+        },
+      ],
     });
   });
 

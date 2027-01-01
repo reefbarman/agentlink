@@ -767,6 +767,15 @@
       "definitionSource": "registry-schema"
     },
     {
+      "name": "search_images",
+      "parameters": ["max_results", "query"],
+      "cluster": "media",
+      "sideEffect": "external",
+      "devOnly": false,
+      "availability": "mode-group",
+      "definitionSource": "registry-schema"
+    },
+    {
       "name": "search_session_history",
       "parameters": ["limit", "mode", "query", "role", "scope", "tool_name"],
       "cluster": "session",
@@ -968,5 +977,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "ef313a620a990c5626a445778fe53ed7d1bb2f91f3db7ca594d10382b7ab342d"
+  "revision": "b213d05c14871b33c34c252a8cfe22878c205260caba2f1b5404d4eedd267b47"
 }

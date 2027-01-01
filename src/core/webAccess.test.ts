@@ -323,6 +323,29 @@ describe("resolveCoreWebAccessPolicy", () => {
     });
   });
 
+  it("offers image search only for a capable provider with native search and images on", () => {
+    const imageSearch = (
+      settings: Parameters<typeof resolveCoreWebAccessPolicy>[0]["settings"],
+      supported = true,
+    ) =>
+      resolveCoreWebAccessPolicy({
+        settings,
+        providerCapabilities: {
+          search: { supported: true },
+          fetch: { supported: true },
+          ...(supported ? { imageSearch: true } : {}),
+        },
+      }).imageSearch;
+
+    expect(imageSearch({})).toBe(true);
+    // Its executor checks the domains itself.
+    expect(imageSearch({ allowedDomains: ["example.com"] })).toBe(true);
+    expect(imageSearch({}, false)).toBeUndefined();
+    expect(imageSearch({ searchBackend: "mcp" })).toBeUndefined();
+    expect(imageSearch({ searchBackend: "disabled" })).toBeUndefined();
+    expect(imageSearch({ imageRetrieval: "disabled" })).toBeUndefined();
+  });
+
   it("disables both native wrapper tools explicitly", () => {
     expect(
       resolveCoreWebAccessPolicy({

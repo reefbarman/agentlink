@@ -359,6 +359,7 @@ function sanitizeWebActivity(value: CoreWebActivity): CoreWebActivity {
 const BUILTIN_TOOL_NAMES = new Set([
   "web_search",
   "web_fetch",
+  "search_images",
   "read_file",
   "open_file",
   "search_files",

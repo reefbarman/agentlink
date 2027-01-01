@@ -28,7 +28,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   web_search: {
     label: "Native web search",
     description:
-      "Search the public web using the selected model provider's native web transport. Codex OAuth uses a low-latency structured search path with automatic hosted-tool fallback; other supported providers use their hosted web capability. Available only when agentlink.webAccess.searchBackend is native. Returns search actions, bounded result text, citations, and usage when available as an ordinary tool result. To show the user an image found on the web, put its image URL in your reply as Markdown: ![description](https://…/image.jpg). Use inspect_page_images (find_native_tools if deferred) to get image URLs from a page.",
+      "Search the public web using the selected model provider's native web transport. Codex OAuth uses a low-latency structured search path with automatic hosted-tool fallback; other supported providers use their hosted web capability. Available only when agentlink.webAccess.searchBackend is native. Returns search actions, bounded result text, citations, and usage when available as an ordinary tool result. To show the user an image found on the web, put its image URL in your reply as Markdown: ![description](https://…/image.jpg). Use search_images, when available, to find images by topic, or inspect_page_images to get image URLs from a page (find_native_tools if deferred).",
   },
   web_fetch: {
     label: "Native web fetch",
@@ -160,6 +160,11 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
     label: "Present images",
     description:
       "Look at images yourself and show them in the chat in one step. Sources: session image IDs (image_N or recent images), public image URLs, inspect_page_images candidate_ids, or local image files. You do not need this tool just to show an image: Markdown ![description](source) in your reply shows web URLs, image_N IDs and file paths natively, and plays local WAV, MP3, Ogg and FLAC files. Use present_images when you also need to see the image, for example to check it matches the request before describing it; then do not repeat it in Markdown. Web retrieval is public-only (PNG, JPEG or WebP up to 4 MiB) and follows agentlink.webAccess.imageRetrieval. Writes no files; use save_session_image for that. Never substitute a generated image for an existing one.",
+  },
+  search_images: {
+    label: "Search images",
+    description:
+      "Find existing images on the web by topic (photos, products, artwork, places, logos) in one call, using the ChatGPT/Codex sign-in. Returns image_url values to show with Markdown ![description](image_url), plus each image's title, source_url page and a machine-written caption (a hint, unverified). You have not seen the images: call present_images with urls to check one yourself first when accuracy matters. Use inspect_page_images instead when you already know the page. Does not generate images and does not report licences or dimensions. Results follow the web access domain settings. If it finds nothing useful, use web_search for a page and then inspect_page_images.",
   },
   inspect_page_images: {
     label: "Inspect page images",

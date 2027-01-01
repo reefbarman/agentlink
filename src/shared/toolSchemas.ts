@@ -1018,6 +1018,21 @@ export const presentImagesSchema = {
     ),
 };
 
+export const searchImagesSchema = {
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("What the images should show, e.g. southern cassowary in flight"),
+  max_results: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(12)
+    .optional()
+    .describe("Maximum images to return. Default 6, maximum 12."),
+};
+
 export const inspectPageImagesSchema = {
   url: z
     .string()

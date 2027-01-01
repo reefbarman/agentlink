@@ -333,6 +333,7 @@ import {
   ASK_AGENT_NATIVE_DISCLOSURE_BRIDGE_TOOLS,
   ASK_AGENT_SAFE_PROJECTLESS_TOOLS,
   ASK_AGENT_SAFE_PROJECTLESS_TOOL_NAMES,
+  ASK_AGENT_SEARCH_IMAGES_TOOL,
   BrowserGatewayAskAgentModelClient,
   findAskAgentMemoryAnchor,
   parseAskAgentDeferredNativeToolInput,
@@ -458,6 +459,7 @@ export interface PreparedAskAgentWebAccess {
 const ASK_AGENT_PARALLEL_SAFE_TOOL_NAMES = new Set([
   "web_search",
   "web_fetch",
+  "search_images",
   "read_file",
   "list_files",
   "search_files",
@@ -1232,7 +1234,10 @@ export class BrowserGatewayHelper {
     Partial<
       Pick<
         BrowserGatewayAskAgentModelClient,
-        "completeWithToolCalls" | "executeNativeWebTool" | "supportsHostedTools"
+        | "completeWithToolCalls"
+        | "executeNativeWebTool"
+        | "searchImages"
+        | "supportsHostedTools"
       >
     >;
 
@@ -1351,6 +1356,7 @@ export class BrowserGatewayHelper {
             BrowserGatewayAskAgentModelClient,
             | "completeWithToolCalls"
             | "executeNativeWebTool"
+            | "searchImages"
             | "supportsHostedTools"
           >
         >;
@@ -7723,7 +7729,11 @@ export class BrowserGatewayHelper {
             (kind) => CORE_NATIVE_WEB_TOOL_DEFINITIONS[kind],
           )
         : [];
-    const tools = [...mcpCatalog.tools, ...nativeTools];
+    const tools = [
+      ...mcpCatalog.tools,
+      ...nativeTools,
+      ...(policy.imageSearch ? [ASK_AGENT_SEARCH_IMAGES_TOOL] : []),
+    ];
     return Object.freeze({
       target,
       codexUseWebSocket,
@@ -9251,6 +9261,55 @@ export class BrowserGatewayHelper {
     }
   }
 
+  /** Codex image search, run in the helper with the turn's own or lent sign-in. */
+  private async executeAskAgentSearchImagesTool(
+    toolCall: BrowserGatewayAskAgentToolCall,
+    preparedWebAccess: PreparedAskAgentWebAccess,
+    credential: BrowserGatewayModelCredentialRecord | undefined,
+    model: string,
+    signal: AbortSignal,
+  ): Promise<AskAgentToolExecutionResult> {
+    const lentCredential = preparedWebAccess.lentWebCredential;
+    const searchCredential = lentCredential ?? credential;
+    let content: string;
+    let error: string | undefined;
+    try {
+      const result =
+        preparedWebAccess.policy.imageSearch && searchCredential
+          ? await this.askAgentModelClient.searchImages?.({
+              credential: searchCredential,
+              model: lentCredential ? CODEX_DEFAULT_MODEL : model,
+              input: toolCall.input,
+              settings: preparedWebAccess.policy.settings,
+              signal,
+            })
+          : undefined;
+      if (!result) {
+        throw new Error(
+          "Image search is not available for this request. It needs a ChatGPT/Codex sign-in.",
+        );
+      }
+      content = JSON.stringify(result, null, 2);
+    } catch (caught) {
+      if (signal.aborted) throw caught;
+      error = caught instanceof Error ? caught.message : String(caught);
+      content = JSON.stringify({ error });
+    }
+    this.logAskAgentEvent("ask-agent.tool.search_images", {
+      ok: error === undefined,
+      ...(error !== undefined ? { error } : {}),
+    });
+    return {
+      content,
+      stop: false,
+      toolMessage: this.buildAskAgentToolResultMessage(
+        toolCall,
+        content,
+        error !== undefined,
+      ),
+    };
+  }
+
   private async executeAskAgentSafeProjectlessTool(
     toolCall: BrowserGatewayAskAgentToolCall,
     preparedWebAccess: PreparedAskAgentWebAccess,
@@ -9282,6 +9341,15 @@ export class BrowserGatewayHelper {
       return await this.executeAskAgentNativeWebTool(
         toolCall,
         preparedWebAccess.policy,
+        credential,
+        model,
+        signal,
+      );
+    }
+    if (toolCall.name === "search_images") {
+      return await this.executeAskAgentSearchImagesTool(
+        toolCall,
+        preparedWebAccess,
         credential,
         model,
         signal,

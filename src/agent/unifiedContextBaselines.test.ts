@@ -186,6 +186,7 @@ async function buildRuntimeMeasurements() {
   for (const name of [
     "web_search",
     "web_fetch",
+    "search_images",
     "find_native_tools",
     "call_native_tool",
     "compose",
@@ -214,7 +215,7 @@ async function buildRuntimeMeasurements() {
         undefined,
         undefined,
         undefined,
-        ["search", "fetch"],
+        ["search", "fetch", "image_search"],
         true,
         true,
         true,

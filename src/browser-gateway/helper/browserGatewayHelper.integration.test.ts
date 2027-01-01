@@ -9353,13 +9353,25 @@ describe("BrowserGatewayHelper proxy routing", () => {
       content: "Lent search result.",
       citations: [],
     }));
+    const searchImages = vi.fn(async () => ({
+      status: "ok" as const,
+      provider: "codex" as const,
+      query: "cassowary",
+      images: [
+        {
+          image_url: "https://example.com/lent-image.jpg",
+          source_url: "https://example.com/page",
+        },
+      ],
+      next_step: "Show it.",
+    }));
     const modelClient = {
       ...makeAskAgentToolLoopClient(async (params) => {
         completionParams.push(params);
         if (params.toolMessages?.length) {
-          expect(JSON.stringify(params.toolMessages)).toContain(
-            "Lent search result.",
-          );
+          const results = JSON.stringify(params.toolMessages);
+          expect(results).toContain("Lent search result.");
+          expect(results).toContain("https://example.com/lent-image.jpg");
           return { text: "Done.", toolCalls: [] };
         }
         expect(params.tools?.map((tool) => tool.name)).toEqual(
@@ -9373,10 +9385,19 @@ describe("BrowserGatewayHelper proxy routing", () => {
               name: "web_search",
               input: { query: "AgentLink" },
             },
+            {
+              id: "lent-images-1",
+              name: "call_native_tool",
+              input: {
+                name: "search_images",
+                input: { query: "cassowary", max_results: 3 },
+              },
+            },
           ],
         };
       }),
       executeNativeWebTool,
+      searchImages,
     };
     const harness = await makeAskAgentToolLoopTestHarness({
       modelClient,
@@ -9461,6 +9482,15 @@ describe("BrowserGatewayHelper proxy routing", () => {
         credential: expect.objectContaining({
           providerId: "openai-codex",
           method: "oauth",
+          bearerToken: "lent-codex-token",
+        }),
+      }),
+    );
+    expect(searchImages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: CODEX_DEFAULT_MODEL,
+        input: { query: "cassowary", max_results: 3 },
+        credential: expect.objectContaining({
           bearerToken: "lent-codex-token",
         }),
       }),
@@ -11717,6 +11747,7 @@ describe("BrowserGatewayHelper proxy routing", () => {
       "generate_image",
       "present_images",
       "inspect_page_images",
+      "search_images",
     ]);
     expect(JSON.stringify(discovered)).not.toContain("execute_command");
     expect(JSON.stringify(discovered)).not.toContain("get_hover");

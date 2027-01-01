@@ -51,6 +51,7 @@ import type {
 import { ToolCallBudget } from "../core/tools/toolCallBudget.js";
 import { getReadFileOperationName } from "../core/tools/readFileViews.js";
 import { createNativeToolDisclosureSnapshot } from "../core/tools/nativeToolDisclosure.js";
+import { nativeWebToolKindsForPolicy } from "../core/capabilities/web.js";
 import { measureComposeRequestOccupancy } from "./composeEfficiency.js";
 import { getTargetWindowScale } from "./condenseTargetWindow.js";
 import {
@@ -1437,7 +1438,9 @@ export class AgentEngine {
         const requestSkillAllowedTools = requestSkillAuthority?.allowedTools;
         const listToolsRequestBase = {
           mcpToolDefs: providerMcpToolDefs,
-          nativeWebToolKinds: opts?.webAccessPolicy?.enabledKinds,
+          nativeWebToolKinds: opts?.webAccessPolicy
+            ? nativeWebToolKindsForPolicy(opts.webAccessPolicy)
+            : undefined,
           isBackground: opts?.isBackground,
           toolProfile: opts?.toolProfile,
           skillAllowedTools: requestSkillAllowedTools,
