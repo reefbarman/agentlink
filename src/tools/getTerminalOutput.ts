@@ -318,15 +318,16 @@ export async function handleGetTerminalOutput(
     }
   }
 
-  if (state.output_captured && output) {
+  const droppedBytes =
+    retainedOutput?.dropped_bytes ?? state.output_dropped_bytes;
+  if (state.output_captured && (output || (droppedBytes ?? 0) > 0)) {
     Object.assign(
       result,
       presentCommandOutput({
         output,
         complete: outputComplete,
         finalized: outputFinalized,
-        droppedBytes:
-          retainedOutput?.dropped_bytes ?? state.output_dropped_bytes,
+        droppedBytes,
         filter: outputFilterFromParams(params),
         streamed: readStreamedOutputFilter(retainedOutput),
       }),

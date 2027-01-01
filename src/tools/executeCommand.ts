@@ -3335,7 +3335,11 @@ async function executeCommandWithAudit(
             nativeResult.output_finalized = !nativeResult.is_running;
           }
           delete nativeResult.terminal_raw_output;
-          if (nativeResult.output_captured && nativeResult.output) {
+          if (
+            nativeResult.output_captured &&
+            (nativeResult.output ||
+              (nativeResult.output_dropped_bytes ?? 0) > 0)
+          ) {
             Object.assign(
               nativeResult,
               presentCommandOutput({
@@ -4399,7 +4403,10 @@ async function executeCommandWithAudit(
       } catch {
         // Receipt accounting is not an execution result or an approval gate.
       }
-      if (result.output_captured && result.output) {
+      if (
+        result.output_captured &&
+        (result.output || (result.output_dropped_bytes ?? 0) > 0)
+      ) {
         const filter = outputFilterFromParams(params);
         const rawOutputLost =
           result.output_dropped_bytes !== undefined
