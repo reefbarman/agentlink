@@ -80,6 +80,10 @@ describe("fetchWebPage", () => {
     async (stage) => {
       const controller = new AbortController();
       const server = net.createServer((peer) => {
+        // Cancelling the client can reset the peer rather than close it cleanly.
+        peer.on("error", (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ECONNRESET") throw error;
+        });
         peer.once("data", () => {
           if (stage === "TLS handshake") {
             controller.abort();
@@ -138,6 +142,22 @@ describe("directConnector", () => {
   const neverConnect = (): Socket => {
     throw new Error("should not connect");
   };
+
+  it("cancels without waiting for a stalled DNS lookup", async () => {
+    const controller = new AbortController();
+    const connector = directConnector({
+      lookup: () => new Promise(() => {}),
+      connect: neverConnect,
+    });
+    const connecting = connector.connect({
+      hostname: "example.com",
+      port: 443,
+      policy: OPEN,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(connecting).rejects.toThrow("Cancelled");
+  });
 
   it("does not connect after cancellation during DNS lookup", async () => {
     const controller = new AbortController();

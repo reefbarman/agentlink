@@ -133,7 +133,18 @@ export function directConnector(
       if (!decision.allowed) {
         throw new WebFetchError(`Blocked ${hostname}: ${decision.reason}`);
       }
-      const addresses = await lookup(hostname).catch(() => []);
+      // dns.lookup cannot be interrupted. Stop waiting and ignore late results.
+      if (signal.aborted) throw new WebFetchError("Cancelled");
+      const addresses = await new Promise<readonly string[]>((resolve) => {
+        const abort = () => resolve([]);
+        signal.addEventListener("abort", abort, { once: true });
+        void lookup(hostname)
+          .catch(() => [])
+          .then((result) => {
+            signal.removeEventListener("abort", abort);
+            resolve(result);
+          });
+      });
       if (signal.aborted) throw new WebFetchError("Cancelled");
       if (addresses.length === 0) {
         throw new WebFetchError(`${hostname} could not be resolved`);
