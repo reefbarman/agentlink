@@ -1620,6 +1620,9 @@ describe("handleApplyDiff", () => {
       status: "accepted",
       partial: true,
       failed_blocks: [1],
+      failed_block_details: [
+        expect.objectContaining({ index: 1, status: "failed" }),
+      ],
       block_results: [
         { index: 0, status: "applied" },
         { index: 1, status: "failed" },
