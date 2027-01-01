@@ -133,8 +133,15 @@ export function directConnector(
       if (!decision.allowed) {
         throw new WebFetchError(`Blocked ${hostname}: ${decision.reason}`);
       }
+      const abortError = (action: string) =>
+        new WebFetchError(
+          signal.reason instanceof DOMException &&
+            signal.reason.name === "TimeoutError"
+            ? `Timed out ${action} ${hostname}`
+            : "Cancelled",
+        );
       // dns.lookup cannot be interrupted. Stop waiting and ignore late results.
-      if (signal.aborted) throw new WebFetchError("Cancelled");
+      if (signal.aborted) throw abortError("resolving");
       const addresses = await new Promise<readonly string[]>((resolve) => {
         const abort = () => resolve([]);
         signal.addEventListener("abort", abort, { once: true });
@@ -145,7 +152,7 @@ export function directConnector(
             resolve(result);
           });
       });
-      if (signal.aborted) throw new WebFetchError("Cancelled");
+      if (signal.aborted) throw abortError("resolving");
       if (addresses.length === 0) {
         throw new WebFetchError(`${hostname} could not be resolved`);
       }
@@ -162,7 +169,7 @@ export function directConnector(
         }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
         const abort = () => {
           socket.destroy();
-          reject(new WebFetchError("Cancelled"));
+          reject(abortError("connecting to"));
         };
         signal.addEventListener("abort", abort, { once: true });
         socket.once("connect", () => {

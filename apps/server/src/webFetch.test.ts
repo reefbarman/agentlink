@@ -143,6 +143,20 @@ describe("directConnector", () => {
     throw new Error("should not connect");
   };
 
+  it("reports a fetch deadline during DNS lookup as a timeout", async () => {
+    await expect(
+      fetchWebPage({
+        url: "https://example.com/",
+        policy: OPEN,
+        timeoutMs: 1,
+        connector: directConnector({
+          lookup: () => new Promise(() => {}),
+          connect: neverConnect,
+        }),
+      }),
+    ).rejects.toThrow("Timed out resolving example.com");
+  });
+
   it("cancels without waiting for a stalled DNS lookup", async () => {
     const controller = new AbortController();
     const connector = directConnector({
