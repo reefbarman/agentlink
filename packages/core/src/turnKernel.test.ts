@@ -1755,6 +1755,97 @@ describe("headless E4 turn kernel", () => {
     ).toMatchObject([{ type: "turn.started" }, { type: "turn.completed" }]);
   });
 
+  it("counts tool result bytes across a durable approval resume", async () => {
+    const backend = new ScriptedBackend([
+      toolTurn([{ id: "read", name: "lookup" }]),
+      toolTurn([{ id: "edit", name: "update_record" }]),
+      finalTurn(),
+    ]);
+    const repository = new InMemoryInteractionRepository();
+    const kernel = createHeadlessTurnKernel({
+      models: createRuntime(backend),
+      tools: [
+        tool("lookup", async () => ({ modelContent: "before" })),
+        {
+          ...tool("update_record", async () => ({ modelContent: "after!" })),
+          authorization: "required",
+        },
+      ],
+      authorizeToolCall: async () => ({
+        decision: "require_user",
+        summary: "Approve update?",
+      }),
+      interactions: repository,
+      interactionTokens: createTurnInteractionTokenService({
+        secret: "s".repeat(32),
+        now: () => 100,
+        createResponseId: () => "response-1",
+      }),
+      createInteractionId: () => "interaction-1",
+      now: () => 100,
+    });
+    const messages = [
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "read", content: "before" },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "edit", content: "after!" },
+        ],
+      },
+    ];
+    const sizes = messages.map((message) =>
+      Buffer.byteLength(JSON.stringify(message)),
+    );
+    const maxToolResultBytes = Math.max(...sizes);
+    const suspended = await collect(
+      kernel.runTurn(prepared(undefined, { limits: { maxToolResultBytes } })),
+    );
+    expect(suspended.result.status).toBe("suspended");
+
+    const resume = {
+      interactionId: "interaction-1",
+      interactionRevision: "interaction-revision-1",
+      principal: { tenantId: "tenant-a", subjectId: "subject-a" },
+      sessionId: "session-1",
+      turnId: "turn-1",
+      expectedSessionRevision: "session-revision-2",
+      decision: "allow" as const,
+    };
+    const onDurableState = vi.fn();
+    const { result, events } = await collect(
+      kernel.resumeInteraction(
+        {
+          ...resume,
+          responseToken: await kernel.issueInteractionResponseToken(resume),
+        },
+        { signal: undefined, onDurableState },
+      ),
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "turn_execution_limit_reached" },
+      execution: { toolResultBytes: sizes[0] + sizes[1] },
+    });
+    expect(onDurableState).toHaveBeenCalledWith(
+      expect.objectContaining({ messages: expect.arrayContaining(messages) }),
+    );
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "execution.updated",
+        event: expect.objectContaining({
+          type: "limit_reached",
+          limit: "maxToolResultBytes",
+        }),
+      }),
+    );
+    expect(backend.requests).toHaveLength(2);
+  });
+
   it("fails after preserving an oversized completed tool result", async () => {
     const backend = new ScriptedBackend([
       toolTurn([{ id: "call-large", name: "lookup" }]),
