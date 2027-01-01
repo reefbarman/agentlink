@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.127.0
+
+- feat(vscode): recover background command outcomes after reload (#128)
+
 ## 0.126.8
 
 - ci(release): publish a verified draft stranded by a failed publish call

@@ -1,190 +1,112 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-  "createdAt": "2027-01-01T05:24:44.225Z",
+  "sourceSha": "9fa4b55948beed0b4fe3733d94f37e397787fe6a",
+  "createdAt": "2027-01-01T05:50:58.803Z",
   "units": {
     "vscode": {
-      "published": "1.152.6",
-      "baselineRef": "v1.152.6",
-      "reserved": "1.152.6",
-      "commits": [
-        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-        "4638e1af1df1f84271e313967ebed0459258612c",
-        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
-      ],
-      "changes": [".release/changes/close-terminal-selectors.md"],
+      "published": "1.152.7",
+      "baselineRef": "v1.152.7",
+      "reserved": "1.152.7",
+      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
+      "changes": [".release/changes/terminal-outcomes.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.152.7",
-      "effectiveBump": "patch",
+      "version": "1.153.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.152.7",
+      "tag": "v1.153.0",
       "notes": [
         {
-          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
-          "breaking": false
-        },
-        {
-          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
-          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
-          "breaking": false
-        },
-        {
-          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
+          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/close-terminal-selectors.md",
+          "file": ".release/changes/terminal-outcomes.md",
           "breaking": false,
-          "note": "- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands."
+          "note": "- After a VS Code reload, the launching chat can recover recent background command exit codes and end times by terminal ID for Native Agent and sandbox terminals. VS Code compatibility terminals do not save this history. Add the command ID to select a specific command instead of the latest saved one. If no exit was observed, the outcome is unknown. The history stores no command or output text."
         }
       ]
     },
     "desktop": {
-      "published": "0.151.3",
-      "baselineRef": "desktop-v0.151.3",
-      "reserved": "0.151.3",
-      "commits": [
-        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-        "4638e1af1df1f84271e313967ebed0459258612c",
-        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
-      ],
-      "changes": [".release/changes/close-terminal-selectors.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.151.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.151.4",
-      "notes": [
-        {
-          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
-          "breaking": false
-        },
-        {
-          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
-          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
-          "breaking": false
-        },
-        {
-          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/close-terminal-selectors.md",
-          "breaking": false,
-          "note": "- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.99.4",
-      "baselineRef": "cli-v0.99.4",
-      "reserved": "0.99.4",
-      "commits": [
-        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
-      ],
+      "published": "0.151.4",
+      "baselineRef": "desktop-v0.151.4",
+      "reserved": "0.151.4",
+      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.99.5",
-      "effectiveBump": "patch",
+      "version": "0.152.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.99.5",
+      "tag": "desktop-v0.152.0",
       "notes": [
         {
-          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
-          "breaking": false
-        },
-        {
-          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
+          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
           "breaking": false
         }
       ],
+      "changeNotes": []
+    },
+    "cli": {
+      "published": "0.99.5",
+      "baselineRef": "cli-v0.99.5",
+      "reserved": "0.99.5",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.79.3",
-      "baselineRef": "sdk-v0.79.3",
-      "reserved": "0.79.3",
-      "commits": ["1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"],
+      "published": "0.79.4",
+      "baselineRef": "sdk-v0.79.4",
+      "reserved": "0.79.4",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.79.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.79.4",
-      "notes": [
-        {
-          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.126.7",
-      "baselineRef": "assistant-v0.126.7",
-      "reserved": "0.126.7",
-      "commits": [
-        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-        "4638e1af1df1f84271e313967ebed0459258612c",
-        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
-      ],
+      "published": "0.126.8",
+      "baselineRef": "assistant-v0.126.8",
+      "reserved": "0.126.8",
+      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.126.8",
-      "effectiveBump": "patch",
+      "version": "0.127.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.126.8",
+      "tag": "assistant-v0.127.0",
       "notes": [
         {
-          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
-          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
-          "breaking": false
-        },
-        {
-          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
-          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
-          "breaking": false
-        },
-        {
-          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
-          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
+          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
           "breaking": false
         }
       ],

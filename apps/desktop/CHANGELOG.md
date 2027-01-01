@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.152.0
+
+- feat(vscode): recover background command outcomes after reload (#128)
+
 ## 0.151.4
 
 - `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands.
