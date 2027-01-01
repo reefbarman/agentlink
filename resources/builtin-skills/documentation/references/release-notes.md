@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 1.152.6
+
+- fix: show the CLI’s Code fallback after a custom mode is removed (#122)
+- ci(release): retry the final publish call after a GitHub server error
+
+## 1.152.5
+
+- fix(assistant): drop a queued follow-up when its pull request has closed
+
+## 1.152.4
+
+- `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result.
+
+## 1.152.3
+
+- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
+## 1.152.2
+
+- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.
+
 ## 1.152.1
 
 - The default Codex/OpenAI model is now GPT-6.2 Sol instead of GPT-6.1 Sol. It is used when no model is chosen, and in place of most retired models on ChatGPT/Codex sign-in. Where available, image generation and web tools lent to other providers' models use it too. Saved GPT-6.1 Sol selections are unchanged, and GPT-6.1 Sol stays in the model picker.

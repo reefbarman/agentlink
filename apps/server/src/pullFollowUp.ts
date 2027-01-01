@@ -69,6 +69,7 @@ const NEEDS_OWNER = new Set([
   "validation_out_of_memory",
   "no_reviewer",
   "follow_up_not_allowed",
+  "follow_up_pull_closed",
 ]);
 
 /**

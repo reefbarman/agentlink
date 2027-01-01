@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.126.7
+
+- fix: show the CLI’s Code fallback after a custom mode is removed (#122)
+- ci(release): retry the final publish call after a GitHub server error
+
+## 0.126.6
+
+- Automatic pull request follow-ups no longer work on a pull request you have already merged or closed. Assistant now checks it again just before a waiting follow-up starts, drops the follow-up without using a model, and goes on to the next task. Previously it could spend a full attempt on the closed pull request, holding up everything behind it, before the push was refused.
+
+## 0.126.5
+
+- fix: return streamed matches when the cleaned terminal tail is empty (#126)
+
+## 0.126.4
+
+- Memory search now filters before applying the 200-result limit, so earlier versions of corrected memories no longer push out current matches.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
+## 0.126.3
+
+- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.
+
 ## 0.126.2
 
 - The Linux and macOS example configurations for running the Assistant without containers now use GPT-6.2 Sol instead of GPT-5.5. Existing `server.json` files are unchanged.

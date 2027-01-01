@@ -1613,7 +1613,7 @@ Example:
 
 ### close_terminals
 
-Close managed terminals. With no arguments, closes all terminals created by AgentLink.
+With no arguments, `close_terminals` closes all terminals created by AgentLink, including those running commands. Unknown arguments are rejected before any terminal closes. When using `call_native_tool`, put `names` inside `input`.
 
 Use this proactively to clean up dedicated terminals you created for background/parallel work once they are no longer needed. `execute_command` prompts the agent once when the current chat crosses five inactive managed terminals, then re-arms after cleanup drops the count below five. Recently closed terminals retain bounded output, capture metadata, and final exit status for retrieval through `get_terminal_output`; close results exclude terminals whose disposal is still pending.
 

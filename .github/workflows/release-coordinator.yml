@@ -28,7 +28,55 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Publishes a draft left behind when GitHub failed the final publish call
+  # after creating the tag; without this, plan holds that unit until a
+  # maintainer steps in. It keeps release write access out of the plan job.
+  # The condition matches plan's, and the recovery step cannot fail the job,
+  # so this job never causes the jobs after it to be skipped.
+  recover:
+    if: >-
+      github.repository == 'reefbarman/agentlink' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Select mode
+        id: mode
+        env:
+          DISPATCH_MODE: ${{ inputs.mode }}
+          AUTOMATION: ${{ vars.RELEASE_AUTOMATION }}
+        run: |
+          if [ "$DISPATCH_MODE" = "publish" ] || { [ -z "$DISPATCH_MODE" ] && [ "$AUTOMATION" = "publish" ]; }; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.mode.outputs.publish == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        if: steps.mode.outputs.publish == 'true'
+        with:
+          node-version-file: .nvmrc
+
+      - name: Publish stranded draft releases
+        if: steps.mode.outputs.publish == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/release-recover.mjs
+
   plan:
+    needs: recover
     if: >-
       github.repository == 'reefbarman/agentlink' &&
       (github.event_name == 'workflow_dispatch' ||

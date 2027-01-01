@@ -5,6 +5,14 @@ import type {
 
 import type { PresentTuiControl } from "./tui/controlTypes.js";
 
+export function shouldSaveModeSelection(
+  displayed: string,
+  selected: string,
+): boolean {
+  // Code can be the displayed fallback for a missing saved mode.
+  return selected === "code" || selected !== displayed;
+}
+
 /**
  * VS Code's mode-switch approval card for the model's `switch_mode`:
  * Allow or Reject, with an optional message. On Allow the message is a

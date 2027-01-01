@@ -11,6 +11,9 @@
 //   then publishes. A partial draft from an earlier attempt is replaced as a
 //   whole; a published release is immutable and a retry succeeds only when
 //   its assets and prerelease flag already match exactly.
+// - Retries the final publish call after a GitHub server error (HTTP 5xx). A
+//   failure there can leave a tag with only a draft release, which
+//   scripts/release-recover.mjs publishes on the next coordinator run.
 // Callers serialize runs per unit (workflow concurrency), so a draft found
 // here is stale rather than another run's upload in progress.
 
@@ -22,6 +25,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+
+import { gh, ghRetryingServerErrors, tryGh } from "./release-gh.mjs";
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -48,20 +53,6 @@ function parseArgs(argv) {
     throw new Error("--target must be a full commit SHA");
   }
   return options;
-}
-
-const gh = (...args) =>
-  execFileSync("gh", args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-
-function tryGh(...args) {
-  try {
-    return gh(...args);
-  } catch {
-    return undefined;
-  }
 }
 
 function remoteTagCommit(tag) {
@@ -203,7 +194,8 @@ gh(
   ...(options.prerelease ? ["--prerelease"] : []),
 );
 assertAssets(tag, releaseState(tag), expected);
-gh(
+// Setting draft=false again is harmless if a failed attempt did publish.
+ghRetryingServerErrors(
   "release",
   "edit",
   tag,

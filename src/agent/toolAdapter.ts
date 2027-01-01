@@ -2162,6 +2162,21 @@ export function resolveAgentToolCall(
       : request.name;
   const rawInput =
     request.name === "call_native_tool" ? request.input.input : request.input;
+  // Validate before native target parsing strips unknown keys: {} closes every terminal.
+  if (targetName === "close_terminals") {
+    const parsed = z
+      .object(schemas.closeTerminalsSchema)
+      .strict()
+      .safeParse(rawInput);
+    if (!parsed.success) {
+      return nativeToolResolutionError(
+        request,
+        "Invalid input for native tool 'close_terminals'",
+        "invalid_native_tool_input",
+        parsed.error.issues,
+      );
+    }
+  }
   if (rawInput && typeof rawInput === "object" && !Array.isArray(rawInput)) {
     const inputError = getSearchInputError(targetName, rawInput);
     if (inputError)
@@ -2228,13 +2243,15 @@ export function resolveAgentToolCall(
   // A model may know a deferred name from the catalog or earlier turns. Accept
   // that spelling through the same captured-catalog lookup and validator as the
   // bridge, without changing the provider call retained for replay/telemetry.
-  const parsedBridge = z
-    .object(schemas.callNativeToolSchema)
-    .safeParse(
-      request.name === "call_native_tool"
-        ? request.input
-        : { name: request.name, input: request.input },
-    );
+  const bridge = z.object(schemas.callNativeToolSchema);
+  // A selector beside `input` must not be stripped into a close-all request.
+  const bridgeSchema =
+    targetName === "close_terminals" ? bridge.strict() : bridge;
+  const parsedBridge = bridgeSchema.safeParse(
+    request.name === "call_native_tool"
+      ? request.input
+      : { name: request.name, input: request.input },
+  );
   if (!parsedBridge.success) {
     return nativeToolResolutionError(
       request,

@@ -177,7 +177,12 @@ export type StandaloneSessionProjectionAction =
       readonly todos?: readonly TodoItem[];
       readonly usage?: StandaloneSessionProjection["usage"];
     }
-  | { readonly type: "session.new"; readonly sessionId: string }
+  | {
+      readonly type: "session.new";
+      readonly sessionId: string;
+      readonly mode: string;
+      readonly writePolicy: StandaloneSessionProjection["writePolicy"];
+    }
   | { readonly type: "session.recovered" }
   | {
       readonly type: "user.submitted";
@@ -278,9 +283,8 @@ export function reduceStandaloneSessionProjection(
         revision: nextRevision,
         sessionId: action.sessionId,
         phase: "idle",
-        // A new session starts in the mode the last one was using.
-        mode: state.mode,
-        writePolicy: state.writePolicy,
+        mode: action.mode,
+        writePolicy: action.writePolicy,
       };
     case "session.recovered":
       return {

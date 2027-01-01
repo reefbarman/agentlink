@@ -308,11 +308,14 @@ function encodeDetailResponse(
   response: TranscriptBlockDetailResponse,
 ): Uint8Array {
   const encoder = new TextEncoder();
-  const content = encoder.encode(JSON.stringify(response));
-  return content.byteLength <=
-    BROWSER_GATEWAY_DATA_PLANE_LIMITS.authenticatedDetailResponseBytes
-    ? content
-    : encoder.encode(JSON.stringify({ request, state: "too_large" }));
+  const limit =
+    BROWSER_GATEWAY_DATA_PLANE_LIMITS.authenticatedDetailResponseBytes;
+  // Base64 alone is a lower bound on the UTF-8 size of the JSON response.
+  if (response.state !== "media" || response.data.length <= limit) {
+    const content = encoder.encode(JSON.stringify(response));
+    if (content.byteLength <= limit) return content;
+  }
+  return encoder.encode(JSON.stringify({ request, state: "too_large" }));
 }
 
 export function encodeTranscriptBlockDetail(

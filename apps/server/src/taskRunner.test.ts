@@ -1,6 +1,7 @@
 import { retriesFollowUp } from "./pullFollowUp.js";
 import { createGitHubApi } from "./githubApi.js";
 import { inboxEntryForTask, openInboxStore } from "./inboxStore.js";
+import type { PullActivity } from "./pullActivity.js";
 import { createPullWatcher } from "./pullWatcher.js";
 import type { AgentModelReference } from "@agentlink/core";
 import type { EmbeddedAgentTurnEvent } from "@agentlink/protocol";
@@ -510,6 +511,16 @@ async function setup(
       async (_request: SnapshotRequest, _destination: string) => ({
         branch: "main",
       }),
+    ),
+    pullActivity: vi.fn(
+      async (
+        _connectionId: string,
+        _repository: string,
+        _number: number,
+        _signal?: AbortSignal,
+      ): Promise<PullActivity> => {
+        throw new PublisherRequestError(502, "publisher_unreachable");
+      },
     ),
   };
   const runner = createTaskRunner({
@@ -2911,7 +2922,12 @@ describe("automatic pull request follow-ups", () => {
     await test.waitFor(id, "published");
     test.publisher.publish.mockClear();
 
-    const pull = {
+    const pull: {
+      state: string;
+      merged?: boolean;
+      closed_at?: string;
+      head: { sha: string; ref: string };
+    } = {
       state: "open",
       head: { sha: HEAD, ref: branch },
     };
@@ -2935,6 +2951,13 @@ describe("automatic pull request follow-ups", () => {
         );
       },
     });
+    const pullActivity = () =>
+      api.pullActivity(
+        "fixture",
+        { owner: "reefbarman", name: "agentlink" },
+        51,
+      );
+    test.publisher.pullActivity.mockImplementation(pullActivity);
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "follow-up-"));
     cleanup.push(() => fs.rm(directory, { recursive: true, force: true }));
     /** One poll by a fresh watcher and Inbox, as after a restart. */
@@ -2963,14 +2986,7 @@ describe("automatic pull request follow-ups", () => {
           }),
         },
         runner,
-        publisher: {
-          pullActivity: () =>
-            api.pullActivity(
-              "fixture",
-              { owner: "reefbarman", name: "agentlink" },
-              51,
-            ),
-        },
+        publisher: { pullActivity },
         paused: () => false,
         changed: () => undefined,
         log: () => undefined,
@@ -3914,6 +3930,126 @@ describe("automatic pull request follow-ups", () => {
       attempts: 3,
       stopped: "attempt_limit",
     });
+  });
+
+  /** A follow-up waiting behind another task, with a third task behind it. */
+  async function queuedFollowUp() {
+    const test = await published({ replies: true });
+    const working = await test.runner.create(REQUEST);
+    await test.waitForTurns(2);
+    test.comment(1, "Close the gap");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    expect(test.task()).toMatchObject({
+      state: "queued",
+      automaticFollowUp: { running: true },
+    });
+    expect(test.publisher.pullActivity).not.toHaveBeenCalled();
+    const next = await test.runner.create(REQUEST);
+    return { ...test, working, next };
+  }
+
+  it.each([
+    ["closed", false],
+    ["merged", true],
+  ])(
+    "drops a follow-up whose pull request was %s while it was queued, and starts the next task",
+    async (_outcome, merged) => {
+      const test = await queuedFollowUp();
+      Object.assign(test.pull, {
+        state: "closed",
+        merged,
+        closed_at: new Date().toISOString(),
+      });
+      await test.runner.stop(test.working.id);
+      await test.waitForTurns(3);
+
+      // The third turn is the next task's: the follow-up had none.
+      expect(test.turns[2]!.sessionId).toBe(
+        test.store.get(test.next.id)!.sessionId,
+      );
+      expect(test.publisher.pullActivity).toHaveBeenCalledExactlyOnceWith(
+        CONNECTION.id,
+        REQUEST.repository,
+        51,
+        expect.any(AbortSignal),
+      );
+      expect(test.task()).toMatchObject({
+        state: "published",
+        error: "follow_up_pull_closed",
+        publishedCommit: HEAD,
+      });
+      expect(test.task().pendingFollowUp).toBeUndefined();
+      expect(test.task().automaticFollowUp).not.toHaveProperty("running");
+      expect(test.alert()).toBeUndefined();
+
+      await test.poll();
+      expect(test.task().state).toBe("published");
+      expect(test.turns).toHaveLength(3);
+      expect(test.publisher.commentOnPull).not.toHaveBeenCalled();
+      expect(test.publisher.publish).not.toHaveBeenCalled();
+    },
+  );
+
+  it("follows up as usual when GitHub cannot be reached, or the pull request is open", async () => {
+    for (const reachable of [false, true]) {
+      const test = await queuedFollowUp();
+      if (!reachable) {
+        test.publisher.pullActivity.mockRejectedValueOnce(
+          new PublisherRequestError(502, "publisher_unreachable"),
+        );
+      }
+      await test.runner.stop(test.working.id);
+      await test.waitForTurns(3);
+      expect(test.publisher.pullActivity).toHaveBeenCalledOnce();
+      expect(test.turns[2]!.sessionId).toBe(test.turns[0]!.sessionId);
+      expect(test.turns[2]!.text).toContain("Close the gap");
+      test.inspections.push(test.at(FIXED));
+      test.endTurn("completed", { text: "Closed." });
+      await test.waitFor(test.id, "published");
+      expect(test.task().publishedCommit).toBe(FIXED);
+    }
+  });
+
+  it("reports the failure a dropped retry was for, without trying again", async () => {
+    const test = await published({ replies: true });
+    test.comment(1, "Close the gap");
+    test.inspections.push(test.at(HEAD));
+    await test.poll();
+    await test.waitForTurns(2);
+    test.endTurn("failed", {
+      error: { code: "provider_broke", category: "internal" },
+    });
+    await test.waitFor(test.id, "failed");
+    const working = await test.runner.create(REQUEST);
+    await test.waitForTurns(3);
+    await test.poll();
+    expect(test.task().state).toBe("queued");
+    test.pull.state = "closed";
+    await test.runner.stop(working.id);
+    await test.waitFor(test.id, "failed");
+    expect(test.task()).toMatchObject({
+      error: "follow_up_pull_closed",
+      errorDetail: expect.stringContaining("provider_broke"),
+    });
+    expect(test.alert()).toMatchObject({ kind: "task_failed" });
+    await test.poll();
+    expect(test.turns).toHaveLength(3);
+    expect(test.publisher.commentOnPull).not.toHaveBeenCalled();
+  });
+
+  it("leaves the work to the owner who writes while its pull request is checked", async () => {
+    const test = await queuedFollowUp();
+    test.pull.state = "closed";
+    const read = test.publisher.pullActivity.getMockImplementation()!;
+    test.publisher.pullActivity.mockImplementationOnce(async (...args) => {
+      await test.runner.steer(test.id, "Carry on anyway");
+      return read(...args);
+    });
+    await test.runner.stop(test.working.id);
+    await test.waitForTurns(3);
+    expect(test.turns[2]!.sessionId).toBe(test.turns[0]!.sessionId);
+    expect(test.turns[2]!.text).toContain("Carry on anyway");
   });
 
   it("finishes an automatic push that a restart interrupted", async () => {

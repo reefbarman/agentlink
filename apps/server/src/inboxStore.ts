@@ -352,7 +352,12 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
   switch (task.state) {
     case "published":
       // The attempt never ran: the pull request is as it was.
-      if (task.error === "follow_up_not_allowed") return undefined;
+      if (
+        task.error === "follow_up_not_allowed" ||
+        task.error === "follow_up_pull_closed"
+      ) {
+        return undefined;
+      }
       if (task.error === "follow_up_no_change") {
         return {
           ...base,
