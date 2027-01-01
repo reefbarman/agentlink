@@ -180,6 +180,153 @@ const t2: TabTerminalOwner = {
 };
 
 describe("TabTerminalProviderRegistry", () => {
+  it.each([true, false])(
+    "saves an early exit only after deferral (background: %s)",
+    async (background) => {
+      const base = createProvider();
+      const update = vi.fn();
+      const provider = new TabTerminalProviderRegistry(base.provider, {
+        get: () => undefined,
+        update,
+      }).forOwner(t1);
+      await provider.executeCommand({
+        owner: undefined,
+        command: "echo example",
+        cwd: "/workspace",
+        background,
+      });
+      const options = vi.mocked(base.provider.executeCommand).mock.calls[0][0];
+      options.onCommandExit?.(0, 1234);
+      expect(update).not.toHaveBeenCalled();
+      if (background) {
+        options.onCommandFinalizationDeferred?.();
+        expect(update).toHaveBeenCalledWith(expect.any(String), [
+          expect.objectContaining({ exitCode: 0, finishedAt: 1234 }),
+        ]);
+      } else {
+        options.onCommandFinalized?.();
+        expect(update).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("evicts the oldest outcome when workspace history exceeds 100 records", () => {
+    const update = vi.fn();
+    const registry = new TabTerminalProviderRegistry(
+      createProvider().provider,
+      { get: () => undefined, update },
+    );
+    for (let i = 0; i <= 100; i++) {
+      registry.remember({
+        sessionId: t1.sessionId,
+        terminalId: "term",
+        commandId: `cmd-${i}`,
+        exitCode: 0,
+        finishedAt: i,
+      });
+    }
+    const saved = update.mock.lastCall![1];
+    expect(saved).toHaveLength(100);
+    expect(saved[0].commandId).toBe("cmd-100");
+    expect(saved[99].commandId).toBe("cmd-1");
+  });
+  it("recovers only exact same-chat background outcomes after reload without retaining text or control", async () => {
+    let saved: unknown;
+    const storage = {
+      get: <T>() => saved as T | undefined,
+      update: async (_key: string, value: unknown) => {
+        saved = structuredClone(value);
+      },
+    };
+    const base = createProvider();
+    const scoped = new TabTerminalProviderRegistry(
+      base.provider,
+      storage,
+    ).forOwner(t1);
+    const { terminal_id } = await scoped.executeCommand({
+      owner: undefined,
+      command: "private command",
+      terminal_name: "private name",
+      cwd: "/private",
+      background: true,
+    });
+    const options = vi.mocked(base.provider.executeCommand).mock.calls[0][0];
+    options.onCommandFinalizationDeferred?.();
+    const fresh = createProvider();
+    const read = async (owner = t1, command_id = `cmd-${terminal_id}`) => {
+      const terminalProvider = new TabTerminalProviderRegistry(
+        fresh.provider,
+        storage,
+      ).forOwner(owner);
+      const result = await handleGetTerminalOutput(
+        { terminal_id, command_id, kill: true },
+        { terminalProvider },
+      );
+      return JSON.parse((result.content[0] as { text: string }).text);
+    };
+    expect(await read()).toMatchObject({
+      state: "outcome_unknown",
+      exit_code: null,
+      ended_at: null,
+      is_running: null,
+      killed: false,
+    });
+    options.onCommandExit?.(7, 1234);
+    expect(saved).toEqual([
+      {
+        sessionId: t1.sessionId,
+        terminalId: terminal_id,
+        commandId: `cmd-${terminal_id}`,
+        exitCode: 7,
+        finishedAt: 1234,
+      },
+    ]);
+    expect(await read({ ...t1, tabId: "restored" })).toMatchObject({
+      historical: true,
+      exit_code: 7,
+      ended_at: new Date(1234).toISOString(),
+      output_captured: false,
+    });
+    expect(await read({ ...t1, sessionId: t2.sessionId })).toHaveProperty(
+      "error",
+    );
+    expect(await read(t1, "other")).toHaveProperty("error");
+    expect(fresh.provider.interruptTerminal).not.toHaveBeenCalled();
+  });
+  it("returns the newest saved background command for a terminal-only lookup after reload", async () => {
+    const record = {
+      sessionId: t1.sessionId,
+      terminalId: "term",
+      exitCode: 0,
+      finishedAt: 1234,
+    };
+    const records = [
+      { ...record, sessionId: t2.sessionId, commandId: "foreign" },
+      { ...record, terminalId: "another", commandId: "unrelated" },
+      { ...record, commandId: "latest" },
+      { ...record, commandId: "older" },
+    ];
+    const terminalProvider = new TabTerminalProviderRegistry(
+      createProvider().provider,
+      {
+        get: <T>() => records as T,
+        update: vi.fn(),
+      },
+    ).forOwner(t1);
+    const result = await handleGetTerminalOutput(
+      { terminal_id: "term" },
+      { terminalProvider },
+    );
+    const outcome = JSON.parse((result.content[0] as { text: string }).text);
+    expect(outcome).toMatchObject({
+      historical: true,
+      command_id: "latest",
+      state: "completed",
+      exit_code: 0,
+    });
+    expect(outcome.hint).not.toContain("still be running");
+  });
+
   it("forwards command identity through the production polling and owner-scoping boundary", async () => {
     const base = createProvider();
     const provider = new TabTerminalProviderRegistry(base.provider).forOwner(

@@ -1643,13 +1643,13 @@ export const getTerminalOutputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Command ID returned by execute_command. Pass it with terminal_id to read that command after terminal reuse; missing or expired commands never fall back to newer output. Omit for the latest command.",
+      "Exact execute_command ID; expired IDs never fall back. Omit for the latest command or, after VS Code reload, the latest saved background record.",
     ),
   wait_seconds: z.coerce
     .number()
     .optional()
     .describe(
-      "Wait up to N seconds before returning. Useful when a background command was just started and you want to avoid a double-call. Polls every 250ms and returns early when the command finishes or a user message interrupts the wait. The terminal command keeps running when interrupted unless kill is true.",
+      "Wait up to N seconds for completion. A user message ends the wait without stopping the command unless kill is true.",
     ),
   kill: z
     .boolean()

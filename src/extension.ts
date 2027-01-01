@@ -1351,7 +1351,10 @@ export async function activate(
     },
     log,
   });
-  tabTerminalProviders = new TabTerminalProviderRegistry(agentTerminalProvider);
+  tabTerminalProviders = new TabTerminalProviderRegistry(
+    agentTerminalProvider,
+    context.workspaceState,
+  );
   context.subscriptions.push(
     agentTerminalProvider,
     vscode.workspace.onDidChangeConfiguration((event) => {

@@ -482,6 +482,7 @@ export class SandboxTerminalCoordinator implements ConfinementPreparingTerminalP
         origin: this.originFor(sandboxSessionId),
         process,
         outputFilter: options.outputFilter,
+        onCommandExit: options.onCommandExit,
       });
     } catch (error) {
       channel.active = undefined;

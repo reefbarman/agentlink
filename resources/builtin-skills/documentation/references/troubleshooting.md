@@ -159,6 +159,10 @@ Image-heavy chats, including background agents, can retain large image histories
 
 If a window's extension host restarts repeatedly (VS Code logs "crashed with code 5", or a JavaScript heap out-of-memory error), turn on `agentlink.diagnostics.heapProfiling` and reload the window. AgentLink then samples heap allocations and, each time heap use first passes 35%, 60% and 85% of the limit, writes a `.heapprofile` (open it in Chrome DevTools' Memory tab) plus a `.txt` summary of the top allocating functions to `~/.agentlink/diagnostics`. Reproduce the crash once, then share those files. Turn the setting off afterwards. Session history files are not changed by a crash, but chats created and not yet saved before it can be lost.
 
+## A background command disappeared after a VS Code reload
+
+For Native Agent and sandbox terminals, call `get_terminal_output` in the launching session with `terminal_id` for the latest saved background command. Add `command_id` for an exact match. If the result says `outcome_unknown`, check the process or its effects before retrying: it may still be running. VS Code compatibility terminals do not save command history across reloads.
+
 ## A sandbox helper failed during a command
 
 - Read the `sandbox_helper_failed` result's failure category and launch evidence. `unknown` means AgentLink cannot establish whether the command started, not that retrying is safe.

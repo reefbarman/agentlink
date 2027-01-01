@@ -2102,6 +2102,7 @@ If you pass `kill: true`, AgentLink sends Ctrl+C to the terminal and reports whe
 | Parameter             | Type     | Description                                                               |
 | --------------------- | -------- | ------------------------------------------------------------------------- |
 | `terminal_id`         | string   | Terminal ID returned by `execute_command`                                 |
+| `command_id`          | string?  | Select an exact command instead of the latest retained one                |
 | `wait_seconds`        | number?  | Wait up to N seconds for new output before returning                      |
 | `kill`                | boolean? | Send Ctrl+C (SIGINT) to kill the running command. Returns `killed: true`. |
 | `output_head`         | number?  | Return only the first N lines of output                                   |
@@ -2110,7 +2111,9 @@ If you pass `kill: true`, AgentLink sends Ctrl+C to the terminal and reports whe
 | `output_grep`         | string?  | Filter output to lines matching this regex                                |
 | `output_grep_context` | number?  | Context lines around each grep match                                      |
 
-Responses include `state` as `running`, `detached`, `timed_out`, `interactive_prompt`, `completed`, or `unknown_termination`. `exit_code: null` is reserved for commands still running or cases where VS Code never exposed a final status; numeric shell-end events and completion markers are preserved. Recently closed snapshots retain at most 40 KiB of cleaned and raw output each across the 20 most recent managed terminals.
+Live and recently closed results report `state` as `running`, `detached`, `timed_out`, `interactive_prompt`, `completed`, or `unknown_termination`. `exit_code: null` means the command is still running or no exit code was available. Recently closed snapshots retain at most 40 KiB of cleaned and raw output each across the 20 most recent managed terminals.
+
+After a VS Code reload, Native Agent and sandbox background commands can return `historical: true` in the launching session. These records have no output or process control. An observed exit returns `state: completed` with an ISO 8601 `ended_at` timestamp and the `exit_code` if available. Without an observed exit, `state` is `outcome_unknown` and `ended_at`, `exit_code` and `is_running` are all null.
 
 When a background command is still running and the captured tail appears to include an interactive prompt, responses include `blocked_on_prompt: true`, `prompt_detection: "observation_only"`, bounded `interactive_prompt` evidence, and a `prompt_hint`. `get_terminal_output` never auto-terminates a background command. For foreground sandbox or Native Agent commands already stopped by the watchdog, the completed/recently-closed state preserves `termination_reason: "interactive_prompt"` and its prompt evidence.
 

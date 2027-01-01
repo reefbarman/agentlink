@@ -167,6 +167,40 @@ export async function handleGetTerminalOutput(
   }
 
   if (!state) {
+    const history = terminalProvider.getHistoricalOutcome?.(target);
+    if (
+      history &&
+      (params.command_id === undefined ||
+        history.commandId === params.command_id)
+    ) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              terminal_id: target.terminalId,
+              command_id: history.commandId,
+              historical: true,
+              state:
+                history.finishedAt === null ? "outcome_unknown" : "completed",
+              is_running: history.finishedAt === null ? null : false,
+              exit_code: history.exitCode,
+              ended_at:
+                history.finishedAt === null
+                  ? null
+                  : new Date(history.finishedAt).toISOString(),
+              output_captured: false,
+              ...(params.kill && { killed: false }),
+              hint:
+                "Only command metadata was retained. No output or process control is available." +
+                (history.finishedAt === null
+                  ? " No exit was observed; the command may still be running."
+                  : ""),
+            }),
+          },
+        ],
+      };
+    }
     const recent = recentlyClosed.slice(0, 5).map((terminal) => ({
       terminal_id: terminal.id,
       terminal_name: terminal.name,
