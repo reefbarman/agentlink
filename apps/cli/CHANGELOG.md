@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.99.3
+
+- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
+- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster.
+
+## 0.99.2
+
+- refactor: share usage event conversion across SDK streams and headless turns (#124)
+
 ## 0.99.1
 
 - The default Codex/OpenAI model is now GPT-6.2 Sol instead of GPT-6.1 Sol. It is used when no model is chosen, and in place of most retired models on ChatGPT/Codex sign-in. Where available, image generation and web tools lent to other providers' models use it too. Saved GPT-6.1 Sol selections are unchanged, and GPT-6.1 Sol stays in the model picker.

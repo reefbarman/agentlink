@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 
 import type { ReleaseUpdateService } from "../updates/ReleaseUpdateService.js";
+import type { downloadReleaseUpdate } from "../updates/releaseInstall.js";
 import os from "node:os";
 import path from "node:path";
 import { registerVscodeReleaseInstall } from "./vscodeReleaseInstall.js";
@@ -13,7 +14,9 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(async () => {}),
   confirm: vi.fn(async () => "Install"),
   error: vi.fn(),
-  download: vi.fn(async () => "/tmp/update.vsix"),
+  download: vi.fn<typeof downloadReleaseUpdate>(),
+  dispose: vi.fn(),
+  subscribe: vi.fn<(cancel: () => void) => vscode.Disposable>(),
   release: vi.fn(async () => {}),
   lock: vi.fn(),
   env: { remoteName: undefined as string | undefined },
@@ -37,11 +40,7 @@ vi.mock("vscode", () => ({
     withProgress: async (
       _options: unknown,
       task: (progress: unknown, token: unknown) => Promise<void>,
-    ) =>
-      task(
-        { report() {} },
-        { onCancellationRequested: () => ({ dispose() {} }) },
-      ),
+    ) => task({ report() {} }, { onCancellationRequested: mocks.subscribe }),
   },
 }));
 vi.mock("../updates/releaseInstall.js", () => ({
@@ -57,6 +56,7 @@ beforeEach(async () => {
   mocks.env.remoteName = undefined;
   directory = await mkdtemp(path.join(os.tmpdir(), "vscode-update-"));
   mocks.confirm.mockResolvedValue("Install");
+  mocks.subscribe.mockReturnValue({ dispose: mocks.dispose });
   mocks.download.mockResolvedValue("/tmp/update.vsix");
 });
 afterEach(async () => {
@@ -132,6 +132,43 @@ describe("VS Code self-update", () => {
     await mocks.commands.get("agentlink.installUpdate")!();
     expect(mocks.download).not.toHaveBeenCalled();
     expect(mocks.lock).not.toHaveBeenCalled();
+  });
+  it("discards a VSIX returned after progress cancellation and allows retry", async () => {
+    setup();
+    const install = mocks.commands.get("agentlink.installUpdate")!;
+    const artifact = path.join(directory, "update.vsix");
+    await writeFile(artifact, "verified update");
+    let finish!: (file: string) => void;
+    const download = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    mocks.download.mockReturnValueOnce(download);
+
+    const pending = install();
+    await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledOnce());
+    const { signal } = mocks.download.mock.calls[0][2];
+    expect(signal?.aborted).toBe(false);
+    mocks.subscribe.mock.calls[0][0]();
+    expect(signal?.aborted).toBe(true);
+
+    finish(artifact);
+    await pending;
+
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.dispose).toHaveBeenCalledOnce();
+    expect(mocks.release).toHaveBeenCalledOnce();
+    const record = path.join(directory, "updates/installed.json");
+    for (const file of [artifact, record]) {
+      await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+
+    await writeFile(artifact, "retried update");
+    mocks.download.mockResolvedValueOnce(artifact);
+    await install();
+    expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(
+      "workbench.extensions.installExtension",
+      { scheme: "file", fsPath: artifact },
+    );
   });
   it("does not install or reload on a download failure", async () => {
     const { publish } = setup();

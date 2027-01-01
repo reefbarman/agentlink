@@ -689,6 +689,45 @@ export function describeMemoryServiceContract(
       });
     });
 
+    it("finds forgotten memories sharing a term with active memories without recalling them", async () => {
+      await withService(factory, async ({ service }) => {
+        const remember = (statement: string) =>
+          service.manage({
+            operation: "remember",
+            scope,
+            kind: "project_fact",
+            statement,
+            provenance: foreground,
+          });
+        const first = await remember("Orchid uses blue labels.");
+        await service.manage({
+          operation: "forget",
+          scope,
+          targetId: first.record!.id,
+          expectedRevision: first.record!.revision,
+          provenance: foreground,
+        });
+        const active = await remember("Orchid meetings happen weekly.");
+        const search = { scopes: [scope], query: "Orchid" };
+        expect(
+          await service.query({ ...search, statuses: ["forgotten"] }),
+        ).toMatchObject({
+          total: 1,
+          records: [{ id: first.record!.id, status: "forgotten" }],
+        });
+        expect(
+          await service.query({ ...search, statuses: ["active"] }),
+        ).toMatchObject({
+          total: 1,
+          records: [{ id: active.record!.id }],
+        });
+        expect((await service.query({ ...search, limit: 1 })).total).toBe(2);
+        expect((await service.recall(search)).memories).toMatchObject([
+          { record: { id: active.record!.id } },
+        ]);
+      });
+    });
+
     it("exports and imports versioned archives idempotently", async () => {
       await withService(factory, async ({ repository, service }) => {
         await service.manage({
@@ -771,6 +810,88 @@ export function describeMemoryServiceContract(
           }),
         ).toMatchObject({ importedCount: 0, skippedCount: 1 });
       });
+    });
+
+    it.each([
+      [500, "archive record limit"],
+      [5_001, "invalid record"],
+    ] as const)("checks archive size at quota %i", async (quota, error) => {
+      await withService(
+        factory,
+        async ({ service }) => {
+          const archive = await service.exportArchive(scope);
+          // Sparse rows distinguish the size check from subsequent row validation.
+          archive.records.length = 5_001;
+          await expect(
+            service.importArchive({
+              archive,
+              targetScope: scope,
+              provenance: foreground,
+            }),
+          ).rejects.toThrow(error);
+        },
+        { maxRecordsPerScope: quota },
+      );
+    });
+
+    it("round-trips forgotten history and enforces the merged scope quota", async () => {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              provenance: foreground,
+            });
+          const first = await remember("First bounded fact");
+          await service.manage({
+            operation: "forget",
+            scope,
+            targetId: first.record!.id,
+            provenance: foreground,
+          });
+          await remember("Second bounded fact");
+          const archive = await service.exportArchive(scope);
+          const targetScope: MemoryScope = {
+            kind: "global",
+            id: "agentlink-user",
+          };
+          const request = { archive, targetScope, provenance: currentUser };
+          expect(await service.importArchive(request)).toMatchObject({
+            importedCount: 2,
+          });
+          const before = await repository.list(targetScope);
+          expect(before).toContainEqual(
+            expect.objectContaining({
+              statement: "First bounded fact",
+              status: "forgotten",
+            }),
+          );
+          expect(before).toContainEqual(
+            expect.objectContaining({
+              statement: "Second bounded fact",
+              status: "active",
+            }),
+          );
+          const duplicate = await service.exportArchive(scope);
+          expect(
+            await service.importArchive({ ...request, archive: duplicate }),
+          ).toMatchObject({ importedCount: 0, skippedCount: 2 });
+
+          const overQuota = await service.exportArchive(scope);
+          for (const record of overQuota.records) {
+            record.statement = `Different ${record.statement}`;
+          }
+          await expect(
+            service.importArchive({ ...request, archive: overQuota }),
+          ).rejects.toThrow("per-scope record limit");
+          expect(await repository.list(targetScope)).toEqual(before);
+        },
+        { maxRecordsPerScope: 1 },
+      );
     });
 
     it("enforces atomic scope quotas and expected revisions", async () => {

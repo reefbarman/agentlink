@@ -70,7 +70,6 @@ export async function executeJournaledStagedRepositoryPublications(args: {
   publications: PreparedRepositoryFilePublication[];
   store: FileReplacementStore;
   port: StagedRepositoryPublicationPort;
-  fenceToken: string;
   isCancelled: () => boolean;
   onFileActivated?: (activatedCount: number) => void;
 }): Promise<JournaledRepositoryPublicationResult> {
@@ -109,7 +108,7 @@ export async function executeJournaledStagedRepositoryPublications(args: {
   for (const prepared of args.publications) {
     if (args.isCancelled()) break;
     await args.port.stagePublication(
-      publicationBundle(prepared.publication, args.fenceToken),
+      publicationBundle(prepared.publication, args.port.fenceToken),
     );
     staged.push(prepared);
   }

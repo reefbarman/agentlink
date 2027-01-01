@@ -536,7 +536,10 @@ describe("snapshotDiagnostics", () => {
     (vscode.workspace.textDocuments as unknown[]).length = 0;
   });
 
-  function diagnosticTarget(cached?: vscode.Diagnostic[]) {
+  function diagnosticTarget(
+    cached?: vscode.Diagnostic[],
+    unrelated: [vscode.Uri, vscode.Diagnostic[]][] = [],
+  ) {
     const uri = vscode.Uri.file("/workspace/fresh.yaml");
     let text = "before\nuntouched";
     let version = 1;
@@ -557,7 +560,7 @@ describe("snapshotDiagnostics", () => {
         ? errors
         : cached || errors.length
           ? [[uri, errors]]
-          : []) as typeof vscode.languages.getDiagnostics);
+          : unrelated) as typeof vscode.languages.getDiagnostics);
     vi.spyOn(vscode.languages, "onDidChangeDiagnostics").mockImplementation(
       (listener) => {
         listeners.add(listener);
@@ -777,6 +780,33 @@ describe("snapshotDiagnostics", () => {
     expect(result).toContain("Line 2: new downstream error");
     expect(result).not.toContain("outside the edited lines not reported");
   });
+
+  it.each([false, true])(
+    "reuses the immediate observation but refreshes after settling (event: %s)",
+    async (publish) => {
+      vi.useFakeTimers();
+      const target = diagnosticTarget(
+        undefined,
+        Array.from({ length: 5000 }, (_, i) => [
+          vscode.Uri.file(`/other/${i}`),
+          [],
+        ]),
+      );
+      const settling = target.snapshot.settleBaseline(25, { immediate: true });
+      target.expectReads(1, 1);
+      const errors = [{ line: 0, message: "existing error" }];
+      if (publish) target.diagnose(errors);
+      await vi.advanceTimersByTimeAsync(25);
+      await settling;
+      target.expectReads(2, publish ? 1 : 2);
+      target.setText("after\nuntouched");
+      target.diagnose(errors);
+      const collecting = target.snapshot.collectNewErrors(25);
+      await vi.advanceTimersByTimeAsync(25);
+      if (publish) expect(await collecting).not.toBeDefined();
+      else expect(await collecting).toContain("existing error");
+    },
+  );
 
   it("checks workspace membership once while settling a cached clean target", async () => {
     vi.useFakeTimers();
@@ -1078,6 +1108,9 @@ describe("DiffViewProvider durable save lifecycle", () => {
     await expect(provider.open(filePath, "new.ts", "proposal")).rejects.toThrow(
       "Review document changed while preparing diagnostics",
     );
+    // open() needs only the initial workspace scan and the final refresh.
+    const reads = vi.mocked(vscode.languages.getDiagnostics).mock.calls;
+    expect(reads.filter((args) => !args.length)).toHaveLength(2);
     expect(applyEdit).not.toHaveBeenCalled();
     expect(document.getText()).toBe("user edit");
     expect(await fs.readFile(filePath, "utf-8")).toBe("");

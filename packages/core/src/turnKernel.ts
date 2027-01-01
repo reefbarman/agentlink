@@ -39,10 +39,10 @@ import type {
   CoreModelMessage,
   CoreModelRuntime,
   CoreModelStopReason,
-  CoreModelStreamEvent,
   CoreModelToolDefinition,
   CoreModelUsage,
 } from "./modelRuntime.js";
+import { coreUsageFromEvent } from "./modelUsage.js";
 import {
   resolveAgentModelSelection,
   type AgentContextCondenseTrigger,
@@ -1099,7 +1099,7 @@ async function executeHeadlessTurn<TPrincipal extends AgentPrincipal>(
               modelResult.assistantMessage = event.assistantMessage;
               stopReason = event.reason;
             } else if (event.type === "usage") {
-              const currentUsage = toUsage(event);
+              const currentUsage = coreUsageFromEvent(event);
               usage = mergeUsage(usage, currentUsage);
               emit({
                 type: "usage.updated",
@@ -1858,28 +1858,6 @@ function toToolCall(event: {
       !Array.isArray(event.input)
         ? (event.input as Record<string, unknown>)
         : {},
-  };
-}
-
-function toUsage(
-  event: Extract<CoreModelStreamEvent, { type: "usage" }>,
-): CoreModelUsage {
-  return {
-    inputTokens: event.inputTokens,
-    outputTokens: event.outputTokens,
-    ...(event.cacheReadTokens !== undefined
-      ? { cacheReadTokens: event.cacheReadTokens }
-      : {}),
-    ...(event.cacheCreationTokens !== undefined
-      ? { cacheCreationTokens: event.cacheCreationTokens }
-      : {}),
-    ...(event.inputTokenBreakdownReported !== undefined
-      ? { inputTokenBreakdownReported: event.inputTokenBreakdownReported }
-      : {}),
-    ...(event.serverToolUsage
-      ? { serverToolUsage: event.serverToolUsage }
-      : {}),
-    ...(event.estimated !== undefined ? { estimated: event.estimated } : {}),
   };
 }
 
