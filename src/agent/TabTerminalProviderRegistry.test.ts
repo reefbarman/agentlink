@@ -180,6 +180,56 @@ const t2: TabTerminalOwner = {
 };
 
 describe("TabTerminalProviderRegistry", () => {
+  it.each([true, false])(
+    "saves an early exit only after deferral (background: %s)",
+    async (background) => {
+      const base = createProvider();
+      const update = vi.fn();
+      const provider = new TabTerminalProviderRegistry(base.provider, {
+        get: () => undefined,
+        update,
+      }).forOwner(t1);
+      await provider.executeCommand({
+        owner: undefined,
+        command: "echo example",
+        cwd: "/workspace",
+        background,
+      });
+      const options = vi.mocked(base.provider.executeCommand).mock.calls[0][0];
+      options.onCommandExit?.(0, 1234);
+      expect(update).not.toHaveBeenCalled();
+      if (background) {
+        options.onCommandFinalizationDeferred?.();
+        expect(update).toHaveBeenCalledWith(expect.any(String), [
+          expect.objectContaining({ exitCode: 0, finishedAt: 1234 }),
+        ]);
+      } else {
+        options.onCommandFinalized?.();
+        expect(update).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("evicts the oldest outcome when workspace history exceeds 100 records", () => {
+    const update = vi.fn();
+    const registry = new TabTerminalProviderRegistry(
+      createProvider().provider,
+      { get: () => undefined, update },
+    );
+    for (let i = 0; i <= 100; i++) {
+      registry.remember({
+        sessionId: t1.sessionId,
+        terminalId: "term",
+        commandId: `cmd-${i}`,
+        exitCode: 0,
+        finishedAt: i,
+      });
+    }
+    const saved = update.mock.lastCall![1];
+    expect(saved).toHaveLength(100);
+    expect(saved[0].commandId).toBe("cmd-100");
+    expect(saved[99].commandId).toBe("cmd-1");
+  });
   it("recovers only exact same-chat background outcomes after reload without retaining text or control", async () => {
     let saved: unknown;
     const storage = {
