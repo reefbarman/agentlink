@@ -508,6 +508,24 @@ describe("job runner across restarts", () => {
 });
 
 describe("job runner", () => {
+  it("runs with the prompt edited during its deadline save", async () => {
+    const harness = await setup({ start: false });
+    const { store, runner, fake } = harness;
+    const job = await createJob(harness);
+    vi.setSystemTime(START + 15 * MINUTE);
+
+    const prompt = "Summarise the weather forecast";
+    const save = store.setNextRunAt;
+    vi.spyOn(store, "setNextRunAt").mockImplementationOnce(async (id, next) => {
+      await save(id, next);
+      await store.update(job.id, { prompt }, Date.now());
+      await runner.jobChanged(job.id);
+    });
+    await runner.start();
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(1));
+    expect(fake.turns[0]!.text).toBe(prompt);
+  });
+
   it.each([
     ["pause", "another"],
     ["reschedule", "another"],
