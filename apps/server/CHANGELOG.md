@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.126.3
+
+- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.
+
 ## 0.126.2
 
 - The Linux and macOS example configurations for running the Assistant without containers now use GPT-6.2 Sol instead of GPT-5.5. Existing `server.json` files are unchanged.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.152.2
+
+- Opening a transcript image or document that exceeds the browser's download limit now uses less memory and reports the size limit faster.
+
 ## 1.152.1
 
 - The default Codex/OpenAI model is now GPT-6.2 Sol instead of GPT-6.1 Sol. It is used when no model is chosen, and in place of most retired models on ChatGPT/Codex sign-in. Where available, image generation and web tools lent to other providers' models use it too. Saved GPT-6.1 Sol selections are unchanged, and GPT-6.1 Sol stays in the model picker.
