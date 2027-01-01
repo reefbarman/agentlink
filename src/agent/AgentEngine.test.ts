@@ -361,31 +361,95 @@ describe("truncateToolText", () => {
 });
 
 describe("explicit skill selection request boundaries", () => {
+  async function makeSelectionFixture() {
+    const content = "# selected skill\nDISTINCTIVE_HOST_SKILL_INSTRUCTIONS";
+    const revision = createHash("sha256").update(content).digest("hex");
+    const skill = makeSkillEntry("selected", revision, ["read_file"]);
+    const session = await makeSession();
+    session.addUserMessage("Original task");
+    session.setAdvertisedSkills([skill]);
+    const selection = { skillId: skill.id, skillRevision: revision };
+    const queueSelection = () =>
+      session.setPendingInterjection(
+        "Literal selected arguments",
+        "selected-queue",
+        undefined,
+        "/selected Literal selected arguments",
+        true,
+        "/selected",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "vscode",
+        selection,
+      );
+    const admission = createExplicitSkillAdmission({
+      getAdvertisedSkills: () => session.getAdvertisedSkills(),
+      artifactProvider: {
+        resolvePath: (value) => value,
+        normalizeExistingPath: (value) => value,
+        readTextFile: async () => content,
+      },
+    });
+    return { session, queueSelection, admission, revision };
+  }
+
+  it("discards a queued selection removed during skill preparation", async () => {
+    const { session, queueSelection, admission } = await makeSelectionFixture();
+    queueSelection();
+    const requests: StreamRequest[] = [];
+    const provider = makeMockProvider();
+    provider.stream = async function* (request) {
+      requests.push(request);
+      yield* makeProviderStream({ text: "Original task completed" });
+    };
+    const engine = new AgentEngine(makeRegistry(provider));
+    let started!: () => void;
+    let release!: () => void;
+    const preparing = new Promise<void>((resolve) => (started = resolve));
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const run = collectEvents(
+      engine.run(session, {
+        explicitSkillAdmission: {
+          prepareBatch: async (...args) => {
+            const entries = await admission.prepareBatch(...args);
+            started();
+            await gate;
+            return entries;
+          },
+        },
+      }),
+    );
+
+    await preparing;
+    const removed = session.clearPendingInterjectionIf("selected-queue");
+
+    release();
+    const events = await run;
+    expect(removed?.text).toBe("Literal selected arguments");
+    expect(events).not.toContainEqual(
+      expect.objectContaining({
+        type: "user_interjection",
+        queueId: "selected-queue",
+      }),
+    );
+    expect(requests).toHaveLength(1);
+    for (const messages of [session.getAllMessages(), requests[0]!.messages]) {
+      const serialized = JSON.stringify(messages);
+      expect(serialized).toContain("Original task");
+      expect(serialized).not.toContain("Literal selected arguments");
+      expect(serialized).not.toContain("DISTINCTIVE_HOST_SKILL_INSTRUCTIONS");
+    }
+    expect(session.getLoadedSkills()).toEqual([]);
+    expect(session.getActiveSkillAllowedTools()).toBeUndefined();
+  });
+
   it.each(["before_request", "after_tools"] as const)(
     "activates at the %s drain before the next request and rebuilds tool authority",
     async (boundary) => {
-      const content = "# selected skill\nDISTINCTIVE_HOST_SKILL_INSTRUCTIONS";
-      const revision = createHash("sha256").update(content).digest("hex");
-      const skill = makeSkillEntry("selected", revision, ["read_file"]);
-      const session = await makeSession();
-      session.addUserMessage("Original task");
-      session.setAdvertisedSkills([skill]);
-      const selection = { skillId: skill.id, skillRevision: revision };
-      const queueSelection = () =>
-        session.setPendingInterjection(
-          "Literal selected arguments",
-          "selected-queue",
-          undefined,
-          "/selected Literal selected arguments",
-          true,
-          "/selected",
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          "vscode",
-          selection,
-        );
+      const { session, queueSelection, admission, revision } =
+        await makeSelectionFixture();
       if (boundary === "before_request") queueSelection();
       const requests: StreamRequest[] = [];
       const provider = makeMockProvider();
@@ -427,14 +491,6 @@ describe("explicit skill selection request boundaries", () => {
         executeTool: async (request) => {
           executed.push(request.name);
           return { content: [{ type: "text", text: "ok" }] };
-        },
-      });
-      const admission = createExplicitSkillAdmission({
-        getAdvertisedSkills: () => session.getAdvertisedSkills(),
-        artifactProvider: {
-          resolvePath: (value) => value,
-          normalizeExistingPath: (value) => value,
-          readTextFile: async () => content,
         },
       });
       const preflight = vi.spyOn(engine, "getSkillBatchContextLedger");
