@@ -126,10 +126,16 @@ export const TOOL_GROUPS: Record<string, string[]> = {
     "rename_symbol",
     "generate_image",
     "generate_audio",
+    "list_voices",
     "save_session_image",
     "propose_memory",
   ],
-  media: ["generate_image", "generate_audio", "save_session_image"],
+  media: [
+    "generate_image",
+    "generate_audio",
+    "list_voices",
+    "save_session_image",
+  ],
   command: ["execute_command", "get_terminal_output", "close_terminals"],
   language: [
     "get_diagnostics",

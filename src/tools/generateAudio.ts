@@ -5,11 +5,14 @@ import * as path from "path";
 import {
   CODEX_SOUND_MAX_SECONDS,
   CODEX_SOUND_TASK_ID_PATTERN,
+  CODEX_VOICE_ID_PATTERN,
   CodexSoundError,
-  hasCodexSoundPermission,
+  getCodexVoice,
   runCodexSoundTask,
   type CodexSoundOutcome,
   type CodexSoundRequest,
+  type CodexTranscriptLine,
+  type CodexVoice,
 } from "@agentlink/node-host";
 import type { OnApprovalRequest } from "@agentlink/protocol/inline-approval";
 import {
@@ -18,20 +21,20 @@ import {
   type ToolResult,
 } from "@agentlink/protocol/tool-result";
 
-import { openAiCodexAuthManager } from "../agent/providers/codex/OpenAiCodexAuthManager.js";
 import type { ApprovalManager } from "../approvals/ApprovalManager.js";
 import {
   getRelativePath,
   resolveAndValidatePath,
   resolveWorkspacePathLexically,
 } from "../util/paths.js";
+import { resolveCodexSoundLogin } from "./codexSoundAuth.js";
 
 const DEFAULT_TIMEOUT_SECONDS = 300;
 const MAX_TIMEOUT_SECONDS = 900;
 const MAX_DESCRIPTION_LENGTH = 4000;
 const MAX_STYLE_ITEMS = 5;
-const SIGN_IN_HINT =
-  "This ChatGPT login may not include the permission sound generation needs. Ask the user to run the command 'AgentLink: Re-sign In / Replace ChatGPT/Codex Account', then try again.";
+const MAX_LANGUAGE_LENGTH = 100;
+const MAX_LINE_LENGTH = 8000;
 
 export interface GenerateAudioContext {
   approvalManager: ApprovalManager;
@@ -72,6 +75,85 @@ function parseStyleList(value: unknown, field: string): string[] | undefined {
     : undefined;
 }
 
+function parseTranscript(
+  value: unknown,
+  clipSeconds: number,
+): CodexTranscriptLine[] {
+  const lines: unknown[] = Array.isArray(value) ? value : [];
+  if (lines.length === 0) {
+    throw new Error("transcript must be a list with at least one line");
+  }
+  return lines.map((item, index) => {
+    const label = `transcript line ${index + 1}`;
+    const line = (item ?? {}) as Record<string, unknown>;
+    const text =
+      typeof line.text === "string"
+        ? line.text.replace(/\r\n?/g, "\n").trim()
+        : "";
+    if (!text || text.length > MAX_LINE_LENGTH) {
+      throw new Error(
+        `${label} needs text of at most ${MAX_LINE_LENGTH} characters`,
+      );
+    }
+    if (line.start == null && line.end == null) {
+      if (lines.length > 1) {
+        throw new Error(
+          `${label} needs start and end, because the transcript has more than one line`,
+        );
+      }
+      return { text, throughout: true };
+    }
+    const start = Number(line.start ?? NaN);
+    const end = Number(line.end ?? NaN);
+    if (!(start >= 0 && end > start && end <= clipSeconds)) {
+      throw new Error(
+        `${label} needs both start and end, in seconds, with start before end and end within duration_seconds`,
+      );
+    }
+    return { text, start, end };
+  });
+}
+
+/** Speech needs a voice and a script; neither is useful alone. */
+function parseSpeech(
+  params: Record<string, unknown>,
+  clipSeconds: number,
+):
+  | { voiceId: string; transcript: CodexTranscriptLine[]; language?: string }
+  | undefined {
+  const { voice_id: voiceId, transcript } = params;
+  if (voiceId == null) {
+    const unused = ["transcript", "language"].filter(
+      (field) => params[field] != null,
+    );
+    if (unused.length > 0) {
+      throw new Error(
+        `voice_id is required with ${unused.join(" and ")}. Choose one with list_voices.`,
+      );
+    }
+    return undefined;
+  }
+  if (typeof voiceId !== "string" || !CODEX_VOICE_ID_PATTERN.test(voiceId)) {
+    throw new Error("voice_id is not valid. Choose one with list_voices.");
+  }
+  if (transcript == null) {
+    throw new Error("voice_id needs a transcript with the words to speak");
+  }
+  let language: string | undefined;
+  if (params.language != null) {
+    language =
+      typeof params.language === "string" ? params.language.trim() : "";
+    if (!language || language.length > MAX_LANGUAGE_LENGTH) {
+      throw new Error("language must be a language name, such as Spanish");
+    }
+  }
+  return {
+    voiceId,
+    transcript: parseTranscript(transcript, clipSeconds),
+    ...(language ? { language } : {}),
+  };
+}
+
 function parseRequest(params: Record<string, unknown>): CodexSoundRequest {
   const description =
     typeof params.description === "string" ? params.description.trim() : "";
@@ -93,15 +175,20 @@ function parseRequest(params: Record<string, unknown>): CodexSoundRequest {
   if (seed !== undefined && (!Number.isSafeInteger(seed) || seed < 0)) {
     throw new Error("seed must be a non-negative integer");
   }
+  const speech = parseSpeech(params, seconds);
   return {
     caption: {
       description,
       ...(genres ? { genres } : {}),
       ...(instruments ? { instruments } : {}),
       ...(keywords ? { keywords } : {}),
+      ...(speech?.language ? { language: speech.language } : {}),
     },
     seconds,
     ...(seed !== undefined ? { seed } : {}),
+    ...(speech
+      ? { voice_id: speech.voiceId, transcript: speech.transcript }
+      : {}),
   };
 }
 
@@ -120,6 +207,9 @@ function parseTaskId(params: Record<string, unknown>): string | undefined {
     "instruments",
     "keywords",
     "seed",
+    "voice_id",
+    "transcript",
+    "language",
   ].filter((field) => params[field] != null);
   if (conflicting.length > 0) {
     throw new Error(
@@ -309,9 +399,31 @@ const RECOVERY_CHOICES = [
   { label: "Deny", value: "reject", isDanger: true },
 ];
 
+function describeSpeech(
+  request: CodexSoundRequest,
+  voice: CodexVoice | undefined,
+): string[] {
+  if (!request.transcript) return [];
+  return [
+    `Voice: ${voice?.description || "(no description)"}`,
+    `Voice ID: ${request.voice_id}`,
+    ...(request.caption.language
+      ? [`Language: ${request.caption.language}`]
+      : []),
+    "Script:",
+    ...request.transcript.map((line) =>
+      "start" in line
+        ? `${line.start}s to ${line.end}s: ${line.text}`
+        : line.text,
+    ),
+    "",
+  ];
+}
+
 async function requestApproval(params: {
   context: GenerateAudioContext;
   request: CodexSoundRequest | undefined;
+  voice: CodexVoice | undefined;
   taskId: string | undefined;
   target: AudioTarget;
   account: string;
@@ -334,6 +446,7 @@ async function requestApproval(params: {
   ];
   const detail = request
     ? [
+        ...describeSpeech(request, params.voice),
         `Sound description:\n${request.caption.description}`,
         `Length: ${request.seconds} seconds`,
         ...(["genres", "instruments", "keywords"] as const).flatMap((field) => {
@@ -345,8 +458,8 @@ async function requestApproval(params: {
         ...files,
         "",
         "This uses your ChatGPT plan's sound generation allowance.",
-        "OpenAI may save the finished clip and this description in your private Sound history.",
-        "Generate for Session also authorizes later generate_audio calls in this chat, including new workspace audio files.",
+        `OpenAI may save the finished clip and this ${request.transcript ? "description and script" : "description"} in your private Sound history.`,
+        "Generate for Session also authorizes later generate_audio calls in this chat, including speech and new workspace audio files.",
       ]
     : [
         `Task: ${taskId}`,
@@ -360,7 +473,7 @@ async function requestApproval(params: {
     {
       kind: "write",
       title: request
-        ? `Generate ${request.seconds}s of audio?`
+        ? `Generate ${request.seconds}s of ${request.transcript ? "speech" : "audio"}?`
         : "Save recovered audio clip?",
       detail: detail.join("\n"),
       targetPath: target.wav,
@@ -446,18 +559,40 @@ export async function handleGenerateAudio(
       requestedTaskId,
     );
 
-    const auth = await openAiCodexAuthManager.resolveModelAuth();
-    if (auth?.method !== "oauth") {
+    const login = await resolveCodexSoundLogin();
+    if (!login) {
       return errorResult(
         "generate_audio needs a ChatGPT/Codex sign-in. OpenAI does not offer sound generation with an API key.",
       );
     }
-    const account =
-      auth.oauthAccountLabel ?? auth.oauthAccountEmail ?? "active account";
+    const { auth, account, refreshAuth, signInHint } = login;
+
+    // Checked first so a wrong ID spends nothing and the user sees the voice.
+    let voice: CodexVoice | undefined;
+    if (request?.voice_id) {
+      try {
+        voice = await getCodexVoice(request.voice_id, {
+          auth,
+          refreshAuth,
+          signal: context.signal,
+        });
+      } catch (error) {
+        if (!(error instanceof CodexSoundError)) throw error;
+        return errorResult(
+          `Nothing was generated, because the voice could not be checked: ${error.message}`,
+          {
+            status: "not_generated",
+            voice_id: request.voice_id,
+            ...signInHint(error.httpStatus),
+          },
+        );
+      }
+    }
 
     const approval = await requestApproval({
       context,
       request,
+      voice,
       taskId: requestedTaskId,
       target,
       account,
@@ -495,29 +630,12 @@ export async function handleGenerateAudio(
           }
         : {}),
     });
-    const signInHint = (httpStatus?: number) =>
-      httpStatus === 401 ||
-      httpStatus === 403 ||
-      hasCodexSoundPermission(auth.bearerToken) === false
-        ? { hint: SIGN_IN_HINT }
-        : {};
 
     let outcome: CodexSoundOutcome;
     try {
       outcome = await runCodexSoundTask({
-        auth: { bearerToken: auth.bearerToken, accountId: auth.accountId },
-        refreshAuth: async () => {
-          const refreshed = await openAiCodexAuthManager.forceRefreshModelAuth(
-            "oauth",
-            { oauthAccountPoolId: auth.oauthAccountPoolId },
-          );
-          return refreshed?.method === "oauth"
-            ? {
-                bearerToken: refreshed.bearerToken,
-                accountId: refreshed.accountId,
-              }
-            : null;
-        },
+        auth,
+        refreshAuth,
         task: request ? { request } : { taskId: requestedTaskId! },
         timeoutMs,
         signal: context.signal,

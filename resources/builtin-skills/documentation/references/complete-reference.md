@@ -1162,21 +1162,36 @@ Providers return masked edits at their own size (for example 1254x1254 for any s
 
 ### generate_audio
 
-Generate a sound effect, ambience or instrumental music clip with the ChatGPT/Codex sign-in and save it to the workspace. VS Code only. OpenAI API keys are not supported.
+Generate a sound effect, ambience, instrumental music or speech clip with the ChatGPT/Codex sign-in and save it to the workspace. VS Code only. OpenAI API keys are not supported.
 
-| Parameter          | Type      | Description                                                                                                       |
-| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------- |
-| `description`      | string?   | What to hear, up to 4000 characters. Required unless `task_id` is given.                                          |
-| `duration_seconds` | number?   | Clip length from 0.1 to 180 in 0.1-second steps. Required unless `task_id` is given.                              |
-| `output_path`      | string    | Workspace `.wav` file path or output directory. Existing files are never replaced; a numbered name is used.       |
-| `genres`           | string[]? | Up to five genres.                                                                                                |
-| `instruments`      | string[]? | Up to five instruments.                                                                                           |
-| `keywords`         | string[]? | Up to five style cues.                                                                                            |
-| `seed`             | integer?  | Reuse for similar takes. Random when omitted.                                                                     |
-| `task_id`          | string?   | Fetch a clip that was already submitted. Combine only with `output_path` and `timeout_seconds`.                   |
-| `timeout_seconds`  | number?   | How long to wait. Default: 300. Maximum: 900. When it runs out, the result has a `task_id` for fetching the clip. |
+| Parameter          | Type      | Description                                                                                                                                                                                                                                           |
+| ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`      | string?   | What to hear, up to 4000 characters. Required unless `task_id` is given.                                                                                                                                                                              |
+| `duration_seconds` | number?   | Clip length from 0.1 to 180 in 0.1-second steps. Required unless `task_id` is given.                                                                                                                                                                  |
+| `output_path`      | string    | Workspace `.wav` file path or output directory. Existing files are never replaced; a numbered name is used.                                                                                                                                           |
+| `voice_id`         | string?   | Speak in this voice from [list_voices](#list_voices). Needs `transcript`. It is checked before you are asked, so a wrong ID generates nothing.                                                                                                        |
+| `transcript`       | object[]? | Script to speak: lines with `text`, plus `start` and `end` in seconds into the clip. Put directions in brackets, such as `[quietly] Hello`. A single line can omit the times to fill the clip; with several lines, each needs both. Needs `voice_id`. |
+| `language`         | string?   | Language of the transcript, such as `Spanish`. Needs `voice_id` and `transcript`.                                                                                                                                                                     |
+| `genres`           | string[]? | Up to five genres.                                                                                                                                                                                                                                    |
+| `instruments`      | string[]? | Up to five instruments.                                                                                                                                                                                                                               |
+| `keywords`         | string[]? | Up to five style cues.                                                                                                                                                                                                                                |
+| `seed`             | integer?  | Reuse for similar takes. Random when omitted.                                                                                                                                                                                                         |
+| `task_id`          | string?   | Fetch a clip that was already submitted. Combine only with `output_path` and `timeout_seconds`.                                                                                                                                                       |
+| `timeout_seconds`  | number?   | How long to wait. Default: 300. Maximum: 900. When it runs out, the result has a `task_id` for fetching the clip.                                                                                                                                     |
 
 **Response includes:** `status`, `path`, `state_path` (the `.dat` file), `duration_seconds`, `size_bytes`, `task_id`, `chatgpt_account` and `show_in_chat` (the Markdown that gives the user a player). `pending`, `unknown`, `unconfirmed`, `download_failed` and `save_failed` results set `do_not_resubmit: true` and, when a task ID is known, explain how to fetch the clip. `outcome_unknown` means the request may have reached OpenAI but no task ID came back; check the Sound history in ChatGPT before generating again. `not_generated` means nothing was submitted or OpenAI refused the request.
+
+### list_voices
+
+Find a ready-made voice for speech with `generate_audio`. VS Code only, in the same modes, with the ChatGPT/Codex sign-in. Read-only: it generates nothing, uses no allowance and does not ask.
+
+| Parameter     | Type     | Description                                                                                                                                                     |
+| ------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`       | string?  | Words to look for in voice descriptions, closest matches first. Matches whole words, so alternatives such as `man` and `male` help. Omit to browse every voice. |
+| `max_results` | integer? | Default: 20. Maximum: 50.                                                                                                                                       |
+| `offset`      | integer? | Voices to skip. Pass `next_offset` from the last result.                                                                                                        |
+
+**Response includes:** `voices[]` with `voice_id` and `description`, `total_voices`, `matching_voices`, and `next_offset` when there are more.
 
 ### Images in agent replies
 

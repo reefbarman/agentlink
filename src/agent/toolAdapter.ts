@@ -135,6 +135,7 @@ import { handleExecuteCommand } from "../tools/executeCommand.js";
 import { handleFindAndReplace } from "../tools/findAndReplace.js";
 import { handleGenerateAudio } from "../tools/generateAudio.js";
 import { handleGenerateImage } from "../tools/generateImage.js";
+import { handleListVoices } from "../tools/listVoices.js";
 import { presentImages } from "../tools/presentImages.js";
 import { createLocalMarkdownImageReader } from "../tools/markdownImageResolver.js";
 import {
@@ -399,6 +400,7 @@ const TOOL_SCHEMAS: Record<string, Record<string, z.ZodTypeAny>> = {
   write_file: schemas.writeFileSchema,
   generate_image: schemas.generateImageSchema,
   generate_audio: schemas.generateAudioSchema,
+  list_voices: schemas.listVoicesSchema,
   present_images: schemas.presentImagesSchema,
   search_images: schemas.searchImagesSchema,
   inspect_page_images: schemas.inspectPageImagesSchema,
@@ -4588,6 +4590,8 @@ async function dispatchToolCallWithTrackedApprovals(
             : undefined,
       });
     }
+    case "list_voices":
+      return handleListVoices(params, { signal: toolAbortSignal });
     case "present_images": {
       const webImageContext = {
         sessionId,

@@ -187,10 +187,13 @@
         "genres",
         "instruments",
         "keywords",
+        "language",
         "output_path",
         "seed",
         "task_id",
-        "timeout_seconds"
+        "timeout_seconds",
+        "transcript",
+        "voice_id"
       ],
       "cluster": "media",
       "sideEffect": "write",
@@ -517,6 +520,15 @@
       "parameters": ["limit", "offset", "provider", "query"],
       "cluster": "read",
       "sideEffect": "read",
+      "devOnly": false,
+      "availability": "mode-group",
+      "definitionSource": "registry-schema"
+    },
+    {
+      "name": "list_voices",
+      "parameters": ["max_results", "offset", "query"],
+      "cluster": "media",
+      "sideEffect": "external",
       "devOnly": false,
       "availability": "mode-group",
       "definitionSource": "registry-schema"
@@ -977,5 +989,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "b213d05c14871b33c34c252a8cfe22878c205260caba2f1b5404d4eedd267b47"
+  "revision": "ff593905125d83dbf1c6bca9dfa3effaff97a8ae35fd4729f4aeb53614b544e7"
 }

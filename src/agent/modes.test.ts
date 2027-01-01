@@ -36,6 +36,9 @@ describe("built-in modes", () => {
       expect(tools.has("generate_audio"), mode.slug).toBe(
         tools.has("generate_image"),
       );
+      expect(tools.has("list_voices"), mode.slug).toBe(
+        tools.has("generate_audio"),
+      );
       expect(tools.has("save_session_image"), mode.slug).toBe(
         tools.has("generate_image"),
       );

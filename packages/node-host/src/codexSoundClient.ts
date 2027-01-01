@@ -1,9 +1,9 @@
 /**
- * Client for ChatGPT's hosted Sound tools (effects, ambience and music).
+ * Client for ChatGPT's hosted Sound tools (effects, ambience, music, speech).
  *
  * The endpoint uses the ChatGPT login rather than MCP OAuth, so it does not go
  * through McpClientHub. A submission spends the user's quota: it is sent at
- * most once, and only the read-only status lookup is ever repeated.
+ * most once, and only read-only lookups (clip status, voices) are repeated.
  */
 import {
   Client,
@@ -28,10 +28,23 @@ const CONNECTOR_SCOPE = "api.connectors.invoke";
 
 export const CODEX_SOUND_MAX_SECONDS = 180;
 export const CODEX_SOUND_TASK_ID_PATTERN = /^(?:ag|audiogen)_[a-f0-9]{32}$/;
+export const CODEX_VOICE_ID_PATTERN = /^voice_[A-Za-z0-9_-]{1,250}$/;
+const MAX_VOICE_DESCRIPTION_LENGTH = 1_000;
 
 export interface CodexSoundAuth {
   bearerToken: string;
   accountId?: string;
+}
+
+/** Times are seconds into the clip. */
+export type CodexTranscriptLine =
+  | { text: string; start: number; end: number }
+  | { text: string; throughout: true };
+
+export interface CodexVoice {
+  voiceId: string;
+  /** Written by whoever made the voice, so treat it as untrusted text. */
+  description: string;
 }
 
 export interface CodexSoundRequest {
@@ -40,9 +53,14 @@ export interface CodexSoundRequest {
     genres?: string[];
     instruments?: string[];
     keywords?: string[];
+    /** Language of the transcript. */
+    language?: string;
   };
   seconds: number;
   seed?: number;
+  /** Speak the transcript in this voice. */
+  voice_id?: string;
+  transcript?: CodexTranscriptLine[];
 }
 
 export type CodexSoundOutcome =
@@ -151,6 +169,27 @@ function safeMessage(text: string, fallback: string): string {
   return cleaned || fallback;
 }
 
+function textBlocks(result: JsonObject): string[] {
+  return contentBlocks(result).flatMap((block) =>
+    typeof block.text === "string" ? [block.text] : [],
+  );
+}
+
+/** Structured data, which some replies carry only as JSON text. */
+function structuredData(result: JsonObject): JsonObject | undefined {
+  const structured = asObject(result.structuredContent);
+  if (structured) return structured;
+  for (const text of textBlocks(result)) {
+    try {
+      const data = asObject(JSON.parse(text));
+      if (data) return data;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
 interface SoundReply {
   taskId?: string;
   status:
@@ -179,18 +218,8 @@ const TERMINAL_STATUSES: Record<string, SoundReply["status"]> = {
 
 /** The service answers with structured data or plain "Task ID: ..." lines. */
 function parseReply(result: JsonObject): SoundReply {
-  const texts = contentBlocks(result).flatMap((block) =>
-    typeof block.text === "string" ? [block.text] : [],
-  );
-  let data = asObject(result.structuredContent);
-  for (const text of data ? [] : texts) {
-    try {
-      data = asObject(JSON.parse(text));
-    } catch {
-      continue;
-    }
-    if (data) break;
-  }
+  const texts = textBlocks(result);
+  const data = structuredData(result);
   const lines = texts.flatMap((text) => text.split(/\r?\n/));
   const field = (label: string) =>
     lines
@@ -430,7 +459,10 @@ function describeError(error: unknown): string {
 /** Read-only, so transient failures and expired sessions may be retried. */
 async function lookUp(
   connection: SoundConnection,
-  taskId: string,
+  tool: {
+    name: "sound.get_audio_result" | "sound.list_voices" | "sound.get_voice";
+    arguments: JsonObject;
+  },
   sleep: NonNullable<RunCodexSoundTaskOptions["sleep"]>,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
@@ -439,13 +471,7 @@ async function lookUp(
     try {
       const client = await connection.open(signal);
       return await client.request(
-        {
-          method: "tools/call",
-          params: {
-            name: "sound.get_audio_result",
-            arguments: { task_id: taskId },
-          },
-        },
+        { method: "tools/call", params: tool },
         ResultSchema,
         { timeout: LOOKUP_TIMEOUT_MS, ...(signal ? { signal } : {}) },
       );
@@ -468,6 +494,109 @@ async function lookUp(
       await sleep(delay, signal);
     }
   }
+}
+
+function clipStatus(taskId: string) {
+  return {
+    name: "sound.get_audio_result" as const,
+    arguments: { task_id: taskId },
+  };
+}
+
+export type CodexVoiceLookupOptions = Pick<
+  RunCodexSoundTaskOptions,
+  "auth" | "refreshAuth" | "signal" | "fetch" | "sleep"
+>;
+
+async function lookUpVoices(
+  tool: Parameters<typeof lookUp>[1],
+  options: CodexVoiceLookupOptions,
+): Promise<JsonObject | undefined> {
+  const connection = new SoundConnection(
+    options.auth,
+    options.refreshAuth,
+    options.fetch ?? fetch,
+  );
+  let result: JsonObject;
+  try {
+    result = await lookUp(
+      connection,
+      tool,
+      options.sleep ?? defaultSleep,
+      options.signal,
+    );
+  } catch (error) {
+    throw new CodexSoundError(describeError(error), false, httpStatus(error));
+  } finally {
+    connection.close();
+  }
+  if (result.isError === true) {
+    throw new CodexSoundError(
+      safeMessage(textBlocks(result).join("\n"), "OpenAI reported an error."),
+      false,
+    );
+  }
+  return structuredData(result);
+}
+
+function parseVoice(value: unknown): CodexVoice | undefined {
+  const voice = asObject(value);
+  if (
+    typeof voice?.voice_id !== "string" ||
+    !CODEX_VOICE_ID_PATTERN.test(voice.voice_id)
+  ) {
+    return undefined;
+  }
+  const description =
+    typeof voice.description === "string" ? voice.description : "";
+  return {
+    voiceId: voice.voice_id,
+    description: description
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, MAX_VOICE_DESCRIPTION_LENGTH),
+  };
+}
+
+/** Every ready-made voice. OpenAI returns this catalog in one reply. */
+export async function listCodexVoices(
+  options: CodexVoiceLookupOptions,
+): Promise<CodexVoice[]> {
+  const data = await lookUpVoices(
+    { name: "sound.list_voices", arguments: { source: "voicecaster" } },
+    options,
+  );
+  const items: unknown[] | undefined = Array.isArray(data?.voices)
+    ? data.voices
+    : undefined;
+  const voices = (items ?? []).flatMap((item) => parseVoice(item) ?? []);
+  if (!items || (items.length > 0 && voices.length === 0)) {
+    throw new CodexSoundError(
+      "OpenAI returned the voice list in an unexpected format",
+      false,
+    );
+  }
+  return voices;
+}
+
+/** Look up one voice; throws when it does not exist. */
+export async function getCodexVoice(
+  voiceId: string,
+  options: CodexVoiceLookupOptions,
+): Promise<CodexVoice> {
+  const voice = parseVoice(
+    await lookUpVoices(
+      { name: "sound.get_voice", arguments: { voice_id: voiceId } },
+      options,
+    ),
+  );
+  if (voice?.voiceId !== voiceId) {
+    throw new CodexSoundError(
+      "OpenAI returned the voice in an unexpected format",
+      false,
+    );
+  }
+  return voice;
 }
 
 async function complete(
@@ -568,7 +697,11 @@ export async function runCodexSoundTask(
           {
             method: "tools/call",
             params: {
-              name: "sound.generate_audio",
+              // OpenAI speaks in a chosen voice only through extend_audio; the
+              // clip does not include the voice's own sample.
+              name: task.request.voice_id
+                ? "sound.extend_audio"
+                : "sound.generate_audio",
               arguments: { ...task.request },
             },
           },
@@ -582,7 +715,12 @@ export async function runCodexSoundTask(
       }
     } else {
       try {
-        result = await lookUp(connection, task.taskId, sleep, signal);
+        result = await lookUp(
+          connection,
+          clipStatus(task.taskId),
+          sleep,
+          signal,
+        );
       } catch (error) {
         throw new CodexSoundError(
           describeError(error),
@@ -655,7 +793,7 @@ export async function runCodexSoundTask(
       waitedMs += waitMs;
       try {
         signal?.throwIfAborted();
-        result = await lookUp(connection, taskId, sleep, signal);
+        result = await lookUp(connection, clipStatus(taskId), sleep, signal);
       } catch (error) {
         return signal?.aborted
           ? {

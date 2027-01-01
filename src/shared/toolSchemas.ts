@@ -1053,7 +1053,7 @@ export const generateAudioSchema = {
     .string()
     .optional()
     .describe(
-      "What to hear, up to 4000 characters: foreground and background sounds, mood, distance, reverb and how sounds enter or fade. Required unless task_id is given.",
+      "What to hear, up to 4000 characters: foreground and background sounds, mood, distance, reverb and how sounds enter or fade. For speech, describe the delivery and setting, not the voice itself. Required unless task_id is given.",
     ),
   duration_seconds: z.coerce
     .number()
@@ -1061,8 +1061,43 @@ export const generateAudioSchema = {
     .max(180)
     .optional()
     .describe(
-      "Total clip length in 0.1-second steps, from 0.1 to 180. Required unless task_id is given.",
+      "Total clip length in 0.1-second steps, from 0.1 to 180. For speech, allow about 2.5 words per second; the voice's own sample also counts towards 180. Required unless task_id is given.",
     ),
+  voice_id: z
+    .string()
+    .optional()
+    .describe(
+      "Generate speech in this voice from list_voices. Needs transcript. One voice per clip.",
+    ),
+  transcript: z
+    .array(
+      z.object({
+        text: z
+          .string()
+          .describe(
+            "Words to speak, with directions in brackets, e.g. [quietly] Hello.",
+          ),
+        start: z.coerce
+          .number()
+          .min(0)
+          .optional()
+          .describe("When the line starts, in seconds into the clip."),
+        end: z.coerce
+          .number()
+          .min(0)
+          .optional()
+          .describe("When the line ends, in seconds into the clip."),
+      }),
+    )
+    .min(1)
+    .optional()
+    .describe(
+      "Script to speak. Needs voice_id. A single line can omit start and end to fill the clip; with several lines, each needs both.",
+    ),
+  language: z
+    .string()
+    .optional()
+    .describe("Language the transcript is written in, e.g. Spanish."),
   output_path: z
     .string()
     .describe(
@@ -1101,6 +1136,28 @@ export const generateAudioSchema = {
     .describe(
       "How long to wait for the clip. Default: 300. Maximum: 900. When it runs out, the result has a task_id for fetching the clip later.",
     ),
+};
+
+export const listVoicesSchema = {
+  query: z
+    .string()
+    .optional()
+    .describe(
+      "Words to look for in voice descriptions, best matches first, e.g. woman warm australian. Matches whole words, so include alternatives such as man and male. Omit to browse every voice.",
+    ),
+  max_results: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe("Maximum voices to return. Default 20, maximum 50."),
+  offset: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Voices to skip. Pass next_offset from the last result."),
 };
 
 export const saveSessionImageSchema = {

@@ -4,7 +4,9 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  getCodexVoice,
   hasCodexSoundPermission,
+  listCodexVoices,
   runCodexSoundTask,
   type RunCodexSoundTaskOptions,
 } from "./codexSoundClient.js";
@@ -213,6 +215,40 @@ describe("runCodexSoundTask", () => {
     expect(sent[0]!.length).toBe(String(Buffer.byteLength(sent[0]!.body)));
   });
 
+  it("submits speech once through extend_audio and polls it like any clip", async () => {
+    const fake = endpoint([pending, completed]);
+    const request = {
+      caption: { description: "Hushed narration", language: "English" },
+      seconds: 3,
+      voice_id: "voice_narrator",
+      transcript: [{ text: "[quietly] Hello.", throughout: true as const }],
+    };
+    await expect(run(fake, { task: { request } })).resolves.toMatchObject({
+      status: "completed",
+      taskId: TASK_ID,
+    });
+    expect(fake.calls).toEqual([
+      { name: "sound.extend_audio", arguments: request },
+      { name: "sound.get_audio_result", arguments: { task_id: TASK_ID } },
+    ]);
+  });
+
+  it("does not resubmit speech when the reply is lost", async () => {
+    const fake = endpoint([503]);
+    await expect(
+      run(fake, {
+        task: {
+          request: {
+            ...REQUEST,
+            voice_id: "voice_narrator",
+            transcript: [{ text: "Hello.", throughout: true }],
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ mayHaveSubmitted: true });
+    expect(fake.calls).toHaveLength(1);
+  });
+
   it("refreshes an expired login before submitting", async () => {
     const fake = endpoint([completed], { initializeStatuses: [401] });
     await expect(run(fake)).resolves.toMatchObject({ status: "completed" });
@@ -324,6 +360,75 @@ describe("runCodexSoundTask", () => {
       expect(fake.downloads).toEqual([]);
     },
   );
+});
+
+describe("voice lookups", () => {
+  const options = (fake: ReturnType<typeof endpoint>) => ({
+    auth: { bearerToken: "first", accountId: "account" },
+    refreshAuth: async () => null,
+    fetch: fake.fetchImpl,
+    sleep: async () => undefined,
+  });
+  // Shape of a live voicecaster reply.
+  const catalog = {
+    source: "voicecaster",
+    total: 2,
+    voices: [
+      { voice_id: "voice_vc_1", description: "Radio host.\nLow and velvety." },
+      { voice_id: "not a voice", description: "Ignored" },
+      { voice_id: "voice_vc_2", description: "Gruff man in his 50s." },
+    ],
+  };
+  const voices = [
+    { voiceId: "voice_vc_1", description: "Radio host. Low and velvety." },
+    { voiceId: "voice_vc_2", description: "Gruff man in his 50s." },
+  ];
+
+  it("lists the ready-made voices, retrying a failed read", async () => {
+    const fake = endpoint([503, { content: [], structuredContent: catalog }]);
+    await expect(listCodexVoices(options(fake))).resolves.toEqual(voices);
+    expect(fake.calls.at(-1)).toEqual({
+      name: "sound.list_voices",
+      arguments: { source: "voicecaster" },
+    });
+  });
+
+  it("reads a list sent only as JSON text", async () => {
+    const fake = endpoint([
+      { content: [{ type: "text", text: JSON.stringify(catalog) }] },
+    ]);
+    await expect(listCodexVoices(options(fake))).resolves.toEqual(voices);
+  });
+
+  it.each([{}, { voices: [{ id: "voice_vc_1" }] }])(
+    "reports an unexpected list format (%j)",
+    async (structuredContent) => {
+      const fake = endpoint([{ content: [], structuredContent }]);
+      await expect(listCodexVoices(options(fake))).rejects.toThrow(
+        "unexpected format",
+      );
+    },
+  );
+
+  it("looks up one voice and reports a missing one", async () => {
+    const fake = endpoint([
+      { content: [], structuredContent: catalog.voices[2] },
+      {
+        isError: true,
+        content: [{ type: "text", text: "Voice catalog lookup failed." }],
+        structuredContent: { error_code: "NOT_FOUND" },
+      },
+    ]);
+    await expect(getCodexVoice("voice_vc_2", options(fake))).resolves.toEqual(
+      voices[1],
+    );
+    await expect(
+      getCodexVoice("voice_missing", options(fake)),
+    ).rejects.toMatchObject({
+      message: "Voice catalog lookup failed.",
+      mayHaveSubmitted: false,
+    });
+  });
 });
 
 describe("hasCodexSoundPermission", () => {

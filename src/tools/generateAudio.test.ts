@@ -5,11 +5,13 @@ import * as path from "path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { runCodexSoundTask } = vi.hoisted(() => ({
+const { getCodexVoice, runCodexSoundTask } = vi.hoisted(() => ({
+  getCodexVoice: vi.fn(),
   runCodexSoundTask: vi.fn(),
 }));
 vi.mock("@agentlink/node-host", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@agentlink/node-host")>()),
+  getCodexVoice,
   runCodexSoundTask,
 }));
 vi.mock("../util/paths.js", () => ({
@@ -84,6 +86,11 @@ describe("handleGenerateAudio", () => {
       canRefresh: true,
     });
     runCodexSoundTask.mockReset();
+    getCodexVoice.mockReset();
+    getCodexVoice.mockImplementation(async (voiceId: string) => ({
+      voiceId,
+      description: "Warm woman in her 40s",
+    }));
   });
 
   afterEach(async () => {
@@ -149,6 +156,91 @@ describe("handleGenerateAudio", () => {
       "door.dat",
       "door.wav",
     ]);
+  });
+
+  const speech = {
+    description: "Hushed narration in a small room",
+    duration_seconds: 6,
+    voice_id: "voice_vc_1",
+    transcript: [
+      { text: "[quietly] The door was open.", start: 0, end: 2.5 },
+      { text: "Nobody had been home for years.", start: 3, end: 6 },
+    ],
+    language: "English",
+  };
+
+  it("shows the voice and the full script before generating speech", async () => {
+    runCodexSoundTask.mockImplementation(complete);
+    const { payload } = await call(speech);
+
+    const [request] = onApprovalRequest.mock.calls[0]!;
+    expect(request.title).toBe("Generate 6s of speech?");
+    for (const text of [
+      "Voice: Warm woman in her 40s",
+      "voice_vc_1",
+      "Language: English",
+      "0s to 2.5s: [quietly] The door was open.",
+      "3s to 6s: Nobody had been home for years.",
+      "description and script",
+    ]) {
+      expect(request.detail).toContain(text);
+    }
+    expect(runCodexSoundTask.mock.calls[0]![0].task).toEqual({
+      request: {
+        caption: {
+          description: "Hushed narration in a small room",
+          language: "English",
+        },
+        seconds: 6,
+        voice_id: "voice_vc_1",
+        transcript: speech.transcript,
+      },
+    });
+    expect(payload.status).toBe("accepted");
+  });
+
+  it("lets a single line fill the clip", async () => {
+    runCodexSoundTask.mockImplementation(complete);
+    await call({ ...speech, transcript: [{ text: "Hello." }] });
+    expect(runCodexSoundTask.mock.calls[0]![0].task.request.transcript).toEqual(
+      [{ text: "Hello.", throughout: true }],
+    );
+  });
+
+  it("generates nothing, and does not ask, when the voice does not exist", async () => {
+    getCodexVoice.mockRejectedValue(
+      new CodexSoundError("Voice catalog lookup failed.", false),
+    );
+    const { isError, payload } = await call(speech);
+    expect(isError).toBe(true);
+    expect(payload).toMatchObject({
+      status: "not_generated",
+      voice_id: "voice_vc_1",
+    });
+    expect(onApprovalRequest).not.toHaveBeenCalled();
+    expect(runCodexSoundTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      { voice_id: undefined },
+      "voice_id is required with transcript and language",
+    ],
+    [{ voice_id: "nope" }, "voice_id is not valid"],
+    [{ transcript: undefined }, "voice_id needs a transcript"],
+    [{ transcript: [] }, "at least one line"],
+    [{ transcript: [{ text: " " }] }, "line 1 needs text"],
+    [{ transcript: [{ text: "A" }, { text: "B" }] }, "more than one line"],
+    [{ transcript: [{ text: "A", start: 1 }] }, "both start and end"],
+    [{ transcript: [{ text: "A", start: 2, end: 1 }] }, "start before end"],
+    [{ transcript: [{ text: "A", start: 0, end: 7 }] }, "duration_seconds"],
+    [{ language: " " }, "language must be"],
+  ])("rejects speech with %j before asking", async (params, message) => {
+    const { isError, payload } = await call({ ...speech, ...params });
+    expect(isError).toBe(true);
+    expect(payload.error).toContain(message);
+    expect(getCodexVoice).not.toHaveBeenCalled();
+    expect(onApprovalRequest).not.toHaveBeenCalled();
   });
 
   it("generates nothing when denied", async () => {

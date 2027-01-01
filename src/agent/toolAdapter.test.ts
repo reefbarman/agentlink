@@ -192,6 +192,11 @@ vi.mock("../tools/generateAudio.js", () => ({
     .fn()
     .mockResolvedValue({ content: [{ type: "text", text: "generated" }] }),
 }));
+vi.mock("../tools/listVoices.js", () => ({
+  handleListVoices: vi
+    .fn()
+    .mockResolvedValue({ content: [{ type: "text", text: "voices" }] }),
+}));
 vi.mock("../tools/saveSessionImage.js", () => ({
   handleSaveSessionImage: vi
     .fn()
@@ -3811,15 +3816,40 @@ describe("spawn_background_agent tool", () => {
     ]);
   });
 
+  it("forwards the query and Stop through the runtime to list_voices", async () => {
+    const { handleListVoices } = await import("../tools/listVoices.js");
+    vi.mocked(handleListVoices).mockClear();
+    const { signal } = new AbortController();
+    const input = { query: "warm woman", max_results: 3 };
+
+    await createAgentToolRuntime(mockCtx).executeTool({
+      name: "list_voices",
+      input,
+      context: {
+        sessionId: "audio-session",
+        mode: "code",
+        toolAbortSignal: signal,
+      },
+    });
+
+    expect(handleListVoices).toHaveBeenCalledOnce();
+    const [params, context] = vi.mocked(handleListVoices).mock.calls[0]!;
+    expect(params).toEqual(input);
+    expect(context.signal).toBe(signal);
+  });
+
   it("forwards approval, Stop and progress through the runtime to generate_audio", async () => {
     const { handleGenerateAudio } = await import("../tools/generateAudio.js");
     vi.mocked(handleGenerateAudio).mockClear();
     const { signal } = new AbortController();
     const onToolProgress = vi.fn();
     const input = {
-      description: "Door slam",
+      description: "Hushed narration",
       duration_seconds: 2,
       output_path: "/tmp/door.wav",
+      voice_id: "voice_narrator",
+      transcript: [{ text: "[quietly] Hello", start: 0, end: 1.5 }],
+      language: "English",
     };
 
     await createAgentToolRuntime(mockCtx).executeTool({

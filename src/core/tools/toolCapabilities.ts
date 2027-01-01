@@ -364,6 +364,14 @@ const toolCapabilities = [
     false,
   ),
   metadata(
+    "list_voices",
+    "media",
+    ["media.discover", "network.external"],
+    "external",
+    "never",
+    true,
+  ),
+  metadata(
     "present_images",
     "media",
     [

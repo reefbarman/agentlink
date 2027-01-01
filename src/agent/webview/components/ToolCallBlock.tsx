@@ -349,6 +349,7 @@ function getToolSummary(
   switch (name) {
     case "web_search":
     case "search_images":
+    case "list_voices":
       return [{ type: "text", text: String(p.query ?? "").slice(0, 100) }];
     case "web_fetch":
       return [{ type: "text", text: String(p.url ?? "").slice(0, 140) }];
