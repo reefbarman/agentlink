@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   encodeTranscriptBlockDetail,
   encodeFinalResultDetail,
@@ -139,6 +139,49 @@ describe("transcript block detail", () => {
         contentRevision: transcriptBlockContentRevision(large),
       }),
     ).toMatchObject({ state: "too_large" });
+  });
+
+  it("checks revision before rejecting an image without encoding it", () => {
+    const limit =
+      BROWSER_GATEWAY_DATA_PLANE_LIMITS.authenticatedDetailResponseBytes;
+    const source = {
+      ...block,
+      resultImages: [{ mimeType: "image/png", data: "A".repeat(limit + 4) }],
+    };
+    const selection = {
+      ...request,
+      resource: { kind: "image" as const, index: 0 },
+      contentRevision: transcriptBlockContentRevision(source),
+    };
+    const stale = {
+      ...selection,
+      contentRevision: selection.contentRevision + 1,
+    };
+    expect(response(source, stale).state).toBe("stale_revision");
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+    try {
+      const result = response(source, selection);
+      expect(encode.mock.calls).toEqual([[JSON.stringify(result)]]);
+      expect(result.state).toBe("too_large");
+    } finally {
+      encode.mockRestore();
+    }
+  });
+
+  it("counts the response envelope when the image alone fits", () => {
+    const limit =
+      BROWSER_GATEWAY_DATA_PLANE_LIMITS.authenticatedDetailResponseBytes;
+    const source = {
+      ...block,
+      resultImages: [{ mimeType: "image/png", data: "A".repeat(limit - 4) }],
+    };
+    expect(
+      response(source, {
+        ...request,
+        resource: { kind: "image", index: 0 },
+        contentRevision: transcriptBlockContentRevision(source),
+      }).state,
+    ).toBe("too_large");
   });
 
   it("rejects mismatched identity and malformed display data", () => {
