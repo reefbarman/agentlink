@@ -312,12 +312,31 @@ describe("file agent state repository", () => {
       },
       interactions: {},
     });
-    await fs.writeFile(path.join(directory, "agent-state.json"), oversized, {
-      mode: 0o600,
-    });
+    // Padding must not make canonical growth look like recovery.
+    await fs.writeFile(
+      path.join(directory, "agent-state.json"),
+      oversized + " ".repeat(512),
+      { mode: 0o600 },
+    );
     await expect(
       bounded.readSession({ principal, sessionId: "oversized" }),
     ).resolves.toMatchObject({ ok: true, revision: "1" });
+
+    const resize = (length: number) =>
+      bounded.saveSession({
+        record: {
+          ...session("oversized"),
+          messages: [{ role: "user", content: "x".repeat(length) }],
+        },
+        expectedRevision: "1",
+      });
+    await expect(resize(1_026)).rejects.toMatchObject({
+      code: "state_too_large",
+    });
+    await expect(resize(1_024)).resolves.toMatchObject({
+      ok: true,
+      revision: "2",
+    });
 
     const recoveryDirectory = await fs.mkdtemp(
       path.join(os.tmpdir(), "node-host-state-"),

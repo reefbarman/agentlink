@@ -784,15 +784,18 @@ export class FileAgentStateRepository<
     const file = await this.snapshotPath(scope);
     return this.withLock(async () => {
       const state = await this.readState(file);
-      const before = capacitySnapshot(state, this.serialize(state));
+
       const prunedBefore = this.pruneConsumedInteractions(state);
       const outcome = operation(state);
       const prunedAfter = this.pruneConsumedInteractions(state);
       const serialized = this.serialize(state);
       const after = capacitySnapshot(state, serialized);
       const capacityError = this.capacityError(after);
-      if (capacityError && !strictlyReducesCapacity(before, after)) {
-        throw capacityError;
+      if (capacityError) {
+        // Under the writer lock, the file still holds the pre-pruning state.
+        const original = await this.readState(file);
+        const before = capacitySnapshot(original, this.serialize(original));
+        if (!strictlyReducesCapacity(before, after)) throw capacityError;
       }
       if (outcome.changed || prunedBefore || prunedAfter) {
         await this.writeState(file, serialized, capacityError !== undefined);
