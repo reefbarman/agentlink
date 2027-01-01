@@ -1448,6 +1448,9 @@ export function agentMessagesToChatMessages(
       continue;
     }
     if (m.isSummary) {
+      // Summaries use array content like tool results, but later responses
+      // must stay below the condense row, as they do live.
+      continuationTarget = undefined;
       const hint = m.uiHint?.condense;
       result.push({
         id: rehydratedMessageId(rawIndex),

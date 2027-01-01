@@ -452,6 +452,57 @@ describe("surface change projection", () => {
   });
 });
 
+describe("restored condense row placement", () => {
+  it("keeps mid-turn condense rows between the responses they separated", () => {
+    const toolCall = (id: string) => ({
+      role: "assistant",
+      content: [
+        { type: "text", text: `step ${id}` },
+        { type: "tool_use", id, name: "read_file", input: { path: id } },
+      ],
+    });
+    const toolResult = (id: string) => ({
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+    });
+    const summary = {
+      role: "user",
+      isSummary: true,
+      content: [{ type: "text", text: "summary" }],
+      uiHint: { condense: { prevInputTokens: 10_000, newInputTokens: 2_000 } },
+    };
+
+    const messages = agentMessagesToChatMessages([
+      { role: "user", content: "Start" },
+      toolCall("one"),
+      toolResult("one"),
+      summary,
+      toolCall("two"),
+      toolResult("two"),
+      toolCall("three"),
+      toolResult("three"),
+      summary,
+      { role: "assistant", content: [{ type: "text", text: "Finished" }] },
+    ]);
+
+    expect(messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "condense",
+      "assistant",
+      "condense",
+      "assistant",
+    ]);
+    // Responses without a condense between them still share one message.
+    expect(
+      messages[3]?.blocks.filter((block) => block.type === "tool_call"),
+    ).toHaveLength(2);
+    expect(messages.at(-1)?.blocks).toMatchObject([
+      { type: "text", text: "Finished" },
+    ]);
+  });
+});
+
 describe("legacy web activity chat projection", () => {
   it("assigns distinct fallback IDs to malformed persisted activities", () => {
     const messages = agentMessagesToChatMessages([
