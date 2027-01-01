@@ -5,6 +5,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BrowserWindow } from "electron";
+import { DesktopRemoteView } from "./DesktopRemoteView.js";
 import { EventEmitter } from "node:events";
 
 const electron = vi.hoisted(() => ({
@@ -136,6 +137,53 @@ describe("desktop Assistant view", () => {
   });
   afterEach(() => {
     electron.ipc.removeAllListeners();
+  });
+
+  it("keeps both views independent through shell resets and teardown", async () => {
+    const f = fixture();
+    const discover = vi.fn(async () => null);
+    const remote = new DesktopRemoteView(
+      f.window as unknown as BrowserWindow,
+      new URL(f.contents.mainFrame.url).origin,
+      discover,
+    );
+    const remoteView = electron.views.at(-1);
+    f.layout("vscode");
+    await flush();
+    expect(discover).toHaveBeenCalledOnce();
+    const report = Object.freeze({
+      mode: "assistant",
+      bounds: { x: 100, y: 40, width: 900, height: 700 },
+    });
+    electron.ipc.emit("agentlink:remote:layout", f.sender, report);
+    await flush();
+    expect(f.view.setVisible).toHaveBeenLastCalledWith(true);
+    expect(remoteView.setVisible).toHaveBeenLastCalledWith(false);
+
+    f.contents.send.mockClear();
+    f.view.setBounds.mockClear();
+    remoteView.setBounds.mockClear();
+    f.window.emit("resize");
+    f.contents.emit("zoom-changed");
+    expect(f.view.setBounds).toHaveBeenCalledTimes(2);
+    expect(remoteView.setBounds).toHaveBeenCalledTimes(2);
+    f.contents.emit("did-start-navigation", {}, "about:blank", false, true);
+    expect(f.view.setVisible).toHaveBeenLastCalledWith(false);
+    expect(remoteView.setBounds).toHaveBeenCalledTimes(3);
+    expect(f.contents.send).not.toHaveBeenCalled();
+
+    remote.dispose();
+    remote.dispose();
+    f.layout("assistant");
+    expect(f.view.setVisible).toHaveBeenLastCalledWith(true);
+    expect(remoteView.setBounds).toHaveBeenCalledTimes(3);
+    f.window.isDestroyed = () => true;
+    f.window.emit("closed");
+    expect(f.view.webContents.close).toHaveBeenCalledOnce();
+    expect(remoteView.webContents.close).toHaveBeenCalledOnce();
+    expect(f.window.eventNames()).toEqual([]);
+    expect(f.contents.eventNames()).toEqual([]);
+    expect(electron.ipc.eventNames()).toEqual([]);
   });
 
   it("uses a persistent, unprivileged session and loads only when its tab is shown", async () => {

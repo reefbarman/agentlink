@@ -9,16 +9,15 @@ import {
 import type {
   DesktopAssistantChrome,
   DesktopAssistantState,
-  DesktopRemoteLayout,
 } from "../../../src/shared/desktopBridge.js";
 import type { DesktopAssistantConfig } from "./desktopAssistantSettings.js";
 import { isTrustedAssistantCertificate } from "./desktopAssistantTrust.js";
 import { openExternalLink } from "./desktopExternalLinks.js";
+import { clampDesktopRemoteBounds } from "./DesktopRemoteView.js";
 import {
-  clampDesktopRemoteBounds,
-  isDesktopRemoteLayout,
+  bindShellLayout,
   isTrustedDesktopSender,
-} from "./DesktopRemoteView.js";
+} from "./desktopShellLayout.js";
 
 /**
  * Persistent, so pairing the desktop with the Assistant survives restarts.
@@ -67,10 +66,7 @@ export function isDesktopAssistantChrome(
 export class DesktopAssistantView {
   private readonly view: WebContentsView;
   private readonly assistantSession: Session;
-  private layout: DesktopRemoteLayout = {
-    mode: "ask",
-    bounds: { x: 0, y: 0, width: 0, height: 0 },
-  };
+  private readonly layout: ReturnType<typeof bindShellLayout>;
   private status: DesktopAssistantState["status"] = "idle";
   private error: DesktopAssistantState["error"];
   private loaded = false;
@@ -190,17 +186,18 @@ export class DesktopAssistantView {
         );
       },
     );
-    ipcMain.on("agentlink:remote:layout", this.onLayout);
+    this.layout = bindShellLayout(window, shellOrigin, {
+      report: this.onLayout,
+      resize: () => this.updateBounds(),
+      reset: () => this.updateBounds(),
+      close: this.dispose,
+    });
     ipcMain.on("agentlink:assistant:retry", this.onRetry);
     ipcMain.on("agentlink:assistant:chrome", this.onChrome);
     ipcMain.on("agentlink:assistant-embed:ready", this.onEmbedReady);
     ipcMain.on("agentlink:assistant-embed:show-view", this.onShowView);
     ipcMain.on("agentlink:assistant-embed:unread", this.onUnread);
     ipcMain.on("agentlink:assistant-embed:focus", this.onFocus);
-    window.on("resize", this.onResize);
-    window.on("closed", this.dispose);
-    window.webContents.on("zoom-changed", this.onResize);
-    window.webContents.on("did-start-navigation", this.onShellNavigation);
     void this.preloadIfPaired();
   }
 
@@ -402,17 +399,11 @@ export class DesktopAssistantView {
     this.publish();
   }
 
-  private readonly onLayout = (event: IpcMainEvent, value: unknown): void => {
-    if (
-      !isTrustedDesktopSender(event, this.window, this.shellOrigin) ||
-      !isDesktopRemoteLayout(value)
-    )
-      return;
-    this.layout = value;
+  private readonly onLayout = (): void => {
     this.updateBounds();
     this.publish();
     if (
-      value.mode === "assistant" &&
+      this.layout.mode === "assistant" &&
       !this.loaded &&
       (this.error === undefined || this.failedInBackground)
     ) {
@@ -428,20 +419,6 @@ export class DesktopAssistantView {
       return;
     this.loaded = false;
     void this.load();
-  };
-
-  private readonly onResize = (): void => this.updateBounds();
-
-  private readonly onShellNavigation = (
-    _event: unknown,
-    _url: string,
-    isInPlace: boolean,
-    isMainFrame: boolean,
-  ): void => {
-    if (isMainFrame && !isInPlace) {
-      this.layout.mode = "ask";
-      this.updateBounds();
-    }
   };
 
   private async load(): Promise<void> {
@@ -558,7 +535,7 @@ export class DesktopAssistantView {
   readonly dispose = (): void => {
     if (this.disposed) return;
     this.disposed = true;
-    ipcMain.removeListener("agentlink:remote:layout", this.onLayout);
+    this.layout.dispose();
     ipcMain.removeListener("agentlink:assistant:retry", this.onRetry);
     ipcMain.removeListener("agentlink:assistant:chrome", this.onChrome);
     ipcMain.removeListener(
@@ -571,15 +548,8 @@ export class DesktopAssistantView {
     );
     ipcMain.removeListener("agentlink:assistant-embed:unread", this.onUnread);
     ipcMain.removeListener("agentlink:assistant-embed:focus", this.onFocus);
-    this.window.removeListener("resize", this.onResize);
-    this.window.removeListener("closed", this.dispose);
     this.assistantSession.setCertificateVerifyProc(null);
     if (!this.window.isDestroyed()) {
-      this.window.webContents.removeListener("zoom-changed", this.onResize);
-      this.window.webContents.removeListener(
-        "did-start-navigation",
-        this.onShellNavigation,
-      );
       this.window.contentView.removeChildView(this.view);
     }
     if (!this.view.webContents.isDestroyed()) this.view.webContents.close();
