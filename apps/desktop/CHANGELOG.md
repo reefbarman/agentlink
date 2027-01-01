@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.154.2
+
+- Desktop stops checking for the VS Code gateway while the chat window is hidden and checks again when you reopen it with VS Code selected.
+- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size.
+
 ## 0.154.1
 
 - fix(tools): save quiet generated speech at a normal level

@@ -1,116 +1,296 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
-  "createdAt": "2027-01-01T12:16:08.509Z",
+  "sourceSha": "56d3819273929f86f6f819429b6a3ad8990c3b71",
+  "createdAt": "2027-01-01T22:12:34.149Z",
   "units": {
     "vscode": {
-      "published": "1.155.0",
-      "baselineRef": "v1.155.0",
-      "reserved": "1.155.0",
-      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
-      "changes": [".release/changes/raise-quiet-speech.md"],
+      "published": "1.155.1",
+      "baselineRef": "v1.155.1",
+      "reserved": "1.155.1",
+      "commits": [
+        "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+        "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+        "f210ccd10647eddc82943ac403680e3f641fc37f",
+        "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e"
+      ],
+      "changes": [".release/changes/memory-restore-quota.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.155.1",
+      "version": "1.155.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.155.1",
+      "tag": "v1.155.2",
       "notes": [
         {
-          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
-          "subject": "fix(tools): save quiet generated speech at a normal level",
+          "sha": "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+          "subject": "fix: enforce the scope quota when restoring forgotten memories (#132)",
+          "breaking": false
+        },
+        {
+          "sha": "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+          "subject": "perf: serialise the original session snapshot only for capacity recovery (#138)",
+          "breaking": false
+        },
+        {
+          "sha": "f210ccd10647eddc82943ac403680e3f641fc37f",
+          "subject": "perf: skip session listing when there is no conversation state to prune (#139)",
+          "breaking": false
+        },
+        {
+          "sha": "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e",
+          "subject": "perf: clone the transcript once when hydrating a session (#140)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/raise-quiet-speech.md",
+          "file": ".release/changes/memory-restore-quota.md",
           "breaking": false,
-          "note": "- Speech from `generate_audio` is now saved at a normal listening level. OpenAI's voices often came back so quiet that they were hard to hear. AgentLink now turns quiet speech up to about -16 LUFS, a common podcast level, without distorting it. OpenAI's untouched file is kept beside it as `<name>.original.wav`, and the result says how much the volume changed. Sound effects and music are saved as before. Agents are also now told to describe only the performance for speech, not the room or studio."
+          "note": "- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size."
         }
       ]
     },
     "desktop": {
-      "published": "0.154.0",
-      "baselineRef": "desktop-v0.154.0",
-      "reserved": "0.154.0",
-      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
-      "changes": [],
+      "published": "0.154.1",
+      "baselineRef": "desktop-v0.154.1",
+      "reserved": "0.154.1",
+      "commits": [
+        "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+        "7cd4db08116129db6a6aaf8996e96cec6a58f0b9",
+        "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+        "f210ccd10647eddc82943ac403680e3f641fc37f",
+        "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e"
+      ],
+      "changes": [
+        ".release/changes/desktop-hidden-discovery.md",
+        ".release/changes/memory-restore-quota.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.154.1",
+      "version": "0.154.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.154.1",
+      "tag": "desktop-v0.154.2",
       "notes": [
         {
-          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
-          "subject": "fix(tools): save quiet generated speech at a normal level",
+          "sha": "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+          "subject": "fix: enforce the scope quota when restoring forgotten memories (#132)",
+          "breaking": false
+        },
+        {
+          "sha": "7cd4db08116129db6a6aaf8996e96cec6a58f0b9",
+          "subject": "perf: pause VS Code gateway discovery while Desktop is hidden (#133)",
+          "breaking": false
+        },
+        {
+          "sha": "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+          "subject": "perf: serialise the original session snapshot only for capacity recovery (#138)",
+          "breaking": false
+        },
+        {
+          "sha": "f210ccd10647eddc82943ac403680e3f641fc37f",
+          "subject": "perf: skip session listing when there is no conversation state to prune (#139)",
+          "breaking": false
+        },
+        {
+          "sha": "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e",
+          "subject": "perf: clone the transcript once when hydrating a session (#140)",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/desktop-hidden-discovery.md",
+          "breaking": false,
+          "note": "- Desktop stops checking for the VS Code gateway while the chat window is hidden and checks again when you reopen it with VS Code selected."
+        },
+        {
+          "file": ".release/changes/memory-restore-quota.md",
+          "breaking": false,
+          "note": "- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size."
+        }
+      ]
     },
     "cli": {
       "published": "0.101.0",
       "baselineRef": "cli-v0.101.0",
       "reserved": "0.101.0",
-      "commits": [],
-      "changes": [],
+      "commits": [
+        "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+        "be5da2643de0bc356bc4015b0ffe021fc1c0974d",
+        "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+        "f210ccd10647eddc82943ac403680e3f641fc37f",
+        "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e"
+      ],
+      "changes": [".release/changes/memory-restore-quota.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
+      "bump": "patch",
+      "status": "release",
+      "version": "0.101.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.101.1",
+      "notes": [
+        {
+          "sha": "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+          "subject": "fix: enforce the scope quota when restoring forgotten memories (#132)",
+          "breaking": false
+        },
+        {
+          "sha": "be5da2643de0bc356bc4015b0ffe021fc1c0974d",
+          "subject": "refactor: resolve the CLI shared Code model and provider together (#134)",
+          "breaking": false
+        },
+        {
+          "sha": "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+          "subject": "perf: serialise the original session snapshot only for capacity recovery (#138)",
+          "breaking": false
+        },
+        {
+          "sha": "f210ccd10647eddc82943ac403680e3f641fc37f",
+          "subject": "perf: skip session listing when there is no conversation state to prune (#139)",
+          "breaking": false
+        },
+        {
+          "sha": "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e",
+          "subject": "perf: clone the transcript once when hydrating a session (#140)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/memory-restore-quota.md",
+          "breaking": false,
+          "note": "- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size."
+        }
+      ]
     },
     "sdk": {
       "published": "0.81.0",
       "baselineRef": "sdk-v0.81.0",
       "reserved": "0.81.0",
-      "commits": [],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.129.0",
-      "baselineRef": "assistant-v0.129.0",
-      "reserved": "0.129.0",
-      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
-      "changes": [],
+      "commits": [
+        "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+        "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+        "f210ccd10647eddc82943ac403680e3f641fc37f",
+        "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e"
+      ],
+      "changes": [".release/changes/memory-restore-quota.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.129.1",
+      "version": "0.81.1",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.129.1",
+      "tag": "sdk-v0.81.1",
       "notes": [
         {
-          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
-          "subject": "fix(tools): save quiet generated speech at a normal level",
+          "sha": "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+          "subject": "fix: enforce the scope quota when restoring forgotten memories (#132)",
+          "breaking": false
+        },
+        {
+          "sha": "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+          "subject": "perf: serialise the original session snapshot only for capacity recovery (#138)",
+          "breaking": false
+        },
+        {
+          "sha": "f210ccd10647eddc82943ac403680e3f641fc37f",
+          "subject": "perf: skip session listing when there is no conversation state to prune (#139)",
+          "breaking": false
+        },
+        {
+          "sha": "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e",
+          "subject": "perf: clone the transcript once when hydrating a session (#140)",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/memory-restore-quota.md",
+          "breaking": false,
+          "note": "- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.129.1",
+      "baselineRef": "assistant-v0.129.1",
+      "reserved": "0.129.1",
+      "commits": [
+        "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+        "df94f83b44f3766a14991afe88c3271cee0ff54d",
+        "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+        "f210ccd10647eddc82943ac403680e3f641fc37f",
+        "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e"
+      ],
+      "changes": [
+        ".release/changes/scheduler-concurrent-edits.md",
+        ".release/changes/memory-restore-quota.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.129.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.129.2",
+      "notes": [
+        {
+          "sha": "fdc227e4c716572bbd7f1689188562ca8e5b0b67",
+          "subject": "fix: enforce the scope quota when restoring forgotten memories (#132)",
+          "breaking": false
+        },
+        {
+          "sha": "df94f83b44f3766a14991afe88c3271cee0ff54d",
+          "subject": "fix: respect job pauses and schedule edits during scheduler ticks (#136)",
+          "breaking": false
+        },
+        {
+          "sha": "fcd8f1de3d454764a1f671a25a9e154512c3515e",
+          "subject": "perf: serialise the original session snapshot only for capacity recovery (#138)",
+          "breaking": false
+        },
+        {
+          "sha": "f210ccd10647eddc82943ac403680e3f641fc37f",
+          "subject": "perf: skip session listing when there is no conversation state to prune (#139)",
+          "breaking": false
+        },
+        {
+          "sha": "8ae7bd0a4d8e77c44668e66a1f7a6d8c9830ed5e",
+          "subject": "perf: clone the transcript once when hydrating a session (#140)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/scheduler-concurrent-edits.md",
+          "breaking": false,
+          "note": "- Pausing or rescheduling a job while the scheduler saves due jobs now takes effect immediately. Previously, the job could still run or revert to its old deadline."
+        },
+        {
+          "file": ".release/changes/memory-restore-quota.md",
+          "breaking": false,
+          "note": "- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size."
+        }
+      ]
     }
   }
 }

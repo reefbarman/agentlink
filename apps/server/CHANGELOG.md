@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.129.2
+
+- Pausing or rescheduling a job while the scheduler saves due jobs now takes effect immediately. Previously, the job could still run or revert to its old deadline.
+- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size.
+
 ## 0.129.1
 
 - fix(tools): save quiet generated speech at a normal level
