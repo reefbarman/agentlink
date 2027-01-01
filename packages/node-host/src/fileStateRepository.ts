@@ -784,7 +784,6 @@ export class FileAgentStateRepository<
     const file = await this.snapshotPath(scope);
     return this.withLock(async () => {
       const state = await this.readState(file);
-
       const prunedBefore = this.pruneConsumedInteractions(state);
       const outcome = operation(state);
       const prunedAfter = this.pruneConsumedInteractions(state);

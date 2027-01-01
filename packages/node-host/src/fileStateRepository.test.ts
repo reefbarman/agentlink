@@ -367,7 +367,7 @@ describe("file agent state repository", () => {
     await fs.rm(recoveryDirectory, { recursive: true, force: true });
   });
 
-  it("prunes only expired consumed-interaction tombstones", async () => {
+  it.each([false, true])("prunes tombstones, over cap: %s", async (overCap) => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), "node-host-state-"),
     );
@@ -402,7 +402,20 @@ describe("file agent state repository", () => {
     });
 
     now = 111;
-    await repository.createSession({ record: session("prune-trigger") });
+    if (overCap) {
+      const bounded = new FileAgentStateRepository({
+        directory,
+        maxSessions: 1,
+        consumedInteractionRetentionMs: 10,
+        now: () => now,
+      });
+      // Both sessions remain over the limit; only pruning reduces capacity.
+      await expect(
+        bounded.createSession({ record: session("pending-session") }),
+      ).resolves.toEqual({ ok: false, reason: "already_exists" });
+    } else {
+      await repository.createSession({ record: session("prune-trigger") });
+    }
     const raw = JSON.parse(
       await fs.readFile(path.join(directory, "agent-state.json"), "utf8"),
     ) as { interactions: Record<string, unknown> };
