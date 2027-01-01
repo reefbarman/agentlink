@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.151.4
+
+- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands.
+
 ## 0.151.3
 
 - `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result.

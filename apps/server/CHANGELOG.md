@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.126.8
+
+- ci(release): publish a verified draft stranded by a failed publish call
+- fix: reject unknown close_terminals arguments before dispatch (#129)
+- refactor: share MCP tool dispatch and model result formatting (#130)
+
 ## 0.126.7
 
 - fix: show the CLI’s Code fallback after a custom mode is removed (#122)

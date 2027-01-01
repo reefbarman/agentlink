@@ -1,199 +1,190 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "632c839e58c86e50cefe62b41854ea5cdbe2e130",
-  "createdAt": "2027-01-01T04:55:45.239Z",
+  "sourceSha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+  "createdAt": "2027-01-01T05:24:44.225Z",
   "units": {
     "vscode": {
-      "published": "1.152.5",
-      "baselineRef": "v1.152.5",
-      "reserved": "1.152.5",
+      "published": "1.152.6",
+      "baselineRef": "v1.152.6",
+      "reserved": "1.152.6",
       "commits": [
-        "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-        "632c839e58c86e50cefe62b41854ea5cdbe2e130"
+        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+        "4638e1af1df1f84271e313967ebed0459258612c",
+        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
+      ],
+      "changes": [".release/changes/close-terminal-selectors.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "1.152.7",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "v1.152.7",
+      "notes": [
+        {
+          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
+          "breaking": false
+        },
+        {
+          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
+          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
+          "breaking": false
+        },
+        {
+          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/close-terminal-selectors.md",
+          "breaking": false,
+          "note": "- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands."
+        }
+      ]
+    },
+    "desktop": {
+      "published": "0.151.3",
+      "baselineRef": "desktop-v0.151.3",
+      "reserved": "0.151.3",
+      "commits": [
+        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+        "4638e1af1df1f84271e313967ebed0459258612c",
+        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
+      ],
+      "changes": [".release/changes/close-terminal-selectors.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.151.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "desktop-v0.151.4",
+      "notes": [
+        {
+          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
+          "breaking": false
+        },
+        {
+          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
+          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
+          "breaking": false
+        },
+        {
+          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/close-terminal-selectors.md",
+          "breaking": false,
+          "note": "- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.99.4",
+      "baselineRef": "cli-v0.99.4",
+      "reserved": "0.99.4",
+      "commits": [
+        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
       ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.152.6",
+      "version": "0.99.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.152.6",
+      "tag": "cli-v0.99.5",
       "notes": [
         {
-          "sha": "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-          "subject": "fix: show the CLI’s Code fallback after a custom mode is removed (#122)",
+          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
           "breaking": false
         },
         {
-          "sha": "632c839e58c86e50cefe62b41854ea5cdbe2e130",
-          "subject": "ci(release): retry the final publish call after a GitHub server error",
+          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
           "breaking": false
         }
       ],
       "changeNotes": []
-    },
-    "desktop": {
-      "published": "0.151.2",
-      "baselineRef": "desktop-v0.151.2",
-      "reserved": "0.151.2",
-      "commits": [
-        "e579392ed49f85b098add6c88d776cfbb133f787",
-        "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
-        "07910400ad19d8eb705f18b256e635a73a02cc82",
-        "dfcd12840efb9977746490202d385bf0e00ad1ab",
-        "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-        "632c839e58c86e50cefe62b41854ea5cdbe2e130"
-      ],
-      "changes": [
-        ".release/changes/empty-terminal-tail.md",
-        ".release/changes/forgotten-memory-search.md",
-        ".release/changes/memory-archive-quota.md"
-      ],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.151.3",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.151.3",
-      "notes": [
-        {
-          "sha": "e579392ed49f85b098add6c88d776cfbb133f787",
-          "subject": "fix: enforce memory quotas on merged archives without counting forgotten records (#118)",
-          "breaking": false
-        },
-        {
-          "sha": "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
-          "subject": "fix: find forgotten memories even when active records match (#117)",
-          "breaking": false
-        },
-        {
-          "sha": "07910400ad19d8eb705f18b256e635a73a02cc82",
-          "subject": "fix: return streamed matches when the cleaned terminal tail is empty (#126)",
-          "breaking": false
-        },
-        {
-          "sha": "dfcd12840efb9977746490202d385bf0e00ad1ab",
-          "subject": "fix(assistant): drop a queued follow-up when its pull request has closed",
-          "breaking": false
-        },
-        {
-          "sha": "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-          "subject": "fix: show the CLI’s Code fallback after a custom mode is removed (#122)",
-          "breaking": false
-        },
-        {
-          "sha": "632c839e58c86e50cefe62b41854ea5cdbe2e130",
-          "subject": "ci(release): retry the final publish call after a GitHub server error",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/empty-terminal-tail.md",
-          "breaking": false,
-          "note": "- `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result."
-        },
-        {
-          "file": ".release/changes/forgotten-memory-search.md",
-          "breaking": false,
-          "note": "- Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records."
-        },
-        {
-          "file": ".release/changes/memory-archive-quota.md",
-          "breaking": false,
-          "note": "- Memory imports now preserve forgotten records without counting them against the scope quota. Previously, forgotten history could prevent restoring an export, while merging into an existing scope could exceed its quota. Large imports also check for duplicates faster."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.99.3",
-      "baselineRef": "cli-v0.99.3",
-      "reserved": "0.99.3",
-      "commits": [
-        "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-        "632c839e58c86e50cefe62b41854ea5cdbe2e130"
-      ],
-      "changes": [".release/changes/cli-removed-mode.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.99.4",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.99.4",
-      "notes": [
-        {
-          "sha": "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-          "subject": "fix: show the CLI’s Code fallback after a custom mode is removed (#122)",
-          "breaking": false
-        },
-        {
-          "sha": "632c839e58c86e50cefe62b41854ea5cdbe2e130",
-          "subject": "ci(release): retry the final publish call after a GitHub server error",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/cli-removed-mode.md",
-          "breaking": false,
-          "note": "- After you remove a custom mode, the CLI now shows Code and its write policy when you start or restore a session that used that mode. Selecting Code explicitly saves it even when it is already shown as the fallback. The first session also respects a project's read-only Code override."
-        }
-      ]
     },
     "sdk": {
       "published": "0.79.3",
       "baselineRef": "sdk-v0.79.3",
       "reserved": "0.79.3",
-      "commits": [],
+      "commits": ["1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.79.4",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.79.4",
+      "notes": [
+        {
+          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.126.6",
-      "baselineRef": "assistant-v0.126.6",
-      "reserved": "0.126.6",
+      "published": "0.126.7",
+      "baselineRef": "assistant-v0.126.7",
+      "reserved": "0.126.7",
       "commits": [
-        "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-        "632c839e58c86e50cefe62b41854ea5cdbe2e130"
+        "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+        "4638e1af1df1f84271e313967ebed0459258612c",
+        "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2"
       ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.126.7",
+      "version": "0.126.8",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.126.7",
+      "tag": "assistant-v0.126.8",
       "notes": [
         {
-          "sha": "98ea7e2637bc77f9eff54180fcb7fe2f9ac2d8a2",
-          "subject": "fix: show the CLI’s Code fallback after a custom mode is removed (#122)",
+          "sha": "9788b8c44d649ee07e002c7e6405fbe4166e9bad",
+          "subject": "ci(release): publish a verified draft stranded by a failed publish call",
           "breaking": false
         },
         {
-          "sha": "632c839e58c86e50cefe62b41854ea5cdbe2e130",
-          "subject": "ci(release): retry the final publish call after a GitHub server error",
+          "sha": "4638e1af1df1f84271e313967ebed0459258612c",
+          "subject": "fix: reject unknown close_terminals arguments before dispatch (#129)",
+          "breaking": false
+        },
+        {
+          "sha": "1d44d0b4dbb82895781fc2a5d7b95d91dd4967d2",
+          "subject": "refactor: share MCP tool dispatch and model result formatting (#130)",
           "breaking": false
         }
       ],

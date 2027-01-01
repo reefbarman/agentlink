@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.152.7
+
+- `close_terminals` now rejects unknown arguments. Previously, a misspelled `names` argument could close every managed terminal and interrupt running commands.
+
 ## 1.152.6
 
 - fix: show the CLI’s Code fallback after a custom mode is removed (#122)

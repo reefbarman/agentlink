@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.79.4 — 2027-01-01
+
+- refactor: share MCP tool dispatch and model result formatting (#130)
+
 ## 0.79.3 — 2027-01-01
 
 - Memory searches now find forgotten records even when active memories match the same words. Automatic recall still excludes forgotten records.
