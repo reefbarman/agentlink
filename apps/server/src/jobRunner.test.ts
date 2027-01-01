@@ -508,6 +508,45 @@ describe("job runner across restarts", () => {
 });
 
 describe("job runner", () => {
+  it.each([
+    ["pause", "another"],
+    ["reschedule", "another"],
+    ["pause", "its own"],
+    ["reschedule", "its own"],
+  ])("honours a %s during %s deadline save", async (edit, saving) => {
+    const harness = await setup({ start: false });
+    const { store, runner, directory } = harness;
+    const first = await createJob(harness);
+    const second = await createJob(harness, { name: "Second" });
+    const target = saving === "another" ? second : first;
+    vi.setSystemTime(START + 15 * MINUTE);
+
+    // Hold the first deadline save open until the edit has fully settled.
+    const save = store.setNextRunAt;
+    vi.spyOn(store, "setNextRunAt").mockImplementationOnce(async (id, next) => {
+      await save(id, next);
+      await store.update(
+        target.id,
+        edit === "pause"
+          ? { enabled: false }
+          : { schedule: { kind: "interval", everyMinutes: 60 } },
+        Date.now(),
+      );
+      await runner.jobChanged(target.id);
+    });
+    await runner.start();
+    const reopened = await openJobStore({ directory });
+    expect(reopened.get(target.id)?.nextRunAt).toBe(
+      edit === "pause" ? undefined : START + 75 * MINUTE,
+    );
+    expect(store.runs(target.id)).toHaveLength(0);
+    await harness.waitForRun(
+      target === first ? second.id : first.id,
+      "running",
+    );
+    await vi.waitFor(() => expect(harness.fake.turns).toHaveLength(1));
+  });
+
   it("continues the last scheduled chat, preserving individual run results and respecting fresh runs", async () => {
     const harness = await setup();
     const job = await createJob(harness);
