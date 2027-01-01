@@ -7,7 +7,10 @@ import {
 } from "./config.js";
 import { describe, expect, it } from "vitest";
 
-import { CODEX_PICKER_MODEL_IDS } from "@agentlink/core/codex";
+import {
+  CODEX_PICKER_MODEL_IDS,
+  resolveCodexModelReplacement,
+} from "@agentlink/core/codex";
 
 const base = {
   schemaVersion: 1,
@@ -19,7 +22,7 @@ const base = {
 
 describe("resolveSharedCodeModel", () => {
   const retired = "gpt-6.2-astra";
-  const replacement = "gpt-6.3-astra";
+  const replacement = resolveCodexModelReplacement(retired);
   it.each([
     {
       name: "prefers Codex over OpenAI for a shared ID",
