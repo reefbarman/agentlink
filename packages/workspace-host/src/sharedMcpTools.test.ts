@@ -382,6 +382,49 @@ describe("shared MCP workspace tools", () => {
     await tools.close();
   });
 
+  it("shares capped error text and forwards each signal but displays only direct calls", async () => {
+    vi.clearAllMocks();
+    const { tools } = fixture();
+    const resolved = await tools.resolveTools(request);
+    if (Array.isArray(resolved)) throw new Error("Missing lifecycle disposer");
+    const tail = "x".repeat(100_000);
+    mocks.callTool.mockImplementation(async () => ({
+      content: [
+        { type: "text", text: "failed" },
+        { type: "image", text: "ignored" },
+        { type: "text", text: tail },
+      ],
+      isError: true,
+    }));
+    const expected = `failed\n[image]\n${tail}`.slice(0, 100_000);
+    const target = { server: "records", tool: "lookup" };
+    for (const name of ["records__lookup", "call_mcp_tool"]) {
+      const tool = resolved.tools.find((item) => item.definition.name === name)!;
+      const direct = name === "records__lookup";
+      const { signal } = new AbortController();
+      const result = await tool.execute(
+        direct ? {} : { ...target, input: {} },
+        { ...executionContext, signal },
+      );
+      expect(result.modelContent).toBe(expected);
+      expect(result.isError).toBe(true);
+      expect(result.displayContent).toEqual(
+        direct ? { ...target, isError: true } : undefined,
+      );
+      expect(mocks.callTool).toHaveBeenLastCalledWith(
+        "records__lookup",
+        {},
+        {
+          signal: { asymmetricMatch: (value: unknown) => value === signal },
+          authorizedByCaller: true,
+          requestContext: request,
+        },
+      );
+    }
+    await resolved.dispose?.();
+    await tools.close();
+  });
+
   it("routes concurrent calls on one server to one elicitation owner and reports status", async () => {
     vi.clearAllMocks();
     let release!: () => void;

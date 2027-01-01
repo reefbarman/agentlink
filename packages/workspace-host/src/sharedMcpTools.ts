@@ -673,6 +673,24 @@ export function createWorkspaceSharedMcpTools(
             return [];
           }
         });
+      async function dispatchMcpTool(
+        server: string,
+        name: string,
+        input: Record<string, unknown>,
+        signal: AbortSignal | undefined,
+      ) {
+        const result = await pending.run(server, request, signal, () =>
+          operations.run(request, () =>
+            hub.callTool(name, input, {
+              signal,
+              authorizedByCaller: true,
+              requestContext: request,
+            }),
+          ),
+        );
+        return modelResult(result);
+      }
+
       function defineMcpTool(
         definition: { name: string; description: string },
         serverId: string,
@@ -710,32 +728,19 @@ export function createWorkspaceSharedMcpTools(
                 isError: true,
               };
             }
-            const result = await pending.run(
+            const result = await dispatchMcpTool(
               serverId,
-              request,
+              definition.name,
+              input,
               context.signal,
-              () =>
-                operations.run(request, () =>
-                  hub.callTool(definition.name, input, {
-                    signal: context.signal,
-                    authorizedByCaller: true,
-                    requestContext: request,
-                  }),
-                ),
             );
-            const text = result.content
-              .map((item) =>
-                item.type === "text" ? item.text : `[${item.type}]`,
-              )
-              .join("\n");
             return {
-              modelContent: text.slice(0, MAX_RESULT_CHARS),
+              ...result,
               displayContent: {
                 server: serverId,
                 tool: bareName,
                 isError: result.isError,
               },
-              isError: result.isError,
             };
           },
         });
@@ -869,20 +874,11 @@ export function createWorkspaceSharedMcpTools(
                 modelContent: "MCP tool is not available",
                 isError: true,
               };
-            return modelResult(
-              await pending.run(server, request, context.signal, () =>
-                operations.run(request, () =>
-                  hub.callTool(
-                    name,
-                    argumentsInput as Record<string, unknown>,
-                    {
-                      signal: context.signal,
-                      authorizedByCaller: true,
-                      requestContext: request,
-                    },
-                  ),
-                ),
-              ),
+            return dispatchMcpTool(
+              server,
+              name,
+              argumentsInput as Record<string, unknown>,
+              context.signal,
             );
           },
         }),
