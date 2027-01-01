@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.155.0
+
+- Agents can now generate speech, such as narration and game dialogue, with `generate_audio`. They pick from OpenAI's ready-made voices with the new read-only `list_voices` tool, then pass the voice and a script, with optional timings and language. The approval card shows the voice and the full script before anything is generated. Like other clips, speech needs a ChatGPT/Codex sign-in and uses your plan's allowance. If any finished clip is almost silent, the agent is now told to warn you. Before, `generate_audio` made only sound effects, ambience and instrumental music.
+
 ## 1.154.1
 
 - Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one.

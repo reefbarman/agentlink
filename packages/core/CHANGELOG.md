@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.81.0 — 2027-01-01
+
+- feat(tools): generate speech with generate_audio
+- fix(tools): stop single-line speech clips coming back silent
+
 ## 0.80.1 — 2027-01-01
 
 - Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one.

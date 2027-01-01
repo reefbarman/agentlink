@@ -1,146 +1,174 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-  "createdAt": "2027-01-01T11:04:38.115Z",
+  "sourceSha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+  "createdAt": "2027-01-01T11:45:59.374Z",
   "units": {
     "vscode": {
-      "published": "1.154.0",
-      "baselineRef": "v1.154.0",
-      "reserved": "1.154.0",
-      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
-      "changes": [".release/changes/large-web-images.md"],
+      "published": "1.154.1",
+      "baselineRef": "v1.154.1",
+      "reserved": "1.154.1",
+      "commits": [
+        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
+      ],
+      "changes": [".release/changes/generate-speech.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.154.1",
-      "effectiveBump": "patch",
+      "version": "1.155.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.154.1",
+      "tag": "v1.155.0",
       "notes": [
         {
-          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-          "subject": "fix(chat): show large web images at full size",
+          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+          "subject": "feat(tools): generate speech with generate_audio",
+          "breaking": false
+        },
+        {
+          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+          "subject": "fix(tools): stop single-line speech clips coming back silent",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/large-web-images.md",
+          "file": ".release/changes/generate-speech.md",
           "breaking": false,
-          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
+          "note": "- Agents can now generate speech, such as narration and game dialogue, with `generate_audio`. They pick from OpenAI's ready-made voices with the new read-only `list_voices` tool, then pass the voice and a script, with optional timings and language. The approval card shows the voice and the full script before anything is generated. Like other clips, speech needs a ChatGPT/Codex sign-in and uses your plan's allowance. If any finished clip is almost silent, the agent is now told to warn you. Before, `generate_audio` made only sound effects, ambience and instrumental music."
         }
       ]
     },
     "desktop": {
-      "published": "0.153.0",
-      "baselineRef": "desktop-v0.153.0",
-      "reserved": "0.153.0",
-      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
-      "changes": [".release/changes/large-web-images.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.153.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.153.1",
-      "notes": [
-        {
-          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-          "subject": "fix(chat): show large web images at full size",
-          "breaking": false
-        }
+      "published": "0.153.1",
+      "baselineRef": "desktop-v0.153.1",
+      "reserved": "0.153.1",
+      "commits": [
+        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/large-web-images.md",
-          "breaking": false,
-          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.100.0",
-      "baselineRef": "cli-v0.100.0",
-      "reserved": "0.100.0",
-      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.100.1",
-      "effectiveBump": "patch",
+      "version": "0.154.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.100.1",
+      "tag": "desktop-v0.154.0",
       "notes": [
         {
-          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-          "subject": "fix(chat): show large web images at full size",
+          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+          "subject": "feat(tools): generate speech with generate_audio",
+          "breaking": false
+        },
+        {
+          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+          "subject": "fix(tools): stop single-line speech clips coming back silent",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "cli": {
+      "published": "0.100.1",
+      "baselineRef": "cli-v0.100.1",
+      "reserved": "0.100.1",
+      "commits": [
+        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.101.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.101.0",
+      "notes": [
+        {
+          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+          "subject": "feat(tools): generate speech with generate_audio",
+          "breaking": false
+        },
+        {
+          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+          "subject": "fix(tools): stop single-line speech clips coming back silent",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.80.0",
-      "baselineRef": "sdk-v0.80.0",
-      "reserved": "0.80.0",
-      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
-      "changes": [".release/changes/large-web-images.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.80.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.80.1",
-      "notes": [
-        {
-          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-          "subject": "fix(chat): show large web images at full size",
-          "breaking": false
-        }
+      "published": "0.80.1",
+      "baselineRef": "sdk-v0.80.1",
+      "reserved": "0.80.1",
+      "commits": [
+        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/large-web-images.md",
-          "breaking": false,
-          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
-        }
-      ]
-    },
-    "assistant": {
-      "published": "0.128.0",
-      "baselineRef": "assistant-v0.128.0",
-      "reserved": "0.128.0",
-      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.128.1",
-      "effectiveBump": "patch",
+      "version": "0.81.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.128.1",
+      "tag": "sdk-v0.81.0",
       "notes": [
         {
-          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
-          "subject": "fix(chat): show large web images at full size",
+          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+          "subject": "feat(tools): generate speech with generate_audio",
+          "breaking": false
+        },
+        {
+          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+          "subject": "fix(tools): stop single-line speech clips coming back silent",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.128.1",
+      "baselineRef": "assistant-v0.128.1",
+      "reserved": "0.128.1",
+      "commits": [
+        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.129.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.129.0",
+      "notes": [
+        {
+          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
+          "subject": "feat(tools): generate speech with generate_audio",
+          "breaking": false
+        },
+        {
+          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
+          "subject": "fix(tools): stop single-line speech clips coming back silent",
           "breaking": false
         }
       ],

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.101.0
+
+- feat(tools): generate speech with generate_audio
+- fix(tools): stop single-line speech clips coming back silent
+
 ## 0.100.1
 
 - fix(chat): show large web images at full size
