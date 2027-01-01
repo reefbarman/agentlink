@@ -1,76 +1,109 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
-  "createdAt": "2027-01-01T08:01:31.836Z",
+  "sourceSha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
+  "createdAt": "2027-01-01T08:40:31.071Z",
   "units": {
     "vscode": {
-      "published": "1.153.0",
-      "baselineRef": "v1.153.0",
-      "reserved": "1.153.0",
-      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
-      "changes": [".release/changes/chat-tab-switch-missing-events.md"],
+      "published": "1.153.1",
+      "baselineRef": "v1.153.1",
+      "reserved": "1.153.1",
+      "commits": [
+        "636182286a96794f15c599478e0d8207c8f3922f",
+        "010008722dd66af300c2fa71e9cd2500c77f8ec3"
+      ],
+      "changes": [".release/changes/restored-condense-row-order.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.153.1",
+      "version": "1.153.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.153.1",
+      "tag": "v1.153.2",
       "notes": [
         {
-          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
-          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
+          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
+          "subject": "fix(updates): compare local build versions without throwing",
+          "breaking": false
+        },
+        {
+          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
+          "subject": "fix(chat): keep condense rows in place when restoring a chat",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/chat-tab-switch-missing-events.md",
+          "file": ".release/changes/restored-condense-row-order.md",
           "breaking": false,
-          "note": "- Switching between chat tabs while an agent is working no longer leaves the transcript out of date. Before, text that arrived just before a switch could go missing, and a command that finished as you switched back could stay shown as running after the chat had finished, until you reloaded the window."
+          "note": "- \"Context condensed\" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again."
         }
       ]
     },
     "desktop": {
-      "published": "0.152.0",
-      "baselineRef": "desktop-v0.152.0",
-      "reserved": "0.152.0",
-      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
-      "changes": [],
+      "published": "0.152.1",
+      "baselineRef": "desktop-v0.152.1",
+      "reserved": "0.152.1",
+      "commits": [
+        "636182286a96794f15c599478e0d8207c8f3922f",
+        "010008722dd66af300c2fa71e9cd2500c77f8ec3"
+      ],
+      "changes": [".release/changes/restored-condense-row-order.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.152.1",
+      "version": "0.152.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.152.1",
+      "tag": "desktop-v0.152.2",
       "notes": [
         {
-          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
-          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
+          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
+          "subject": "fix(updates): compare local build versions without throwing",
+          "breaking": false
+        },
+        {
+          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
+          "subject": "fix(chat): keep condense rows in place when restoring a chat",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/restored-condense-row-order.md",
+          "breaking": false,
+          "note": "- \"Context condensed\" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again."
+        }
+      ]
     },
     "cli": {
       "published": "0.99.5",
       "baselineRef": "cli-v0.99.5",
       "reserved": "0.99.5",
-      "commits": [],
+      "commits": ["636182286a96794f15c599478e0d8207c8f3922f"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.99.6",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.99.6",
+      "notes": [
+        {
+          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
+          "subject": "fix(updates): compare local build versions without throwing",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
@@ -88,25 +121,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.127.0",
-      "baselineRef": "assistant-v0.127.0",
-      "reserved": "0.127.0",
-      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
+      "published": "0.127.1",
+      "baselineRef": "assistant-v0.127.1",
+      "reserved": "0.127.1",
+      "commits": ["010008722dd66af300c2fa71e9cd2500c77f8ec3"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.127.1",
+      "version": "0.127.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.127.1",
+      "tag": "assistant-v0.127.2",
       "notes": [
         {
-          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
-          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
+          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
+          "subject": "fix(chat): keep condense rows in place when restoring a chat",
           "breaking": false
         }
       ],

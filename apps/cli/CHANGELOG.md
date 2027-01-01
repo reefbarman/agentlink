@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.99.6
+
+- fix(updates): compare local build versions without throwing
+
 ## 0.99.5
 
 - ci(release): publish a verified draft stranded by a failed publish call

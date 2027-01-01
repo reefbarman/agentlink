@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.153.2
+
+- "Context condensed" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again.
+
 ## 1.153.1
 
 - Switching between chat tabs while an agent is working no longer leaves the transcript out of date. Before, text that arrived just before a switch could go missing, and a command that finished as you switched back could stay shown as running after the chat had finished, until you reloaded the window.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.152.2
+
+- "Context condensed" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again.
+
 ## 0.152.1
 
 - fix(chat): keep the transcript in sync when switching tabs mid-turn

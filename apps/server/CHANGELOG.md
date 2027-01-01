@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.127.2
+
+- fix(chat): keep condense rows in place when restoring a chat
+
 ## 0.127.1
 
 - fix(chat): keep the transcript in sync when switching tabs mid-turn
