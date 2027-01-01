@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.153.1
+
+- Switching between chat tabs while an agent is working no longer leaves the transcript out of date. Before, text that arrived just before a switch could go missing, and a command that finished as you switched back could stay shown as running after the chat had finished, until you reloaded the window.
+
 ## 1.153.0
 
 - After a VS Code reload, the launching chat can recover recent background command exit codes and end times by terminal ID for Native Agent and sandbox terminals. VS Code compatibility terminals do not save this history. Add the command ID to select a specific command instead of the latest saved one. If no exit was observed, the outcome is unknown. The history stores no command or output text.

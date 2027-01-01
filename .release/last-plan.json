@@ -1,59 +1,59 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "9fa4b55948beed0b4fe3733d94f37e397787fe6a",
-  "createdAt": "2027-01-01T05:50:58.803Z",
+  "sourceSha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
+  "createdAt": "2027-01-01T08:01:31.836Z",
   "units": {
     "vscode": {
-      "published": "1.152.7",
-      "baselineRef": "v1.152.7",
-      "reserved": "1.152.7",
-      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
-      "changes": [".release/changes/terminal-outcomes.md"],
+      "published": "1.153.0",
+      "baselineRef": "v1.153.0",
+      "reserved": "1.153.0",
+      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
+      "changes": [".release/changes/chat-tab-switch-missing-events.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.153.0",
-      "effectiveBump": "minor",
+      "version": "1.153.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.153.0",
+      "tag": "v1.153.1",
       "notes": [
         {
-          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
-          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
+          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
+          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-outcomes.md",
+          "file": ".release/changes/chat-tab-switch-missing-events.md",
           "breaking": false,
-          "note": "- After a VS Code reload, the launching chat can recover recent background command exit codes and end times by terminal ID for Native Agent and sandbox terminals. VS Code compatibility terminals do not save this history. Add the command ID to select a specific command instead of the latest saved one. If no exit was observed, the outcome is unknown. The history stores no command or output text."
+          "note": "- Switching between chat tabs while an agent is working no longer leaves the transcript out of date. Before, text that arrived just before a switch could go missing, and a command that finished as you switched back could stay shown as running after the chat had finished, until you reloaded the window."
         }
       ]
     },
     "desktop": {
-      "published": "0.151.4",
-      "baselineRef": "desktop-v0.151.4",
-      "reserved": "0.151.4",
-      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
+      "published": "0.152.0",
+      "baselineRef": "desktop-v0.152.0",
+      "reserved": "0.152.0",
+      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.152.0",
-      "effectiveBump": "minor",
+      "version": "0.152.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.152.0",
+      "tag": "desktop-v0.152.1",
       "notes": [
         {
-          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
-          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
+          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
+          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
           "breaking": false
         }
       ],
@@ -88,25 +88,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.126.8",
-      "baselineRef": "assistant-v0.126.8",
-      "reserved": "0.126.8",
-      "commits": ["578cc03fe347e6a6d1edbf9a6c586c5fc75f99be"],
+      "published": "0.127.0",
+      "baselineRef": "assistant-v0.127.0",
+      "reserved": "0.127.0",
+      "commits": ["922d4325bcc86ae14cbe490135d3dcba4268ebd4"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.127.0",
-      "effectiveBump": "minor",
+      "version": "0.127.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.127.0",
+      "tag": "assistant-v0.127.1",
       "notes": [
         {
-          "sha": "578cc03fe347e6a6d1edbf9a6c586c5fc75f99be",
-          "subject": "feat(vscode): recover background command outcomes after reload (#128)",
+          "sha": "922d4325bcc86ae14cbe490135d3dcba4268ebd4",
+          "subject": "fix(chat): keep the transcript in sync when switching tabs mid-turn",
           "breaking": false
         }
       ],

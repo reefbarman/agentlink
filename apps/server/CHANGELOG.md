@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.127.1
+
+- fix(chat): keep the transcript in sync when switching tabs mid-turn
+
 ## 0.127.0
 
 - feat(vscode): recover background command outcomes after reload (#128)
