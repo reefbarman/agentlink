@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.129.1
+
+- fix(tools): save quiet generated speech at a normal level
+
 ## 0.129.0
 
 - feat(tools): generate speech with generate_audio

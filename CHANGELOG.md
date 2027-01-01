@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.155.1
+
+- Speech from `generate_audio` is now saved at a normal listening level. OpenAI's voices often came back so quiet that they were hard to hear. AgentLink now turns quiet speech up to about -16 LUFS, a common podcast level, without distorting it. OpenAI's untouched file is kept beside it as `<name>.original.wav`, and the result says how much the volume changed. Sound effects and music are saved as before. Agents are also now told to describe only the performance for speech, not the room or studio.
+
 ## 1.155.0
 
 - Agents can now generate speech, such as narration and game dialogue, with `generate_audio`. They pick from OpenAI's ready-made voices with the new read-only `list_voices` tool, then pass the voice and a script, with optional timings and language. The approval card shows the voice and the full script before anything is generated. Like other clips, speech needs a ChatGPT/Codex sign-in and uses your plan's allowance. If any finished clip is almost silent, the agent is now told to warn you. Before, `generate_audio` made only sound effects, ambience and instrumental music.

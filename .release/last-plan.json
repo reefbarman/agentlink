@@ -1,174 +1,112 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-  "createdAt": "2027-01-01T11:45:59.374Z",
+  "sourceSha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
+  "createdAt": "2027-01-01T12:16:08.509Z",
   "units": {
     "vscode": {
-      "published": "1.154.1",
-      "baselineRef": "v1.154.1",
-      "reserved": "1.154.1",
-      "commits": [
-        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
-      ],
-      "changes": [".release/changes/generate-speech.md"],
+      "published": "1.155.0",
+      "baselineRef": "v1.155.0",
+      "reserved": "1.155.0",
+      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
+      "changes": [".release/changes/raise-quiet-speech.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.155.0",
-      "effectiveBump": "minor",
+      "version": "1.155.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.155.0",
+      "tag": "v1.155.1",
       "notes": [
         {
-          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-          "subject": "feat(tools): generate speech with generate_audio",
-          "breaking": false
-        },
-        {
-          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-          "subject": "fix(tools): stop single-line speech clips coming back silent",
+          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
+          "subject": "fix(tools): save quiet generated speech at a normal level",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/generate-speech.md",
+          "file": ".release/changes/raise-quiet-speech.md",
           "breaking": false,
-          "note": "- Agents can now generate speech, such as narration and game dialogue, with `generate_audio`. They pick from OpenAI's ready-made voices with the new read-only `list_voices` tool, then pass the voice and a script, with optional timings and language. The approval card shows the voice and the full script before anything is generated. Like other clips, speech needs a ChatGPT/Codex sign-in and uses your plan's allowance. If any finished clip is almost silent, the agent is now told to warn you. Before, `generate_audio` made only sound effects, ambience and instrumental music."
+          "note": "- Speech from `generate_audio` is now saved at a normal listening level. OpenAI's voices often came back so quiet that they were hard to hear. AgentLink now turns quiet speech up to about -16 LUFS, a common podcast level, without distorting it. OpenAI's untouched file is kept beside it as `<name>.original.wav`, and the result says how much the volume changed. Sound effects and music are saved as before. Agents are also now told to describe only the performance for speech, not the room or studio."
         }
       ]
     },
     "desktop": {
-      "published": "0.153.1",
-      "baselineRef": "desktop-v0.153.1",
-      "reserved": "0.153.1",
-      "commits": [
-        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
-      ],
+      "published": "0.154.0",
+      "baselineRef": "desktop-v0.154.0",
+      "reserved": "0.154.0",
+      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.154.0",
-      "effectiveBump": "minor",
+      "version": "0.154.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.154.0",
+      "tag": "desktop-v0.154.1",
       "notes": [
         {
-          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-          "subject": "feat(tools): generate speech with generate_audio",
-          "breaking": false
-        },
-        {
-          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-          "subject": "fix(tools): stop single-line speech clips coming back silent",
+          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
+          "subject": "fix(tools): save quiet generated speech at a normal level",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.100.1",
-      "baselineRef": "cli-v0.100.1",
-      "reserved": "0.100.1",
-      "commits": [
-        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
-      ],
+      "published": "0.101.0",
+      "baselineRef": "cli-v0.101.0",
+      "reserved": "0.101.0",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.101.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.101.0",
-      "notes": [
-        {
-          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-          "subject": "feat(tools): generate speech with generate_audio",
-          "breaking": false
-        },
-        {
-          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-          "subject": "fix(tools): stop single-line speech clips coming back silent",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.80.1",
-      "baselineRef": "sdk-v0.80.1",
-      "reserved": "0.80.1",
-      "commits": [
-        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
-      ],
+      "published": "0.81.0",
+      "baselineRef": "sdk-v0.81.0",
+      "reserved": "0.81.0",
+      "commits": [],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.81.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.81.0",
-      "notes": [
-        {
-          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-          "subject": "feat(tools): generate speech with generate_audio",
-          "breaking": false
-        },
-        {
-          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-          "subject": "fix(tools): stop single-line speech clips coming back silent",
-          "breaking": false
-        }
-      ],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.128.1",
-      "baselineRef": "assistant-v0.128.1",
-      "reserved": "0.128.1",
-      "commits": [
-        "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-        "fc4162b9bfca1b69d977c8d6a7566fe4cc466642"
-      ],
+      "published": "0.129.0",
+      "baselineRef": "assistant-v0.129.0",
+      "reserved": "0.129.0",
+      "commits": ["15d39c6df296ecb08f108ef013f26e0d74eac4e0"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.129.0",
-      "effectiveBump": "minor",
+      "version": "0.129.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.129.0",
+      "tag": "assistant-v0.129.1",
       "notes": [
         {
-          "sha": "c7d71489f37ad7edbd09037d89fb7f2ecc87342d",
-          "subject": "feat(tools): generate speech with generate_audio",
-          "breaking": false
-        },
-        {
-          "sha": "fc4162b9bfca1b69d977c8d6a7566fe4cc466642",
-          "subject": "fix(tools): stop single-line speech clips coming back silent",
+          "sha": "15d39c6df296ecb08f108ef013f26e0d74eac4e0",
+          "subject": "fix(tools): save quiet generated speech at a normal level",
           "breaking": false
         }
       ],
