@@ -23,11 +23,6 @@ import {
   isTrustedDesktopSender,
 } from "./desktopShellLayout.js";
 
-export {
-  isDesktopRemoteLayout,
-  isTrustedDesktopSender,
-} from "./desktopShellLayout.js";
-
 const POLL_MS = 3_000;
 const LOAD_TIMEOUT_MS = 15_000;
 
