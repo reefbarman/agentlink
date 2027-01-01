@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.100.0
+
+- feat(tools): search the web for images by topic
+
 ## 0.99.6
 
 - fix(updates): compare local build versions without throwing

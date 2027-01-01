@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.80.0 — 2027-01-01
+
+- feat(tools): search the web for images by topic
+
 ## 0.79.4 — 2027-01-01
 
 - refactor: share MCP tool dispatch and model result formatting (#130)

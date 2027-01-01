@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.154.0
+
+- Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page.
+
 ## 1.153.2
 
 - Terminal **Tasks** now reuse any idle user terminal instead of only the active tab. Before, a task opened a new terminal whenever an agent terminal or a busy terminal was selected, even with an idle one in the background. Tasks in a reused terminal also always run from the project folder (or the task's `cwd`), wherever that terminal had been moved to.

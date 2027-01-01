@@ -1,127 +1,140 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
-  "createdAt": "2027-01-01T09:46:03.313Z",
+  "sourceSha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+  "createdAt": "2027-01-01T10:35:03.910Z",
   "units": {
     "vscode": {
-      "published": "1.153.1",
-      "baselineRef": "v1.153.1",
+      "published": "1.153.2",
+      "baselineRef": "v1.153.2",
       "reserved": "1.153.2",
-      "commits": [
-        "636182286a96794f15c599478e0d8207c8f3922f",
-        "010008722dd66af300c2fa71e9cd2500c77f8ec3",
-        "06beeb314e957cb5a9d253e64e9624ced14ce956"
-      ],
-      "changes": [".release/changes/terminal-task-reuse.md"],
+      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
+      "changes": [".release/changes/search-images.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.153.2",
-      "effectiveBump": "patch",
+      "version": "1.154.0",
+      "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.153.2",
-      "pendingBump": "patch",
+      "tag": "v1.154.0",
       "notes": [
         {
-          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
-          "subject": "fix(updates): compare local build versions without throwing",
-          "breaking": false
-        },
-        {
-          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
-          "subject": "fix(chat): keep condense rows in place when restoring a chat",
-          "breaking": false
-        },
-        {
-          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
-          "subject": "fix(terminal): reuse any idle user terminal for tasks",
+          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+          "subject": "feat(tools): search the web for images by topic",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-task-reuse.md",
+          "file": ".release/changes/search-images.md",
           "breaking": false,
-          "note": "- Terminal **Tasks** now reuse any idle user terminal instead of only the active tab. Before, a task opened a new terminal whenever an agent terminal or a busy terminal was selected, even with an idle one in the background. Tasks in a reused terminal also always run from the project folder (or the task's `cwd`), wherever that terminal had been moved to."
+          "note": "- Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page."
         }
       ]
     },
     "desktop": {
-      "published": "0.152.2",
-      "baselineRef": "desktop-v0.152.2",
-      "reserved": "0.152.2",
-      "commits": ["06beeb314e957cb5a9d253e64e9624ced14ce956"],
-      "changes": [],
+      "published": "0.152.3",
+      "baselineRef": "desktop-v0.152.3",
+      "reserved": "0.152.3",
+      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
+      "changes": [".release/changes/search-images.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.152.3",
-      "effectiveBump": "patch",
+      "version": "0.153.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.152.3",
+      "tag": "desktop-v0.153.0",
       "notes": [
         {
-          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
-          "subject": "fix(terminal): reuse any idle user terminal for tasks",
+          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+          "subject": "feat(tools): search the web for images by topic",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/search-images.md",
+          "breaking": false,
+          "note": "- Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page."
+        }
+      ]
     },
     "cli": {
       "published": "0.99.6",
       "baselineRef": "cli-v0.99.6",
       "reserved": "0.99.6",
-      "commits": [],
+      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.100.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.100.0",
+      "notes": [
+        {
+          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+          "subject": "feat(tools): search the web for images by topic",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.79.4",
       "baselineRef": "sdk-v0.79.4",
       "reserved": "0.79.4",
-      "commits": [],
+      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.127.2",
-      "baselineRef": "assistant-v0.127.2",
-      "reserved": "0.127.2",
-      "commits": ["06beeb314e957cb5a9d253e64e9624ced14ce956"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.127.3",
-      "effectiveBump": "patch",
+      "version": "0.80.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.127.3",
+      "tag": "sdk-v0.80.0",
       "notes": [
         {
-          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
-          "subject": "fix(terminal): reuse any idle user terminal for tasks",
+          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+          "subject": "feat(tools): search the web for images by topic",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.127.3",
+      "baselineRef": "assistant-v0.127.3",
+      "reserved": "0.127.3",
+      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.128.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.128.0",
+      "notes": [
+        {
+          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
+          "subject": "feat(tools): search the web for images by topic",
           "breaking": false
         }
       ],

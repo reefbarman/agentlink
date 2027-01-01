@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.128.0
+
+- feat(tools): search the web for images by topic
+
 ## 0.127.3
 
 - fix(terminal): reuse any idle user terminal for tasks
