@@ -950,7 +950,6 @@ export class AutonomousMemoryService {
         ? { forgottenAt: now }
         : { forgottenAt: undefined }),
     };
-
     return await this.commit(
       transaction,
       request,
@@ -1027,15 +1026,23 @@ export class AutonomousMemoryService {
     undoneAuditEventId?: string,
   ): Promise<ManageMemoryResult> {
     if (disposition === "restored" || disposition === "undone") {
-      let increase = 0;
+      let beforeCount = 0;
+      let afterCount = 0;
       for (const { before, after } of changes) {
-        if (countsTowardQuota(before)) increase--;
-        if (countsTowardQuota(after)) increase++;
+        if (countsTowardQuota(before)) beforeCount++;
+        if (countsTowardQuota(after)) afterCount++;
       }
+      const increase = afterCount - beforeCount;
       if (increase > 0) {
         const records = await transaction.list(request.scope);
         const count = records.filter(countsTowardQuota).length;
-        if (count + increase > this.maxRecordsPerScope) {
+        // Undo's after-images are the original event's before-images. Allow
+        // clearing an over-quota scope to be reversed, but not to grow it.
+        const limit =
+          disposition === "undone"
+            ? Math.max(this.maxRecordsPerScope, afterCount)
+            : this.maxRecordsPerScope;
+        if (count + increase > limit) {
           return await this.reject(
             transaction,
             request,

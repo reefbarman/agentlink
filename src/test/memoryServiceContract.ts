@@ -949,6 +949,53 @@ export function describeMemoryServiceContract(
       );
     }
 
+    it("can undo an over-quota clear without growing the original scope", async () => {
+      await withService(
+        factory,
+        async ({ repository, service }) => {
+          const remember = (statement: string, conflictKey: string) =>
+            service.manage({
+              operation: "remember",
+              scope,
+              kind: "project_fact",
+              statement,
+              conflictKey,
+              provenance: foreground,
+            });
+          await remember("Use yarn", "package-manager");
+          await remember("Use npm", "package-manager");
+          const original = await repository.list(scope);
+          const cleared = await service.clearScope({
+            scope,
+            provenance: currentUser,
+          });
+          expect(cleared.clearedCount).toBe(2);
+          const undo = () =>
+            service.manage({
+              operation: "undo",
+              scope,
+              undoAuditEventId: cleared.auditEventId,
+              provenance: currentUser,
+            });
+          const added = await remember("Use Vitest", "test-runner");
+          const before = await repository.list(scope);
+          expect((await undo()).disposition).toBe("rejected-quota");
+          expect(await repository.list(scope)).toEqual(before);
+          await service.manage({
+            operation: "forget",
+            scope,
+            targetId: added.record!.id,
+            provenance: currentUser,
+          });
+          expect((await undo()).disposition).toBe("undone");
+          for (const { id, status } of original) {
+            expect(await repository.get(id)).toMatchObject({ status });
+          }
+        },
+        { maxRecordsPerScope: 1 },
+      );
+    });
+
     it("rejects undo of a clear atomically when only one of two records fits", async () => {
       await withService(
         factory,

@@ -6,4 +6,4 @@ sdk: patch
 assistant: patch
 ---
 
-Restore and Undo no longer let memories exceed the scope’s record limit. If undoing a clear would exceed the limit, no memories are restored until you free enough slots and retry.
+Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a clear if the scope was already over the limit, without increasing its previous size.
