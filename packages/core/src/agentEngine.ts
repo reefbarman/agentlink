@@ -1006,10 +1006,7 @@ async function inspectSession<TPrincipal extends AgentPrincipal>(
   const messages = await readTranscript(transcriptPolicy, current.record);
   return {
     ...inspection,
-    record: {
-      ...structuredClone(current.record),
-      messages: structuredClone(messages),
-    },
+    record: structuredClone({ ...current.record, messages }),
   };
 }
 
