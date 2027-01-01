@@ -251,6 +251,7 @@ export class BrowserGatewayOwnerRuntime {
   ): Promise<void> {
     const controller = new AbortController();
     this.commandControllers.set(command.operationId, controller);
+    let detailHandle: BrowserGatewayDetailHandle | undefined;
     try {
       await this.acknowledge(command, { state: "accepted" });
       const result =
@@ -270,7 +271,6 @@ export class BrowserGatewayOwnerRuntime {
               command.operationId,
             );
       if (controller.signal.aborted) return;
-      let detailHandle: BrowserGatewayDetailHandle | undefined;
       if (result?.detail) {
         if (
           result.detail.content.byteLength >
@@ -288,19 +288,18 @@ export class BrowserGatewayOwnerRuntime {
           result.history.hasEarlier,
         );
       }
-      await this.acknowledge(command, {
-        state: "completed",
-        detailHandle,
-      });
     } catch (error) {
       if (controller.signal.aborted) return;
       await this.acknowledge(command, {
         state: "failed",
         message: error instanceof Error ? error.message : String(error),
       });
+      return;
     } finally {
       this.commandControllers.delete(command.operationId);
     }
+    // Let delivery errors trigger reconnect without replacing the cached result.
+    await this.acknowledge(command, { state: "completed", detailHandle });
   }
 
   private cancelCommand(operationId: string): void {

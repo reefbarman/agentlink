@@ -20,6 +20,7 @@ import {
   type BrowserGatewayOwnerCommandExecutor,
   type BrowserGatewayOwnerRuntimeTransport,
 } from "./BrowserGatewayOwnerRuntime.js";
+import { HttpBrowserGatewayOwnerTransport } from "./OwnerTransport.js";
 import type { BrowserGatewayOwnerProjectionPublication } from "./ownerProjectionAdapter.js";
 import type {
   BrowserGatewayOwnerProjectionReadSet,
@@ -482,6 +483,99 @@ describe("BrowserGatewayOwnerRuntime", () => {
     expect(vi.mocked(execute).mock.calls[0]?.[1].aborted).toBe(true);
     expect(transport.acknowledgements[0]?.operation.state).toBe("accepted");
     await runtime.close();
+  });
+
+  it("replays completion without resending chat when completion POSTs fail", async () => {
+    vi.useFakeTimers();
+    const execute = vi.fn(async () => undefined);
+    const send = {
+      ...command("operation-1", {
+        kind: "session.send",
+        sessionId: "session-1",
+        text: "hello",
+        detailHandles: [],
+      }),
+      deadlineAt: 16_000,
+    };
+    const hello = control("hello", {
+      publicationCursor: 0,
+      subscriberCount: 0,
+    });
+    const frames = new TextEncoder().encode(
+      `event: control\ndata: ${JSON.stringify(hello)}\n\nevent: command\ndata: ${JSON.stringify(send)}\n\n`,
+    );
+    const bodies: string[] = [];
+    let connections = 0;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/register")) {
+        return Response.json({
+          ok: true,
+          helperGenerationId,
+          requestedOwnerId,
+          effectiveOwnerId,
+          resolution: "collision_assigned",
+          ownerRegistration: {
+            owner: { ownerId: effectiveOwnerId },
+            ownerGenerationId,
+            status: "connected",
+            capabilities: [],
+          },
+        });
+      }
+      if (path.endsWith("/commands")) {
+        connections++;
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(frames);
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (path.endsWith("/acknowledgements")) {
+        bodies.push(String(init?.body));
+        if (bodies.length === 2 || bodies.length === 3)
+          throw new TypeError("connection lost");
+        return Response.json({ ok: true });
+      }
+      throw new Error(`unexpected ${path}`);
+    };
+    const runtime = new BrowserGatewayOwnerRuntime({
+      helperUrl: "http://127.0.0.1:47137",
+      clientSharedSecret: "secret-1",
+      helperGenerationId,
+      owner,
+      sources: new ProjectionSources(),
+      executor: { execute },
+      commandCapabilities: ["session.send"],
+      heartbeatIntervalMs: 0,
+      createTransport: (options) =>
+        new HttpBrowserGatewayOwnerTransport({
+          ...options,
+          fetch: fetchImpl,
+          now: () => 2_000,
+          retryAttempts: 2,
+          retryBaseMs: 1,
+        }),
+    });
+    try {
+      await runtime.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(bodies.map((body) => JSON.parse(body).operation.state)).toEqual([
+        "accepted",
+        "completed",
+        "completed",
+        "completed",
+      ]);
+      expect(connections).toBe(2);
+      expect(bodies[3]).toBe(bodies[1]);
+    } finally {
+      await runtime.close();
+      vi.useRealTimers();
+    }
   });
 
   it("cleans up a command when its accepted acknowledgement fails", async () => {
