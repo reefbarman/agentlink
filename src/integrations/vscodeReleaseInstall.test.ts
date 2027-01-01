@@ -1,7 +1,7 @@
 import type * as vscode from "vscode";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 
 import type { ReleaseUpdateService } from "../updates/ReleaseUpdateService.js";
 import type { downloadReleaseUpdate } from "../updates/releaseInstall.js";
@@ -181,6 +181,33 @@ describe("VS Code self-update", () => {
         phase: "failed",
         message: "checksum mismatch",
       }),
+    );
+  });
+  it("skips installation when another window updates during confirmation", async () => {
+    const { publish } = setup();
+    mocks.confirm
+      .mockImplementationOnce(async () => {
+        const updates = path.join(directory, "updates");
+        await mkdir(updates, { recursive: true });
+        await writeFile(
+          path.join(updates, "installed.json"),
+          JSON.stringify({ version: "1.2.0", target: "darwin-arm64" }),
+        );
+        return "Install";
+      })
+      .mockResolvedValueOnce("");
+    await mocks.commands.get("agentlink.installUpdate")!();
+    expect(mocks.lock).toHaveBeenCalledOnce();
+    expect(mocks.release).toHaveBeenCalledOnce();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: "ready_to_restart", version: "1.2.0" }),
+    );
+    expect(mocks.confirm).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.anything(),
+      "Reload Window",
     );
   });
   it("does not reinstall the same version from another window", async () => {
