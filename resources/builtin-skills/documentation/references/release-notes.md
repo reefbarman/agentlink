@@ -4,6 +4,7 @@
 
 ## 1.153.2
 
+- Terminal **Tasks** now reuse any idle user terminal instead of only the active tab. Before, a task opened a new terminal whenever an agent terminal or a busy terminal was selected, even with an idle one in the background. Tasks in a reused terminal also always run from the project folder (or the task's `cwd`), wherever that terminal had been moved to.
 - "Context condensed" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again.
 
 ## 1.153.1

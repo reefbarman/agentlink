@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.127.3
+
+- fix(terminal): reuse any idle user terminal for tasks
+
 ## 0.127.2
 
 - fix(chat): keep condense rows in place when restoring a chat

@@ -1,17 +1,18 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
-  "createdAt": "2027-01-01T08:40:31.071Z",
+  "sourceSha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
+  "createdAt": "2027-01-01T09:46:03.313Z",
   "units": {
     "vscode": {
       "published": "1.153.1",
       "baselineRef": "v1.153.1",
-      "reserved": "1.153.1",
+      "reserved": "1.153.2",
       "commits": [
         "636182286a96794f15c599478e0d8207c8f3922f",
-        "010008722dd66af300c2fa71e9cd2500c77f8ec3"
+        "010008722dd66af300c2fa71e9cd2500c77f8ec3",
+        "06beeb314e957cb5a9d253e64e9624ced14ce956"
       ],
-      "changes": [".release/changes/restored-condense-row-order.md"],
+      "changes": [".release/changes/terminal-task-reuse.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
@@ -19,9 +20,10 @@
       "version": "1.153.2",
       "effectiveBump": "patch",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "v1.153.2",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "636182286a96794f15c599478e0d8207c8f3922f",
@@ -32,78 +34,58 @@
           "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
           "subject": "fix(chat): keep condense rows in place when restoring a chat",
           "breaking": false
+        },
+        {
+          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
+          "subject": "fix(terminal): reuse any idle user terminal for tasks",
+          "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/restored-condense-row-order.md",
+          "file": ".release/changes/terminal-task-reuse.md",
           "breaking": false,
-          "note": "- \"Context condensed\" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again."
+          "note": "- Terminal **Tasks** now reuse any idle user terminal instead of only the active tab. Before, a task opened a new terminal whenever an agent terminal or a busy terminal was selected, even with an idle one in the background. Tasks in a reused terminal also always run from the project folder (or the task's `cwd`), wherever that terminal had been moved to."
         }
       ]
     },
     "desktop": {
-      "published": "0.152.1",
-      "baselineRef": "desktop-v0.152.1",
-      "reserved": "0.152.1",
-      "commits": [
-        "636182286a96794f15c599478e0d8207c8f3922f",
-        "010008722dd66af300c2fa71e9cd2500c77f8ec3"
-      ],
-      "changes": [".release/changes/restored-condense-row-order.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.152.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "desktop-v0.152.2",
-      "notes": [
-        {
-          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
-          "subject": "fix(updates): compare local build versions without throwing",
-          "breaking": false
-        },
-        {
-          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
-          "subject": "fix(chat): keep condense rows in place when restoring a chat",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/restored-condense-row-order.md",
-          "breaking": false,
-          "note": "- \"Context condensed\" rows now stay where condensing happened when you reopen or switch back to a chat. Previously, rows from the middle of a turn could move to the end, making a finished chat look as if it had been condensed again."
-        }
-      ]
-    },
-    "cli": {
-      "published": "0.99.5",
-      "baselineRef": "cli-v0.99.5",
-      "reserved": "0.99.5",
-      "commits": ["636182286a96794f15c599478e0d8207c8f3922f"],
+      "published": "0.152.2",
+      "baselineRef": "desktop-v0.152.2",
+      "reserved": "0.152.2",
+      "commits": ["06beeb314e957cb5a9d253e64e9624ced14ce956"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.99.6",
+      "version": "0.152.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.99.6",
+      "tag": "desktop-v0.152.3",
       "notes": [
         {
-          "sha": "636182286a96794f15c599478e0d8207c8f3922f",
-          "subject": "fix(updates): compare local build versions without throwing",
+          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
+          "subject": "fix(terminal): reuse any idle user terminal for tasks",
           "breaking": false
         }
       ],
+      "changeNotes": []
+    },
+    "cli": {
+      "published": "0.99.6",
+      "baselineRef": "cli-v0.99.6",
+      "reserved": "0.99.6",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
       "changeNotes": []
     },
     "sdk": {
@@ -121,25 +103,25 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.127.1",
-      "baselineRef": "assistant-v0.127.1",
-      "reserved": "0.127.1",
-      "commits": ["010008722dd66af300c2fa71e9cd2500c77f8ec3"],
+      "published": "0.127.2",
+      "baselineRef": "assistant-v0.127.2",
+      "reserved": "0.127.2",
+      "commits": ["06beeb314e957cb5a9d253e64e9624ced14ce956"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.127.2",
+      "version": "0.127.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.127.2",
+      "tag": "assistant-v0.127.3",
       "notes": [
         {
-          "sha": "010008722dd66af300c2fa71e9cd2500c77f8ec3",
-          "subject": "fix(chat): keep condense rows in place when restoring a chat",
+          "sha": "06beeb314e957cb5a9d253e64e9624ced14ce956",
+          "subject": "fix(terminal): reuse any idle user terminal for tasks",
           "breaking": false
         }
       ],

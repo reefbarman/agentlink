@@ -1474,8 +1474,8 @@
   },
   "devDependencies": {
     "@agentlink/cli": "0.99.6",
-    "@agentlink/desktop": "0.152.2",
-    "@agentlink/server": "0.127.2",
+    "@agentlink/desktop": "0.152.3",
+    "@agentlink/server": "0.127.3",
     "@anthropic-ai/sandbox-runtime": "0.0.84",
     "@electron/osx-sign": "2.7.2",
     "@testing-library/preact": "^3.2.6",
