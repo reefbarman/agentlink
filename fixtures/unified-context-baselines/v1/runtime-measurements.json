@@ -841,16 +841,16 @@
     {
       "mode": "code",
       "toolCount": 69,
-      "chars": 113613,
-      "estimatedTokens": 28404,
-      "sha256": "68e4192b753d815de1d7cda9ee56a39090c180eb3fba2c14317c56dd0eb45cad"
+      "chars": 113751,
+      "estimatedTokens": 28438,
+      "sha256": "33458c01374af96ad46dd1ec67ef0b49ee77af1c74068f598b90a813433f4bd1"
     },
     {
       "mode": "architect",
       "toolCount": 64,
-      "chars": 106985,
-      "estimatedTokens": 26747,
-      "sha256": "b009d40723068eac3312e1501c98236000d448b3c9f13503c676574f6c1a286d"
+      "chars": 107123,
+      "estimatedTokens": 26781,
+      "sha256": "fcbfb9a808eb496a0180f0e5e5c21ee18d63170ed1832a2fb210fffa4d1897fd"
     },
     {
       "mode": "orchestrate",

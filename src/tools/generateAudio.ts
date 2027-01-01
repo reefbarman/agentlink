@@ -28,6 +28,7 @@ import {
   resolveWorkspacePathLexically,
 } from "../util/paths.js";
 import { resolveCodexSoundLogin } from "./codexSoundAuth.js";
+import { isNearlySilent, raiseQuietSpeech, readWav } from "./wavAudio.js";
 
 const DEFAULT_TIMEOUT_SECONDS = 300;
 const MAX_TIMEOUT_SECONDS = 900;
@@ -35,8 +36,6 @@ const MAX_DESCRIPTION_LENGTH = 4000;
 const MAX_STYLE_ITEMS = 5;
 const MAX_LANGUAGE_LENGTH = 100;
 const MAX_LINE_LENGTH = 8000;
-/** About -40 dBFS, as a 16-bit sample. Normal clips peak well above it. */
-const NEARLY_SILENT_PEAK = 328;
 
 export interface GenerateAudioContext {
   approvalManager: ApprovalManager;
@@ -50,6 +49,8 @@ export interface GenerateAudioContext {
 
 interface AudioTarget {
   wav: string;
+  /** OpenAI's untouched WAV, saved only when quiet speech is turned up. */
+  original: string;
   state: string;
   /** Holds the task ID while a submitted clip has not been saved yet. */
   receipt: string;
@@ -239,6 +240,14 @@ async function exists(filePath: string): Promise<boolean> {
   );
 }
 
+async function isTaken(target: AudioTarget): Promise<boolean> {
+  return (
+    (await exists(target.wav)) ||
+    (await exists(target.original)) ||
+    (await exists(target.state))
+  );
+}
+
 async function readReceipt(
   filePath: string,
   taskId: string,
@@ -250,6 +259,11 @@ async function readReceipt(
   } catch {
     return undefined;
   }
+}
+
+/** A recovered clip's receipt is the only record of whether it is speech. */
+function isSpeechReceipt(receipt: Receipt): boolean {
+  return (JSON.parse(receipt.text) as { speech?: unknown }).speech === true;
 }
 
 async function removeReceipt(receipt: Receipt): Promise<void> {
@@ -306,11 +320,13 @@ async function recordTaskId(
 async function reserveReceipt(
   target: AudioTarget,
   account: string,
+  speech: boolean,
 ): Promise<Receipt> {
   const text = `${JSON.stringify(
     {
       tool: "generate_audio",
       status: "submitting",
+      ...(speech ? { speech } : {}),
       output_path: getRelativePath(target.wav),
       chatgpt_account: account,
       submitted_at: new Date().toISOString(),
@@ -328,10 +344,10 @@ async function reserveReceipt(
       { cause: error },
     );
   }
-  if ((await exists(target.wav)) || (await exists(target.state))) {
+  if (await isTaken(target)) {
     await removeReceipt(receipt);
     throw new Error(
-      `Nothing was generated, because a file now exists at ${getRelativePath(target.wav)} or its .dat path. Call generate_audio again to use a new name.`,
+      `Nothing was generated, because a file now exists at ${getRelativePath(target.wav)} or its .original.wav or .dat path. Call generate_audio again to use a new name.`,
     );
   }
   return receipt;
@@ -358,7 +374,7 @@ async function resolveTarget(
           `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.wav`,
         ),
   );
-  // Check the folder, not the file: the three names below are derived from it,
+  // Check the folder, not the file: the names below are derived from it,
   // and following a symlink at the file name could move them elsewhere.
   const folder = resolveAndValidatePath(path.dirname(lexicalPath));
   if (!folder.inWorkspace) {
@@ -379,6 +395,7 @@ async function resolveTarget(
     const stem = collision === 0 ? base : `${base}-${collision}`;
     const target = {
       wav: `${stem}.wav`,
+      original: `${stem}.original.wav`,
       state: `${stem}.dat`,
       receipt: `${stem}.pending.json`,
     };
@@ -386,7 +403,7 @@ async function resolveTarget(
       ? await readReceipt(target.receipt, taskId)
       : undefined;
     if (receipt) receipts.push(receipt);
-    if ((await exists(target.wav)) || (await exists(target.state))) continue;
+    if (await isTaken(target)) continue;
     if (!receipt && (await exists(target.receipt))) continue;
     return { target, receipts };
   }
@@ -428,6 +445,7 @@ async function requestApproval(params: {
   voice: CodexVoice | undefined;
   taskId: string | undefined;
   target: AudioTarget;
+  speech: boolean;
   account: string;
 }): Promise<{
   approved: boolean;
@@ -445,6 +463,11 @@ async function requestApproval(params: {
     "Outputs:",
     `- ${getRelativePath(target.wav)}`,
     `- ${getRelativePath(target.state)}`,
+    ...(params.speech
+      ? [
+          `- ${getRelativePath(target.original)} (OpenAI's original, only if the speech is quiet and its volume is raised)`,
+        ]
+      : []),
   ];
   const detail = request
     ? [
@@ -500,56 +523,28 @@ async function requestApproval(params: {
   };
 }
 
-function isNearlySilent(samples: Buffer): boolean {
-  for (let offset = 0; offset + 2 <= samples.length; offset += 2) {
-    if (Math.abs(samples.readInt16LE(offset)) >= NEARLY_SILENT_PEAK) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/** Loudness is checked only for 16-bit PCM, which is what OpenAI returns. */
-function inspectWav(wav: Uint8Array): {
-  seconds?: number;
-  nearlySilent?: boolean;
-} {
-  const bytes = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
-  let byteRate = 0;
-  let is16BitPcm = false;
-  for (let offset = 12; offset + 8 <= bytes.length;) {
-    const id = bytes.toString("latin1", offset, offset + 4);
-    const size = bytes.readUInt32LE(offset + 4);
-    if (id === "fmt " && offset + 20 <= bytes.length) {
-      byteRate = bytes.readUInt32LE(offset + 16);
-      is16BitPcm =
-        offset + 24 <= bytes.length &&
-        bytes.readUInt16LE(offset + 8) === 1 &&
-        bytes.readUInt16LE(offset + 22) === 16;
-    } else if (id === "data") {
-      // Streamed files can declare a placeholder size.
-      const length = Math.min(size, bytes.length - offset - 8);
-      const samples = bytes.subarray(offset + 8, offset + 8 + length);
-      return {
-        ...(byteRate
-          ? { seconds: Math.round((length / byteRate) * 100) / 100 }
-          : {}),
-        ...(is16BitPcm ? { nearlySilent: isNearlySilent(samples) } : {}),
-      };
-    }
-    offset += 8 + size + (size % 2);
-  }
-  return {};
-}
-
 async function saveClip(
   outcome: Extract<CodexSoundOutcome, { status: "completed" }>,
   target: AudioTarget,
+  speech: boolean,
 ): Promise<Record<string, unknown>> {
   await fs.mkdir(path.dirname(target.wav), { recursive: true });
-  // "wx" refuses to replace a file that appeared while the clip was generated.
-  await fs.writeFile(target.wav, outcome.wav, { flag: "wx" });
   const warnings = outcome.warning ? [outcome.warning] : [];
+  const { seconds: duration, pcm } = readWav(outcome.wav);
+  let raised = speech && pcm ? raiseQuietSpeech(outcome.wav, pcm) : undefined;
+  // "wx" refuses to replace a file that appeared while the clip was generated.
+  if (raised) {
+    try {
+      await fs.writeFile(target.original, outcome.wav, { flag: "wx" });
+    } catch (error) {
+      // Never save only an altered copy.
+      raised = undefined;
+      warnings.push(
+        `The speech is quiet, but its volume was left alone because the original could not be saved separately: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  await fs.writeFile(target.wav, raised?.wav ?? outcome.wav, { flag: "wx" });
   let statePath: string | undefined;
   if (outcome.state) {
     try {
@@ -561,8 +556,7 @@ async function saveClip(
       );
     }
   }
-  const { seconds: duration, nearlySilent } = inspectWav(outcome.wav);
-  if (nearlySilent) {
+  if (pcm && isNearlySilent(pcm)) {
     warnings.push(
       "The clip is almost silent, so the user may hear nothing. Tell them, and ask before generating it again.",
     );
@@ -572,6 +566,16 @@ async function saveClip(
     ...(statePath ? { state_path: statePath } : {}),
     size_bytes: outcome.wav.byteLength,
     ...(duration !== undefined ? { duration_seconds: duration } : {}),
+    ...(raised
+      ? {
+          volume: {
+            raised_db: raised.raisedDb,
+            from_lufs: raised.fromLufs,
+            to_lufs: raised.toLufs,
+            original_path: getRelativePath(target.original),
+          },
+        }
+      : {}),
     ...(warnings.length > 0 ? { warning: warnings.join(" ") } : {}),
   };
 }
@@ -589,6 +593,10 @@ export async function handleGenerateAudio(
       params.output_path,
       requestedTaskId,
     );
+
+    const speech = request
+      ? request.voice_id !== undefined
+      : receipts.some(isSpeechReceipt);
 
     const login = await resolveCodexSoundLogin();
     if (!login) {
@@ -626,6 +634,7 @@ export async function handleGenerateAudio(
       voice,
       taskId: requestedTaskId,
       target,
+      speech,
       account,
     });
     followUp = approval.followUp;
@@ -642,7 +651,7 @@ export async function handleGenerateAudio(
     }
 
     const reserved = request
-      ? await reserveReceipt(target, account)
+      ? await reserveReceipt(target, account, speech)
       : undefined;
     if (reserved) receipts.push(reserved);
     const clearReceipts = () => Promise.all(receipts.map(removeReceipt));
@@ -709,7 +718,7 @@ export async function handleGenerateAudio(
     if (outcome.status === "completed") {
       let saved: Record<string, unknown>;
       try {
-        saved = await saveClip(outcome, target);
+        saved = await saveClip(outcome, target, speech);
       } catch (error) {
         return errorResult(
           `The clip was generated but could not be saved: ${error instanceof Error ? error.message : String(error)}`,

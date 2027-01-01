@@ -68,6 +68,20 @@ function wav16(peak: number): Buffer {
   return Buffer.concat([header, samples]);
 }
 
+/** One second of a quiet 1 kHz tone: 16-bit mono at 8 kHz. */
+function quietTone(): Buffer {
+  const clip = wav16(0);
+  clip.writeUInt16LE(1, 22);
+  clip.writeUInt32LE(8_000, 24);
+  for (let index = 0; index < 8_000; index++) {
+    clip.writeInt16LE(
+      Math.round(600 * Math.sin((Math.PI * index) / 4)),
+      44 + index * 2,
+    );
+  }
+  return clip;
+}
+
 describe("handleGenerateAudio", () => {
   let dir: string;
   let output: string;
@@ -238,6 +252,76 @@ describe("handleGenerateAudio", () => {
     const { payload } = await call();
     expect(payload).toMatchObject({ status: "accepted", duration_seconds: 1 });
     expect(payload.warning?.includes("almost silent") ?? false).toBe(silent);
+  });
+
+  const completeQuietly = async (options: RunCodexSoundTaskOptions) => ({
+    ...(await complete(options)),
+    wav: quietTone(),
+  });
+
+  it("raises quiet speech and keeps OpenAI's original beside it", async () => {
+    runCodexSoundTask.mockImplementation(completeQuietly);
+    const { payload } = await call(speech);
+
+    const original = output.replace(".wav", ".original.wav");
+    expect(onApprovalRequest.mock.calls[0]![0].detail).toContain(original);
+    expect(payload).toMatchObject({
+      status: "accepted",
+      path: output,
+      volume: { to_lufs: -16, original_path: original },
+    });
+    expect(payload.volume.raised_db).toBeGreaterThan(15);
+    expect((await fs.readFile(original)).equals(quietTone())).toBe(true);
+    expect((await fs.readFile(output)).equals(quietTone())).toBe(false);
+
+    // The next clip avoids every name this one used.
+    await fs.rm(output);
+    await fs.rm(output.replace(".wav", ".dat"));
+    const next = await call(speech);
+    expect(next.payload.path).toBe(output.replace("door.wav", "door-1.wav"));
+  });
+
+  it("leaves the volume of other quiet sounds alone", async () => {
+    runCodexSoundTask.mockImplementation(completeQuietly);
+    const { payload } = await call();
+    expect(payload).not.toHaveProperty("volume");
+    expect((await fs.readFile(output)).equals(quietTone())).toBe(true);
+    expect((await fs.readdir(path.dirname(output))).sort()).toEqual([
+      "door.dat",
+      "door.wav",
+    ]);
+  });
+
+  it("saves only the untouched clip when the original cannot be kept", async () => {
+    const original = output.replace(".wav", ".original.wav");
+    runCodexSoundTask.mockImplementation(
+      async (options: RunCodexSoundTaskOptions) => {
+        await fs.writeFile(original, "someone else's");
+        return completeQuietly(options);
+      },
+    );
+    const { payload } = await call(speech);
+    expect(payload.status).toBe("accepted");
+    expect(payload).not.toHaveProperty("volume");
+    expect(payload.warning).toContain("volume was left alone");
+    expect((await fs.readFile(output)).equals(quietTone())).toBe(true);
+    expect(await fs.readFile(original, "utf8")).toBe("someone else's");
+  });
+
+  it("raises quiet speech that is recovered later", async () => {
+    runCodexSoundTask.mockImplementationOnce(stillPending);
+    await call(speech);
+    runCodexSoundTask.mockImplementationOnce(completeQuietly);
+    const { payload } = await call({
+      description: undefined,
+      duration_seconds: undefined,
+      task_id: TASK_ID,
+    });
+    expect(payload).toMatchObject({
+      status: "accepted",
+      path: output,
+      volume: { to_lufs: -16 },
+    });
   });
 
   it("generates nothing, and does not ask, when the voice does not exist", async () => {

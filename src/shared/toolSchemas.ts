@@ -1053,7 +1053,7 @@ export const generateAudioSchema = {
     .string()
     .optional()
     .describe(
-      "What to hear, up to 4000 characters: foreground and background sounds, mood, distance, reverb and how sounds enter or fade. For speech, describe the delivery and setting, not the voice itself. Required unless task_id is given.",
+      "What to hear, up to 4000 characters: foreground and background sounds, mood, distance, reverb and how sounds enter or fade. For speech, describe only the performance, such as pace, mood and emphasis: no voice details, room or studio sound, music or effects. Required unless task_id is given.",
     ),
   duration_seconds: z.coerce
     .number()
