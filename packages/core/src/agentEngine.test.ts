@@ -9,6 +9,7 @@ import {
   DefaultCoreModelRuntime,
   type CoreModelBackend,
   type CoreModelCapabilities,
+  type CoreModelMessage,
   type CoreModelCompleteRequest,
   type CoreModelRequestContext,
   type CoreModelStreamEvent,
@@ -345,8 +346,9 @@ describe("public E6 agent engine", () => {
       if (!current.ok) throw new Error("Missing session");
 
       // Return shared objects so the stores' own copies cannot mask mutations.
-      const transcript = (text: string) =>
-        [{ role: "assistant", content: [{ type: "text", text }] }] as const;
+      const transcript = (text: string): CoreModelMessage[] => [
+        { role: "assistant", content: [{ type: "text", text }] },
+      ];
       vi.spyOn(state, "readSession").mockResolvedValue({
         ...current,
         record: { ...current.record, messages: transcript("durable") },
