@@ -50,7 +50,6 @@ describe("journaled staged repository publication", () => {
         publications: [first, second],
         store,
         port,
-        fenceToken: "7",
         isCancelled: () => false,
       }),
     ).rejects.toThrow("stop");
@@ -98,7 +97,6 @@ describe("journaled staged repository publication", () => {
         publications: [first, second],
         store,
         port,
-        fenceToken: "7",
         isCancelled: () => false,
       }),
     ).resolves.toMatchObject({
@@ -241,6 +239,7 @@ describe("journaled staged repository publication", () => {
         return state ? inspection(id, state) : null;
       },
       async stagePublication(bundle) {
+        expect(bundle.manifest.fenceToken).toBe(port.fenceToken);
         states.set(bundle.manifest.publicationId, "staging");
         events.push(`begin:${bundle.manifest.publicationId}`);
         for (const batch of bundle.chunkBatches) {
