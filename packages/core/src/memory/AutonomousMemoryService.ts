@@ -41,6 +41,19 @@ import {
 
 const DEFAULT_MAX_STATEMENT_CHARS = 1_000;
 const DEFAULT_MAX_RECORDS_PER_SCOPE = 500;
+const DEFAULT_MAX_ARCHIVE_RECORDS = 5_000;
+
+function archiveDuplicateKey(record: MemoryRecord): string {
+  return JSON.stringify([
+    record.kind,
+    record.status,
+    normalizeMemoryStatement(record.statement),
+  ]);
+}
+
+function countsTowardQuota(record: MemoryRecord): boolean {
+  return record.status !== "forgotten";
+}
 const MEMORY_KINDS = new Set([
   "preference",
   "project_fact",
@@ -474,7 +487,9 @@ export class AutonomousMemoryService {
     validateArchive(
       request.archive,
       this.maxStatementChars,
-      this.maxRecordsPerScope,
+      Number.isFinite(this.maxRecordsPerScope)
+        ? Math.max(DEFAULT_MAX_ARCHIVE_RECORDS, this.maxRecordsPerScope)
+        : DEFAULT_MAX_ARCHIVE_RECORDS,
     );
     const checkpointId = `archive:${request.archive.archiveId}:${request.targetScope.kind}:${request.targetScope.id}`;
     const existing = await this.repository.getImportCheckpoint(checkpointId);
@@ -501,6 +516,22 @@ export class AutonomousMemoryService {
       const occurredAt = this.now().toISOString();
       const snapshotId = `memory-snapshot-${Date.now()}-${++generatedId}`;
       const existingRecords = await transaction.list();
+      const targetRecords = existingRecords.filter((record) =>
+        sameMemoryScope(record.scope, request.targetScope),
+      );
+      const targetKeys = new Set(targetRecords.map(archiveDuplicateKey));
+      const incoming = request.archive.records.filter(
+        (archived) => !targetKeys.has(archiveDuplicateKey(archived)),
+      );
+      const skippedCount = request.archive.records.length - incoming.length;
+      const additions = incoming.filter(countsTowardQuota).length;
+      if (
+        additions > 0 &&
+        targetRecords.filter(countsTowardQuota).length + additions >
+          this.maxRecordsPerScope
+      ) {
+        throw new Error("Memory archive exceeds the per-scope record limit");
+      }
       await transaction.putSnapshot({
         id: snapshotId,
         tag: `pre-user-import:${request.archive.archiveId}`,
@@ -518,20 +549,7 @@ export class AutonomousMemoryService {
       });
 
       const changes: MemoryAuditChange[] = [];
-      let skippedCount = 0;
-      for (const archived of request.archive.records) {
-        const duplicate = existingRecords.find(
-          (record) =>
-            sameMemoryScope(record.scope, request.targetScope) &&
-            normalizeMemoryStatement(record.statement) ===
-              normalizeMemoryStatement(archived.statement) &&
-            record.kind === archived.kind &&
-            record.status === archived.status,
-        );
-        if (duplicate) {
-          skippedCount += 1;
-          continue;
-        }
+      for (const archived of incoming) {
         const occupied = await transaction.get(archived.id);
         const record: MemoryRecord = {
           id: occupied ? this.createId("record") : archived.id,
@@ -745,9 +763,7 @@ export class AutonomousMemoryService {
     const incoming = createRecord(id, request, statement, now);
 
     if (candidates.length === 0) {
-      const recordCount = scopeRecords.filter(
-        (record) => record.status !== "forgotten",
-      ).length;
+      const recordCount = scopeRecords.filter(countsTowardQuota).length;
       if (!request.bypassScopeQuota && recordCount >= this.maxRecordsPerScope) {
         return await this.reject(
           transaction,
@@ -1137,7 +1153,7 @@ function validateProvenance(
 function validateArchive(
   archive: MemoryArchiveV1,
   maxStatementChars: number,
-  maxRecordsPerScope: number,
+  maxArchiveRecords: number,
 ): void {
   if (
     !isObject(archive) ||
@@ -1151,8 +1167,8 @@ function validateArchive(
   ) {
     throw new Error("Unsupported or invalid memory archive");
   }
-  if (archive.records.length > maxRecordsPerScope) {
-    throw new Error("Memory archive exceeds the per-scope record limit");
+  if (archive.records.length > maxArchiveRecords) {
+    throw new Error("Memory archive exceeds the archive record limit");
   }
   const ids = new Set<string>();
   for (const value of archive.records) {
