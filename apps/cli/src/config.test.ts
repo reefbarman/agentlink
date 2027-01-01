@@ -3,6 +3,7 @@ import {
   DEFAULT_OPENAI_MODELS,
   compatibleCredentialAccount,
   parseCliConfig,
+  resolveSharedCodeModel,
 } from "./config.js";
 import { describe, expect, it } from "vitest";
 
@@ -15,6 +16,65 @@ const base = {
   codexModels: ["gpt-5.6-sol"],
   compatibleProviders: [],
 };
+
+describe("resolveSharedCodeModel", () => {
+  const retired = "gpt-6.2-astra";
+  const replacement = "gpt-6.3-astra";
+  it.each([
+    {
+      name: "prefers Codex over OpenAI for a shared ID",
+      saved: replacement,
+      compatible: replacement,
+      expected: { providerId: "codex", modelId: replacement },
+    },
+    {
+      name: "keeps an exact compatible ID ahead of a replacement",
+      saved: retired,
+      compatible: retired,
+      expected: { providerId: "custom", modelId: retired },
+    },
+    {
+      name: "resolves a retired ID to its first-party replacement",
+      saved: retired,
+      compatible: replacement,
+      expected: { providerId: "codex", modelId: replacement },
+    },
+    {
+      name: "ignores a replacement available only on a compatible provider",
+      saved: retired,
+      compatible: replacement,
+      firstParty: "gpt-5.6-sol",
+      expected: undefined,
+    },
+    {
+      name: "returns no override for an unknown ID",
+      saved: "unknown",
+      compatible: replacement,
+      expected: undefined,
+    },
+  ])("$name", ({ saved, compatible, firstParty = replacement, expected }) => {
+    const config = parseCliConfig({
+      ...base,
+      codexModels: [firstParty],
+      openAiModels: [firstParty],
+      compatibleProviders: [
+        {
+          id: "custom",
+          baseURL: "https://example.invalid/v1",
+          models: [
+            {
+              id: compatible,
+              contextWindow: 8_192,
+              maxOutputTokens: 1_024,
+              supportsToolUse: true,
+            },
+          ],
+        },
+      ],
+    });
+    expect(resolveSharedCodeModel(config, saved)).toEqual(expected);
+  });
+});
 
 describe("parseCliConfig", () => {
   it("defaults sockets on and validates the explicit rollback", () => {
