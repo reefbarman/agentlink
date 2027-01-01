@@ -1,38 +1,32 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "07910400ad19d8eb705f18b256e635a73a02cc82",
-  "createdAt": "2027-01-01T04:15:58.821Z",
+  "sourceSha": "dfcd12840efb9977746490202d385bf0e00ad1ab",
+  "createdAt": "2027-01-01T04:29:18.773Z",
   "units": {
     "vscode": {
-      "published": "1.152.3",
-      "baselineRef": "v1.152.3",
-      "reserved": "1.152.3",
-      "commits": ["07910400ad19d8eb705f18b256e635a73a02cc82"],
-      "changes": [".release/changes/empty-terminal-tail.md"],
+      "published": "1.152.4",
+      "baselineRef": "v1.152.4",
+      "reserved": "1.152.4",
+      "commits": ["dfcd12840efb9977746490202d385bf0e00ad1ab"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.152.4",
+      "version": "1.152.5",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.152.4",
+      "tag": "v1.152.5",
       "notes": [
         {
-          "sha": "07910400ad19d8eb705f18b256e635a73a02cc82",
-          "subject": "fix: return streamed matches when the cleaned terminal tail is empty (#126)",
+          "sha": "dfcd12840efb9977746490202d385bf0e00ad1ab",
+          "subject": "fix(assistant): drop a queued follow-up when its pull request has closed",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/empty-terminal-tail.md",
-          "breaking": false,
-          "note": "- `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result."
-        }
-      ]
+      "changeNotes": []
     },
     "desktop": {
       "published": "0.151.1",
@@ -47,7 +41,8 @@
         "8a9559ffd86ac82abbc0577abbac3cae67f881a8",
         "e579392ed49f85b098add6c88d776cfbb133f787",
         "071bf5052f2d9c5b09fea98a63b6ba392f74cea0",
-        "07910400ad19d8eb705f18b256e635a73a02cc82"
+        "07910400ad19d8eb705f18b256e635a73a02cc82",
+        "dfcd12840efb9977746490202d385bf0e00ad1ab"
       ],
       "changes": [
         ".release/changes/empty-terminal-tail.md",
@@ -109,6 +104,11 @@
           "sha": "07910400ad19d8eb705f18b256e635a73a02cc82",
           "subject": "fix: return streamed matches when the cleaned terminal tail is empty (#126)",
           "breaking": false
+        },
+        {
+          "sha": "dfcd12840efb9977746490202d385bf0e00ad1ab",
+          "subject": "fix(assistant): drop a queued follow-up when its pull request has closed",
+          "breaking": false
         }
       ],
       "changeNotes": [
@@ -158,29 +158,35 @@
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.126.4",
-      "baselineRef": "assistant-v0.126.4",
-      "reserved": "0.126.4",
-      "commits": ["07910400ad19d8eb705f18b256e635a73a02cc82"],
-      "changes": [],
+      "published": "0.126.5",
+      "baselineRef": "assistant-v0.126.5",
+      "reserved": "0.126.5",
+      "commits": ["dfcd12840efb9977746490202d385bf0e00ad1ab"],
+      "changes": [".release/changes/closed-pull-follow-up.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.126.5",
+      "version": "0.126.6",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.126.5",
+      "tag": "assistant-v0.126.6",
       "notes": [
         {
-          "sha": "07910400ad19d8eb705f18b256e635a73a02cc82",
-          "subject": "fix: return streamed matches when the cleaned terminal tail is empty (#126)",
+          "sha": "dfcd12840efb9977746490202d385bf0e00ad1ab",
+          "subject": "fix(assistant): drop a queued follow-up when its pull request has closed",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/closed-pull-follow-up.md",
+          "breaking": false,
+          "note": "- Automatic pull request follow-ups no longer work on a pull request you have already merged or closed. Assistant now checks it again just before a waiting follow-up starts, drops the follow-up without using a model, and goes on to the next task. Previously it could spend a full attempt on the closed pull request, holding up everything behind it, before the push was refused."
+        }
+      ]
     }
   }
 }

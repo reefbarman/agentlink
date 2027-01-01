@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.152.5
+
+- fix(assistant): drop a queued follow-up when its pull request has closed
+
 ## 1.152.4
 
 - `execute_command` and `get_terminal_output` now return streamed matches and the capture warning even when the retained output contains only terminal formatting codes. Previously they returned an empty result.
