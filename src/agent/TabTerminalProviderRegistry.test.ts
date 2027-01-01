@@ -243,6 +243,40 @@ describe("TabTerminalProviderRegistry", () => {
     expect(await read(t1, "other")).toHaveProperty("error");
     expect(fresh.provider.interruptTerminal).not.toHaveBeenCalled();
   });
+  it("returns the newest saved background command for a terminal-only lookup after reload", async () => {
+    const record = {
+      sessionId: t1.sessionId,
+      terminalId: "term",
+      exitCode: 0,
+      finishedAt: 1234,
+    };
+    const records = [
+      { ...record, sessionId: t2.sessionId, commandId: "foreign" },
+      { ...record, terminalId: "another", commandId: "unrelated" },
+      { ...record, commandId: "latest" },
+      { ...record, commandId: "older" },
+    ];
+    const terminalProvider = new TabTerminalProviderRegistry(
+      createProvider().provider,
+      {
+        get: <T>() => records as T,
+        update: vi.fn(),
+      },
+    ).forOwner(t1);
+    const result = await handleGetTerminalOutput(
+      { terminal_id: "term" },
+      { terminalProvider },
+    );
+    const outcome = JSON.parse((result.content[0] as { text: string }).text);
+    expect(outcome).toMatchObject({
+      historical: true,
+      command_id: "latest",
+      state: "completed",
+      exit_code: 0,
+    });
+    expect(outcome.hint).not.toContain("still be running");
+  });
+
   it("forwards command identity through the production polling and owner-scoping boundary", async () => {
     const base = createProvider();
     const provider = new TabTerminalProviderRegistry(base.provider).forOwner(

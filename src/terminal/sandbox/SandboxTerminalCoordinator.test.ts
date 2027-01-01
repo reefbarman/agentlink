@@ -279,6 +279,26 @@ describe("SandboxTerminalCoordinator", () => {
     expect(test.authorizedFinalizer).toHaveBeenCalledOnce();
     test.coordinator.dispose();
   });
+  it("reports the observed background exit and timestamp but not disposal", async () => {
+    const test = harness();
+    const onCommandExit = vi.fn();
+    const options = {
+      owner: undefined,
+      command: "echo example",
+      cwd: "/workspace",
+      sandboxSessionId: "session",
+      background: true,
+      onCommandExit,
+    };
+    await test.coordinator.executeCommand(options);
+    await finish(test.processes[0], "", 7);
+    expect(onCommandExit).toHaveBeenCalledWith(7, 100);
+    await test.coordinator.executeCommand(options);
+    test.coordinator.dispose();
+    await finish(test.processes[1]);
+    expect(onCommandExit).toHaveBeenCalledOnce();
+  });
+
   it("keeps timed-out command results after reuse without targeting the newer process", async () => {
     const test = harness();
     const first = await test.coordinator.executeCommand({

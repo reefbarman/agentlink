@@ -1643,7 +1643,7 @@ export const getTerminalOutputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Command ID returned by execute_command. Pass it with terminal_id to read that command after terminal reuse; missing or expired commands never fall back to newer output. Omit for the latest command.",
+      "Command ID returned by execute_command. Pass it with terminal_id to read that command after terminal reuse; missing or expired commands never fall back to newer output. Omit for the latest command. After a VS Code reload, omission selects the latest saved background record (historical: true, outcome_unknown if no exit was observed).",
     ),
   wait_seconds: z.coerce
     .number()

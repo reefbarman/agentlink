@@ -168,7 +168,11 @@ export async function handleGetTerminalOutput(
 
   if (!state) {
     const history = terminalProvider.getHistoricalOutcome?.(target);
-    if (history && history.commandId === params.command_id) {
+    if (
+      history &&
+      (params.command_id === undefined ||
+        history.commandId === params.command_id)
+    ) {
       return {
         content: [
           {
@@ -187,7 +191,11 @@ export async function handleGetTerminalOutput(
                   : new Date(history.finishedAt).toISOString(),
               output_captured: false,
               ...(params.kill && { killed: false }),
-              hint: "Only command metadata was retained. No output or process control is available. An unobserved exit does not mean the command stopped.",
+              hint:
+                "Only command metadata was retained. No output or process control is available." +
+                (history.finishedAt === null
+                  ? " No exit was observed; the command may still be running."
+                  : ""),
             }),
           },
         ],

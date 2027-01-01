@@ -97,7 +97,8 @@ export class TabTerminalProviderRegistry {
       (entry) =>
         entry.sessionId === sessionId &&
         entry.terminalId === request.terminalId &&
-        entry.commandId === request.commandId,
+        (request.commandId === undefined ||
+          entry.commandId === request.commandId),
     );
   }
 

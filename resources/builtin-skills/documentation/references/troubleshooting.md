@@ -162,7 +162,7 @@ If a window's extension host restarts repeatedly (VS Code logs "crashed with cod
 ## A sandbox helper failed during a command
 
 - Read the `sandbox_helper_failed` result's failure category and launch evidence. `unknown` means AgentLink cannot establish whether the command started, not that retrying is safe.
-- After a VS Code reload, use both IDs in the original chat to check background command history. If the result says `outcome_unknown`, check the process or its effects before retrying: it may still be running.
+- After a VS Code reload, use the terminal ID in the launching session to check the latest saved background command, or add the command ID for an exact match. If the result says `outcome_unknown`, check the process or its effects before retrying: it may still be running.
 - Pass its `terminal_id` and `command_id` to `get_terminal_output` to inspect the retained command, not a newer command in the same terminal. The failure result's output is only a bounded preview.
 - Check whether the command changed files or remote state before deciding on a new execution. A helper failure never authorises automatic replay or native fallback.
 - Command output never makes the helper's messages invalid: NUL and control bytes are kept and invalid UTF-8 is shown as U+FFFD. A `protocol_validation` failure therefore means a real helper fault, not unusual command output.

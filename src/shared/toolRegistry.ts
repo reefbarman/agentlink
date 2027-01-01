@@ -279,7 +279,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   get_terminal_output: {
     label: "Read background terminal output",
     description:
-      "Read retained output/state for running, timed-out, completed or recently closed commands. Pass `command_id` with `terminal_id` to select the exact command after terminal reuse; omission selects the latest. Missing/expired IDs never select newer output. Uses execute_command's filters; `kill` interrupts only the selected running command. Finalized sandbox Docker denials can include reviewed, non-automatic retry guidance.",
+      "Read retained output/state for running, timed-out, completed or recently closed commands. Pass `command_id` with `terminal_id` to select the exact command after terminal reuse; omission selects the latest. Missing/expired IDs never select newer output. After a VS Code reload, the launching session can recover read-only background metadata (`historical: true`, `outcome_unknown` if no exit was observed). Uses execute_command's filters; `kill` interrupts only the selected running command. Finalized sandbox Docker denials can include reviewed, non-automatic retry guidance.",
   },
   close_terminals: {
     label: "Clean up terminals",
