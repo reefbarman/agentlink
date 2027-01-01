@@ -1,140 +1,146 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-  "createdAt": "2027-01-01T10:35:03.910Z",
+  "sourceSha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+  "createdAt": "2027-01-01T11:04:38.115Z",
   "units": {
     "vscode": {
-      "published": "1.153.2",
-      "baselineRef": "v1.153.2",
-      "reserved": "1.153.2",
-      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
-      "changes": [".release/changes/search-images.md"],
+      "published": "1.154.0",
+      "baselineRef": "v1.154.0",
+      "reserved": "1.154.0",
+      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
+      "changes": [".release/changes/large-web-images.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.154.0",
-      "effectiveBump": "minor",
+      "version": "1.154.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.154.0",
+      "tag": "v1.154.1",
       "notes": [
         {
-          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-          "subject": "feat(tools): search the web for images by topic",
+          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+          "subject": "fix(chat): show large web images at full size",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/search-images.md",
+          "file": ".release/changes/large-web-images.md",
           "breaking": false,
-          "note": "- Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page."
+          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
         }
       ]
     },
     "desktop": {
-      "published": "0.152.3",
-      "baselineRef": "desktop-v0.152.3",
-      "reserved": "0.152.3",
-      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
-      "changes": [".release/changes/search-images.md"],
+      "published": "0.153.0",
+      "baselineRef": "desktop-v0.153.0",
+      "reserved": "0.153.0",
+      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
+      "changes": [".release/changes/large-web-images.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.153.0",
-      "effectiveBump": "minor",
+      "version": "0.153.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.153.0",
+      "tag": "desktop-v0.153.1",
       "notes": [
         {
-          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-          "subject": "feat(tools): search the web for images by topic",
+          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+          "subject": "fix(chat): show large web images at full size",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/search-images.md",
+          "file": ".release/changes/large-web-images.md",
           "breaking": false,
-          "note": "- Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page."
+          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
         }
       ]
     },
     "cli": {
-      "published": "0.99.6",
-      "baselineRef": "cli-v0.99.6",
-      "reserved": "0.99.6",
-      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
+      "published": "0.100.0",
+      "baselineRef": "cli-v0.100.0",
+      "reserved": "0.100.0",
+      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.100.0",
-      "effectiveBump": "minor",
+      "version": "0.100.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.100.0",
+      "tag": "cli-v0.100.1",
       "notes": [
         {
-          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-          "subject": "feat(tools): search the web for images by topic",
+          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+          "subject": "fix(chat): show large web images at full size",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.79.4",
-      "baselineRef": "sdk-v0.79.4",
-      "reserved": "0.79.4",
-      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
-      "changes": [],
+      "published": "0.80.0",
+      "baselineRef": "sdk-v0.80.0",
+      "reserved": "0.80.0",
+      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
+      "changes": [".release/changes/large-web-images.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.80.0",
-      "effectiveBump": "minor",
+      "version": "0.80.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.80.0",
+      "tag": "sdk-v0.80.1",
       "notes": [
         {
-          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-          "subject": "feat(tools): search the web for images by topic",
+          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+          "subject": "fix(chat): show large web images at full size",
           "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/large-web-images.md",
+          "breaking": false,
+          "note": "- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one."
+        }
+      ]
     },
     "assistant": {
-      "published": "0.127.3",
-      "baselineRef": "assistant-v0.127.3",
-      "reserved": "0.127.3",
-      "commits": ["2408dfe0e6294b5ac7e5e24b708c6fe43ae01652"],
+      "published": "0.128.0",
+      "baselineRef": "assistant-v0.128.0",
+      "reserved": "0.128.0",
+      "commits": ["7161e40116d1fa1831377bb35efec3cf43568da8"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.128.0",
-      "effectiveBump": "minor",
+      "version": "0.128.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.128.0",
+      "tag": "assistant-v0.128.1",
       "notes": [
         {
-          "sha": "2408dfe0e6294b5ac7e5e24b708c6fe43ae01652",
-          "subject": "feat(tools): search the web for images by topic",
+          "sha": "7161e40116d1fa1831377bb35efec3cf43568da8",
+          "subject": "fix(chat): show large web images at full size",
           "breaking": false
         }
       ],

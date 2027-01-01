@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.100.1
+
+- fix(chat): show large web images at full size
+
 ## 0.100.0
 
 - feat(tools): search the web for images by topic

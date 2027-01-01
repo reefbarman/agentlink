@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.154.1
+
+- Large web images, such as full-size Wikimedia originals, now show in replies. Images up to 20 MB and 64 megapixels are scaled to fit the chat, and opening or downloading one gives the original. Before, anything over 4 MB or 16 megapixels was not shown. Images sent to the model keep the smaller limit, and the agent is now told it can still show a larger one.
+
 ## 1.154.0
 
 - Agents can now search the web for images by topic with `search_images`, then show them in the chat with a link to the page each one came from. It works in VS Code and Ask Agent when you are signed in with ChatGPT/Codex, including in chats that use another model. Your allowed and blocked domains apply to both the image and its source page.
