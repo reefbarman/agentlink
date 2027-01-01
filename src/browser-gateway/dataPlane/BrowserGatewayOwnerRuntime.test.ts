@@ -518,11 +518,19 @@ describe("BrowserGatewayOwnerRuntime", () => {
     await runtime.close();
   });
 
-  it("replays registration-time cancellation after its command and suppresses completion", async () => {
+  it("reports failure for a send cancelled during registration before execution", async () => {
     const transport = new FakeTransport();
     const operationId = "operation-cancelled";
     transport.eventsDuringRegister.push(
-      { kind: "command", value: command(operationId) },
+      {
+        kind: "command",
+        value: command(operationId, {
+          kind: "session.send",
+          sessionId: "session-1",
+          text: "hello",
+          detailHandles: [],
+        }),
+      },
       {
         kind: "control",
         value: control("command.cancelled", { operationId }),
@@ -535,12 +543,16 @@ describe("BrowserGatewayOwnerRuntime", () => {
 
     await runtime.start();
     await vi.waitFor(() => {
-      expect(transport.acknowledgements).toHaveLength(1);
+      expect(transport.acknowledgements).toHaveLength(2);
     });
-    await Promise.resolve();
 
     expect(execute).not.toHaveBeenCalled();
     expect(transport.acknowledgements[0]?.operation.state).toBe("accepted");
+    expect(transport.acknowledgements[1]?.operation).toMatchObject({
+      operationId,
+      state: "failed",
+      message: "browser_gateway_owner_command_cancelled",
+    });
     await runtime.close();
   });
 
