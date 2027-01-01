@@ -187,6 +187,14 @@ When adding a new tool or changing tool parameters:
 - Match VS Code's tool names, schemas and results, record differences as gaps, never regress VS Code, and keep each surface's own role (Assistant persona and jobs, Ask Agent's projectless default, CLI terminal UX).
 - Load [surface-parity](.agents/skills/surface-parity/SKILL.md) before changing tools or agent behavior on any non-VS Code surface or in `packages/`.
 
+## Pull Requests from `agentlink-assistant[bot]`
+
+The software factory (AgentLink Assistant) opens these PRs from `agentlink/*` branches and owns them until they are merged or closed. It watches them for review comments and failed CI, and pushes its own fixes.
+
+- **Review only.** Do not fix issues, push commits, or rebase these branches, and do not offer to, unless the user explicitly asks you to take one over. An unexpected push also disrupts the factory's watcher, which expects the head it published.
+- **Put anything that needs fixing in an inline comment**, with the problem and the outcome you want. The body of an approving review is treated as a notice, not feedback, so a request written only there is not picked up.
+- When follow-up changes land, review the new commits before recommending a merge. The user merges.
+
 ## File Naming Conventions
 
 - Match existing local conventions before creating new files.
