@@ -221,7 +221,7 @@ describe("runCodexSoundTask", () => {
       caption: { description: "Hushed narration", language: "English" },
       seconds: 3,
       voice_id: "voice_narrator",
-      transcript: [{ text: "[quietly] Hello.", throughout: true as const }],
+      transcript: [{ text: "[quietly] Hello.", start: 0, end: 3 }],
     };
     await expect(run(fake, { task: { request } })).resolves.toMatchObject({
       status: "completed",
@@ -241,7 +241,7 @@ describe("runCodexSoundTask", () => {
           request: {
             ...REQUEST,
             voice_id: "voice_narrator",
-            transcript: [{ text: "Hello.", throughout: true }],
+            transcript: [{ text: "Hello.", start: 0, end: 1 }],
           },
         },
       }),

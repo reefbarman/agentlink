@@ -36,10 +36,15 @@ export interface CodexSoundAuth {
   accountId?: string;
 }
 
-/** Times are seconds into the clip. */
-export type CodexTranscriptLine =
-  | { text: string; start: number; end: number }
-  | { text: string; throughout: true };
+/**
+ * Times are seconds into the clip. OpenAI also accepts `throughout` instead of
+ * times, but speech sent that way came back silent.
+ */
+export interface CodexTranscriptLine {
+  text: string;
+  start: number;
+  end: number;
+}
 
 export interface CodexVoice {
   voiceId: string;

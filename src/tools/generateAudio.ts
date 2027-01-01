@@ -35,6 +35,8 @@ const MAX_DESCRIPTION_LENGTH = 4000;
 const MAX_STYLE_ITEMS = 5;
 const MAX_LANGUAGE_LENGTH = 100;
 const MAX_LINE_LENGTH = 8000;
+/** About -40 dBFS, as a 16-bit sample. Normal clips peak well above it. */
+const NEARLY_SILENT_PEAK = 328;
 
 export interface GenerateAudioContext {
   approvalManager: ApprovalManager;
@@ -101,7 +103,9 @@ function parseTranscript(
           `${label} needs start and end, because the transcript has more than one line`,
         );
       }
-      return { text, throughout: true };
+      // OpenAI's `throughout` also covers the voice's own sample, which is cut
+      // from the clip: lines sent that way came back silent.
+      return { text, start: 0, end: clipSeconds };
     }
     const start = Number(line.start ?? NaN);
     const end = Number(line.end ?? NaN);
@@ -411,10 +415,8 @@ function describeSpeech(
       ? [`Language: ${request.caption.language}`]
       : []),
     "Script:",
-    ...request.transcript.map((line) =>
-      "start" in line
-        ? `${line.start}s to ${line.end}s: ${line.text}`
-        : line.text,
+    ...request.transcript.map(
+      (line) => `${line.start}s to ${line.end}s: ${line.text}`,
     ),
     "",
   ];
@@ -498,22 +500,46 @@ async function requestApproval(params: {
   };
 }
 
-function wavDurationSeconds(wav: Uint8Array): number | undefined {
+function isNearlySilent(samples: Buffer): boolean {
+  for (let offset = 0; offset + 2 <= samples.length; offset += 2) {
+    if (Math.abs(samples.readInt16LE(offset)) >= NEARLY_SILENT_PEAK) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Loudness is checked only for 16-bit PCM, which is what OpenAI returns. */
+function inspectWav(wav: Uint8Array): {
+  seconds?: number;
+  nearlySilent?: boolean;
+} {
   const bytes = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
-  let byteRate: number | undefined;
+  let byteRate = 0;
+  let is16BitPcm = false;
   for (let offset = 12; offset + 8 <= bytes.length;) {
     const id = bytes.toString("latin1", offset, offset + 4);
     const size = bytes.readUInt32LE(offset + 4);
     if (id === "fmt " && offset + 20 <= bytes.length) {
       byteRate = bytes.readUInt32LE(offset + 16);
+      is16BitPcm =
+        offset + 24 <= bytes.length &&
+        bytes.readUInt16LE(offset + 8) === 1 &&
+        bytes.readUInt16LE(offset + 22) === 16;
     } else if (id === "data") {
       // Streamed files can declare a placeholder size.
       const length = Math.min(size, bytes.length - offset - 8);
-      return byteRate ? Math.round((length / byteRate) * 100) / 100 : undefined;
+      const samples = bytes.subarray(offset + 8, offset + 8 + length);
+      return {
+        ...(byteRate
+          ? { seconds: Math.round((length / byteRate) * 100) / 100 }
+          : {}),
+        ...(is16BitPcm ? { nearlySilent: isNearlySilent(samples) } : {}),
+      };
     }
     offset += 8 + size + (size % 2);
   }
-  return undefined;
+  return {};
 }
 
 async function saveClip(
@@ -535,7 +561,12 @@ async function saveClip(
       );
     }
   }
-  const duration = wavDurationSeconds(outcome.wav);
+  const { seconds: duration, nearlySilent } = inspectWav(outcome.wav);
+  if (nearlySilent) {
+    warnings.push(
+      "The clip is almost silent, so the user may hear nothing. Tell them, and ask before generating it again.",
+    );
+  }
   return {
     path: getRelativePath(target.wav),
     ...(statePath ? { state_path: statePath } : {}),

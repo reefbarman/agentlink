@@ -51,6 +51,23 @@ function wav(): Buffer {
   return Buffer.concat([header, Buffer.alloc(8000)]);
 }
 
+/** One second of 16-bit mono at 8 kHz with a single peak. */
+function wav16(peak: number): Buffer {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt32LE(16_000, 28);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(16_000, 40);
+  const samples = Buffer.alloc(16_000);
+  samples.writeInt16LE(peak, 8_000);
+  return Buffer.concat([header, samples]);
+}
+
 describe("handleGenerateAudio", () => {
   let dir: string;
   let output: string;
@@ -199,12 +216,28 @@ describe("handleGenerateAudio", () => {
     expect(payload.status).toBe("accepted");
   });
 
-  it("lets a single line fill the clip", async () => {
+  it("times a single line to fill the clip", async () => {
     runCodexSoundTask.mockImplementation(complete);
     await call({ ...speech, transcript: [{ text: "Hello." }] });
     expect(runCodexSoundTask.mock.calls[0]![0].task.request.transcript).toEqual(
-      [{ text: "Hello.", throughout: true }],
+      [{ text: "Hello.", start: 0, end: 6 }],
     );
+  });
+
+  // Peaks of a silent clip and a quiet but audible one from OpenAI.
+  it.each([
+    [-245, true],
+    [-1497, false],
+  ])("checks whether a clip peaking at %i is silent", async (peak, silent) => {
+    runCodexSoundTask.mockResolvedValue({
+      status: "completed",
+      taskId: TASK_ID,
+      wav: wav16(peak),
+      state: Buffer.from("latents"),
+    });
+    const { payload } = await call();
+    expect(payload).toMatchObject({ status: "accepted", duration_seconds: 1 });
+    expect(payload.warning?.includes("almost silent") ?? false).toBe(silent);
   });
 
   it("generates nothing, and does not ask, when the voice does not exist", async () => {
