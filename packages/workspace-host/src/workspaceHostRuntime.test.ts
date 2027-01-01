@@ -12,7 +12,10 @@ import {
   createWorkspaceHost,
   type CreateWorkspaceHostOptions,
 } from "./workspaceHostRuntime.js";
-import { createNodeHostLocalFileSystem } from "@agentlink/node-host";
+import {
+  createNodeHostLocalFileSystem,
+  FileAgentStateRepository,
+} from "@agentlink/node-host";
 import type {
   WorkspaceExecutionBackend,
   WorkspaceProcessLaunch,
@@ -1571,6 +1574,29 @@ describe("createWorkspaceHost", () => {
     }
   });
 
+  it("skips listing stored sessions before the first turn", async () => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), "workspace-list-"));
+    const projectRoot = path.join(parent, "project");
+    await fs.mkdir(projectRoot);
+    const host = await createWorkspaceHost({
+      projectRoot,
+      dataRoot: path.join(parent, "data"),
+      ...readProfileConfig(vi.fn<typeof globalThis.fetch>()),
+      ownerId: "session-list",
+      sessionStatePerSession: true,
+    });
+    const list = vi.spyOn(FileAgentStateRepository.prototype, "listSessions");
+    try {
+      await host.createSession();
+      await host.createSession();
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      list.mockRestore();
+      await host.close();
+      await fs.rm(parent, { recursive: true, force: true });
+    }
+  });
+
   it("sends each session's own Codex conversation state and request controls to the model", async () => {
     // VS Code keeps one ResponsesConversationState per session
     // (AgentSession.codexConversationState) so a WebSocket-to-HTTP fallback
@@ -1644,6 +1670,17 @@ describe("createWorkspaceHost", () => {
       for (const request of requests) {
         expect(request.executionControls?.maxRetries).toBe(2);
       }
+
+      // Bypass host cleanup to simulate deletion by another host.
+      const stale = vi.spyOn(states[0]!, "dispose");
+      const live = vi.spyOn(states[2]!, "dispose");
+      await host.engine.sessions.delete({
+        principal: host.principal,
+        sessionId: first,
+      });
+      await host.createSession();
+      expect(stale).toHaveBeenCalledOnce();
+      expect(live).not.toHaveBeenCalled();
     } finally {
       await host.close();
       await fs.rm(parent, { recursive: true, force: true });

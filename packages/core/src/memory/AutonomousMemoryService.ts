@@ -52,8 +52,8 @@ function archiveDuplicateKey(record: MemoryRecord): string {
   ]);
 }
 
-function countsTowardQuota(record: MemoryRecord): boolean {
-  return record.status !== "forgotten";
+function countsTowardQuota(record: MemoryRecord | null): boolean {
+  return record !== null && record.status !== "forgotten";
 }
 const MEMORY_KINDS = new Set([
   "preference",
@@ -431,7 +431,7 @@ export class AutonomousMemoryService {
       const changes: MemoryAuditChange[] = (
         await transaction.list(request.scope)
       )
-        .filter((record) => record.status !== "forgotten")
+        .filter(countsTowardQuota)
         .map((record) => ({
           recordId: record.id,
           before: record,
@@ -461,6 +461,7 @@ export class AutonomousMemoryService {
         actor: request.provenance,
         scope: request.scope,
         changes,
+        scopeCountBefore: changes.length,
       });
       return { clearedCount: changes.length, auditEventId };
     });
@@ -1012,7 +1013,7 @@ export class AutonomousMemoryService {
       changes
         .slice(1)
         .flatMap((change) => (change.after ? [change.after] : [])),
-      target.id,
+      target,
     );
   }
 
@@ -1023,8 +1024,46 @@ export class AutonomousMemoryService {
     changes: MemoryAuditChange[],
     record: MemoryRecord | undefined,
     relatedRecords: MemoryRecord[],
-    undoneAuditEventId?: string,
+    undoTarget?: MemoryAuditEvent,
   ): Promise<ManageMemoryResult> {
+    let scopeCountBefore: number | undefined;
+    if (
+      disposition === "forgotten" ||
+      disposition === "restored" ||
+      disposition === "undone"
+    ) {
+      let beforeCount = 0;
+      let afterCount = 0;
+      for (const { before, after } of changes) {
+        if (countsTowardQuota(before)) beforeCount++;
+        if (countsTowardQuota(after)) afterCount++;
+      }
+      const increase = afterCount - beforeCount;
+      if (increase < 0) {
+        // Undo can itself forget records and later be undone.
+        const records = await transaction.list(request.scope);
+        scopeCountBefore = records.filter(countsTowardQuota).length;
+      } else if (increase > 0) {
+        const records = await transaction.list(request.scope);
+        const count = records.filter(countsTowardQuota).length;
+        // Older events only prove how many records the undo itself restores.
+        const limit = undoTarget
+          ? Math.max(
+              this.maxRecordsPerScope,
+              undoTarget.scopeCountBefore ?? afterCount,
+            )
+          : this.maxRecordsPerScope;
+        if (count + increase > limit) {
+          return await this.reject(
+            transaction,
+            request,
+            "rejected-quota",
+            "scope-quota",
+            record?.statement.length ?? 0,
+          );
+        }
+      }
+    }
     const occurredAt = this.now().toISOString();
     for (const change of changes) {
       if (!change.after) {
@@ -1048,7 +1087,8 @@ export class AutonomousMemoryService {
       actor: request.provenance,
       scope: request.scope,
       changes,
-      ...(undoneAuditEventId ? { undoneAuditEventId } : {}),
+      ...(scopeCountBefore !== undefined ? { scopeCountBefore } : {}),
+      ...(undoTarget ? { undoneAuditEventId: undoTarget.id } : {}),
     });
     return {
       disposition,

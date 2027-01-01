@@ -312,12 +312,31 @@ describe("file agent state repository", () => {
       },
       interactions: {},
     });
-    await fs.writeFile(path.join(directory, "agent-state.json"), oversized, {
-      mode: 0o600,
-    });
+    // Padding must not make canonical growth look like recovery.
+    await fs.writeFile(
+      path.join(directory, "agent-state.json"),
+      oversized + " ".repeat(512),
+      { mode: 0o600 },
+    );
     await expect(
       bounded.readSession({ principal, sessionId: "oversized" }),
     ).resolves.toMatchObject({ ok: true, revision: "1" });
+
+    const resize = (length: number) =>
+      bounded.saveSession({
+        record: {
+          ...session("oversized"),
+          messages: [{ role: "user", content: "x".repeat(length) }],
+        },
+        expectedRevision: "1",
+      });
+    await expect(resize(1_026)).rejects.toMatchObject({
+      code: "state_too_large",
+    });
+    await expect(resize(1_024)).resolves.toMatchObject({
+      ok: true,
+      revision: "2",
+    });
 
     const recoveryDirectory = await fs.mkdtemp(
       path.join(os.tmpdir(), "node-host-state-"),
@@ -348,7 +367,7 @@ describe("file agent state repository", () => {
     await fs.rm(recoveryDirectory, { recursive: true, force: true });
   });
 
-  it("prunes only expired consumed-interaction tombstones", async () => {
+  it.each([false, true])("prunes tombstones, over cap: %s", async (overCap) => {
     const directory = await fs.mkdtemp(
       path.join(os.tmpdir(), "node-host-state-"),
     );
@@ -383,7 +402,20 @@ describe("file agent state repository", () => {
     });
 
     now = 111;
-    await repository.createSession({ record: session("prune-trigger") });
+    if (overCap) {
+      const bounded = new FileAgentStateRepository({
+        directory,
+        maxSessions: 1,
+        consumedInteractionRetentionMs: 10,
+        now: () => now,
+      });
+      // Both sessions remain over the limit; only pruning reduces capacity.
+      await expect(
+        bounded.createSession({ record: session("pending-session") }),
+      ).resolves.toEqual({ ok: false, reason: "already_exists" });
+    } else {
+      await repository.createSession({ record: session("prune-trigger") });
+    }
     const raw = JSON.parse(
       await fs.readFile(path.join(directory, "agent-state.json"), "utf8"),
     ) as { interactions: Record<string, unknown> };

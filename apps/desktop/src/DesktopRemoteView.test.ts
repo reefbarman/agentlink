@@ -58,6 +58,7 @@ function fixture() {
   const window = Object.assign(new EventEmitter(), {
     webContents: contents,
     isDestroyed: (): boolean => false,
+    isVisible: () => true,
     getContentSize: () => [1200, 800],
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
   });
@@ -95,6 +96,57 @@ describe("native desktop remote composition", () => {
   afterEach(() => {
     electron.ipc.removeAllListeners();
     vi.useRealTimers();
+  });
+
+  it("pauses hidden polling and reloads only a changed generation on show", async () => {
+    const f = fixture();
+    f.layout("vscode");
+    await flush();
+    f.window.emit("hide");
+    f.discover.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(f.discover).toHaveBeenCalledTimes(0);
+    f.window.emit("show");
+    await flush();
+    expect(f.discover).toHaveBeenCalledOnce();
+    expect(f.view.webContents.loadURL).toHaveBeenCalledOnce();
+    f.window.emit("hide");
+    f.discover.mockResolvedValue({ ...target, generation: "two" });
+    f.window.emit("show");
+    await flush();
+    expect(f.view.webContents.loadURL).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(f.discover).toHaveBeenCalledTimes(3);
+    f.remote.dispose();
+  });
+
+  it("does not rearm a pending check while hidden or poll in Ask on show", async () => {
+    const f = fixture();
+    f.layout("vscode");
+    f.window.emit("hide");
+    await flush();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(f.discover).toHaveBeenCalledOnce();
+    f.layout("ask");
+    f.window.emit("show");
+    expect(f.discover).toHaveBeenCalledOnce();
+    f.remote.dispose();
+  });
+
+  it("checks again after an outstanding discovery without loading its stale result", async () => {
+    const f = fixture();
+    f.layout("vscode");
+    f.window.emit("hide");
+    const next = { ...target, generation: "two", url: target.url + "&new" };
+    f.discover.mockResolvedValue(next);
+    f.window.emit("show");
+    expect(f.discover).toHaveBeenCalledOnce();
+    await flush();
+    expect(f.discover).toHaveBeenCalledTimes(2);
+    expect(f.view.webContents.loadURL).toHaveBeenCalledExactlyOnceWith(
+      next.url,
+    );
+    f.remote.dispose();
   });
 
   it("cleans up after the native window is already destroyed", () => {

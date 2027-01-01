@@ -54,6 +54,8 @@ export class DesktopRemoteView {
   private attemptedKey: string | null = null;
   private loaded = false;
   private disposed = false;
+  private visible: boolean;
+  private refreshPending = false;
   private checking = false;
   private tabGroups: WorkspaceTabGroup[] | null = null;
   private tabsSubscribed = false;
@@ -127,6 +129,9 @@ export class DesktopRemoteView {
     ipcMain.on("agentlink:remote:tab-action", this.onTabAction);
     // A cancelled navigation leaves the old document and its hosted tabs alive.
     contents.on("did-navigate", () => this.clearTabs());
+    this.visible = window.isVisible();
+    window.on("hide", this.onHide);
+    window.on("show", this.onShow);
   }
 
   private openExternal(url: string): void {
@@ -216,6 +221,18 @@ export class DesktopRemoteView {
     this.view.webContents.send("agentlink:remote:tab-action", action);
   };
 
+  private readonly onHide = (): void => {
+    this.visible = false;
+    this.clearTimer();
+  };
+
+  private readonly onShow = (): void => {
+    this.visible = true;
+    if (this.layout.mode !== "vscode") return;
+    if (this.checking) this.refreshPending = true;
+    else void this.check();
+  };
+
   private publish(): void {
     if (!this.disposed && !this.window.webContents.isDestroyed()) {
       this.window.webContents.send("agentlink:remote:state", {
@@ -258,8 +275,13 @@ export class DesktopRemoteView {
     this.timer = undefined;
   }
 
+  private canPoll(): boolean {
+    return !this.disposed && this.visible && this.layout.mode === "vscode";
+  }
+
   private async check(): Promise<void> {
-    if (this.disposed || this.checking || this.layout.mode !== "vscode") return;
+    if (!this.canPoll() || this.checking) return;
+    this.refreshPending = false;
     this.clearTimer();
     this.checking = true;
     try {
@@ -269,7 +291,7 @@ export class DesktopRemoteView {
       }
       if (this.status !== "ready") this.setStatus("connecting");
       const target = await this.discover();
-      if (this.disposed || this.layout.mode !== "vscode") return;
+      if (!this.canPoll() || this.refreshPending) return;
       if (!target) {
         this.setStatus("unavailable");
         return;
@@ -302,10 +324,12 @@ export class DesktopRemoteView {
       }
       if (!this.disposed) this.setStatus(this.loaded ? "ready" : "unavailable");
     } catch {
-      if (!this.disposed) this.setStatus("unavailable");
+      if (this.canPoll() && !this.refreshPending) this.setStatus("unavailable");
     } finally {
       this.checking = false;
-      if (!this.disposed && this.layout.mode === "vscode") {
+      if (this.refreshPending) {
+        void this.check();
+      } else if (this.canPoll()) {
         this.timer = setTimeout(
           () => void this.check(),
           this.retryPending ? 0 : POLL_MS,
@@ -327,6 +351,8 @@ export class DesktopRemoteView {
       this.onTabsSubscribe,
     );
     ipcMain.removeListener("agentlink:remote:tab-action", this.onTabAction);
+    this.window.removeListener("hide", this.onHide);
+    this.window.removeListener("show", this.onShow);
     if (!this.window.isDestroyed()) {
       this.window.contentView.removeChildView(this.view);
     }

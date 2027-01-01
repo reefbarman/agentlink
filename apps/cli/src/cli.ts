@@ -18,7 +18,6 @@ import {
 } from "@agentlink/node-host";
 import {
   ResponsesTransportPolicy,
-  resolveCodexModelReplacement,
   type CodexCredentialProvider,
 } from "@agentlink/core/codex";
 import { validateAndCoerceMcpElicitationValues } from "@agentlink/protocol/mcp-elicitation";
@@ -82,6 +81,7 @@ import {
   parseCliConfig,
   publicConfig,
   readCliConfig,
+  resolveSharedCodeModel,
   setApiKey,
   writeCliConfig,
 } from "./config.js";
@@ -406,27 +406,8 @@ export async function runCli(
   const sharedCodeReasoningEffort =
     sessionPreferences?.modeReasoningEfforts.code;
   if (sharedCodeModel) {
-    const exactProviderId = resolveConfiguredProviderId(
-      config,
-      sharedCodeModel,
-    );
-    const replacement = resolveCodexModelReplacement(sharedCodeModel);
-    const providerId =
-      exactProviderId ??
-      (config.codexModels.includes(replacement)
-        ? "codex"
-        : config.openAiModels.includes(replacement)
-          ? "openai"
-          : undefined);
-    if (providerId) {
-      config = {
-        ...config,
-        defaultModel: {
-          providerId,
-          modelId: exactProviderId ? sharedCodeModel : replacement,
-        },
-      };
-    }
+    const defaultModel = resolveSharedCodeModel(config, sharedCodeModel);
+    if (defaultModel) config = { ...config, defaultModel };
   }
   if (parsed.command === "chat") requireTty(io, "Coding chat");
 
@@ -3201,17 +3182,6 @@ function formatUpdateState(state: ReleaseUpdateState): string {
 
 function requireTty(io: CliIo, action: string): void {
   if (!io.isTty) throw new Error(`${action} requires an interactive terminal`);
-}
-
-function resolveConfiguredProviderId(
-  config: CliConfig,
-  modelId: string,
-): string | undefined {
-  if (config.codexModels.includes(modelId)) return "codex";
-  if (config.openAiModels.includes(modelId)) return "openai";
-  return config.compatibleProviders.find((provider) =>
-    provider.models.some((model) => model.id === modelId),
-  )?.id;
 }
 
 function parseModelReference(value: string) {

@@ -81,6 +81,7 @@ function fixture(
   const window = Object.assign(new EventEmitter(), {
     webContents: contents,
     isDestroyed: (): boolean => false,
+    isVisible: () => true,
     getContentSize: () => [1200, 800],
     contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
   });

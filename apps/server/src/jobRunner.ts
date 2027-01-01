@@ -803,17 +803,26 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
     if (paused()) return;
     try {
       const at = now();
-      for (const job of store.list()) {
+      for (const { id } of store.list()) {
         if (closed) return;
-        if (!job.enabled || job.nextRunAt === undefined) continue;
-        if (job.nextRunAt > at) continue;
+        // Earlier saves may have yielded to a pause, deletion or edit.
+        const due = store.get(id);
+        if (!due?.enabled || due.nextRunAt === undefined || due.nextRunAt > at)
+          continue;
         const latest =
-          latestOccurrence(job.schedule, at, job.scheduledFrom) ??
-          job.nextRunAt;
-        await store.setNextRunAt(
-          job.id,
-          nextOccurrence(job.schedule, at, job.scheduledFrom),
-        );
+          latestOccurrence(due.schedule, at, due.scheduledFrom) ??
+          due.nextRunAt;
+        const next = nextOccurrence(due.schedule, at, due.scheduledFrom);
+        await store.setNextRunAt(id, next);
+        // Keep unrelated edits, but only run the occurrence we advanced.
+        const job = store.get(id);
+        if (
+          !job?.enabled ||
+          job.nextRunAt !== next ||
+          job.scheduledFrom !== due.scheduledFrom ||
+          JSON.stringify(job.schedule) !== JSON.stringify(due.schedule)
+        )
+          continue;
         if (options.held?.(job.id)) {
           log(`Passed over job "${job.name}" (automatic work is paused)`);
         } else if (at - latest > catchUpMs) {
@@ -823,7 +832,7 @@ export function createJobRunner(options: JobRunnerOptions): JobRunner {
         } else {
           await enqueue(
             job,
-            at - job.nextRunAt > LATE_RUN_MS ? "catch_up" : "schedule",
+            at - due.nextRunAt > LATE_RUN_MS ? "catch_up" : "schedule",
             latest,
           );
         }

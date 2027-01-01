@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.81.1 — 2027-01-01
+
+- Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size.
+
 ## 0.81.0 — 2027-01-01
 
 - feat(tools): generate speech with generate_audio

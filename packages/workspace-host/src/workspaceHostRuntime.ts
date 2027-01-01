@@ -725,6 +725,7 @@ export async function createWorkspaceHost(
     responsesConversationStates.delete(sessionId);
   };
   const pruneResponsesConversationStates = async (): Promise<void> => {
+    if (responsesConversationStates.size === 0) return;
     const sessions = await engine.sessions.list({ principal });
     const liveSessionIds = new Set(
       sessions.map((session) => session.sessionId),
