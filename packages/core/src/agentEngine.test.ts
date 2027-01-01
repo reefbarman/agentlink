@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createAgentEngine, type AgentEngine } from "./agentEngine.js";
 import { ResponsesConversationState } from "./codex/responsesRecovery.js";
@@ -9,6 +9,7 @@ import {
   DefaultCoreModelRuntime,
   type CoreModelBackend,
   type CoreModelCapabilities,
+  type CoreModelMessage,
   type CoreModelCompleteRequest,
   type CoreModelRequestContext,
   type CoreModelStreamEvent,
@@ -330,6 +331,39 @@ describe("public E6 agent engine", () => {
       },
     });
   });
+
+  it.each(["durable", "ephemeral"] as const)(
+    "isolates hydrated messages from the %s transcript",
+    async (mode) => {
+      const state = new InMemoryAgentStateRepository();
+      const store = new InMemoryAgentTranscriptStore();
+      const agent = engine(new ScriptedBackend([]), state, undefined, {
+        transcriptPolicy: mode === "durable" ? { mode } : { mode, store },
+      });
+      const request = { principal: PRINCIPAL, sessionId: "session-1" };
+      await agent.sessions.create({ principal: PRINCIPAL });
+      const current = await state.readSession(request);
+      if (!current.ok) throw new Error("Missing session");
+
+      // Return shared objects so the stores' own copies cannot mask mutations.
+      const transcript = (text: string): CoreModelMessage[] => [
+        { role: "assistant", content: [{ type: "text", text }] },
+      ];
+      vi.spyOn(state, "readSession").mockResolvedValue({
+        ...current,
+        record: { ...current.record, messages: transcript("durable") },
+      });
+      vi.spyOn(store, "readTranscript").mockResolvedValue(
+        transcript("ephemeral"),
+      );
+
+      const { record } = await agent.sessions.hydrate(request);
+      expect(record.messages).toEqual(transcript(mode));
+      Object.assign(record.messages[0]!.content[0]!, { text: "changed" });
+      const next = await agent.sessions.hydrate(request);
+      expect(next.record.messages).toEqual(transcript(mode));
+    },
+  );
 
   it("keeps ordinary transcripts ephemeral while preserving conversational history", async () => {
     const state = new InMemoryAgentStateRepository();
