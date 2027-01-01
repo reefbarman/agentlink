@@ -28,6 +28,13 @@ describe("resolveSharedCodeModel", () => {
       expected: { providerId: "codex", modelId: replacement },
     },
     {
+      name: "uses OpenAI when only it offers the replacement",
+      saved: retired,
+      compatible: "other",
+      codex: "gpt-5.6-sol",
+      expected: { providerId: "openai", modelId: replacement },
+    },
+    {
       name: "keeps an exact compatible ID ahead of a replacement",
       saved: retired,
       compatible: retired,
@@ -43,7 +50,8 @@ describe("resolveSharedCodeModel", () => {
       name: "ignores a replacement available only on a compatible provider",
       saved: retired,
       compatible: replacement,
-      firstParty: "gpt-5.6-sol",
+      codex: "gpt-5.6-sol",
+      openai: "gpt-5.6-sol",
       expected: undefined,
     },
     {
@@ -52,11 +60,11 @@ describe("resolveSharedCodeModel", () => {
       compatible: replacement,
       expected: undefined,
     },
-  ])("$name", ({ saved, compatible, firstParty = replacement, expected }) => {
+  ])("$name", ({ saved, compatible, codex, openai, expected }) => {
     const config = parseCliConfig({
       ...base,
-      codexModels: [firstParty],
-      openAiModels: [firstParty],
+      codexModels: [codex ?? replacement],
+      openAiModels: [openai ?? replacement],
       compatibleProviders: [
         {
           id: "custom",
