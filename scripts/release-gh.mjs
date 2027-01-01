@@ -2,10 +2,13 @@
 
 import { execFileSync } from "node:child_process";
 
+// Node stops a child process at 1 MB of output by default, which a list of
+// releases with their assets exceeds.
 export const gh = (...args) =>
   execFileSync("gh", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 64 * 1024 * 1024,
   });
 
 export function tryGh(...args) {

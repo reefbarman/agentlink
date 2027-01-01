@@ -104,11 +104,17 @@ function downloadChecksums(tag) {
 }
 
 function main() {
-  // Newest 100 releases: a stranded draft is the unit's latest release.
-  const releases = JSON.parse(
-    gh("api", "repos/{owner}/{repo}/releases?per_page=100"),
+  // Newest 100 releases: a stranded draft is the unit's latest release. The
+  // full response runs to megabytes, so gh keeps only what is checked here.
+  const drafts = JSON.parse(
+    gh(
+      "api",
+      "repos/{owner}/{repo}/releases?per_page=100",
+      "--jq",
+      "[.[] | select(.draft) | {tag_name, target_commitish, assets: [.assets[] | {name, state, digest}]}]",
+    ),
   );
-  for (const release of releases.filter((candidate) => candidate.draft)) {
+  for (const release of drafts) {
     const tag = release.tag_name;
     const unit = unitForTag(tag);
     if (!unit) continue;
