@@ -39,6 +39,30 @@ const defaultConfig: CliConfig = {
   compatibleProviders: [],
 };
 
+export function resolveSharedCodeModel(
+  config: CliConfig,
+  modelId: string,
+): CliConfig["defaultModel"] | undefined {
+  function firstParty(id: string) {
+    if (config.codexModels.includes(id))
+      return { providerId: "codex", modelId: id };
+    if (config.openAiModels.includes(id))
+      return { providerId: "openai", modelId: id };
+    return undefined;
+  }
+
+  const exact = firstParty(modelId);
+  if (exact) return exact;
+
+  const compatible = config.compatibleProviders.find((provider) =>
+    provider.models.some((model) => model.id === modelId),
+  );
+  if (compatible) return { providerId: compatible.id, modelId };
+
+  const replacement = resolveCodexModelReplacement(modelId);
+  return replacement === modelId ? undefined : firstParty(replacement);
+}
+
 /** Web settings; older configs have no `web` key. */
 export function cliWebConfig(config: CliConfig): CliWebConfig {
   return config.web ?? {};
