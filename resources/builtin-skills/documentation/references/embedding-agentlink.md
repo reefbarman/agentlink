@@ -316,7 +316,7 @@ Remote MCP tools are bound to the tenant/subject/session/turn that discovered th
 - `inspect_page_images` lists a public page's main images from JSON-LD, Open Graph, Twitter cards, and large `<img>` elements, with image URLs and publisher-supplied title, creator, and licence (unverified).
 - `present_images` retrieves image `urls` or `inspect_page_images` `candidate_ids` when the agent needs to see an image itself. The bytes go to the model with source attribution, the images are retained under IDs such as `web_image_1`, and the host is asked to show them.
 
-The tools do not search the web, so pair them with a search tool (for example a web search MCP server). Retrieval happens in your process: only public addresses (re-checked on every redirect), no scripts, cookies, or credentials, static PNG/JPEG/WebP up to 4 MB, pages read up to 4 MB, and per-turn budgets. A configured HTTP(S) proxy makes retrieval fail closed rather than bypassing it.
+The tools do not search the web, so pair them with a search tool (for example a web search MCP server). Retrieval happens in your process: only public addresses (re-checked on every redirect), no scripts, cookies, or credentials, static PNG/JPEG/WebP (up to 4 MB for the model, and up to 20 MB from `resolveImageSource`, which returns the original for your UI to scale), pages read up to 4 MB, and per-turn budgets. A configured HTTP(S) proxy makes retrieval fail closed rather than bypassing it.
 
 ```ts
 import { createNodeHostWebImageTools } from "@agentlink/node-host";

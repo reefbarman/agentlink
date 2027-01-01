@@ -34,9 +34,21 @@ export function isWebImageToolName(name: string): name is WebImageToolName {
 export const WEB_IMAGE_LIMITS = Object.freeze({
   /** Larger pages are read up to this size and parsed as a prefix. */
   maxHtmlBytes: 4 * 1024 * 1024,
+  /** Largest image sent to a model. */
   maxImageBytes: 4 * 1024 * 1024,
+  /**
+   * Largest original shown in a transcript. The chat view scales it to fit and
+   * "open in editor" keeps full size, so this is only a safety ceiling. It
+   * matches the editor's limit and, as base64, fits the gateway's 32 MiB
+   * request body.
+   */
+  maxDisplayImageBytes: 20 * 1024 * 1024,
+  maxDisplayImageEdge: 16_384,
+  maxDisplayImagePixels: 64_000_000,
   maxRedirects: 3,
   deadlineMs: 15_000,
+  /** Below the chat view's 30-second wait, so it gets the real error. */
+  displayDeadlineMs: 25_000,
   maxConcurrentPerSession: 2,
   maxInspectionsPerTurn: 6,
   maxFetchesPerTurn: 8,
@@ -201,6 +213,8 @@ export class WebImageToolRuntime {
       await this.acquire(state, ctx.signal);
       try {
         return await this.fetchImage(state, input, ctx);
+      } catch (error) {
+        throw withDisplayHint(error);
       } finally {
         this.release(state);
       }
@@ -241,9 +255,9 @@ export class WebImageToolRuntime {
     const response = await this.fetcher({
       url,
       accept: "image/webp,image/png,image/jpeg;q=0.9,*/*;q=0.1",
-      maxBytes: WEB_IMAGE_LIMITS.maxImageBytes,
+      maxBytes: WEB_IMAGE_LIMITS.maxDisplayImageBytes,
       maxRedirects: WEB_IMAGE_LIMITS.maxRedirects,
-      deadlineMs: WEB_IMAGE_LIMITS.deadlineMs,
+      deadlineMs: WEB_IMAGE_LIMITS.displayDeadlineMs,
       signal: ctx.signal,
       authorize: async (next) => {
         const host = next.hostname.toLowerCase().replace(/\.$/u, "");
@@ -255,7 +269,10 @@ export class WebImageToolRuntime {
         }
       },
     });
-    const sniffed = sniffStaticImage(response.body);
+    const sniffed = sniffStaticImage(response.body, {
+      maxEdge: WEB_IMAGE_LIMITS.maxDisplayImageEdge,
+      maxPixels: WEB_IMAGE_LIMITS.maxDisplayImagePixels,
+    });
     assertContentTypeCompatible(response.contentType, sniffed.mimeType);
     const image: WebDisplayImage = {
       mimeType: sniffed.mimeType,
@@ -712,6 +729,21 @@ function buildAttribution(params: {
     height: params.height,
     retrievedAt: params.retrievedAt,
   });
+}
+
+/** An image too large for the model can usually still be shown to the user. */
+function withDisplayHint(error: unknown): unknown {
+  if (
+    !(error instanceof WebImageError) ||
+    (error.code !== "byte_limit" && error.code !== "pixel_limit")
+  ) {
+    return error;
+  }
+  return new WebImageError(
+    error.code,
+    `${error.message} for images sent to the model. You can still show it to the user with Markdown ![description](image_url), which allows originals up to ${formatBytes(WEB_IMAGE_LIMITS.maxDisplayImageBytes)}; or use another image.`,
+    error.extra,
+  );
 }
 
 function webImageErrorResult(

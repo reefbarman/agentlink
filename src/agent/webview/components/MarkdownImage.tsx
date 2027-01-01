@@ -35,6 +35,12 @@ export interface MarkdownImageHost {
 const MarkdownImageContext = createContext<MarkdownImageHost | null>(null);
 
 const MAX_CACHED_RESOLUTIONS = 64;
+/** Data URL characters kept; one full-size original can be about 28 million. */
+const MAX_CACHED_CHARACTERS = 128 * 1024 * 1024;
+
+function cachedCharacters(result: MarkdownImageResolution | undefined): number {
+  return result?.status === "ready" ? result.src.length : 0;
+}
 
 /**
  * Supplies the host resolver for Markdown images in transcripts. Results are
@@ -59,13 +65,24 @@ export function MarkdownImageProvider({
   const host = useMemo<MarkdownImageHost>(() => {
     const pending = new Map<string, Promise<MarkdownImageResolution>>();
     const settled = new Map<string, MarkdownImageResolution>();
-    const remember = (src: string, result: MarkdownImageResolution) => {
+    let characters = 0;
+    const forget = (src: string) => {
+      characters -= cachedCharacters(settled.get(src));
       settled.delete(src);
+    };
+    const remember = (src: string, result: MarkdownImageResolution) => {
+      forget(src);
       settled.set(src, result);
-      while (settled.size > MAX_CACHED_RESOLUTIONS) {
+      characters += cachedCharacters(result);
+      // Always keep the newest, even if it is over the budget on its own.
+      while (
+        settled.size > 1 &&
+        (settled.size > MAX_CACHED_RESOLUTIONS ||
+          characters > MAX_CACHED_CHARACTERS)
+      ) {
         const oldest = settled.keys().next().value;
         if (oldest === undefined) break;
-        settled.delete(oldest);
+        forget(oldest);
       }
     };
     return {

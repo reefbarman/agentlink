@@ -14,6 +14,17 @@ export interface SniffedImage {
 export const MAX_WEB_IMAGE_EDGE = 8192;
 export const MAX_WEB_IMAGE_PIXELS = 16_000_000;
 
+export interface WebImageDimensionLimits {
+  maxEdge: number;
+  maxPixels: number;
+}
+
+/** Limits for images sent to a model. */
+const MODEL_DIMENSION_LIMITS: WebImageDimensionLimits = {
+  maxEdge: MAX_WEB_IMAGE_EDGE,
+  maxPixels: MAX_WEB_IMAGE_PIXELS,
+};
+
 const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
@@ -23,19 +34,22 @@ const PNG_SIGNATURE = Buffer.from([
  * read its dimensions. This is a bounded header check, not a full decoder.
  * Animated PNG/WebP and every other format are rejected.
  */
-export function sniffStaticImage(bytes: Buffer): SniffedImage {
+export function sniffStaticImage(
+  bytes: Buffer,
+  limits: WebImageDimensionLimits = MODEL_DIMENSION_LIMITS,
+): SniffedImage {
   const sniffed = sniffContainer(bytes);
   if (sniffed.width <= 0 || sniffed.height <= 0) {
     throw new WebImageError("invalid_image", "Image dimensions are missing");
   }
   if (
-    sniffed.width > MAX_WEB_IMAGE_EDGE ||
-    sniffed.height > MAX_WEB_IMAGE_EDGE ||
-    sniffed.width * sniffed.height > MAX_WEB_IMAGE_PIXELS
+    sniffed.width > limits.maxEdge ||
+    sniffed.height > limits.maxEdge ||
+    sniffed.width * sniffed.height > limits.maxPixels
   ) {
     throw new WebImageError(
       "pixel_limit",
-      `Image is ${sniffed.width}x${sniffed.height}; limits are ${MAX_WEB_IMAGE_EDGE}px per side and ${MAX_WEB_IMAGE_PIXELS / 1_000_000} megapixels`,
+      `Image is ${sniffed.width}x${sniffed.height}; limits are ${limits.maxEdge}px per side and ${limits.maxPixels / 1_000_000} megapixels`,
       { width: sniffed.width, height: sniffed.height },
     );
   }

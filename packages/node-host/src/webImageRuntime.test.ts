@@ -380,6 +380,48 @@ describe("display retrieval", () => {
     blockedDomains: ["blocked.example.com"],
   };
 
+  it("displays originals that are too large for the model", async () => {
+    // Over the model's 4 MiB and 16 megapixel limits.
+    const original = Buffer.concat([
+      png(6000, 4000),
+      Buffer.alloc(5 * 1024 * 1024),
+    ]);
+    const fetcher: PublicWebFetcher = async (req) => {
+      if (original.byteLength > req.maxBytes) {
+        throw new WebImageError(
+          "byte_limit",
+          "Response exceeds the 4 MiB limit",
+        );
+      }
+      return {
+        requestedUrl: req.url,
+        finalUrl: req.url,
+        status: 200,
+        contentType: "image/png",
+        body: original,
+      };
+    };
+    const runtime = new WebImageToolRuntime({ fetcher });
+    const url = "https://img.example.com/original.png";
+
+    const shown = await runtime.fetchForDisplay(url, {
+      sessionId: "d1",
+      policy,
+    });
+    expect(shown.data).toBe(original);
+    expect(shown.attribution).toMatchObject({ width: 6000, height: 4000 });
+
+    const sent = await runtime.fetchForModel(
+      { url },
+      { sessionId: "d1", policy },
+    );
+    expect(sent.isError).toBe(true);
+    expect(JSON.stringify(sent.content)).toContain("byte_limit");
+    expect(JSON.stringify(sent.content)).toContain(
+      "still show it to the user with Markdown",
+    );
+  });
+
   it("caches display images and applies domain lists", async () => {
     let calls = 0;
     const fetcher: PublicWebFetcher = async (req) => {
