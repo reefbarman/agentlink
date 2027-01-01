@@ -29,7 +29,7 @@ After CI passes on a push to `main`, `.github/workflows/release-coordinator.yml`
 
 The macOS tests and CLI build are in their own workflow, `.github/workflows/macos.yml`, which currently runs only when started by hand because GitHub is short of Mac runners. The coordinator does not wait for it. `desktop-release.yml` and `cli-release.yml` still run the tests on macOS before publishing, so those releases still need a Mac runner. The VS Code release does not test on macOS, so run `npm run preflight` on a Mac, or start the `macOS` workflow, after changing platform-specific code.
 
-A unit is held when it needs a maintainer decision: a breaking change in a 1.x unit without a major intent, a manifest version below the published one, a first release without an intent, or a leftover tag. Any hold fails the run's `held-units` job, so GitHub reports it, while the other units still release.
+A unit is held when it needs a maintainer decision: a breaking change in a 1.x unit without a major intent, a manifest version below the published one, a first release without an intent, or a leftover tag that the `recover` job could not resolve. Any hold fails the run's `held-units` job, so GitHub reports it, while the other units still release.
 
 ## Change files
 
@@ -44,6 +44,8 @@ Agents (and people) record what ships in `.release/changes/<name>.md`, in the sa
 Publication only happens when the repository variable `RELEASE_AUTOMATION` is `publish`, or when the workflow is dispatched manually with `mode=publish`. In that case the `prepare` job applies versions, SDK pins, and changelog entries, then fast-forwards `main` with a `chore(release): ...` commit. The per-unit workflows build that exact SHA and publish through `scripts/release-publish.mjs`: upload to a draft with `SHA256SUMS`, check the exact asset set against GitHub's SHA-256 digests, then publish. The final publish call is retried after a GitHub server error (HTTP 5xx). Each unit's publish job is serialized by a concurrency group.
 
 If a package or publish job fails after `prepare` pushed, the next passing push replans the same version: the committed `last-plan.json` still records the unpublished release, so the coordinator plans at least its bump even though its change files are gone; the manifest version is reused, the changelog section is kept rather than duplicated, and intent files are only removed once their version is published. Rerunning the failed jobs of the same coordinator run also works.
+
+That replan cannot reuse a tag, because a tag never moves to a new release commit. If GitHub fails the final publish call after creating the tag, the unit is left with a tag and a draft release. The draft was fully verified before that call, so the coordinator's `recover` job (`scripts/release-recover.mjs`, publish mode only) publishes it before planning when the tag and the draft point at the same commit on `main` and the attached files match the draft's `SHA256SUMS` exactly. Planning then continues from that version. Otherwise the job prints a warning with the reason and the unit stays held: inspect the draft, then either publish it with `gh release edit <tag> --draft=false --latest=false` (`--latest` for a VS Code `v*` tag) or delete the draft and the tag so the version is rebuilt.
 
 Pushes and tags made with `GITHUB_TOKEN` do not start other workflows, so the release commit does not re-trigger CI or the coordinator. The tag-triggered paths in the per-unit workflows only run for tags a maintainer pushes by hand.
 

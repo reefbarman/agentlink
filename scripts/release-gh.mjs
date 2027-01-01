@@ -1,0 +1,49 @@
+// `gh` helpers shared by the release scripts.
+
+import { execFileSync } from "node:child_process";
+
+export const gh = (...args) =>
+  execFileSync("gh", args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+export function tryGh(...args) {
+  try {
+    return gh(...args);
+  } catch {
+    return undefined;
+  }
+}
+
+const ATTEMPTS = 4;
+const configuredRetryDelay = Number(process.env.RELEASE_PUBLISH_RETRY_DELAY_MS);
+const RETRY_DELAY_MS =
+  process.env.RELEASE_PUBLISH_RETRY_DELAY_MS !== undefined &&
+  Number.isFinite(configuredRetryDelay) &&
+  configuredRetryDelay >= 0
+    ? configuredRetryDelay
+    : 5000;
+
+const sleep = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Runs an idempotent `gh` command, trying again after a GitHub server error
+ * (HTTP 5xx). Any other failure, and the last server error, is thrown.
+ */
+export function ghRetryingServerErrors(...args) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return gh(...args);
+    } catch (error) {
+      const serverError = /\bHTTP 5\d\d\b/u.exec(String(error.stderr ?? ""));
+      if (!serverError || attempt === ATTEMPTS) throw error;
+      const delay = RETRY_DELAY_MS * attempt;
+      console.log(
+        `gh ${args.slice(0, 2).join(" ")} got ${serverError[0]} (attempt ${attempt} of ${ATTEMPTS}); retrying in ${delay} ms.`,
+      );
+      sleep(delay);
+    }
+  }
+}

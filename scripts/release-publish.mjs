@@ -12,8 +12,8 @@
 //   whole; a published release is immutable and a retry succeeds only when
 //   its assets and prerelease flag already match exactly.
 // - Retries the final publish call after a GitHub server error (HTTP 5xx). A
-//   failure there leaves a tag with only a draft release, which holds the
-//   unit until a maintainer recovers it.
+//   failure there can leave a tag with only a draft release, which
+//   scripts/release-recover.mjs publishes on the next coordinator run.
 // Callers serialize runs per unit (workflow concurrency), so a draft found
 // here is stale rather than another run's upload in progress.
 
@@ -25,6 +25,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+
+import { gh, ghRetryingServerErrors, tryGh } from "./release-gh.mjs";
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -51,52 +53,6 @@ function parseArgs(argv) {
     throw new Error("--target must be a full commit SHA");
   }
   return options;
-}
-
-const gh = (...args) =>
-  execFileSync("gh", args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-
-function tryGh(...args) {
-  try {
-    return gh(...args);
-  } catch {
-    return undefined;
-  }
-}
-
-const PUBLISH_ATTEMPTS = 4;
-const configuredRetryDelay = Number(process.env.RELEASE_PUBLISH_RETRY_DELAY_MS);
-const RETRY_DELAY_MS =
-  process.env.RELEASE_PUBLISH_RETRY_DELAY_MS !== undefined &&
-  Number.isFinite(configuredRetryDelay) &&
-  configuredRetryDelay >= 0
-    ? configuredRetryDelay
-    : 5000;
-
-const sleep = (ms) =>
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/**
- * Runs an idempotent `gh` command, trying again after a GitHub server error
- * (HTTP 5xx). Any other failure, and the last server error, is thrown.
- */
-function ghRetryingServerErrors(...args) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return gh(...args);
-    } catch (error) {
-      const serverError = /\bHTTP 5\d\d\b/u.exec(String(error.stderr ?? ""));
-      if (!serverError || attempt === PUBLISH_ATTEMPTS) throw error;
-      const delay = RETRY_DELAY_MS * attempt;
-      console.log(
-        `gh ${args.slice(0, 2).join(" ")} got ${serverError[0]} (attempt ${attempt} of ${PUBLISH_ATTEMPTS}); retrying in ${delay} ms.`,
-      );
-      sleep(delay);
-    }
-  }
 }
 
 function remoteTagCommit(tag) {
