@@ -965,22 +965,29 @@ export function describeMemoryServiceContract(
           const first = await remember("Use Vitest", "test-runner");
           await remember("Use yarn", "package-manager");
           await remember("Use npm", "package-manager");
+          const undo = (undoAuditEventId: string) =>
+            service.manage({
+              operation: "undo",
+              scope,
+              undoAuditEventId,
+              provenance: currentUser,
+            });
           const forgotten = await service.manage({
             operation: "forget",
             scope,
             targetId: first.record!.id,
             provenance: currentUser,
           });
-          const result = await service.manage({
-            operation: "undo",
-            scope,
-            undoAuditEventId: forgotten.auditEventId,
-            provenance: currentUser,
-          });
-          expect(result).toMatchObject({
+          const restored = {
             disposition: "undone",
             record: { id: first.record!.id, status: "active" },
-          });
+          };
+          expect(await undo(forgotten.auditEventId)).toMatchObject(restored);
+
+          // Undoing creation also forgets the record and can itself be undone.
+          const removed = await undo(first.auditEventId);
+          expect(removed.record?.status).toBe("forgotten");
+          expect(await undo(removed.auditEventId)).toMatchObject(restored);
         },
         { maxRecordsPerScope: 2 },
       );
@@ -1028,6 +1035,23 @@ export function describeMemoryServiceContract(
           for (const { id, status } of original) {
             expect(await repository.get(id)).toMatchObject({ status });
           }
+
+          // Replay a clear saved before audits included the scope count.
+          const next = await service.clearScope({
+            scope,
+            provenance: currentUser,
+          });
+          const legacy = (await repository.getAuditEvent(next.auditEventId))!;
+          legacy.id = "legacy-clear";
+          delete legacy.scopeCountBefore;
+          await repository.transaction((tx) => tx.appendAudit(legacy));
+          const restored = await service.manage({
+            operation: "undo",
+            scope,
+            undoAuditEventId: legacy.id,
+            provenance: currentUser,
+          });
+          expect(restored.disposition).toBe("undone");
         },
         { maxRecordsPerScope: 1 },
       );

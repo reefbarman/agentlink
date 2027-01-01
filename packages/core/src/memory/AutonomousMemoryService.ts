@@ -1027,11 +1027,11 @@ export class AutonomousMemoryService {
     undoTarget?: MemoryAuditEvent,
   ): Promise<ManageMemoryResult> {
     let scopeCountBefore: number | undefined;
-    if (disposition === "forgotten") {
-      const records = await transaction.list(request.scope);
-      scopeCountBefore = records.filter(countsTowardQuota).length;
-    }
-    if (disposition === "restored" || disposition === "undone") {
+    if (
+      disposition === "forgotten" ||
+      disposition === "restored" ||
+      disposition === "undone"
+    ) {
       let beforeCount = 0;
       let afterCount = 0;
       for (const { before, after } of changes) {
@@ -1039,7 +1039,11 @@ export class AutonomousMemoryService {
         if (countsTowardQuota(after)) afterCount++;
       }
       const increase = afterCount - beforeCount;
-      if (increase > 0) {
+      if (increase < 0) {
+        // Undo can itself forget records and later be undone.
+        const records = await transaction.list(request.scope);
+        scopeCountBefore = records.filter(countsTowardQuota).length;
+      } else if (increase > 0) {
         const records = await transaction.list(request.scope);
         const count = records.filter(countsTowardQuota).length;
         // Older events only prove how many records the undo itself restores.
