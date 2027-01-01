@@ -12783,7 +12783,13 @@ describe("handleExecuteCommand", () => {
     expect(JSON.stringify(textPayload(result))).not.toContain("secret");
   });
 
-  it("offers one-shot native approval when the sandbox runtime is unavailable before command start", async () => {
+  async function runNativeRecovery(
+    outputFilter: { output_grep?: string } = {},
+    retainedProvider: Pick<
+      ConfinementPreparingTerminalProvider,
+      "getRetainedOutput"
+    > = {},
+  ) {
     const nativeExecute = vi.fn(async () => ({
       exit_code: 0,
       output: "native command completed",
@@ -12821,7 +12827,7 @@ describe("handleExecuteCommand", () => {
     }));
     const { handleExecuteCommand } = await import("./executeCommand.js");
     const result = await handleExecuteCommand(
-      { command: "npm test" },
+      { command: "npm test", ...outputFilter },
       {
         isCommandApproved: () => true,
         findMatchingCommandRule: vi.fn(() => undefined),
@@ -12830,11 +12836,44 @@ describe("handleExecuteCommand", () => {
       "session-runtime-unavailable",
       undefined,
       {
-        terminalProvider: { ...terminalProvider, prepareExecution },
+        terminalProvider: {
+          ...terminalProvider,
+          prepareExecution,
+          ...retainedProvider,
+        },
         getCommandApprovalPolicy: () => "approve-for-me",
       },
     );
+    return { result, prepareExecution, enqueueCommandApproval, nativeExecute };
+  }
 
+  it("returns streamed matches when native recovery leaves an empty cleaned tail", async () => {
+    const { StreamingOutputFilter } =
+      await import("../terminal/output/StreamingOutputFilter.js");
+    const filter = { output_grep: "^MATCH" };
+    const streaming = new StreamingOutputFilter(filter);
+    streaming.append("MATCH one\nnoise\n");
+    const { result } = await runNativeRecovery(filter, {
+      getRetainedOutput: () => ({
+        output: "",
+        complete: false,
+        finalized: true,
+        total_bytes: 1028,
+        retained_bytes: 4,
+        dropped_bytes: 1024,
+        streamed_filter: streaming.snapshot(),
+      }),
+    });
+    expect(textPayload(result)).toMatchObject({
+      output: "MATCH one\n",
+      output_filter_source: "streamed",
+      output_warning: expect.stringContaining("raw output was not retained"),
+    });
+  });
+
+  it("offers one-shot native approval when the sandbox runtime is unavailable before command start", async () => {
+    const { result, prepareExecution, enqueueCommandApproval, nativeExecute } =
+      await runNativeRecovery();
     expect(prepareExecution).toHaveBeenCalledTimes(2);
     expect(prepareExecution.mock.calls[1][1]).toMatchObject({
       requiredAuthority: "native-agent",
