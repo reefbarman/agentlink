@@ -434,7 +434,9 @@ export class DiffViewProvider {
     }
     const documentState = captureDocumentState(document);
     this.diagnosticSnapshot = snapshotDiagnostics(this.absolutePath);
-    await this.diagnosticSnapshot.settleBaseline(this.diagnosticDelay);
+    await this.diagnosticSnapshot.settleBaseline(this.diagnosticDelay, {
+      immediate: true,
+    });
     if (documentChangedSince(document, this.absolutePath, documentState)) {
       this.diagnosticSnapshot.dispose();
       this.diagnosticSnapshot = undefined;
@@ -983,10 +985,8 @@ function captureDiagnosticBaseline(
 async function settleDiagnosticBaseline(
   absolutePath: string,
   delayMs: number,
-  hadEvent = false,
+  observed: boolean,
 ): Promise<DiagnosticBaseline> {
-  const baseline = captureDiagnosticBaseline(absolutePath, hadEvent);
-  let observed = baseline.targetDiagnosed;
   return waitForDiagnosticsQuiescence({
     delayMs,
     hadEvent: observed,
@@ -1110,6 +1110,8 @@ export interface SettleDiagnosticBaselineOptions {
    * settled state, so waiting only delays the edit.
    */
   reuseSettledOpenDocument?: boolean;
+  /** Only when settling synchronously after snapshotDiagnostics, before any open or edit. */
+  immediate?: boolean;
 }
 
 export function snapshotDiagnostics(filePath: string): {
@@ -1163,9 +1165,14 @@ export function snapshotDiagnostics(filePath: string): {
         current.version === openAtSnapshot.version &&
         !current.isDirty;
       const diagnosed = baseline.targetDiagnosed || gotEvent;
-      baseline = settled
-        ? captureDiagnosticBaseline(filePath, diagnosed)
-        : await settleDiagnosticBaseline(filePath, delayMs, diagnosed);
+      if (settled) {
+        baseline = captureDiagnosticBaseline(filePath, diagnosed);
+      } else {
+        const observed = options.immediate
+          ? diagnosed
+          : captureDiagnosticBaseline(filePath, diagnosed).targetDiagnosed;
+        baseline = await settleDiagnosticBaseline(filePath, delayMs, observed);
+      }
       gotEvent = false;
       observedDocument = findTargetDocument(filePath);
       observedVersion = observedDocument?.version;
