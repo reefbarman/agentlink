@@ -318,6 +318,8 @@ export interface TerminalExecuteOptions {
     terminalId: string,
     details?: { commandId?: string },
   ) => void;
+  /** Only for an observed process exit, never terminal disposal. */
+  onCommandExit?: (exitCode: number | undefined, finishedAt: number) => void;
   /** Called when cleanup ownership transfers to a background terminal lifecycle. */
   onCommandFinalizationDeferred?: () => void;
   /** Called exactly once when a deferred command ends or its terminal closes. */
@@ -449,6 +451,11 @@ export interface TerminalProvider {
   executeCommand(
     options: TerminalExecuteOptions,
   ): Promise<TerminalCommandResult>;
+  getHistoricalOutcome?(
+    request: TerminalTargetRequest,
+  ):
+    | { commandId: string; exitCode: number | null; finishedAt: number | null }
+    | undefined;
   getBackgroundState(
     request: TerminalTargetRequest,
   ): TerminalBackgroundState | undefined;

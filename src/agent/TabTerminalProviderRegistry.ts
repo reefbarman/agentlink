@@ -48,12 +48,58 @@ function physicalName(owner: TabTerminalOwner, logicalName: string): string {
     : `AgentLink ${owner.tabLabel} · ${logicalName}`;
 }
 
+const historyKey = "agentlink.backgroundOutcomes.v1";
+interface Outcome {
+  sessionId: string;
+  terminalId: string;
+  commandId: string;
+  exitCode: number | null;
+  finishedAt: number | null;
+}
+
 export class TabTerminalProviderRegistry {
   private readonly terminals = new Map<string, OwnedTerminal>();
   private readonly physicalNamesByOwner = new Map<string, Set<string>>();
   private readonly retiredOwners = new Set<string>();
 
-  constructor(private readonly provider: TerminalProvider) {}
+  private history: Outcome[];
+
+  constructor(
+    private readonly provider: TerminalProvider,
+    private readonly storage?: {
+      get<T>(key: string): T | undefined;
+      update(key: string, value: Outcome[]): PromiseLike<void>;
+    },
+  ) {
+    this.history = storage?.get<Outcome[]>(historyKey) ?? [];
+  }
+
+  remember(outcome: Outcome): void {
+    if (!this.storage) return;
+    this.history = [
+      outcome,
+      ...this.history.filter(
+        (entry) =>
+          entry.commandId !== outcome.commandId ||
+          entry.terminalId !== outcome.terminalId ||
+          entry.sessionId !== outcome.sessionId,
+      ),
+    ].slice(0, 100);
+    void Promise.resolve(this.storage.update(historyKey, this.history)).catch(
+      () => {
+        this.provider.log?.("Could not persist background command metadata");
+      },
+    );
+  }
+
+  historicalOutcome(sessionId: string, request: TerminalTargetRequest) {
+    return this.history.find(
+      (entry) =>
+        entry.sessionId === sessionId &&
+        entry.terminalId === request.terminalId &&
+        entry.commandId === request.commandId,
+    );
+  }
 
   forOwner(owner: TabTerminalOwner): TerminalProvider {
     const snapshot = Object.freeze({ ...owner });
@@ -220,6 +266,15 @@ class ScopedTabTerminalProvider implements TerminalProvider {
         this.transformOptions(options),
       ),
     );
+  }
+
+  getHistoricalOutcome(request: TerminalTargetRequest) {
+    if (
+      !this.acceptsRequestOwner(request.owner) ||
+      this.registry.isRetired(this.owner)
+    )
+      return undefined;
+    return this.registry.historicalOutcome(this.owner.sessionId, request);
   }
 
   getBackgroundState(request: TerminalTargetRequest) {
@@ -501,10 +556,22 @@ class ScopedTabTerminalProvider implements TerminalProvider {
       ? physicalName(this.owner, logicalName)
       : `${physicalName(this.owner, logicalName)} · Pool`;
     this.registry.reservePhysicalName(this.owner, resolvedPhysicalName);
+    // Fast commands can exit before the provider announces backgrounding.
+    let outcome: Outcome | undefined;
+    let deferred = false;
     const assign: NonNullable<typeof options.onTerminalAssigned> = (
       ...args
     ) => {
-      const [assignedId] = args;
+      const [assignedId, details] = args;
+      if (details?.commandId) {
+        outcome = {
+          sessionId: this.owner.sessionId,
+          terminalId: assignedId,
+          commandId: details.commandId,
+          exitCode: null,
+          finishedAt: null,
+        };
+      }
       this.registry.register(
         assignedId,
         this.owner,
@@ -534,6 +601,18 @@ class ScopedTabTerminalProvider implements TerminalProvider {
             }),
       ...(splitFrom ? { split_from: splitFrom } : {}),
       onTerminalAssigned: assign,
+      onCommandFinalizationDeferred: () => {
+        deferred = true;
+        if (outcome) this.registry.remember(outcome);
+        options.onCommandFinalizationDeferred?.();
+      },
+      onCommandExit: (exitCode, finishedAt) => {
+        if (outcome) {
+          outcome = { ...outcome, exitCode: exitCode ?? null, finishedAt };
+          if (deferred) this.registry.remember(outcome);
+        }
+        options.onCommandExit?.(exitCode, finishedAt);
+      },
     };
   }
 

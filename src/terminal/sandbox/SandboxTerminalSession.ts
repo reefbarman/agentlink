@@ -258,6 +258,7 @@ export class SandboxTerminalSession {
     origin: SandboxCommandOrigin;
     process: SandboxCommandProcess;
     outputFilter?: StreamedOutputFilterSpec;
+    onCommandExit?: (exitCode: number | undefined, finishedAt: number) => void;
   }): SandboxTerminalCommandRecord {
     this.assertOpen();
     if (this.active) throw new Error("Sandbox terminal channel is busy");
@@ -323,7 +324,12 @@ export class SandboxTerminalSession {
       this.handleProcessEvent(input.process, event),
     );
     void input.process.completion.then(
-      (exit) => this.handleExit(input.process, exit),
+      (exit) => {
+        this.handleExit(input.process, exit);
+        if (command.status === "exited" && command.finishedAt !== undefined) {
+          input.onCommandExit?.(command.exitCode, command.finishedAt);
+        }
+      },
       (error) => this.handleFailure(input.process, error),
     );
     return cloneCommand(command);

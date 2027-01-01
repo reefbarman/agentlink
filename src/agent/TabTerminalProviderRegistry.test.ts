@@ -180,6 +180,69 @@ const t2: TabTerminalOwner = {
 };
 
 describe("TabTerminalProviderRegistry", () => {
+  it("recovers only exact same-chat background outcomes after reload without retaining text or control", async () => {
+    let saved: unknown;
+    const storage = {
+      get: <T>() => saved as T | undefined,
+      update: async (_key: string, value: unknown) => {
+        saved = structuredClone(value);
+      },
+    };
+    const base = createProvider();
+    const scoped = new TabTerminalProviderRegistry(
+      base.provider,
+      storage,
+    ).forOwner(t1);
+    const { terminal_id } = await scoped.executeCommand({
+      owner: undefined,
+      command: "private command",
+      terminal_name: "private name",
+      cwd: "/private",
+      background: true,
+    });
+    const options = vi.mocked(base.provider.executeCommand).mock.calls[0][0];
+    options.onCommandFinalizationDeferred?.();
+    const fresh = createProvider();
+    const read = async (owner = t1, command_id = `cmd-${terminal_id}`) => {
+      const terminalProvider = new TabTerminalProviderRegistry(
+        fresh.provider,
+        storage,
+      ).forOwner(owner);
+      const result = await handleGetTerminalOutput(
+        { terminal_id, command_id, kill: true },
+        { terminalProvider },
+      );
+      return JSON.parse((result.content[0] as { text: string }).text);
+    };
+    expect(await read()).toMatchObject({
+      state: "outcome_unknown",
+      exit_code: null,
+      ended_at: null,
+      is_running: null,
+      killed: false,
+    });
+    options.onCommandExit?.(7, 1234);
+    expect(saved).toEqual([
+      {
+        sessionId: t1.sessionId,
+        terminalId: terminal_id,
+        commandId: `cmd-${terminal_id}`,
+        exitCode: 7,
+        finishedAt: 1234,
+      },
+    ]);
+    expect(await read({ ...t1, tabId: "restored" })).toMatchObject({
+      historical: true,
+      exit_code: 7,
+      ended_at: new Date(1234).toISOString(),
+      output_captured: false,
+    });
+    expect(await read({ ...t1, sessionId: t2.sessionId })).toHaveProperty(
+      "error",
+    );
+    expect(await read(t1, "other")).toHaveProperty("error");
+    expect(fresh.provider.interruptTerminal).not.toHaveBeenCalled();
+  });
   it("forwards command identity through the production polling and owner-scoping boundary", async () => {
     const base = createProvider();
     const provider = new TabTerminalProviderRegistry(base.provider).forOwner(

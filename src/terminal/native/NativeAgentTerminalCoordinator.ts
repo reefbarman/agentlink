@@ -680,6 +680,7 @@ export class NativeAgentTerminalCoordinator implements NativePreparingTerminalPr
           : "agent",
         process,
         outputFilter: options.outputFilter,
+        onCommandExit: options.onCommandExit,
       });
     } catch (error) {
       this.disableInteractivePromptWatchdog(channel.active);
