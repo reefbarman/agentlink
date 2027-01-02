@@ -109,6 +109,7 @@ export class DesktopQuickAsk {
   private chatContentsId: number | null = null;
   private shortcut: string | null = DEFAULT_QUICK_ASK_SHORTCUT;
   private registered = false;
+  private shortcutQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: DesktopQuickAskOptions) {}
 
@@ -141,7 +142,19 @@ export class DesktopQuickAsk {
     };
   }
 
-  async setShortcut(next: string | null): Promise<QuickAskShortcutStatus> {
+  setShortcut(next: string | null): Promise<QuickAskShortcutStatus> {
+    const change = this.shortcutQueue.then(() => this.applyShortcut(next));
+    // A failed change must finish rolling back before the next one starts.
+    this.shortcutQueue = change.then(
+      () => undefined,
+      () => undefined,
+    );
+    return change;
+  }
+
+  private async applyShortcut(
+    next: string | null,
+  ): Promise<QuickAskShortcutStatus> {
     if (next !== null && !isValidQuickAskAccelerator(next)) {
       throw new Error("invalid_shortcut");
     }
@@ -149,16 +162,22 @@ export class DesktopQuickAsk {
     if (next === previous && (next === null || this.registered)) {
       return this.getShortcutStatus();
     }
-    if (previous && this.registered) globalShortcut.unregister(previous);
-    if (next && !this.register(next)) {
-      this.registered = previous ? this.register(previous) : false;
-      throw new Error("shortcut_unavailable");
+    const active = this.registered ? previous : null;
+    if (active) globalShortcut.unregister(active);
+    try {
+      this.registered = next !== null && this.register(next);
+      if (next && !this.registered) throw new Error("shortcut_unavailable");
+      this.shortcut = next;
+      await updateDesktopPreferences(this.options.preferencesPath, {
+        quickAskShortcut: next,
+      });
+    } catch (error) {
+      if (next && this.registered) globalShortcut.unregister(next);
+      this.shortcut = previous;
+      this.registered = active ? this.register(active) : false;
+      if (active && !this.registered) this.options.onShortcutChanged();
+      throw error;
     }
-    this.shortcut = next;
-    this.registered = next !== null;
-    await updateDesktopPreferences(this.options.preferencesPath, {
-      quickAskShortcut: next,
-    });
     this.options.onShortcutChanged();
     return this.getShortcutStatus();
   }
