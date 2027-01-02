@@ -643,6 +643,7 @@ describe("BrowserGatewayOwnerRuntime", () => {
       executor: { execute },
       commandCapabilities: ["session.send"],
       heartbeatIntervalMs: 0,
+      now: () => 2_000,
       createTransport: (options) =>
         new HttpBrowserGatewayOwnerTransport({
           ...options,
