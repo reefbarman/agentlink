@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.157.1
+
+- Agent commands no longer switch the AgentLink Terminal away from a tab you are using. Your tab stays selected until 30 seconds after you last typed, pasted or switched tabs. Before, an agent command could take over while you were typing at an idle prompt or using an agent's terminal.
+
 ## 1.157.0
 
 - The agent can now move API keys and passwords without seeing them. It can generate a value, ask you for one in a private input box, or hold a command's output, then send it to commands you approve, such as your password manager or cloud CLI. Held values are masked in tool results and expire after 24 hours. Use **AgentLink: Manage Held Secrets** to review them, or turn this off with `agentlink.secrets.enabled`.

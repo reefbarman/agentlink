@@ -1,162 +1,116 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-  "createdAt": "2027-01-02T08:36:04.024Z",
+  "sourceSha": "f6562c456d5078789e3d5002264d29b39b6433b1",
+  "createdAt": "2027-01-02T11:27:56.979Z",
   "units": {
     "vscode": {
-      "published": "1.156.3",
-      "baselineRef": "v1.156.3",
-      "reserved": "1.156.3",
-      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
-      "changes": [".release/changes/secret-clipboard.md"],
+      "published": "1.157.0",
+      "baselineRef": "v1.157.0",
+      "reserved": "1.157.0",
+      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
+      "changes": [".release/changes/terminal-typing-hold.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.157.0",
-      "effectiveBump": "minor",
+      "version": "1.157.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.157.0",
+      "tag": "v1.157.1",
       "notes": [
         {
-          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-          "subject": "feat(tools): let agents move secrets without seeing them",
+          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
+          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/secret-clipboard.md",
+          "file": ".release/changes/terminal-typing-hold.md",
           "breaking": false,
-          "note": "- The agent can now move API keys and passwords without seeing them. It can generate a value, ask you for one in a private input box, or hold a command's output, then send it to commands you approve, such as your password manager or cloud CLI. Held values are masked in tool results and expire after 24 hours. Use **AgentLink: Manage Held Secrets** to review them, or turn this off with `agentlink.secrets.enabled`."
+          "note": "- Agent commands no longer switch the AgentLink Terminal away from a tab you are using. Your tab stays selected until 30 seconds after you last typed, pasted or switched tabs. Before, an agent command could take over while you were typing at an idle prompt or using an agent's terminal."
         }
       ]
     },
     "desktop": {
-      "published": "0.155.3",
-      "baselineRef": "desktop-v0.155.3",
-      "reserved": "0.155.3",
-      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
-      "changes": [".release/changes/secret-care-guidance.md"],
+      "published": "0.156.0",
+      "baselineRef": "desktop-v0.156.0",
+      "reserved": "0.156.0",
+      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.156.0",
-      "effectiveBump": "minor",
+      "version": "0.156.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.156.0",
+      "tag": "desktop-v0.156.1",
       "notes": [
         {
-          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-          "subject": "feat(tools): let agents move secrets without seeing them",
+          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
+          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/secret-care-guidance.md",
-          "breaking": false,
-          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.102.2",
-      "baselineRef": "cli-v0.102.2",
-      "reserved": "0.102.2",
-      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
-      "changes": [".release/changes/secret-care-guidance.md"],
+      "published": "0.103.0",
+      "baselineRef": "cli-v0.103.0",
+      "reserved": "0.103.0",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.103.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.103.0",
-      "notes": [
-        {
-          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-          "subject": "feat(tools): let agents move secrets without seeing them",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/secret-care-guidance.md",
-          "breaking": false,
-          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "sdk": {
-      "published": "0.82.2",
-      "baselineRef": "sdk-v0.82.2",
-      "reserved": "0.82.2",
-      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
-      "changes": [".release/changes/secret-care-guidance.md"],
+      "published": "0.83.0",
+      "baselineRef": "sdk-v0.83.0",
+      "reserved": "0.83.0",
+      "commits": [],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.83.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.83.0",
-      "notes": [
-        {
-          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-          "subject": "feat(tools): let agents move secrets without seeing them",
-          "breaking": false
-        }
-      ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/secret-care-guidance.md",
-          "breaking": false,
-          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
-        }
-      ]
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
     },
     "assistant": {
-      "published": "0.130.3",
-      "baselineRef": "assistant-v0.130.3",
-      "reserved": "0.130.3",
-      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
-      "changes": [".release/changes/secret-care-guidance.md"],
+      "published": "0.131.0",
+      "baselineRef": "assistant-v0.131.0",
+      "reserved": "0.131.0",
+      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.131.0",
-      "effectiveBump": "minor",
+      "version": "0.131.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.131.0",
+      "tag": "assistant-v0.131.1",
       "notes": [
         {
-          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
-          "subject": "feat(tools): let agents move secrets without seeing them",
+          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
+          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/secret-care-guidance.md",
-          "breaking": false,
-          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
-        }
-      ]
+      "changeNotes": []
     }
   }
 }
