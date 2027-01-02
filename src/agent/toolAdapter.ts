@@ -137,7 +137,6 @@ import { handleGenerateAudio } from "../tools/generateAudio.js";
 import {
   isPictureTool,
   isSecretBrowserServer,
-  SECRET_BROWSER_TOOLS,
 } from "../tools/secretBrowser.js";
 import {
   SECRET_TOOL_NAMES,
@@ -1959,8 +1958,8 @@ function createSecretMcpAccess(
         }
         return use((input) => call(tool, input));
       }),
-    useBrowser: (server, use) =>
-      useServer(server, SECRET_BROWSER_TOOLS, (call) => use(call)),
+    useBrowser: (server, tools, use) =>
+      useServer(server, tools, (call) => use(call)),
   };
 }
 
@@ -3174,7 +3173,10 @@ function hookMatcherAliases(
     return ["apply_patch", "Edit", "Write"];
   }
   // Takes the same server, tool and input, so hooks on MCP calls still apply.
-  if (toolName === "secret_capture" && input.source === "mcp") {
+  if (
+    toolName === "secret_capture" &&
+    (input.source === "mcp" || input.source === "browser")
+  ) {
     return ["call_mcp_tool"];
   }
   // Each MCP entry in sends has them instead of the input itself.
@@ -4409,6 +4411,11 @@ async function dispatchToolCallWithTrackedApprovals(
                 confidential: true,
                 ...(sessionContext ? { sessionContext } : {}),
               }),
+          },
+          {
+            sessionId,
+            isBackground: ctx.isBackgroundSession === true,
+            onApprovalRequest,
           },
           callMcpTool,
         )

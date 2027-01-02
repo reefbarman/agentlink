@@ -1074,7 +1074,7 @@ const secretCommandSchema = {
     .min(1)
     .max(600)
     .optional()
-    .describe("Default 60, maximum 600."),
+    .describe("Default 60 (20 for source browser), maximum 600."),
 };
 
 export const secretCaptureSchema = {
@@ -1084,9 +1084,9 @@ export const secretCaptureSchema = {
       "Name to hold the secret under, e.g. workos/api-key. Never put any part of the value here.",
     ),
   source: z
-    .enum(["generate", "user", "command", "mcp"])
+    .enum(["generate", "user", "command", "mcp", "browser"])
     .describe(
-      "generate: a new random value. user: a private input box. command: the output of a command. mcp: the result of an MCP tool.",
+      "generate: a new random value. user: a private input box. command: the output of a command. mcp: the result of an MCP tool. browser: a value on a web page.",
     ),
   replace: z
     .boolean()
@@ -1135,6 +1135,38 @@ export const secretCaptureSchema = {
     .record(z.string(), z.unknown())
     .optional()
     .describe("For mcp: arguments for the tool. Never put a secret here."),
+  browser: z
+    .object({
+      server: z
+        .string()
+        .describe("Chrome DevTools MCP server, e.g. chrome-devtools."),
+      page_id: z.coerce
+        .number()
+        .int()
+        .describe("The page's ID from list_pages."),
+      click_uid: z
+        .string()
+        .optional()
+        .describe(
+          "uid of the button that reveals, creates or copies the value. Do not click it yourself first. Without value_uid or value_selector, takes what the click copies, or the one new key it shows.",
+        ),
+      value_uid: z
+        .string()
+        .optional()
+        .describe(
+          "uid of the element that holds the value, such as a password field. With click_uid, waits for its value to change or be revealed.",
+        ),
+      value_selector: z
+        .string()
+        .optional()
+        .describe(
+          "CSS selector for the value, instead of value_uid, when its element appears only after the click and more than one new value could appear.",
+        ),
+    })
+    .optional()
+    .describe(
+      "For browser: where the value is. Give a click, a value or both.",
+    ),
   secrets: secretInputsSchema
     .max(10)
     .optional()
@@ -1147,12 +1179,14 @@ export const secretCaptureSchema = {
     .max(12)
     .optional()
     .describe(
-      "Public prefix this kind of key always has, such as sk_live_. The result says only whether it matched.",
+      "Public prefix this kind of key always has, such as sk_live_. The result says only whether it matched. For browser, only a value that starts with it is taken.",
     ),
   reason: z
     .string()
     .optional()
-    .describe("For command and mcp: short reason shown on the approval card."),
+    .describe(
+      "For command, mcp and browser: short reason shown on the approval card.",
+    ),
 };
 
 export const secretSendSchema = {

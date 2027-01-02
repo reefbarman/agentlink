@@ -32,7 +32,17 @@ import {
   RECORDING_TOOLS,
   type BrowserField,
   type SecretBrowserCall,
+  type SecretBrowserTool,
 } from "./secretBrowser.js";
+import {
+  describeBrowserCapture,
+  maskBrowserValue,
+  releaseBrowserCopy,
+  takeBrowserValue,
+  type BrowserCaptureDescription,
+  type BrowserCaptureTarget,
+} from "./secretBrowserCapture.js";
+import { BrowserReads, type PausedBrowserStore } from "./secretBrowserReads.js";
 
 export const SECRET_TOOL_NAMES: ReadonlySet<string> = new Set([
   "secret_capture",
@@ -41,6 +51,7 @@ export const SECRET_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 const DEFAULT_TIMEOUT_SECONDS = 60;
+const DEFAULT_BROWSER_TIMEOUT_SECONDS = 20;
 const MAX_TIMEOUT_SECONDS = 600;
 const MAX_OUTPUT_CHARS = 4000;
 
@@ -76,6 +87,8 @@ export interface SecretToolHostOptions {
   readonly promptForSecret: (
     request: SecretPromptRequest,
   ) => Promise<string | undefined>;
+  /** Without it, a reload ends a pause the user has not confirmed. */
+  readonly pausedBrowsers?: PausedBrowserStore;
 }
 
 /**
@@ -99,6 +112,7 @@ export type UseSecretMcpTool = <T>(
 /** Like UseSecretMcpTool, for the fixed calls AgentLink makes to a browser. */
 export type UseSecretBrowser = <T>(
   server: string,
+  tools: readonly SecretBrowserTool[],
   use: (call: SecretBrowserCall) => Promise<T>,
 ) => Promise<T | { result: ToolResult }>;
 
@@ -107,13 +121,26 @@ interface CapturedSecret {
   readonly source: string;
   /** Added to the tool result. Must never contain any of the value. */
   readonly fields: Record<string, unknown>;
+  /** Runs once the value is stored and masked. Adds to the tool result. */
+  readonly afterHold?: () => Promise<Record<string, unknown>>;
 }
 
-export interface SecretToolContext {
+export interface McpCallRequest {
+  readonly server: string;
+  readonly tool: string;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly tools: readonly { readonly name: string }[];
+  readonly call: SecretBrowserCall;
+}
+
+interface ApprovalContext {
   readonly sessionId: string;
   readonly isBackground: boolean;
-  readonly projectRoot: string | undefined;
   readonly onApprovalRequest: OnApprovalRequest | undefined;
+}
+
+export interface SecretToolContext extends ApprovalContext {
+  readonly projectRoot: string | undefined;
   readonly signal: AbortSignal | undefined;
   readonly useMcpTool: UseSecretMcpTool | undefined;
   readonly useBrowser: UseSecretBrowser | undefined;
@@ -181,9 +208,16 @@ export class SecretToolHost {
   private readonly grants = new Map<string, Set<string>>();
   /** Browser recordings that are, or may still be, running on each server. */
   private readonly recordings = new Map<string, BrowserRecording[]>();
+  private readonly browserReads: BrowserReads;
+  /** Open questions about paused browsers, so parallel calls share one card. */
+  private readonly resumeQuestions = new Map<
+    string,
+    Promise<ToolResult | undefined>
+  >();
 
   constructor(private readonly options: SecretToolHostOptions) {
     this.clipboard = options.clipboard;
+    this.browserReads = new BrowserReads(options.pausedBrowsers);
   }
 
   isEnabled(): boolean {
@@ -191,17 +225,94 @@ export class SecretToolHost {
   }
 
   /**
-   * Runs an ordinary MCP call, unless it would take a picture showing a held
-   * value. Returns an error for the agent in that case.
+   * Runs an ordinary MCP call, unless its browser is paused or it would take a
+   * picture showing a held value. Returns an error for the agent in that case.
    */
   async guardMcpCall(
-    request: {
-      readonly server: string;
-      readonly tool: string;
-      readonly input: Readonly<Record<string, unknown>>;
-      readonly tools: readonly { readonly name: string }[];
-      readonly call: SecretBrowserCall;
-    },
+    request: McpCallRequest,
+    context: ApprovalContext,
+    run: () => Promise<ToolResult>,
+  ): Promise<ToolResult> {
+    const { server } = request;
+    for (;;) {
+      const refusal = await this.refusePausedBrowser(server, context);
+      if (refusal) return refusal;
+      // Another capture can start while that was being decided.
+      if (!this.browserReads.getPause(server)) {
+        return this.browserReads.track(server, () =>
+          this.guardPicture(request, run),
+        );
+      }
+    }
+  }
+
+  /**
+   * Undefined when the browser can be used. After a failed capture, only the
+   * user can say that the page no longer shows a secret.
+   */
+  private async refusePausedBrowser(
+    server: string,
+    context: ApprovalContext,
+  ): Promise<ToolResult | undefined> {
+    const pause = this.browserReads.getPause(server);
+    if (!pause) return undefined;
+    const refuse = (message: string, fields: Record<string, unknown> = {}) =>
+      errorResult(message, {
+        status: "browser_reads_paused",
+        server,
+        ...fields,
+      });
+    if (pause.isCapturing) {
+      return refuse(
+        "AgentLink is taking a secret from this browser, so nothing was called. Try again in a moment.",
+      );
+    }
+    if (context.isBackground || !context.onApprovalRequest) {
+      return refuse(
+        "This browser may be showing a secret, so nothing was called. The user must confirm in the main chat that it is clear.",
+      );
+    }
+    const open = this.resumeQuestions.get(server);
+    if (open) return open;
+    const question = (async () => {
+      const approval = await this.approve(
+        {
+          title: "Is the browser clear of secrets?",
+          detail: [
+            "AgentLink paused the agent's use of this browser because it could not finish taking and hiding a secret.",
+            `Browser: MCP server ${visibleText(server)}`,
+            ...(pause.page ? [`Page: ${visibleText(pause.page)}`] : []),
+            "",
+            "Before you confirm:",
+            "- If you still need the secret, save it first.",
+            "- Close that tab, or make sure it no longer shows the secret. Closing it is safest: the agent can otherwise read the page's network history, which may still contain it.",
+          ],
+          acceptLabel: "Page Is Clear",
+          rejectLabel: "Keep Paused",
+        },
+        context,
+      );
+      if (!approval.approved) {
+        return refuse(
+          "The user has not confirmed that this browser is clear of secrets, so nothing was called. Do not use it again, or read the page another way, until they say so.",
+          approval.fields,
+        );
+      }
+      if (this.browserReads.getPause(server) === pause) {
+        await this.browserReads.resume(server);
+      }
+      return undefined;
+    })();
+    this.resumeQuestions.set(server, question);
+    try {
+      return await question;
+    } finally {
+      this.resumeQuestions.delete(server);
+    }
+  }
+
+  private async guardPicture(
+    request: McpCallRequest,
     run: () => Promise<ToolResult>,
   ): Promise<ToolResult> {
     const { server, tool, input } = request;
@@ -354,6 +465,30 @@ export class SecretToolHost {
     }
     const replaces = existing !== undefined;
 
+    const hold = async (captured: CapturedSecret): Promise<ToolResult> => {
+      const { summary, persisted } = await this.clipboard.put({
+        name,
+        value: captured.value,
+        source: captured.source,
+        replace,
+      });
+      return jsonResult({
+        status: "held",
+        ...describeSecret(summary),
+        ...(prefix === undefined
+          ? {}
+          : { has_expected_prefix: captured.value.startsWith(prefix) }),
+        ...(persisted
+          ? {}
+          : {
+              warning:
+                "The value could not be saved to secure storage, so it will be lost when VS Code reloads. Send it where it belongs now.",
+            }),
+        ...captured.fields,
+        ...(await captured.afterHold?.()),
+      });
+    };
+
     let captured: CapturedSecret;
     switch (params.source) {
       case "generate": {
@@ -420,32 +555,21 @@ export class SecretToolHost {
         captured = outcome;
         break;
       }
+      case "browser":
+        return this.captureFromBrowser(
+          name,
+          params,
+          prefix,
+          existing,
+          context,
+          hold,
+        );
       default:
         throw new SecretClipboardError(
-          "source must be generate, user, command or mcp",
+          "source must be generate, user, command, mcp or browser",
         );
     }
-
-    const { summary, persisted } = await this.clipboard.put({
-      name,
-      value: captured.value,
-      source: captured.source,
-      replace,
-    });
-    return jsonResult({
-      status: "held",
-      ...describeSecret(summary),
-      ...(prefix === undefined
-        ? {}
-        : { has_expected_prefix: captured.value.startsWith(prefix) }),
-      ...(persisted
-        ? {}
-        : {
-            warning:
-              "The value could not be saved to secure storage, so it will be lost when VS Code reloads. Send it where it belongs now.",
-          }),
-      ...captured.fields,
-    });
+    return hold(captured);
   }
 
   private async captureFromCommand(
@@ -537,6 +661,8 @@ export class SecretToolHost {
     if (!context.useMcpTool) {
       throw new SecretClipboardError("MCP tools are not available here.");
     }
+    const refusal = await this.refusePausedBrowser(server, context);
+    if (refusal) return { result: refusal };
 
     return context.useMcpTool(
       server,
@@ -563,11 +689,13 @@ export class SecretToolHost {
         );
         if (!approval.approved) return { result: rejected(approval) };
 
-        const output = await call(input);
+        const output = await this.browserReads.trackUnlessPaused(server, () =>
+          call(input),
+        );
         if (!output) {
           return {
             result: errorResult(
-              "The request ended or the MCP server changed while approval was pending, so the tool was not called.",
+              "The request ended, or the MCP server changed or was paused while approval was pending, so the tool was not called.",
               { status: "changed_since_approval", ...approval.fields },
             ),
           };
@@ -624,6 +752,163 @@ export class SecretToolHost {
     );
   }
 
+  /** Stores the value with `hold` while the agent cannot read the browser. */
+  private async captureFromBrowser(
+    name: string,
+    params: Record<string, unknown>,
+    prefix: string | undefined,
+    existing: HeldSecretSummary | undefined,
+    context: SecretToolContext,
+    hold: (captured: CapturedSecret) => Promise<ToolResult>,
+  ): Promise<ToolResult> {
+    const { server, ...target } = parseCaptureTarget(params.browser);
+    const timeoutMs = parseTimeout(params, DEFAULT_BROWSER_TIMEOUT_SECONDS);
+    if (!context.useBrowser) {
+      throw new SecretClipboardError("Browser tools are not available here.");
+    }
+    const refusal = await this.refusePausedBrowser(server, context);
+    if (refusal) return refusal;
+
+    const tools: SecretBrowserTool[] = ["evaluate_script", "take_snapshot"];
+    if (target.clickUid) tools.push("click");
+    const outcome = await context.useBrowser(server, tools, async (call) => {
+      this.assertNotRecording(server, target.pageId);
+      const describe = async () => {
+        const found = await describeBrowserCapture(call, target);
+        if (typeof found === "string") throw new SecretClipboardError(found);
+        return found;
+      };
+      const description = await describe();
+      if (!description) {
+        throw new SecretClipboardError(
+          "That page or element was not found. Take a new snapshot and use the page ID and uid from it.",
+        );
+      }
+      const approval = await this.approve(
+        {
+          title: `Take a secret from a web page and hold it as ${name}?`,
+          detail: [
+            ...describeCapture(description, target, server),
+            ...describeReplacement(existing),
+            ...describeReason(params.reason),
+          ],
+          acceptLabel: target.clickUid ? "Click and Hold" : "Hold",
+        },
+        context,
+      );
+      if (!approval.approved) return rejected(approval);
+      if (this.browserReads.getPause(server)) {
+        return errorResult(
+          "Another capture from this browser started first, so nothing was clicked or taken. Try again.",
+          { status: "browser_reads_paused", ...approval.fields },
+        );
+      }
+
+      // From the click until the value is held and masked, a page read could
+      // show it. Any way out of here that is not clearly safe stays paused.
+      let isSafe = true;
+      try {
+        const pause = await this.browserReads.pause(
+          server,
+          description.pageUrl,
+        );
+        if (pause !== "ready") {
+          return errorResult(
+            pause === "busy"
+              ? "Another browser call did not finish, so nothing was clicked or taken. Try again when it has ended."
+              : "VS Code could not save that this browser is paused, so nothing was clicked or taken. Ask the user to enter the value with source user.",
+            { status: "not_held", name, ...approval.fields },
+          );
+        }
+        this.assertNotRecording(server, target.pageId);
+        if (JSON.stringify(await describe()) !== JSON.stringify(description)) {
+          return changedSinceApproval(approval.fields);
+        }
+
+        isSafe = false;
+        const taken = await takeBrowserValue(call, target, description, {
+          timeoutMs,
+          prefix,
+          signal: context.signal,
+        });
+        await releaseBrowserCopy(call, target);
+        if (taken.status === "not_started") {
+          isSafe = true;
+          return errorResult(taken.message, {
+            status: "not_held",
+            name,
+            ...approval.fields,
+          });
+        }
+        const notHeld = (message: string) =>
+          errorResult(
+            `${message} Nothing was stored. ${target.clickUid ? "The click may still have created a key, so do not repeat it. " : ""}${PAUSED_ADVICE} If the page shows the secret, offer to hold it with source user, so they can copy it into the private input box before confirming.`,
+            {
+              status: "not_held",
+              name,
+              browser_reads: "paused",
+              ...approval.fields,
+            },
+          );
+        if (taken.status === "failed") return notHeld(taken.message);
+        if (!canHold(taken.value)) {
+          return notHeld("The value is too short or too long to hold.");
+        }
+
+        return await hold({
+          value: taken.value,
+          source: `web page at ${parseUrl(description.pageUrl)?.origin ?? "an unknown site"}`,
+          fields: {
+            ...(taken.wasShown
+              ? {
+                  exposure:
+                    "The page was already displaying this value. If an earlier page read or screenshot included it, tell the user it was exposed and recommend replacing it.",
+                }
+              : {}),
+            ...approval.fields,
+          },
+          afterHold: async () => {
+            const problem = await maskBrowserValue(
+              call,
+              target,
+              taken,
+              `[secret:${name}]`,
+              (text) => this.clipboard.mask(text),
+            );
+            isSafe = problem === undefined;
+            return isSafe
+              ? {
+                  browser_reads: "resumed",
+                  message:
+                    "The value is hidden on the page, and browser tools work again.",
+                }
+              : {
+                  browser_reads: "paused",
+                  message: `The value is held, so do not take it again. ${problem} ${PAUSED_ADVICE}`,
+                };
+          },
+        });
+      } finally {
+        if (isSafe) await this.browserReads.resume(server);
+        else this.browserReads.keepPaused(server);
+      }
+    });
+    return "result" in outcome ? outcome.result : outcome;
+  }
+
+  private assertNotRecording(server: string, pageId: number): void {
+    const recording = this.recordings
+      .get(server)
+      ?.find((item) => item.showsAnyPage || item.pageId === pageId);
+    if (!recording) return;
+    const endTool = RECORDING_TOOLS.get(recording.tool);
+    const page =
+      recording.pageId === undefined ? "" : ` for page ${recording.pageId}`;
+    throw new SecretClipboardError(
+      `The browser is being recorded, which could show the secret. ${endTool ? `Call ${endTool}${page}` : `Wait for ${recording.tool} to finish`} first.`,
+    );
+  }
+
   private async send(
     params: Record<string, unknown>,
     context: SecretToolContext,
@@ -672,8 +957,12 @@ export class SecretToolHost {
         throw new SecretClipboardError("Browser tools are not available here.");
       }
       const target = parseBrowserTarget(item.browser_field);
-      return context.useBrowser(target.server, async (call) =>
-        next(await this.prepareBrowserSend(target, call)),
+      const refusal = await this.refusePausedBrowser(target.server, context);
+      if (refusal) return { result: refusal };
+      return context.useBrowser(
+        target.server,
+        ["evaluate_script", "fill", "take_snapshot"],
+        async (call) => next(await this.prepareBrowserSend(target, call)),
       );
     }
     if (isCommand) {
@@ -814,19 +1103,7 @@ export class SecretToolHost {
   ): Promise<PreparedSend> {
     const { values, sources } = await this.readValues([secret]);
     const { value } = values.get(secret)!;
-    const assertNotRecording = () => {
-      const recording = this.recordings
-        .get(server)
-        ?.find((item) => item.showsAnyPage || item.pageId === pageId);
-      if (!recording) return;
-      const endTool = RECORDING_TOOLS.get(recording.tool);
-      const page =
-        recording.pageId === undefined ? "" : ` for page ${recording.pageId}`;
-      throw new SecretClipboardError(
-        `The browser is being recorded, which could show the secret. ${endTool ? `Call ${endTool}${page}` : `Wait for ${recording.tool} to finish`} first.`,
-      );
-    };
-    assertNotRecording();
+    this.assertNotRecording(server, pageId);
     const field = await describeBrowserField(call, pageId, uid);
     if (!field) {
       throw new SecretClipboardError(
@@ -848,8 +1125,11 @@ export class SecretToolHost {
         return JSON.stringify(current) !== identity;
       },
       run: async () => {
-        assertNotRecording();
-        const outcome = await fillBrowserField(call, pageId, uid, value);
+        this.assertNotRecording(server, pageId);
+        const outcome =
+          (await this.browserReads.trackUnlessPaused(server, () =>
+            fillBrowserField(call, pageId, uid, value),
+          )) ?? "not_run";
         return {
           status:
             outcome === "filled"
@@ -1033,8 +1313,9 @@ export class SecretToolHost {
       detail: readonly string[];
       acceptLabel: string;
       sessionLabel?: string;
+      rejectLabel?: string;
     },
-    context: SecretToolContext,
+    context: ApprovalContext,
   ): Promise<ApprovalOutcome & { readonly forSession: boolean }> {
     if (!context.onApprovalRequest) {
       return { approved: false, forSession: false, fields: {} };
@@ -1044,7 +1325,7 @@ export class SecretToolHost {
       ...(request.sessionLabel
         ? [{ label: request.sessionLabel, value: "accept-session" }]
         : []),
-      { label: "Deny", value: "reject", isDanger: true },
+      { label: request.rejectLabel ?? "Deny", value: "reject", isDanger: true },
     ];
     const raw = await context.onApprovalRequest(
       {
@@ -1257,12 +1538,7 @@ async function parseCommand(
   if (!isDirectory) {
     throw new SecretClipboardError(`cwd is not a folder: ${cwd}`);
   }
-  const seconds = Number(params.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS);
-  if (!(seconds > 0 && seconds <= MAX_TIMEOUT_SECONDS)) {
-    throw new SecretClipboardError(
-      `timeout_seconds must be from 1 to ${MAX_TIMEOUT_SECONDS}`,
-    );
-  }
+  const timeoutMs = parseTimeout(params, DEFAULT_TIMEOUT_SECONDS);
   const inputs = (Array.isArray(params.secrets) ? params.secrets : []).map(
     parseInput,
   );
@@ -1283,7 +1559,20 @@ async function parseCommand(
   if (new Set(envNames).size !== envNames.length) {
     throw new SecretClipboardError("Each env_name must be different");
   }
-  return { command, cwd, timeoutMs: seconds * 1000, inputs };
+  return { command, cwd, timeoutMs, inputs };
+}
+
+function parseTimeout(
+  params: Record<string, unknown>,
+  defaultSeconds: number,
+): number {
+  const seconds = Number(params.timeout_seconds ?? defaultSeconds);
+  if (!(seconds > 0 && seconds <= MAX_TIMEOUT_SECONDS)) {
+    throw new SecretClipboardError(
+      `timeout_seconds must be from 1 to ${MAX_TIMEOUT_SECONDS}`,
+    );
+  }
+  return seconds * 1000;
 }
 
 function parseInput(item: unknown): SecretInput {
@@ -1347,12 +1636,90 @@ const FILL_MESSAGES = {
   filled:
     "The field has the exact value and shows dots. The page has not been submitted, so nothing is saved there yet and the secret still counts as unsent.",
   not_run:
-    "The request ended, or the field or MCP server changed after approval, so the secret was not put in the page.",
+    "The request ended, or the field or MCP server changed or was paused after approval, so the secret was not put in the page.",
   rejected:
     "The page did not keep the exact value covered with dots, so the field was emptied again. Ask the user to fill it.",
   unknown:
     "The field could not be read back. It may hold part of the secret, or the page may have moved on. Do not read the page until the user has checked it.",
 } as const;
+
+const PAUSED_ADVICE =
+  "Browser tools are paused, because the page may show a secret. Tell the user to check the page. Your next browser call will ask them to confirm it is clear.";
+
+function parseCaptureTarget(
+  item: unknown,
+): BrowserCaptureTarget & { readonly server: string } {
+  const target = (item ?? {}) as Record<string, unknown>;
+  const optional = (key: string) =>
+    target[key] === undefined
+      ? undefined
+      : requireString(target[key], `browser.${key}`).trim();
+  const server = requireString(target.server, "browser.server").trim();
+  const pageId = Number(target.page_id ?? Number.NaN);
+  if (!Number.isInteger(pageId)) {
+    throw new SecretClipboardError("browser.page_id is required");
+  }
+  const clickUid = optional("click_uid");
+  const valueUid = optional("value_uid");
+  const valueSelector = optional("value_selector");
+  if (valueUid !== undefined && valueSelector !== undefined) {
+    throw new SecretClipboardError(
+      "Give browser.value_uid or browser.value_selector, not both",
+    );
+  }
+  if (!clickUid && !valueUid && !valueSelector) {
+    throw new SecretClipboardError(
+      "browser needs click_uid, value_uid or value_selector",
+    );
+  }
+  return { server, pageId, clickUid, valueUid, valueSelector };
+}
+
+function describeCapture(
+  { pageUrl, click, value }: BrowserCaptureDescription,
+  { valueSelector }: BrowserCaptureTarget,
+  server: string,
+): string[] {
+  const page = parseUrl(pageUrl);
+  const frames = new Set(
+    [click?.url, value?.url].filter(
+      (url) => url !== undefined && url !== pageUrl,
+    ),
+  );
+  const oneLine = (text: string) => visibleText(text).replace(/\s+/g, " ");
+  const label = value && oneLine(value.label || value.name);
+  return [
+    `Site: ${page?.origin ?? "unknown"}`,
+    `Page: ${visibleText(pageUrl)}`,
+    ...[...frames].map((url) => `Frame inside it: ${visibleText(url!)}`),
+    ...(click
+      ? [
+          `Clicks: ${click.label ? `"${oneLine(click.label)}"` : "an element with no label"}`,
+        ]
+      : []),
+    `Takes: ${
+      value
+        ? `the value of ${label ? `"${label}"` : "an element with no label"} (${value.tag.toLowerCase()})`
+        : valueSelector !== undefined
+          ? `the value at ${visibleText(valueSelector)}`
+          : "what the click copies, or the one new key it shows on the page"
+    }`,
+    `Browser: MCP server ${visibleText(server)}`,
+    "",
+    "The agent cannot use this browser until the value is held and hidden on the page. If that fails, it stays paused until you confirm the page is clear. Labels come from the page, so check the site.",
+    ...[...frames].flatMap((url) => {
+      const frame = parseUrl(url!);
+      return frame?.origin === page?.origin
+        ? []
+        : [
+            `⚠ Part of this is in a frame from a different site: ${frame?.origin ?? "unknown"}`,
+          ];
+    }),
+    ...(page && !isPrivateConnection(page)
+      ? ["⚠ The connection to this page is not encrypted."]
+      : []),
+  ];
+}
 
 interface BrowserTarget {
   readonly server: string;

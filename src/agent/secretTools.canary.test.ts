@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import * as fs from "fs/promises";
 import { createServer } from "http";
 import type { AddressInfo } from "net";
@@ -79,6 +80,27 @@ const BROWSER_PAGE = `<!doctype html><title>Token settings</title>
 <button onclick="out.hidden = false; out.textContent = document.querySelector('input').value">Reveal</button>
 <button onclick="out.hidden = true">Hide</button>
 <p id="out" aria-hidden="true"></p>`;
+
+/** Keys come from the server, as they do on a real dashboard. */
+const capturePage = (field: string) => `<!doctype html><title>Keys</title>
+<label>Signing secret <input type="password" value="${field}"></label>
+<button onclick="load('created', (key) => show('\`' + key + '\`'))">Create key</button>
+<button onclick="load('copied', (key) => navigator.clipboard.writeText(key))">Copy key</button>
+<button onclick="load('first', (key) => { show(key); load('second', (other) => show('Recovery key: ' + other + '.')); })">Create pair</button>
+<div id="keys"></div>
+<script>
+  function load(name, use) {
+    const request = new XMLHttpRequest();
+    request.open("GET", "/" + name);
+    request.onload = () => use(request.responseText);
+    request.send();
+  }
+  function show(key) {
+    const code = document.createElement("code");
+    code.textContent = key;
+    keys.append(code);
+  }
+</script>`;
 
 /**
  * Runs scripted tool calls through the real engine, runtime, handlers and
@@ -590,6 +612,153 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
           expect(pictures.trim().split("\n")).toHaveLength(2);
           expect(pictures).toContain("•".repeat(value.length));
           expect(pictures).not.toContain(value);
+        }
+      } finally {
+        await hub.disconnectAll();
+        web.closeAllConnections();
+        web.close();
+      }
+    },
+  );
+
+  it.each(BROWSER_SERVERS)(
+    "takes keys from a page in $browser and keeps them out of everything else",
+    async ({ args }) => {
+      const picturesFile = path.join(cwd, "pictures");
+      const key = (name: string) => `${name}-${randomUUID()}`;
+      const keys: Record<string, string> = {
+        field: key("field"),
+        created: key("created"),
+        copied: key("copied"),
+        first: key("first"),
+        second: key("second"),
+      };
+      const web = createServer((request, response) => {
+        const value = keys[request.url!.slice(1)];
+        response.setHeader("content-type", value ? "text/plain" : "text/html");
+        response.end(value ?? capturePage(keys.field!));
+      });
+      await new Promise<void>((resolve) => web.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/`;
+      const hub = createHub();
+      const hubLogs: string[] = [];
+      hub.onLog = (message) => hubLogs.push(message);
+      try {
+        await hub.connect([
+          {
+            name: "browser",
+            command: process.execPath,
+            args,
+            env: { FIXTURE_PICTURES: picturesFile },
+            toolPolicy: "allow",
+          },
+        ]);
+        const direct = async (tool: string, input: Record<string, unknown>) => {
+          const [block] = (await hub.callTool(`browser__${tool}`, input))
+            .content;
+          return block?.type === "text" ? block.text : "";
+        };
+        const pages = await direct("new_page", { url });
+        const pageId = Number(/^(\d+): .*127\.0\.0\.1/m.exec(pages)![1]);
+        const before = await direct("take_snapshot", { pageId });
+        const uid = (name: string) =>
+          new RegExp(`uid=(\\S+) (?:textbox|button) "${name}`).exec(
+            before,
+          )![1]!;
+
+        const browse = (tool: string, input: Record<string, unknown> = {}) => ({
+          name: "call_mcp_tool",
+          input: { server: "browser", tool, input: { pageId, ...input } },
+        });
+        const take = (
+          name: string,
+          browser: Record<string, unknown>,
+          timeout_seconds = 10,
+        ) => ({
+          name: "secret_capture",
+          input: {
+            name: `canary/${name}`,
+            source: "browser",
+            browser: { server: "browser", page_id: pageId, ...browser },
+            timeout_seconds,
+          },
+        });
+        const cards: { title: string; detail: string }[] = [];
+        let confirmations = 0;
+        const { observed, session, clipboard } = await runCalls(
+          [
+            take("created", { click_uid: uid("Create key") }),
+            browse("take_snapshot", { verbose: true }),
+            browse("take_screenshot"),
+            take("copied", { click_uid: uid("Copy key") }),
+            take("field", { value_uid: uid("Signing secret") }),
+            browse("evaluate_script", {
+              function:
+                "() => document.querySelector('input').value + document.body.innerHTML",
+            }),
+            // Two new keys, so AgentLink cannot tell which one was meant.
+            take("pair", { click_uid: uid("Create pair") }, 2),
+            browse("take_snapshot"),
+            browse("take_snapshot"),
+          ],
+          {
+            mcpHub: hub as unknown as ToolDispatchContext["mcpHub"],
+            onApprovalRequest: (async (request: (typeof cards)[number]) => {
+              cards.push(request);
+              if (!request.title.includes("clear of secrets")) return "accept";
+              if (++confirmations === 1) return "reject";
+              // The user removes the keys from the page, then confirms.
+              await direct("evaluate_script", {
+                pageId,
+                function: "() => { keys.textContent = ''; }",
+              });
+              return "accept";
+            }) as unknown as ToolDispatchContext["onApprovalRequest"],
+          },
+        );
+
+        for (const name of ["created", "copied", "field"]) {
+          expect((await clipboard.read(`canary/${name}`))?.value).toBe(
+            keys[name],
+          );
+        }
+        const results = observed.events
+          .filter((event) => event.type === "tool_result")
+          .map((event) => JSON.stringify(event));
+        expect(results).toHaveLength(9);
+        expect(results[0]).toContain("browser tools work again");
+        expect(results[1]).toContain("[secret:canary/created]");
+        expect(results[2]).toContain("image/png");
+        expect(results[3]).toContain("browser tools work again");
+        expect(results[4]).toContain("browser tools work again");
+        expect(results[4]).not.toContain("exposure");
+        expect(results[5]).toContain("[secret:canary/field]");
+        expect(results[6]).toContain("More than one possible value");
+        expect(results[7]).toContain("browser_reads_paused");
+        expect(results[8]).toContain("Latest page snapshot");
+
+        expect(cards).toHaveLength(6);
+        expect(cards[0]!.detail).toContain(`Page: ${url}`);
+        expect(cards[0]!.detail).toContain('Clicks: "Create key"');
+        expect(cards[4]!.detail).toContain(`Page: ${url}`);
+
+        const pictures = await fs
+          .readFile(picturesFile, "utf8")
+          .catch(() => undefined);
+        const everything = JSON.stringify({
+          ...observed,
+          cards,
+          hubLogs,
+          pictures,
+          transcript: session.getAllMessages(),
+        });
+        for (const value of Object.values(keys)) {
+          expect(everything).not.toContain(value);
+        }
+        // Only the fixture records what its pictures show.
+        if (pictures !== undefined) {
+          expect(pictures).toContain("[secret:canary/created]");
+          expect(pictures).not.toContain("clipboard");
         }
       } finally {
         await hub.disconnectAll();

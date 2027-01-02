@@ -188,11 +188,11 @@ function buildSecretsSection(capabilities: SystemPromptCapabilities): string {
       text: `- Never put a secret's value in a message, tool argument, command line, source file, commit, log or memory, and never ask the user to paste one in chat.`,
     },
     {
-      text: `- To move a secret, hold it with \`secret_capture\` (generate it, ask for it in a private input box, or take a command's output or an MCP tool's result), then deliver it by name with \`secret_send\`: to a command, preferably through stdin, to an MCP tool by writing \`{{secret:name}}\` in its arguments, or to a web page field with \`browser_field\`. Find these with \`find_native_tools\` if they are not listed directly. Do the whole move this way instead of giving the user copy-and-paste steps. They work in the main chat in Code and Debug modes; a background agent reports what is needed instead. If turned off, ask the user to move the secret.`,
+      text: `- To move a secret, hold it with \`secret_capture\` (generate it, ask for it in a private input box, or take it from a command's output, an MCP tool's result or a web page), then deliver it by name with \`secret_send\`: to a command, preferably through stdin, to an MCP tool by writing \`{{secret:name}}\` in its arguments, or to a web page field with \`browser_field\`. Find these with \`find_native_tools\` if they are not listed directly. Do the whole move this way instead of giving the user copy-and-paste steps. They work in the main chat in Code and Debug modes; a background agent reports what is needed instead. If turned off, ask the user to move the secret.`,
       requires: "secretTools",
     },
     {
-      text: `- Plan the capture before creating a key that is shown only once. Prefer a provider's CLI, API or MCP server, whose output can be held, over a web page you would have to read. When an MCP tool would return a secret, call it through \`secret_capture\` with source \`mcp\`, never directly. Do not capture from browser tools, whose results show the page: ask the user to enter a page's value in the private input box.`,
+      text: `- Plan the capture before creating a key that is shown only once. Prefer a provider's CLI, API or MCP server, whose output can be held, over a web page you would have to read. When an MCP tool would return a secret, call it through \`secret_capture\` with source \`mcp\`, never directly. When a web page would reveal one, do not click or read it yourself: use source \`browser\`.`,
       requires: "secretTools",
     },
     {

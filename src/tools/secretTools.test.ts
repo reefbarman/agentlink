@@ -600,9 +600,9 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
             },
           ],
         },
-        { useBrowser: (_server, use) => use(call) },
+        { useBrowser: (_server, _tools, use) => use(call) },
       );
-    const tools = ["evaluate_script", "fill", "take_snapshot"].map((tool) => ({
+    const tools = ["evaluate_script", "take_snapshot"].map((tool) => ({
       name: `chrome__${tool}`,
     }));
     const DONE = reply("done");
@@ -614,6 +614,7 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
     ) =>
       host.guardMcpCall(
         { server: "chrome", tool, input, tools, call: browser },
+        { sessionId: "s", isBackground: false, onApprovalRequest: undefined },
         async () => result,
       );
 
@@ -797,6 +798,372 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
       field = { ...field, tag: "TEXTAREA", type: "textarea" };
       expect(JSON.stringify(await fillField())).toContain("line endings");
       expect(fills).toEqual([]);
+    });
+  });
+
+  describe("from a web page", () => {
+    const KEY = "sk_live_synthetic0123456789";
+    const PAGE_URL = "https://app.example/keys";
+    const reply = (text: string): ToolResult => ({
+      content: [{ type: "text", text }],
+      mcpMeta: { content: [] },
+    });
+    let page: {
+      origin: string;
+      copied: string[];
+      tokens: { value: string; shown: boolean }[];
+      target: unknown[];
+    };
+    const show = (...values: string[]) =>
+      page.tokens.push(...values.map((value) => ({ value, shown: true })));
+    let label: string;
+    let canSave: boolean;
+    let onClick: () => void;
+    let clicks: number;
+    let canMask: boolean;
+    let paused: readonly string[];
+    let pausedDuringClick: readonly string[];
+
+    beforeEach(() => {
+      page = {
+        origin: "https://app.example",
+        copied: [],
+        tokens: [],
+        target: [],
+      };
+      show("existing-token-0123");
+      label = "Create key";
+      canSave = true;
+      onClick = () => show(KEY);
+      clicks = 0;
+      canMask = true;
+      paused = [];
+      pausedDuringClick = [];
+      reload();
+    });
+    /** A new host, as after a window reload, with the same saved state. */
+    const reload = () => {
+      host = new SecretToolHost({
+        clipboard: new SecretClipboard(undefined),
+        isEnabled: () => true,
+        promptForSecret: prompt,
+        pausedBrowsers: {
+          get: () => paused,
+          set: async (servers) => {
+            if (!canSave) throw new Error("disk full");
+            paused = servers;
+          },
+        },
+      });
+    };
+
+    const call: SecretBrowserCall = async (tool, input) => {
+      if (tool === "click") {
+        clicks++;
+        pausedDuringClick = paused;
+        onClick();
+        return reply("Successfully clicked on the element");
+      }
+      if (tool === "take_snapshot") return reply("uid=1_0 root");
+      const script = String(input.function);
+      const answer = (): unknown => {
+        if (script === "() => location.href") return PAGE_URL;
+        if (script.includes("isReachable = ")) {
+          return { url: PAGE_URL, label, isReachable: true };
+        }
+        if (script.includes("formUrl")) {
+          return { url: PAGE_URL, tag: "CODE", type: "", label: "", name: "" };
+        }
+        if (script.includes("createTreeWalker")) {
+          const text = page.tokens.map(({ value }) => value).join("\n");
+          return { text, shown: "", hidden: "" };
+        }
+        if (script.includes("tokens = []")) return page;
+        if (script.includes("replaceAll")) {
+          if (!script.includes(JSON.stringify(page.origin))) return false;
+          if (canMask) {
+            page.tokens = page.tokens.map(({ value, shown }) => ({
+              value: value.replace(KEY, "[secret:key]"),
+              shown,
+            }));
+          }
+        }
+        return true;
+      };
+      return reply(`\`\`\`json\n${JSON.stringify(answer())}\n\`\`\``);
+    };
+    const take = async (
+      browser: Record<string, unknown> = { click_uid: "1_1" },
+      params: Record<string, unknown> = {},
+    ) => {
+      const result = await execute(
+        "secret_capture",
+        {
+          name: "key",
+          source: "browser",
+          browser: { server: "chrome", page_id: 2, ...browser },
+          timeout_seconds: 1,
+          ...params,
+        },
+        { useBrowser: (_server, _tools, use) => use(call) },
+      );
+      expect(JSON.stringify([result, approvals])).not.toContain(KEY);
+      return result;
+    };
+    const DONE = reply("done");
+    const read = (
+      options: { isBackground?: boolean; run?: () => Promise<ToolResult> } = {},
+    ) =>
+      host.guardMcpCall(
+        { server: "chrome", tool: "list_pages", input: {}, tools: [], call },
+        {
+          sessionId: "session-2",
+          isBackground: options.isBackground ?? false,
+          onApprovalRequest: async (request) => {
+            approvals.push(request);
+            return decision;
+          },
+        },
+        options.run ?? (async () => DONE),
+      );
+    const failCapture = async () => {
+      onClick = () => undefined;
+      expect(await take()).toMatchObject({
+        status: "not_held",
+        browser_reads: "paused",
+      });
+      approvals = [];
+    };
+
+    it("holds the one new key, masks it and lets reads resume", async () => {
+      expect(await take()).toMatchObject({
+        status: "held",
+        source: "web page at https://app.example",
+        browser_reads: "resumed",
+      });
+      expect((await host.clipboard.read("key"))?.value).toBe(KEY);
+      expect(pausedDuringClick).toEqual(["chrome"]);
+      expect(paused).toEqual([]);
+      expect(await read()).toBe(DONE);
+      for (const text of [
+        "Site: https://app.example\n",
+        'Clicks: "Create key"',
+        "the one new key it shows",
+      ]) {
+        expect(approvals[0]!.detail).toContain(text);
+      }
+    });
+
+    it("clicks nothing when declined, or when the button changed meanwhile", async () => {
+      decision = "reject";
+      expect(await take()).toMatchObject({ status: "rejected_by_user" });
+      decision = "accept";
+      duringApproval = async () => {
+        label = "Delete account";
+      };
+      expect(await take()).toMatchObject({ status: "changed_since_approval" });
+      expect(clicks).toBe(0);
+      expect(await read()).toBe(DONE);
+    });
+
+    it("prefers what the click copied", async () => {
+      onClick = () => {
+        page.copied.push(`${KEY}\n`);
+        show("key-id-0123456789ab");
+      };
+      await take();
+      expect((await host.clipboard.read("key"))?.value).toBe(KEY);
+    });
+
+    it("uses expect_prefix to choose, but stays paused over another new value", async () => {
+      onClick = () => show(KEY, "other-key-0123456789");
+      const result = await take(undefined, { expect_prefix: "sk_live_" });
+      expect(result).toMatchObject({ status: "held", browser_reads: "paused" });
+      expect(result.message).toContain("another value");
+    });
+
+    it.each([
+      ["a masked value", "sk_live_••••••••6789"],
+      ["a value with other text around it", `Your key: ${KEY}`],
+      ["a settings line", `API_KEY=${KEY}`],
+      ["a quoted value", `"${KEY}"`],
+    ])("does not hold %s", async (_case, shown) => {
+      onClick = () => {
+        page.target = [{ value: shown, shown: true }];
+      };
+      expect(await take({ click_uid: "1_1", value_uid: "1_2" })).toMatchObject({
+        status: "not_held",
+      });
+      expect(await host.clipboard.get("key")).toBeUndefined();
+    });
+
+    it.each([
+      "BACKUP_KEY=demo12345678901234",
+      '{"backup":"demo12345678901234"}',
+    ])("stays paused when the click also shows %s", async (other) => {
+      onClick = () => {
+        page.copied.push(KEY);
+        show(other);
+      };
+      const result = await take();
+      expect(result).toMatchObject({
+        status: "held",
+        browser_reads: "paused",
+      });
+      expect(result.message).toContain("another value");
+    });
+
+    it("takes nothing when the page moved just after the last check", async () => {
+      page.origin = "https://other.example";
+      page.target = [{ value: KEY, shown: true }];
+      const result = await take({ value_selector: "code" });
+      expect(result).toMatchObject({ status: "not_held" });
+      expect(result).not.toHaveProperty("browser_reads");
+      expect(await read()).toBe(DONE);
+    });
+
+    it("takes a key that was covered before the click", async () => {
+      page.tokens.push({ value: KEY, shown: false });
+      expect(await take()).toMatchObject({ status: "held" });
+    });
+
+    it("waits past a progress message for the key", async () => {
+      const showTarget = (value: string) => {
+        page.target = [{ value, shown: true }];
+      };
+      onClick = () => {
+        showTarget("GeneratingKey");
+        setTimeout(() => showTarget(KEY), 1_000);
+      };
+      await take(
+        { click_uid: "1_1", value_uid: "1_2" },
+        { timeout_seconds: 10 },
+      );
+      expect((await host.clipboard.read("key"))?.value).toBe(KEY);
+    });
+
+    it("keeps keys out of the approval card's labels", async () => {
+      label = `Copy ${KEY}`;
+      await take();
+      expect(approvals[0]!.detail).toContain('Clicks: "Copy [hidden]"');
+    });
+
+    it("takes nothing from another site the click opened", async () => {
+      onClick = () => {
+        page.origin = "https://other.example";
+        show(KEY);
+      };
+      expect(await take()).toMatchObject({
+        status: "not_held",
+        browser_reads: "paused",
+      });
+    });
+
+    it("does not give the value to a site the page moved to", async () => {
+      const put = host.clipboard.put.bind(host.clipboard);
+      vi.spyOn(host.clipboard, "put").mockImplementation(async (secret) => {
+        page.origin = "https://other.example";
+        return put(secret);
+      });
+      const result = await take();
+      expect(result).toMatchObject({ status: "held", browser_reads: "paused" });
+      expect(result.message).toContain("moved to another site");
+    });
+
+    it("clicks nothing when a reload would forget the pause", async () => {
+      canSave = false;
+      expect(await take()).toMatchObject({ status: "not_held" });
+      expect(clicks).toBe(0);
+      expect(await read()).toBe(DONE);
+    });
+
+    it("does not run an MCP capture approved after the browser was paused", async () => {
+      const run = vi.fn(async () => DONE);
+      duringApproval = async () => {
+        duringApproval = undefined;
+        await failCapture();
+      };
+      const result = await execute(
+        "secret_capture",
+        { name: "other", source: "mcp", server: "chrome", tool: "list_pages" },
+        { useMcpTool: (_server, _tool, use) => use(run) },
+      );
+      expect(result).toMatchObject({ status: "changed_since_approval" });
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it("says when a value may already have been seen", async () => {
+      page.target = [{ value: KEY, shown: true }];
+      expect(await take({ value_uid: "1_2" })).toHaveProperty("exposure");
+      expect(clicks).toBe(0);
+    });
+
+    it("keeps reads paused when the page still shows the value", async () => {
+      canMask = false;
+      const result = await take();
+      expect(result).toMatchObject({ status: "held", browser_reads: "paused" });
+      expect(result.message).toContain("still shows the value");
+      decision = "reject";
+      expect(JSON.stringify(await read())).toContain("browser_reads_paused");
+    });
+
+    it("keeps reads paused after a failure until the user confirms", async () => {
+      await failCapture();
+      const run = vi.fn(async () => DONE);
+      decision = "reject";
+      expect(JSON.stringify(await read({ run }))).toContain(
+        "browser_reads_paused",
+      );
+      // Another capture or a fill would use the page too.
+      expect(await take()).toMatchObject({ status: "browser_reads_paused" });
+      expect(run).not.toHaveBeenCalled();
+      expect(approvals[0]!.detail).toContain(`Page: ${PAGE_URL}`);
+      expect(approvals[0]!.choices.map((choice) => choice.label)).toEqual([
+        "Page Is Clear",
+        "Keep Paused",
+      ]);
+
+      decision = "accept";
+      expect(await read({ run })).toBe(DONE);
+      approvals = [];
+      await read({ run });
+      expect(approvals).toHaveLength(0);
+    });
+
+    it("asks once for parallel calls and never from a background agent", async () => {
+      await failCapture();
+      expect(JSON.stringify(await read({ isBackground: true }))).toContain(
+        "browser_reads_paused",
+      );
+      expect(approvals).toHaveLength(0);
+      expect(await Promise.all([read(), read()])).toEqual([DONE, DONE]);
+      expect(approvals).toHaveLength(1);
+    });
+
+    it("stays paused after a reload", async () => {
+      await failCapture();
+      reload();
+      decision = "reject";
+      expect(JSON.stringify(await read())).toContain("browser_reads_paused");
+    });
+
+    it("waits for running reads and refuses new ones while it captures", async () => {
+      let finish!: () => void;
+      const running = read({
+        run: () =>
+          new Promise((resolve) => {
+            finish = () => resolve(DONE);
+          }),
+      });
+      await vi.waitFor(() => expect(finish).toBeDefined());
+      const capturing = take();
+      await vi.waitFor(() => expect(paused).toEqual(["chrome"]));
+      expect(JSON.stringify(await read())).toContain("Try again in a moment");
+      expect(clicks).toBe(0);
+      finish();
+      await running;
+      expect(await capturing).toMatchObject({ status: "held" });
+      expect(clicks).toBe(1);
     });
   });
 

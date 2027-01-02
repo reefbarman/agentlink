@@ -12,6 +12,7 @@ import {
 } from "../tools/secretTools.js";
 
 const STORAGE_KEY_PREFIX = "agentlink.heldSecrets.v1.";
+const PAUSED_BROWSERS_KEY = "agentlink.secretPausedBrowsers.v1";
 
 /**
  * Held secrets belong to one workspace, so another project cannot use them.
@@ -19,7 +20,10 @@ const STORAGE_KEY_PREFIX = "agentlink.heldSecrets.v1.";
  * storage, so they hold secrets in memory only.
  */
 export function createVscodeSecretToolHost(
-  context: Pick<vscode.ExtensionContext, "secrets" | "storageUri">,
+  context: Pick<
+    vscode.ExtensionContext,
+    "secrets" | "storageUri" | "workspaceState"
+  >,
 ): SecretToolHost {
   const workspace = context.storageUri?.toString();
   const key = `${STORAGE_KEY_PREFIX}${createHash("sha256")
@@ -41,6 +45,11 @@ export function createVscodeSecretToolHost(
         .getConfiguration("agentlink")
         .get<boolean>("secrets.enabled", true),
     promptForSecret,
+    pausedBrowsers: {
+      get: () => context.workspaceState.get<string[]>(PAUSED_BROWSERS_KEY, []),
+      set: (servers) =>
+        context.workspaceState.update(PAUSED_BROWSERS_KEY, [...servers]),
+    },
   });
 }
 

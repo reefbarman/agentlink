@@ -808,6 +808,7 @@
     {
       "name": "secret_capture",
       "parameters": [
+        "browser",
         "command",
         "cwd",
         "expect_prefix",
@@ -1033,5 +1034,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "6c03332b42e1ff5cbd9d4154f1afe367b84daef923f2229b7dab196525b3b737"
+  "revision": "0869655e7bf8cfab3151a4634963b0a72cfdea211e7070bd94bcecccd21868ce"
 }

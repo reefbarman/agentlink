@@ -8,9 +8,9 @@
       "model": "claude-opus-4-8",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 42202,
-      "estimatedTokens": 10551,
-      "sha256": "56db0af96ee502d98830e288eee1e6f1329aed1ec8387fcd281cc4bbe2d39d0d",
+      "chars": 42185,
+      "estimatedTokens": 10547,
+      "sha256": "f83ec4ac2d2faf0db3332abd2e1e576c8625074ec2e00f305eb020ed678bd979",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -26,9 +26,9 @@
       "model": "claude-opus-4-8",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11891,
-      "estimatedTokens": 2973,
-      "sha256": "705704dd23d63d168d19bd53b6ae0d27169e5dd9f0464d9234d663eacc39acd2",
+      "chars": 11874,
+      "estimatedTokens": 2969,
+      "sha256": "e6330f13661dd7ac54d60e2b44e59ce871c2444121d2850e715b282b8ce1f37b",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -43,9 +43,9 @@
       "model": "gpt-5.6-sol",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 42698,
-      "estimatedTokens": 10675,
-      "sha256": "a99c065a9c8617ec428cddb13833bf277ce422b8b426757ad3b0254529b2901d",
+      "chars": 42681,
+      "estimatedTokens": 10671,
+      "sha256": "3231bf1c2c728f89d003177631d629848ddedb98fa20f2df8fb8939cc3f2928a",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -61,9 +61,9 @@
       "model": "gpt-5.6-sol",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 12125,
-      "estimatedTokens": 3032,
-      "sha256": "4e85bab35f3e924b1989ca5308720ad15978298050405f231e6ed38b34182b5e",
+      "chars": 12108,
+      "estimatedTokens": 3027,
+      "sha256": "3bee2144c358b4f0a64d25671b36710b343ce9350bc696de68ef3bdc86f24496",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -79,9 +79,9 @@
       "model": "openai-compatible-eval",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 38821,
-      "estimatedTokens": 9706,
-      "sha256": "610bed336a49350e5b08d67d6b305b6eb516cd4b90b98cba7fb681b9604fd9ef",
+      "chars": 38804,
+      "estimatedTokens": 9701,
+      "sha256": "01df1e7dfafcebc5fc52838320ad4bcb5b0d6347e4bd537f9bd146d03cbd377a",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -96,9 +96,9 @@
       "model": "openai-compatible-eval",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11898,
-      "estimatedTokens": 2975,
-      "sha256": "bb4da6699a465b9bd5e7a829a2862061ae57054db8f4ce333042f1914de3027b",
+      "chars": 11881,
+      "estimatedTokens": 2971,
+      "sha256": "02dcb6c615aa7fde2d3302ff919df324b6e08f5bbbb85067906d06c5a3cd66cc",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -113,9 +113,9 @@
       "model": "gemini-2.5-pro",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 38813,
-      "estimatedTokens": 9704,
-      "sha256": "ad16891264edabc32234aaefc02e3a5baab02093729ff5ac87eb22695735a82f",
+      "chars": 38796,
+      "estimatedTokens": 9699,
+      "sha256": "b29a789b1889aa987f6a0fd0c1d776decc675a9aef8c1b54641f99b12229f2b0",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -130,9 +130,9 @@
       "model": "gemini-2.5-pro",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11890,
-      "estimatedTokens": 2973,
-      "sha256": "f7670d51b70a794801bc7c3908fdc0ff13c2df2ca1db2c1cb4af40732293874e",
+      "chars": 11873,
+      "estimatedTokens": 2969,
+      "sha256": "8b93581b2baa601eb5a236b609051f39b68b01a52c877f2a25fee9e5236fbc10",
       "sectionLabels": [
         "base",
         "mode:code",
@@ -147,9 +147,9 @@
       "model": "claude-opus-4-8",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 38181,
-      "estimatedTokens": 9546,
-      "sha256": "c56d73af97a9b709fe104d32346e42324b43d0c8dcdee69c66ff23e05b6b9f04",
+      "chars": 38164,
+      "estimatedTokens": 9541,
+      "sha256": "7b4b702611fa2f8bb245be5d5776d6962b23eecb2489a6b2811ee5d7cf18cc3e",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -165,9 +165,9 @@
       "model": "claude-opus-4-8",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11934,
-      "estimatedTokens": 2984,
-      "sha256": "19b0348ad34d77d91ac1a934620d4bcecc7dc4d8b2a81bcd240bc7a9cb0cd0c5",
+      "chars": 11917,
+      "estimatedTokens": 2980,
+      "sha256": "f470202516790abcb645ba0b3e5d67528b6ba6d3f213b1a9fb57b1387ddc23a4",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -182,9 +182,9 @@
       "model": "gpt-5.6-sol",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 38677,
-      "estimatedTokens": 9670,
-      "sha256": "27ba71e97fa3f76f115def967e71e37c13360d56ff464f1649285f64598b9d1f",
+      "chars": 38660,
+      "estimatedTokens": 9665,
+      "sha256": "32b0ca16174a11367a4815b960bdb0949282e9a6dcfd64d069b53286c9a1023a",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -200,9 +200,9 @@
       "model": "gpt-5.6-sol",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 12168,
-      "estimatedTokens": 3042,
-      "sha256": "75b3dab7f4d2139623f14a4a67f2e7eee3323355ad03a85f6989128e6abcb00b",
+      "chars": 12151,
+      "estimatedTokens": 3038,
+      "sha256": "c473b8fd351511794898a8beea69ca277d58cb7161917b6ec5d1c9fee9ec21bf",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -218,9 +218,9 @@
       "model": "openai-compatible-eval",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 34800,
-      "estimatedTokens": 8700,
-      "sha256": "86f9cfa44b61ab18f71e374aa154cdd8ffbb85cee9d926c4938135f8b9a1155d",
+      "chars": 34783,
+      "estimatedTokens": 8696,
+      "sha256": "559d2ce49c7e715037325846b8a7faadcb96e1f0912e9457a30f96cc0db30a23",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -235,9 +235,9 @@
       "model": "openai-compatible-eval",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11941,
-      "estimatedTokens": 2986,
-      "sha256": "26c297d09d3b1051e018c46e7071e85fe7fe4c1ca6b800271fe4ab44b4201446",
+      "chars": 11924,
+      "estimatedTokens": 2981,
+      "sha256": "9889f288d250c2be95bf1bd5c4e6f7d21ecbead8156b537ec0a598ce5e0853b9",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -252,9 +252,9 @@
       "model": "gemini-2.5-pro",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 34792,
-      "estimatedTokens": 8698,
-      "sha256": "ee81e7ae7322e6903543d2db1f7d657b00e51452dc038b62b3520c92ea8e6d6b",
+      "chars": 34775,
+      "estimatedTokens": 8694,
+      "sha256": "02826386f03714dfc5745186eae0f6241b23d928901aa1cbd87956cf7200840d",
       "sectionLabels": [
         "base",
         "mode:architect",
@@ -269,357 +269,357 @@
       "model": "gemini-2.5-pro",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11933,
-      "estimatedTokens": 2984,
-      "sha256": "18ca16f9f651db59fa8c58a19dfc525984d1a488d46182b02e03f7de3fe578e9",
-      "sectionLabels": [
-        "base",
-        "mode:architect",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 33729,
-      "estimatedTokens": 8433,
-      "sha256": "4c93d2badf48c5b971c9581bf9da07f8994801680e0da45b77c7306e9f11d15b",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "provider:anthropic",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 12118,
-      "estimatedTokens": 3030,
-      "sha256": "dd1cbf3894efc416a9c9f89f8263372a2bfcf90ba817afd8677282bf32fa7621",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 34225,
-      "estimatedTokens": 8557,
-      "sha256": "8f8a710772d252cfaff63ea4be3e8f63eb083baa3ff30f64573366a0965b36f5",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "provider:codex",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 12352,
-      "estimatedTokens": 3088,
-      "sha256": "0f2b9da821f5b8e855d2bc360488113a1d3df61d0ec5adb18fe5ad5cb7ea4cf6",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "provider:codex",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "openai-compatible",
-      "model": "openai-compatible-eval",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 30348,
-      "estimatedTokens": 7587,
-      "sha256": "7dfe5e4bba80047c10496a41b1b576f52410fe325defbdaadb1452840669ed97",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "openai-compatible",
-      "model": "openai-compatible-eval",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 12125,
-      "estimatedTokens": 3032,
-      "sha256": "9b155c0cb3766d4a6d13c758f62253efad424b66b71cafee43bb6d1b2a9d4eb1",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "gemini",
-      "model": "gemini-2.5-pro",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 30340,
-      "estimatedTokens": 7585,
-      "sha256": "b019301bf79d3a2811830cb8ec1658124381d3430294872e25736f7094441535",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "orchestrate",
-      "providerId": "gemini",
-      "model": "gemini-2.5-pro",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 12117,
-      "estimatedTokens": 3030,
-      "sha256": "db18ad090a61ef225ac813cceeac898664c2a13b2d639b2987513f64cfdab619",
-      "sectionLabels": [
-        "base",
-        "mode:orchestrate",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 32031,
-      "estimatedTokens": 8008,
-      "sha256": "afccc5d375afb0a878a0ddf07414916706062d12af669184e3b55ade92738ea4",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "provider:anthropic",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11676,
-      "estimatedTokens": 2919,
-      "sha256": "02fea4f3747eb40461903350b90d7b3ed5e4f0792f9022c801c961d1274e49e0",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 32527,
-      "estimatedTokens": 8132,
-      "sha256": "22835c28d4623eca0c32a0b64e7637ffd6bef3b873676e6c2116d520e962dc0c",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "provider:codex",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11910,
-      "estimatedTokens": 2978,
-      "sha256": "ad5999251ff1cd93393942cdd0449a0b0e3e6f3ca4085eb1e233827ac5b47d14",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "provider:codex",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "openai-compatible",
-      "model": "openai-compatible-eval",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 28650,
-      "estimatedTokens": 7163,
-      "sha256": "8235f0f23644c9de40c7a1847041a81f5f2e056b9887bec881392762d5510bdc",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "openai-compatible",
-      "model": "openai-compatible-eval",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11683,
-      "estimatedTokens": 2921,
-      "sha256": "949dca49d9e5fb5644582665b035cc685a6886682357e1df85de36b96b72baae",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "gemini",
-      "model": "gemini-2.5-pro",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 28642,
-      "estimatedTokens": 7161,
-      "sha256": "8cfe99ee62d54feb5d010b5c71dd176c3514f9bbc55ae9eaba523f2474a127bb",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "ask",
-      "providerId": "gemini",
-      "model": "gemini-2.5-pro",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11675,
-      "estimatedTokens": 2919,
-      "sha256": "2c676f48e015bf8a8708053b82e317cfa794037384ff28641a78d8fbce30bd0d",
-      "sectionLabels": [
-        "base",
-        "mode:ask",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "debug",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 34050,
-      "estimatedTokens": 8513,
-      "sha256": "6dd7536d1f708d9c82cfbc3c945d87775be74d42ce1c8acdc5ec9c95f521a2f4",
-      "sectionLabels": [
-        "base",
-        "mode:debug",
-        "provider:anthropic",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "debug",
-      "providerId": "anthropic",
-      "model": "claude-opus-4-8",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11680,
-      "estimatedTokens": 2920,
-      "sha256": "f95408bc30ad4aa6ebca96c7c0f16b5ac5d265d17fc1f460ae4f3c91f3ee8081",
-      "sectionLabels": [
-        "base",
-        "mode:debug",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "debug",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "compatibility",
-      "status": "measured",
-      "chars": 34546,
-      "estimatedTokens": 8637,
-      "sha256": "184c98d6d4f5dd40e63b57f86dbdb3b88e39151dc2a518fe04cd30d5e0959335",
-      "sectionLabels": [
-        "base",
-        "mode:debug",
-        "provider:codex",
-        "system info",
-        "session history recall",
-        "skills toc"
-      ]
-    },
-    {
-      "mode": "debug",
-      "providerId": "codex",
-      "model": "gpt-5.6-sol",
-      "profile": "reasoning",
-      "status": "measured",
-      "chars": 11914,
+      "chars": 11916,
       "estimatedTokens": 2979,
-      "sha256": "d75375167f25250b9d95b7fe86e0cf3e2cca2df11726e2f5740980e93c5cdb78",
+      "sha256": "77d7105f5996121b421fb78c2699421fc4eeeba4f8a53832ffed712b306877e8",
+      "sectionLabels": [
+        "base",
+        "mode:architect",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 33712,
+      "estimatedTokens": 8428,
+      "sha256": "d4b986795b47585e61e1bae9ff4adf9b97d1011b95e13278e7bf96bbba2f59ac",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "provider:anthropic",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 12101,
+      "estimatedTokens": 3026,
+      "sha256": "26adabb806f3edf52f3ad0ffa775a7c857ed6a6e8101e601ca541d1865bc1fdd",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 34208,
+      "estimatedTokens": 8552,
+      "sha256": "462ac5ebb4613814483623e80f1048b696cf5467c04c3c449cd2607c4fc88dd9",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "provider:codex",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 12335,
+      "estimatedTokens": 3084,
+      "sha256": "a84e37c00bcc974a81c225a23fc0d6be3b6a5e313fd771b8743297646c70b229",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "provider:codex",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "openai-compatible",
+      "model": "openai-compatible-eval",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 30331,
+      "estimatedTokens": 7583,
+      "sha256": "ee189eb2e5abdaadef1c44404c3e901b771ad1eff8ae24651eb586610fb4bbcd",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "openai-compatible",
+      "model": "openai-compatible-eval",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 12108,
+      "estimatedTokens": 3027,
+      "sha256": "7485d5a25d253babefc162ba39530eee5875a70cf5cee9de9d2eec84c1c7258e",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "gemini",
+      "model": "gemini-2.5-pro",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 30323,
+      "estimatedTokens": 7581,
+      "sha256": "9634e80215b1c30dd00b0bb4084291912caf811608bf279d796abd7681b867c3",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "orchestrate",
+      "providerId": "gemini",
+      "model": "gemini-2.5-pro",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 12100,
+      "estimatedTokens": 3025,
+      "sha256": "8ea3a6a0f5ef17397f47e3045f9994b904d108965a57635a563fc75c48d077e9",
+      "sectionLabels": [
+        "base",
+        "mode:orchestrate",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 32014,
+      "estimatedTokens": 8004,
+      "sha256": "d5d0a5904c4cefeb9e76a64c706eaece51ac1adb797170cc1369edc856cf0aff",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "provider:anthropic",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11659,
+      "estimatedTokens": 2915,
+      "sha256": "088ea81ec33dafbfac14d25175a96edf316d6c7e2aae34fa7b2c6256c1ac007d",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 32510,
+      "estimatedTokens": 8128,
+      "sha256": "557383ec87452e616155f1a9ad0c7c136b8996db9ae66b5bc11c70d6ab011e05",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "provider:codex",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11893,
+      "estimatedTokens": 2974,
+      "sha256": "d54df97be0e382aa0255b4310f415ff08b5ae71d23eb0f58968eb675ef9829be",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "provider:codex",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "openai-compatible",
+      "model": "openai-compatible-eval",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 28633,
+      "estimatedTokens": 7159,
+      "sha256": "dd64cef398e93615a63dd5e91c26d68c64fbd28b77225072a3d1b575c16f6e42",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "openai-compatible",
+      "model": "openai-compatible-eval",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11666,
+      "estimatedTokens": 2917,
+      "sha256": "604e04c4148cad8da933c24c9a2bb003ab2d7e6eba93d00f05d9162373b72d16",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "gemini",
+      "model": "gemini-2.5-pro",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 28625,
+      "estimatedTokens": 7157,
+      "sha256": "da9c00c298da796f4853095855bccbd793c665caa9379f0c37fe23fa9f6e0186",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "ask",
+      "providerId": "gemini",
+      "model": "gemini-2.5-pro",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11658,
+      "estimatedTokens": 2915,
+      "sha256": "d54b21376a5e5ad77156cfeeb09a212e8696bee20a17fe07088cbde3bf8eec0b",
+      "sectionLabels": [
+        "base",
+        "mode:ask",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "debug",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 34033,
+      "estimatedTokens": 8509,
+      "sha256": "5fb819f20465b3b4819b24708db89fa03f4f2023d935135aa05e4c0252470f87",
+      "sectionLabels": [
+        "base",
+        "mode:debug",
+        "provider:anthropic",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "debug",
+      "providerId": "anthropic",
+      "model": "claude-opus-4-8",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11663,
+      "estimatedTokens": 2916,
+      "sha256": "de9f4bc11fbdf9901a7e4170d09a60eb5378375102aef6d28d1ce3c176d1bb85",
+      "sectionLabels": [
+        "base",
+        "mode:debug",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "debug",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "compatibility",
+      "status": "measured",
+      "chars": 34529,
+      "estimatedTokens": 8633,
+      "sha256": "683fa2d25e1d1533261a25dde15af6f05f453af1480666255dd6ff476b12cf34",
+      "sectionLabels": [
+        "base",
+        "mode:debug",
+        "provider:codex",
+        "system info",
+        "session history recall",
+        "skills toc"
+      ]
+    },
+    {
+      "mode": "debug",
+      "providerId": "codex",
+      "model": "gpt-5.6-sol",
+      "profile": "reasoning",
+      "status": "measured",
+      "chars": 11897,
+      "estimatedTokens": 2975,
+      "sha256": "348d25712e0d6706803911497105f5239a2536ed1daebdc9d532fafa5ce07d9a",
       "sectionLabels": [
         "base",
         "mode:debug",
@@ -635,9 +635,9 @@
       "model": "openai-compatible-eval",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 30669,
-      "estimatedTokens": 7668,
-      "sha256": "ca687b9f15cd2ee371ec190c0dc4866547312b27af89495c946509bd82de7a78",
+      "chars": 30652,
+      "estimatedTokens": 7663,
+      "sha256": "c9bab7f24be7c41c2967f611651eb6ac4c88c2622854303e6dce70af10634ba5",
       "sectionLabels": [
         "base",
         "mode:debug",
@@ -652,9 +652,9 @@
       "model": "openai-compatible-eval",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11687,
-      "estimatedTokens": 2922,
-      "sha256": "15aec78a5e1284245114e214c46f27902c023fc2440a2e4837919e4655a357c7",
+      "chars": 11670,
+      "estimatedTokens": 2918,
+      "sha256": "aad0d5ae249287f40339b33d6f072d98f32170af25c790d0c9ffd91863ca7a8a",
       "sectionLabels": [
         "base",
         "mode:debug",
@@ -669,9 +669,9 @@
       "model": "gemini-2.5-pro",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 30661,
-      "estimatedTokens": 7666,
-      "sha256": "fa6dfde6d01b2d755a155eb68ac12e78c0960f23f950af9a7e92ef7e636d17b5",
+      "chars": 30644,
+      "estimatedTokens": 7661,
+      "sha256": "c2117fe45d02e96d387e6ab996d2f375445c9f8a31b12bd91a6f7fa28e93b931",
       "sectionLabels": [
         "base",
         "mode:debug",
@@ -686,9 +686,9 @@
       "model": "gemini-2.5-pro",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11679,
-      "estimatedTokens": 2920,
-      "sha256": "379a243f09f289e8d2878a4c9a098685d4bd65cc8ac4662024c19b26a9ab7d34",
+      "chars": 11662,
+      "estimatedTokens": 2916,
+      "sha256": "913e299384f3c32e124f942c83536ece27bac2fc7626a48eacd7974f9e5c6174",
       "sectionLabels": [
         "base",
         "mode:debug",
@@ -703,9 +703,9 @@
       "model": "claude-opus-4-8",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 32620,
-      "estimatedTokens": 8155,
-      "sha256": "156c60071042bcd2f133ce400a10ea0acd3c63e085bdc6f371c4fcbe249dca0b",
+      "chars": 32603,
+      "estimatedTokens": 8151,
+      "sha256": "7e596cca077c8741f88f2e9b9077f6ee30a674f627e7177dcbe35c482737f1ed",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -721,9 +721,9 @@
       "model": "claude-opus-4-8",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11878,
-      "estimatedTokens": 2970,
-      "sha256": "6abc7e55cc7b673b97cd13982473534241ef49ca4a709671b77d269298ebb8f0",
+      "chars": 11861,
+      "estimatedTokens": 2966,
+      "sha256": "3a6f11db4e2f3aa4953358f9df8f128ff59aeec518be5ade94a64c26f053e2d5",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -738,9 +738,9 @@
       "model": "gpt-5.6-sol",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 33116,
-      "estimatedTokens": 8279,
-      "sha256": "5eb4f1a119ef7cfc54ba089f6101ac2fe97a11abced10b9a72d3f44a24d76dab",
+      "chars": 33099,
+      "estimatedTokens": 8275,
+      "sha256": "67c32165413cd4eb7a99301c48c5c1ba200f0cb485224b3646bfa44ee327c81c",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -756,9 +756,9 @@
       "model": "gpt-5.6-sol",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 12112,
-      "estimatedTokens": 3028,
-      "sha256": "89bd7fe5460123e5502caf33b240138cc5e16c5918a10f0463279c01f4adf604",
+      "chars": 12095,
+      "estimatedTokens": 3024,
+      "sha256": "87a74871f1f3c4dbac5d57279b50c6d36ac044c4cc4326e7fe83958cd61ef64f",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -774,9 +774,9 @@
       "model": "openai-compatible-eval",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 29239,
-      "estimatedTokens": 7310,
-      "sha256": "644a3c704ba45f3a5cd1a1ead7b13b7e596a5d6317833cd8e985ef7fcb88a8dd",
+      "chars": 29222,
+      "estimatedTokens": 7306,
+      "sha256": "3f7bdca3aec32acc959e0d456600993414e09fc1c2bdc2fb1d14ed914a729596",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -791,9 +791,9 @@
       "model": "openai-compatible-eval",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11885,
-      "estimatedTokens": 2972,
-      "sha256": "f1de93964ee65eba1c0f9fe48aa6cc2618dfb2c789befbf02e15ac7972a993ed",
+      "chars": 11868,
+      "estimatedTokens": 2967,
+      "sha256": "b47e3f8238af05b892e45094195c075f581c90053c33d28d3df6a864a8d4033c",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -808,9 +808,9 @@
       "model": "gemini-2.5-pro",
       "profile": "compatibility",
       "status": "measured",
-      "chars": 29231,
-      "estimatedTokens": 7308,
-      "sha256": "18f361de68aade17b5b7300c93f9f60ea24cc7ad4a2d37df814bb8498741ad8a",
+      "chars": 29214,
+      "estimatedTokens": 7304,
+      "sha256": "a5a3b4fabb1123630cd96e0dff7cd5e54c0c5dc5e2d18b20f5b9d656913b41db",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -825,9 +825,9 @@
       "model": "gemini-2.5-pro",
       "profile": "reasoning",
       "status": "measured",
-      "chars": 11877,
-      "estimatedTokens": 2970,
-      "sha256": "968bfd32e020214540523c46a0d6db0947a866fa449bad03d4410184dc5e1a71",
+      "chars": 11860,
+      "estimatedTokens": 2965,
+      "sha256": "ca2b6f40b367c36efbf41736cdd28114ca3c9310185eb7bae89ab48aa623584c",
       "sectionLabels": [
         "base",
         "mode:review",
@@ -841,9 +841,9 @@
     {
       "mode": "code",
       "toolCount": 72,
-      "chars": 121704,
-      "estimatedTokens": 30426,
-      "sha256": "a4f3365e3e07d18be2dd9b2298e3853ab95d949b307283ac53d3bd11bd23d929"
+      "chars": 123206,
+      "estimatedTokens": 30802,
+      "sha256": "60d641f7b15eab9c12478d151108bdcacbf8b2aa7679e5248c1c5a9513396d38"
     },
     {
       "mode": "architect",
@@ -869,9 +869,9 @@
     {
       "mode": "debug",
       "toolCount": 62,
-      "chars": 97809,
-      "estimatedTokens": 24453,
-      "sha256": "9ecc7df1728f2750d456409dc95076d3c4885d6f937525d0759fa6ad7a3975b7"
+      "chars": 99311,
+      "estimatedTokens": 24828,
+      "sha256": "0970a9c092a3ba1fe533bbe377a55145034da5b74deb5ad775007fac97edb2f6"
     },
     {
       "mode": "review",

@@ -6,7 +6,11 @@ import type { ToolResult } from "@agentlink/protocol/tool-result";
  * through Chrome DevTools MCP. Results of these calls stay in AgentLink.
  */
 
-export type SecretBrowserTool = "evaluate_script" | "fill" | "take_snapshot";
+export type SecretBrowserTool =
+  | "click"
+  | "evaluate_script"
+  | "fill"
+  | "take_snapshot";
 
 /** Resolves undefined when the request ended or the server changed. */
 export type SecretBrowserCall = (
@@ -14,9 +18,9 @@ export type SecretBrowserCall = (
   input: Record<string, unknown>,
 ) => Promise<ToolResult | undefined>;
 
-export const SECRET_BROWSER_TOOLS: readonly SecretBrowserTool[] = [
+/** What every operation needs, and so what identifies the server. */
+const SECRET_BROWSER_TOOLS: readonly SecretBrowserTool[] = [
   "evaluate_script",
-  "fill",
   "take_snapshot",
 ];
 
@@ -123,7 +127,7 @@ const READ_PAGE = `() => {
 }`;
 
 /** Undefined when the call did not succeed or its reply was not understood. */
-async function evaluate(
+export async function evaluate(
   call: SecretBrowserCall,
   pageId: number | undefined,
   script: string,

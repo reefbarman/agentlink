@@ -8,7 +8,7 @@ import * as z from "zod";
 // Stands in for Chrome DevTools MCP in the secret tool tests, with the same
 // tool names, arguments and reply format but a jsdom page instead of Chrome.
 // A "picture" is the text a real one would show. FIXTURE_PICTURES names a file
-// that records each one.
+// that records each one, and each write to the system clipboard.
 
 const PAGE_ID = 2;
 let window;
@@ -32,6 +32,10 @@ async function open(url) {
         if (name === "-webkit-text-security") coveredStyles.add(this);
         else setProperty.call(this, name, ...rest);
       };
+      page.navigator.clipboard = {
+        writeText: async (text) =>
+          appendFileSync(process.env.FIXTURE_PICTURES, `clipboard ${text}\n`),
+      };
       page.Element.prototype.checkVisibility = function () {
         return !this.closest("[hidden]");
       };
@@ -47,6 +51,8 @@ const isHidden = (field) =>
 const display = (field) =>
   isHidden(field) ? "•".repeat(field.value.length) : field.value;
 const controls = () => [...window.document.querySelectorAll("input, button")];
+const codes = () =>
+  [...window.document.querySelectorAll("code")].map((code) => code.textContent);
 
 function uidOf(element) {
   for (const [uid, known] of uids) if (known === element) return uid;
@@ -79,6 +85,7 @@ function snapshot() {
       ...(value ? [`    uid=2_0 "${display(element)}"`] : []),
     );
   }
+  lines.push(...codes().map((code) => `  uid=3_0 "${code}"`));
   return `## Latest page snapshot\n${lines.join("\n")}\n`;
 }
 
@@ -133,7 +140,8 @@ serveStdio(() => {
   tool("take_screenshot", { pageId }, async () => {
     const out = window.document.getElementById("out");
     const picture = [
-      out.hidden ? "" : out.textContent,
+      !out || out.hidden ? "" : out.textContent,
+      ...codes(),
       ...controls().map((element) =>
         element.tagName === "BUTTON" ? element.textContent : display(element),
       ),
