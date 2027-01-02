@@ -1,7 +1,7 @@
 {
   "tasks": [
     {
-      "label": "Release",
+      "label": "Build & install",
       "command": "npm run release -- --install",
       "icon": "rocket",
       "pinned": true
