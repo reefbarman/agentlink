@@ -37,8 +37,10 @@ The easiest way to set them up is to ask your agent: "Add terminal quick buttons
 
 Common icons: `play`, `beaker` (tests), `tools` (build), `debug-alt`, `rocket` (deploy or release), `package`, `server`, `database`, `globe`, `refresh`, `trash` (clean), `checklist` (lint). A name that is not a codicon leaves the icon blank.
 
+VS Code helps as you edit the file: press **Ctrl+Space** inside the quotes after `"icon":` to search every available icon name, and hover over a field to see what it does. Unknown icons, misspelled fields and missing required fields are underlined. Suggestions show icon names and descriptions, not pictures; the hover text for `icon` links to the gallery. This needs no `$schema` line.
+
 - Buttons follow the order of the file. The first five pinned tasks get a button; the rest stay in the menu.
-- The file is strict JSON, without comments or trailing commas, up to 256 KB and 100 tasks. Commands cannot contain tabs or other control characters, apart from line breaks (`\n`). Problems are listed at the bottom of the **Tasks** menu.
+- The file is strict JSON, without comments or trailing commas, up to 256 KB and 100 tasks. VS Code does not underline comments in it, but AgentLink cannot read a file that has them. Commands cannot contain tabs or other control characters, apart from line breaks (`\n`). Problems are listed at the bottom of the **Tasks** menu.
 - Buttons update as soon as the file is saved. No reload is needed.
 - In a narrow panel, buttons show only their icon. Hover over one to see its name and command.
 

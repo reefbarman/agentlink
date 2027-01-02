@@ -43,6 +43,7 @@ const REQUIRED_PATHS = [
   "resources/builtin-skills/documentation/references/complete-reference.md",
   "resources/builtin-skills/documentation/references/package-contract.md",
   "resources/builtin-skills/documentation/references/release-notes.md",
+  "resources/schemas/terminal-tasks.schema.json",
   "resources/agent-plugins/1.0.0/plugin.schema.json",
   "resources/agent-plugins/1.0.0/mcp.schema.json",
   "resources/agent-plugins/1.0.0/README.md",

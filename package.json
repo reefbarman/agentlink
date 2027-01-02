@@ -47,6 +47,12 @@
     "*"
   ],
   "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "/.agentlink/tasks.json",
+        "url": "./resources/schemas/terminal-tasks.schema.json"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {

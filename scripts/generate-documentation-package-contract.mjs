@@ -1,9 +1,10 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 import { fileURLToPath } from "node:url";
 import { format } from "oxfmt";
 import path from "node:path";
 import process from "node:process";
+import { renderTerminalTasksSchema } from "./terminal-tasks-schema.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,11 +20,40 @@ const referencesPath = path.join(
   "documentation",
   "references",
 );
+const codiconsPath = path.join(
+  repoRoot,
+  "node_modules",
+  "@vscode",
+  "codicons",
+  "dist",
+);
 const generatedFiles = [
   {
     outputPath: path.join(referencesPath, "package-contract.md"),
-    content: await formatMarkdown(
+    content: await formatGenerated(
+      "package-contract.md",
       renderPackageContract(JSON.parse(await readFile(packagePath, "utf8"))),
+    ),
+  },
+  {
+    outputPath: path.join(
+      repoRoot,
+      "resources",
+      "schemas",
+      "terminal-tasks.schema.json",
+    ),
+    content: await formatGenerated(
+      "terminal-tasks.schema.json",
+      JSON.stringify(
+        renderTerminalTasksSchema({
+          css: await readFile(path.join(codiconsPath, "codicon.css"), "utf8"),
+          metadata: JSON.parse(
+            await readFile(path.join(codiconsPath, "metadata.json"), "utf8"),
+          ),
+        }),
+        null,
+        2,
+      ),
     ),
   },
   {
@@ -43,20 +73,21 @@ for (const { outputPath, content } of generatedFiles) {
     }
     if (existing !== content) {
       throw new Error(
-        "Bundled generated documentation is out of date. Run `npm run docs:generate` and commit resources/builtin-skills/documentation/references/package-contract.md and release-notes.md.",
+        `Generated file ${path.relative(repoRoot, outputPath)} is out of date. Run \`npm run docs:generate\` and commit the result.`,
       );
     }
   } else {
+    await mkdir(path.dirname(outputPath), { recursive: true });
     await writeFile(outputPath, content, "utf8");
   }
 }
 
-async function formatMarkdown(content) {
+async function formatGenerated(fileName, content) {
   const config = JSON.parse(await readFile(formatterConfigPath, "utf8"));
-  const { code, errors } = await format("package-contract.md", content, config);
+  const { code, errors } = await format(fileName, content, config);
   if (errors.length > 0) {
     throw new Error(
-      `Unable to format bundled package documentation: ${errors.map((error) => error.message).join("; ")}`,
+      `Unable to format ${fileName}: ${errors.map((error) => error.message).join("; ")}`,
     );
   }
   return code;
