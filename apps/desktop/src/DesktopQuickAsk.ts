@@ -175,6 +175,7 @@ export class DesktopQuickAsk {
       if (next && this.registered) globalShortcut.unregister(next);
       this.shortcut = previous;
       this.registered = active ? this.register(active) : false;
+      if (active && !this.registered) this.options.onShortcutChanged();
       throw error;
     }
     this.options.onShortcutChanged();

@@ -60,12 +60,13 @@ describe("DesktopQuickAsk.setShortcut", () => {
   });
 
   it("reports an unavailable previous shortcut after a failed replacement", async () => {
-    const { ask } = await setup();
+    const { ask, onShortcutChanged } = await setup();
     vi.mocked(globalShortcut.register)
       .mockReturnValueOnce(true)
       .mockReturnValueOnce(false);
     await expect(ask.setShortcut("F9")).rejects.toThrow("read-only");
     expect(globalShortcut.unregister).toHaveBeenCalledWith("F9");
+    expect(onShortcutChanged).toHaveBeenCalledOnce();
     expect(ask.getShortcutStatus()).toMatchObject({
       shortcut: "F8",
       registered: false,
