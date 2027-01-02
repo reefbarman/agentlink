@@ -26,8 +26,22 @@ export function getTailChunkByUserTurns(
     };
   }
 
-  const userMessageIndexes = getVisibleUserMessageIndexes(messages);
+  return sliceTail(messages, tailTurns, getVisibleUserMessageIndexes(messages));
+}
 
+export function getRestoreTailSnapshot(messages: AgentMessage[]) {
+  const indexes = getVisibleUserMessageIndexes(messages);
+  return {
+    ...sliceTail(messages, RESTORE_TAIL_TURNS, indexes),
+    firstUserMessage: indexes.length ? messages[indexes[0]] : undefined,
+  };
+}
+
+function sliceTail(
+  messages: AgentMessage[],
+  tailTurns: number,
+  userMessageIndexes: readonly number[],
+) {
   const startTurn = Math.max(0, userMessageIndexes.length - tailTurns);
   const startIndex = startTurn === 0 ? 0 : userMessageIndexes[startTurn];
   const chunk = messages.slice(startIndex);
@@ -71,9 +85,7 @@ export function getPreviousChunkByUserTurns(
 }
 
 /**
- * Locate the first visible user turn in a raw transcript. Shared by the
- * hydration path (originalPrompt without projecting the whole transcript) and
- * the persisted tail snapshot.
+ * Locate the first visible user turn without projecting the whole transcript.
  */
 export function findFirstUserMessage(
   messages: readonly AgentMessage[],
