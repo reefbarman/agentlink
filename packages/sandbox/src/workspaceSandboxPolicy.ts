@@ -16,6 +16,7 @@ import {
   type SandboxEnvironmentProvenance,
   type SandboxShellEnvironmentPolicy,
 } from "./sandboxEnvironmentPolicy.js";
+import { developerToolPath } from "./developerToolPath.js";
 import { resolveWorkspaceGitProtection } from "./gitMetadataProtection.js";
 import {
   SandboxPreparationError,
@@ -537,7 +538,7 @@ function buildEnvironment(
   }
   const hostPath = hostEnvironment.PATH?.trim() || DEFAULT_PATH;
   const executablePath = developerDirectory
-    ? `${path.join(developerDirectory, "usr", "bin")}:${hostPath}`
+    ? developerToolPath(hostPath, developerDirectory)
     : hostPath;
   for (const [name, value] of Object.entries({
     HOME: temporaryHome ? directories.home : homeDirectory,
