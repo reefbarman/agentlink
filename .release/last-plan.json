@@ -1,160 +1,160 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-  "createdAt": "2027-01-02T03:14:20.056Z",
+  "sourceSha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+  "createdAt": "2027-01-02T08:36:04.024Z",
   "units": {
     "vscode": {
-      "published": "1.156.2",
-      "baselineRef": "v1.156.2",
-      "reserved": "1.156.2",
-      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
-      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "published": "1.156.3",
+      "baselineRef": "v1.156.3",
+      "reserved": "1.156.3",
+      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
+      "changes": [".release/changes/secret-clipboard.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.156.3",
-      "effectiveBump": "patch",
+      "version": "1.157.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.156.3",
+      "tag": "v1.157.0",
       "notes": [
         {
-          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+          "subject": "feat(tools): let agents move secrets without seeing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "file": ".release/changes/secret-clipboard.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+          "note": "- The agent can now move API keys and passwords without seeing them. It can generate a value, ask you for one in a private input box, or hold a command's output, then send it to commands you approve, such as your password manager or cloud CLI. Held values are masked in tool results and expire after 24 hours. Use **AgentLink: Manage Held Secrets** to review them, or turn this off with `agentlink.secrets.enabled`."
         }
       ]
     },
     "desktop": {
-      "published": "0.155.2",
-      "baselineRef": "desktop-v0.155.2",
-      "reserved": "0.155.2",
-      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
-      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "published": "0.155.3",
+      "baselineRef": "desktop-v0.155.3",
+      "reserved": "0.155.3",
+      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
+      "changes": [".release/changes/secret-care-guidance.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.155.3",
-      "effectiveBump": "patch",
+      "version": "0.156.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.155.3",
+      "tag": "desktop-v0.156.0",
       "notes": [
         {
-          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+          "subject": "feat(tools): let agents move secrets without seeing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "file": ".release/changes/secret-care-guidance.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
         }
       ]
     },
     "cli": {
-      "published": "0.102.1",
-      "baselineRef": "cli-v0.102.1",
-      "reserved": "0.102.1",
-      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
-      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "published": "0.102.2",
+      "baselineRef": "cli-v0.102.2",
+      "reserved": "0.102.2",
+      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
+      "changes": [".release/changes/secret-care-guidance.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.102.2",
-      "effectiveBump": "patch",
+      "version": "0.103.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.102.2",
+      "tag": "cli-v0.103.0",
       "notes": [
         {
-          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+          "subject": "feat(tools): let agents move secrets without seeing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "file": ".release/changes/secret-care-guidance.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
         }
       ]
     },
     "sdk": {
-      "published": "0.82.1",
-      "baselineRef": "sdk-v0.82.1",
-      "reserved": "0.82.1",
-      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
-      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "published": "0.82.2",
+      "baselineRef": "sdk-v0.82.2",
+      "reserved": "0.82.2",
+      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
+      "changes": [".release/changes/secret-care-guidance.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.82.2",
-      "effectiveBump": "patch",
+      "version": "0.83.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.82.2",
+      "tag": "sdk-v0.83.0",
       "notes": [
         {
-          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+          "subject": "feat(tools): let agents move secrets without seeing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "file": ".release/changes/secret-care-guidance.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
         }
       ]
     },
     "assistant": {
-      "published": "0.130.2",
-      "baselineRef": "assistant-v0.130.2",
-      "reserved": "0.130.2",
-      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
-      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "published": "0.130.3",
+      "baselineRef": "assistant-v0.130.3",
+      "reserved": "0.130.3",
+      "commits": ["601453db0ee8a8db48ecf462e0bce1a06c4e8d76"],
+      "changes": [".release/changes/secret-care-guidance.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.130.3",
-      "effectiveBump": "patch",
+      "version": "0.131.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.130.3",
+      "tag": "assistant-v0.131.0",
       "notes": [
         {
-          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
-          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "sha": "601453db0ee8a8db48ecf462e0bce1a06c4e8d76",
+          "subject": "feat(tools): let agents move secrets without seeing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "file": ".release/changes/secret-care-guidance.md",
           "breaking": false,
-          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+          "note": "- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed."
         }
       ]
     }

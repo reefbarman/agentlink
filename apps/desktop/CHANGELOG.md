@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.156.0
+
+- Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed.
+
 ## 0.155.3
 
 - Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions.
