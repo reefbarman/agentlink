@@ -12,6 +12,7 @@ import {
   interactiveDiffEditorOptions,
   interactiveFallbackEditorOptions,
   isIgnorableTabCloseError,
+  resolveCurrentDiff,
   revealPendingDiff,
   snapshotDiagnostics,
 } from "./DiffViewProvider.js";
@@ -186,10 +187,16 @@ describe("interactive review editor options", () => {
   });
 });
 
-describe("revealPendingDiff", () => {
-  it("reveals only the pending diff matching the request id", async () => {
-    Object.assign(vscode.window.tabGroups, {
-      onDidChangeTabs: vi.fn(() => ({ dispose: vi.fn() })),
+describe("pending diffs", () => {
+  it("reveals by request id and accepts only the active diff from the toolbar", async () => {
+    const originalTabGroups = vscode.window.tabGroups;
+    const activeTabGroup = { activeTab: { input: {} } };
+    Object.assign(vscode.window, {
+      tabGroups: {
+        ...originalTabGroups,
+        activeTabGroup,
+        onDidChangeTabs: vi.fn(() => ({ dispose: vi.fn() })),
+      },
     });
 
     let resolveFirst!: (decision: string) => void;
@@ -232,20 +239,45 @@ describe("revealPendingDiff", () => {
       {} as never,
       secondApproval,
     );
-    await vi.waitFor(() => {
-      expect(firstApproval).toHaveBeenCalledOnce();
-      expect(secondApproval).toHaveBeenCalledOnce();
-    });
+    try {
+      await vi.waitFor(() => {
+        expect(firstApproval).toHaveBeenCalledOnce();
+        expect(secondApproval).toHaveBeenCalledOnce();
+      });
 
-    await expect(revealPendingDiff("missing-request")).resolves.toBe(false);
-    await expect(revealPendingDiff("diff-request-2")).resolves.toBe(true);
-    expect(firstReveal).not.toHaveBeenCalled();
-    expect(secondReveal).toHaveBeenCalledOnce();
+      const activateDiff = (filePath: string) => {
+        const original = vscode.Uri.file("/workspace/original.ts");
+        const modified = vscode.Uri.file(filePath);
+        activeTabGroup.activeTab.input = Object.assign(
+          new vscode.TabInputTextDiff(original, modified),
+          { original, modified },
+        );
+      };
 
-    resolveFirst("reject");
-    resolveSecond("reject");
-    await expect(firstDecision).resolves.toBe("reject");
-    await expect(secondDecision).resolves.toBe("reject");
+      expect(resolveCurrentDiff("accept")).toBe(false);
+      activateDiff("/workspace/unrelated.ts");
+      expect(resolveCurrentDiff("accept")).toBe(false);
+      await expect(revealPendingDiff("missing-request")).resolves.toBe(false);
+      await expect(revealPendingDiff("diff-request-2")).resolves.toBe(true);
+      expect(firstReveal).not.toHaveBeenCalled();
+      expect(secondReveal).toHaveBeenCalledOnce();
+      await expect(revealPendingDiff("diff-request-1")).resolves.toBe(true);
+
+      activateDiff("/workspace/second.ts");
+      expect(resolveCurrentDiff("accept")).toBe(true);
+      await expect(revealPendingDiff("diff-request-1")).resolves.toBe(true);
+      await expect(revealPendingDiff("diff-request-2")).resolves.toBe(false);
+      await expect(secondDecision).resolves.toBe("accept");
+
+      resolveFirst("reject");
+      await expect(firstDecision).resolves.toBe("reject");
+      await expect(revealPendingDiff("diff-request-1")).resolves.toBe(false);
+    } finally {
+      Object.assign(vscode.window, { tabGroups: originalTabGroups });
+      resolveFirst?.("reject");
+      resolveSecond?.("reject");
+      await Promise.allSettled([firstDecision, secondDecision]);
+    }
   });
 });
 
