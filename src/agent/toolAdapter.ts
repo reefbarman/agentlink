@@ -1790,6 +1790,7 @@ function createMcpToolInvocationProvider(
       return mcpHub.callTool(request.toolName, request.input, {
         signal: request.signal,
         authorizedByCaller: request.authorizedByCaller,
+        ...(request.confidential ? { confidential: true } : {}),
         onProgress: request.onProgress,
         sessionContext: request.sessionContext,
       });
@@ -1856,12 +1857,13 @@ async function checkMcpToolTarget(
 }
 
 /**
- * Lets secret_capture call an MCP tool after its own approval card, which
+ * Lets a secret tool call an MCP tool after its own approval card, which
  * always asks a person, so the ordinary MCP approval is not asked as well.
  * The result goes only to the secret tools. Progress is dropped because its
  * text comes from the server and could contain the value.
  */
 function createSecretMcpCaller(
+  caller: string,
   ctx: ToolDispatchContext,
   skillAllowlist: ReadonlySet<string> | undefined,
 ): UseSecretMcpTool {
@@ -1878,7 +1880,7 @@ function createSecretMcpCaller(
           : undefined);
       if (!provider) return { result: errorResult("MCP hub not available") };
       const error = await checkMcpToolTarget(
-        "secret_capture",
+        caller,
         server,
         tool,
         hub,
@@ -1906,6 +1908,7 @@ function createSecretMcpCaller(
             input,
             signal: ctx.toolAbortSignal,
             authorizedByCaller: true,
+            confidential: true,
             ...(sessionContext ? { sessionContext } : {}),
           })
           .catch(handleToolError);
@@ -3127,6 +3130,14 @@ function hookMatcherAliases(
   }
   // Takes the same server, tool and input, so hooks on MCP calls still apply.
   if (toolName === "secret_capture" && input.source === "mcp") {
+    return ["call_mcp_tool"];
+  }
+  // Each MCP entry in sends has them instead of the input itself.
+  if (
+    toolName === "secret_send" &&
+    Array.isArray(input.sends) &&
+    input.sends.some((send: { server?: unknown } | null) => send?.server)
+  ) {
     return ["call_mcp_tool"];
   }
   return [];
@@ -4790,7 +4801,7 @@ async function dispatchToolCallWithTrackedApprovals(
             projectRoot: ctx.projectRoot,
             onApprovalRequest,
             signal: toolAbortSignal,
-            useMcpTool: createSecretMcpCaller(ctx, skillAllowlist),
+            useMcpTool: createSecretMcpCaller(toolName, ctx, skillAllowlist),
           })
         : errorResult("Secret handling is not available here.");
     case "list_voices":

@@ -442,6 +442,8 @@ interface ConnectedServer {
   catalogRefresh: Record<McpCatalogKind, CatalogRefreshState>;
   status: McpServerStatus;
   error?: string;
+  /** This process handled a confidential call, so its stderr may repeat it. */
+  hideProcessOutput?: boolean;
   retryCount: number;
   connectedAt?: number;
   retryTimer?: ReturnType<typeof setTimeout>;
@@ -2175,9 +2177,11 @@ export class McpClientHub {
     const processDiagnostic = (message: string) =>
       mcpStartupDiagnostic(
         message,
-        stderrOverflow
-          ? "Process output exceeded the diagnostic limit and was omitted."
-          : Buffer.concat(stderrChunks).toString("utf8"),
+        entry.hideProcessOutput
+          ? "Process output was omitted because the server had handled a secret."
+          : stderrOverflow
+            ? "Process output exceeded the diagnostic limit and was omitted."
+            : Buffer.concat(stderrChunks).toString("utf8"),
         cfg,
         stdioEnvironment,
       );
@@ -3866,6 +3870,11 @@ export class McpClientHub {
     input: Record<string, unknown>,
     options?: Pick<RequestOptions, "signal"> & {
       readonly authorizedByCaller?: boolean;
+      /**
+       * The arguments or result hold a secret, so leave this server process's
+       * own output out of later diagnostics and logs.
+       */
+      readonly confidential?: boolean;
       readonly requestContext?: Readonly<McpHubRequestContext>;
       /** Receives the server's `notifications/progress` for this call. */
       readonly onProgress?: (progress: {
@@ -3960,6 +3969,7 @@ export class McpClientHub {
 
     // Elicitations the user answers while this call runs are recorded on its
     // result for the transcript (display-only, never sent to the model).
+    if (options?.confidential) server.hideProcessOutput = true;
     const call: InFlightMcpCall = { interactions: [] };
     let calls = this.inFlightCalls.get(serverName);
     if (!calls) {

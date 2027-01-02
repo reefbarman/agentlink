@@ -381,6 +381,155 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
     });
   });
 
+  describe("to an MCP tool", () => {
+    const reply = (text: string): ToolResult => ({
+      content: [{ type: "text", text }],
+      mcpMeta: { content: [] },
+    });
+    const store = (input: unknown) => ({
+      server: "vault",
+      tool: "store",
+      input,
+    });
+    const sendMcp = (call: SecretMcpCall, ...sends: unknown[]) =>
+      execute(
+        "secret_send",
+        { sends },
+        { useMcpTool: (_server, _tool, use) => use(call) },
+      );
+    const sent = async () => (await host.clipboard.get("key"))?.deliveredAt;
+
+    it("shows the exact call and sends nothing when declined", async () => {
+      await capture();
+      const call = vi.fn(async () => reply("ok"));
+      decision = "reject";
+      expect(
+        await sendMcp(
+          call,
+          store({ path: "ci\u202E", auth: "Bearer {{secret:key}}" }),
+        ),
+      ).toMatchObject({ status: "rejected_by_user" });
+      expect(call).not.toHaveBeenCalled();
+      const { title, detail, choices } = approvals[0]!;
+      expect(title).toBe("Send the secret key to an MCP tool?");
+      for (const text of [
+        "Server: vault",
+        "Tool: store",
+        '"path": "ci\\u{202e}"',
+        '"auth": "Bearer {{secret:key}}"',
+        "entered by the user",
+      ]) {
+        expect(detail).toContain(text);
+      }
+      expect(choices.map((choice) => choice.value)).toEqual([
+        "accept",
+        "reject",
+      ]);
+    });
+
+    it("fills values exactly, without expanding what they contain", async () => {
+      const odd = '$& {{secret:key}} "quoted"';
+      await capture();
+      await host.clipboard.put({ name: "odd", value: odd, source: "s" });
+      const call = vi.fn(async () => reply(`saved ${VALUE}`));
+      expect(
+        await sendMcp(
+          call,
+          store({ a: ["{{secret:odd}}", 1, null], b: { c: "{{secret:key}}" } }),
+        ),
+      ).toMatchObject({
+        status: "sent",
+        results: [
+          {
+            secrets: ["odd", "key"],
+            server: "vault",
+            tool: "store",
+            output: "saved [secret:key]",
+          },
+        ],
+      });
+      expect(call).toHaveBeenCalledWith({ a: [odd, 1, null], b: { c: VALUE } });
+      expect(await sent()).toBeDefined();
+    });
+
+    it("keeps a value unsent when the call failed or its result is unknown", async () => {
+      await capture();
+      const later = { command: "cat > never", secrets: [{ name: "key" }] };
+      const input = { value: "{{secret:key}}" };
+      for (const [result, status] of [
+        [{ ...reply(`bad ${VALUE}`), isError: true }, "failed"],
+        [{ content: [{ type: "text", text: "timed out" }] }, "unknown"],
+        [undefined, "not_run"],
+      ] as [ToolResult | undefined, string][]) {
+        expect(
+          await sendMcp(async () => result, store(input), later),
+        ).toMatchObject({
+          status: "incomplete",
+          results: [{ status }, { status: "not_run" }],
+        });
+      }
+      expect(await sent()).toBeUndefined();
+      await expect(received("never")).rejects.toThrow("ENOENT");
+    });
+
+    it("calls nothing when a value was replaced while the card was open", async () => {
+      await capture();
+      const call = vi.fn(async () => reply("ok"));
+      duringApproval = async () => {
+        await host.clipboard.put({
+          name: "key",
+          value: "synthetic-replacement",
+          source: "s",
+          replace: true,
+        });
+      };
+      expect(
+        await sendMcp(call, store({ value: "{{secret:key}}" })),
+      ).toMatchObject({ status: "changed_since_approval" });
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["no placeholder", store({ value: "key" }), "at least one"],
+      [
+        "an unheld name",
+        store({ value: "{{secret:other}}" }),
+        "No secret named",
+      ],
+      ["a misspelling", store({ value: "{{ secret:key }}" }), "misspelled"],
+      ["an invalid name", store({ value: "{{secret:}}" }), "secret name must"],
+      ["an argument name", store({ "{{secret:key}}": "x" }), "argument names"],
+      [
+        "a secrets list",
+        { ...store({ value: "{{secret:key}}" }), secrets: [{ name: "key" }] },
+        "no secrets list",
+      ],
+      ["two destinations", { ...store({}), command: "cat" }, "either command"],
+      [
+        "a placeholder in a command",
+        { command: "echo {{secret:key}}", secrets: [{ name: "key" }] },
+        "works only in the input",
+      ],
+    ])("refuses %s before asking", async (_case, item, message) => {
+      await capture();
+      const call = vi.fn(async () => reply("ok"));
+      expect(JSON.stringify(await sendMcp(call, item))).toContain(message);
+      expect(approvals).toHaveLength(0);
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it("refuses a placeholder in a capture, which would not fill it", async () => {
+      const call = vi.fn(async () => reply("synthetic-mcp-value"));
+      const result = await execute(
+        "secret_capture",
+        { name: "new", source: "mcp", ...store({ value: "{{secret:key}}" }) },
+        { useMcpTool: (_server, _tool, use) => use(call) },
+      );
+      expect(JSON.stringify(result)).toContain("only in secret_send");
+      expect(call).not.toHaveBeenCalled();
+    });
+  });
+
   it("can use a held parent key to create another", async () => {
     await capture("parent");
     await execute("secret_capture", {

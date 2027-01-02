@@ -159,7 +159,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   secret_send: {
     label: "Send held secrets",
     description:
-      "Give held secrets to commands by name, for example to save a token in Google Secret Manager, Cloudflare or a password manager, or to run a script that needs a key. Each command runs in a private process outside the sandbox, receiving the value through stdin (preferred), an environment variable or a temporary file. Put related sends in one call so the user approves them together. Never send a secret to a command that prints, logs, encodes or uploads it anywhere other than its intended destination, and avoid commands that take it as an argument. Returned output is masked. A failed or unknown result keeps the value held.",
+      "Give held secrets to commands or MCP tools by name, for example to save a token in Google Secret Manager, Cloudflare or a password manager, or to run a script that needs a key. Each command runs in a private process outside the sandbox, receiving the value through stdin (preferred), an environment variable or a temporary file. For an MCP tool, write {{secret:name}} in input where the value belongs; this works only here, not in direct MCP calls. Put related sends in one call so the user approves them together. Never send a secret to a command or tool that prints, logs, encodes or uploads it anywhere other than its intended destination, and avoid commands that take it as an argument. Do not use this to fill browser fields: later screenshots could show the value. If an MCP tool would return a new secret, call it through secret_capture instead. Returned output is masked. A failed or unknown result keeps the value held.",
   },
   secret_list: {
     label: "List held secrets",

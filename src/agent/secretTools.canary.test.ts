@@ -373,8 +373,10 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
     expect(callTool).toHaveBeenCalledTimes(1);
   });
 
-  it("holds keys from a real MCP server without showing any of its results", async () => {
+  /** A real hub connected to the fixture server as `keys`. */
+  async function connectFixture() {
     const issuedFile = path.join(cwd, "issued");
+    const storedFile = path.join(cwd, "stored");
     const hub = new McpClientHub(
       {
         authorizeNativeConnection: () => true,
@@ -402,15 +404,190 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
     );
     const hubLogs: string[] = [];
     hub.onLog = (message) => hubLogs.push(message);
+    const hubStatuses: string[] = [];
+    hub.onStatusChange = (servers) => hubStatuses.push(JSON.stringify(servers));
+    await hub.connect([
+      {
+        name: "keys",
+        command: process.execPath,
+        args: [SECRET_MCP_SERVER],
+        env: { FIXTURE_ISSUED: issuedFile, FIXTURE_STORED: storedFile },
+      },
+    ]);
+    const context = { mcpHub: hub as unknown as ToolDispatchContext["mcpHub"] };
+    return { hub, hubLogs, hubStatuses, issuedFile, storedFile, context };
+  }
+
+  it("sends a held key to a real MCP server and shows it nowhere else", async () => {
+    const { hub, hubLogs, hubStatuses, storedFile, context } =
+      await connectFixture();
     try {
-      await hub.connect([
-        {
-          name: "keys",
-          command: process.execPath,
-          args: [SECRET_MCP_SERVER],
-          env: { FIXTURE_ISSUED: issuedFile },
+      const store = (label: string, outcome = "stored") => ({
+        server: "keys",
+        tool: "store_key",
+        input: {
+          label,
+          headers: ["plain", "Bearer {{secret:canary/key}}"],
+          outcome,
         },
+      });
+      const { observed, session, clipboard } = await runCalls(
+        [
+          {
+            name: "secret_capture",
+            input: { name: "canary/key", source: "generate" },
+          },
+          {
+            name: "secret_send",
+            input: {
+              sends: [
+                {
+                  command: "cat > sent",
+                  secrets: [{ name: "canary/key" }],
+                },
+                store("{{secret:canary/key}}"),
+              ],
+            },
+          },
+          { name: "secret_send", input: { sends: [store("again", "error")] } },
+          { name: "secret_send", input: { sends: [store("last", "crash")] } },
+        ],
+        context,
+      );
+
+      const { value } = (await clipboard.read("canary/key"))!;
+      const headers = ["plain", `Bearer ${value}`];
+      const stored = (await fs.readFile(storedFile, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown);
+      expect(stored).toEqual([
+        { label: value, headers, outcome: "stored" },
+        { label: "again", headers, outcome: "error" },
+        { label: "last", headers, outcome: "crash" },
       ]);
+      expect(await fs.readFile(path.join(cwd, "sent"), "utf8")).toBe(value);
+
+      const results = observed.events
+        .filter((event) => event.type === "tool_result")
+        .map((event) => JSON.stringify(event));
+      expect(results[1]).toContain("succeeded");
+      // Proves the server really did repeat the value.
+      expect(results[1]).toContain("Bearer [secret:canary/key]");
+      expect(results[1]).toContain("Withheld because");
+      expect(results[2]).toContain("incomplete");
+      expect(results[2]).toContain("Bearer [secret:canary/key]");
+      expect(results[3]).toContain("unknown");
+      expect(observed.approvals).toHaveLength(3);
+      const cards = JSON.stringify(observed.approvals);
+      expect(cards).toContain("Bearer {{secret:canary/key}}");
+      // The hub reports a crash with the server's error output.
+      await vi.waitFor(() =>
+        expect(hubLogs.join("\n")).toContain("MCP process closed"),
+      );
+
+      const everything = JSON.stringify({
+        ...observed,
+        hubLogs,
+        hubStatuses,
+        transcript: session.getAllMessages(),
+      });
+      expect(everything).not.toContain(value);
+      // The middle of the value in the server's base64 copy, at any alignment.
+      for (const padding of ["", "x", "xx"]) {
+        expect(everything).not.toContain(
+          Buffer.from(`${padding}${value}`).toString("base64").slice(8, 48),
+        );
+      }
+    } finally {
+      await hub.disconnectAll();
+    }
+  });
+
+  it("applies MCP access rules and always asks before an MCP send", async () => {
+    const callTool = vi.fn(async () => ({
+      content: [{ type: "text", text: "ok" }],
+      mcpMeta: { content: [] },
+    }));
+    const clipboard = new SecretClipboard(undefined);
+    await clipboard.put({ name: "k", value: "synthetic-value", source: "s" });
+    const hooks: unknown[][] = [];
+    let command = "first";
+    let onCard = () => {};
+    let cards = 0;
+    const send = async (
+      context: Record<string, unknown> = {},
+      server = "keys",
+    ) => {
+      const runtime = createAgentToolRuntime({
+        approvalManager: { isMcpApproved: () => true },
+        approvalPanel: {},
+        sessionId: "s",
+        extensionUri: { fsPath: cwd },
+        secretTools: new SecretToolHost({
+          clipboard,
+          isEnabled: () => true,
+          promptForSecret: async () => undefined,
+        }),
+        mcpToolInvocationProvider: {
+          getToolDefs: () => [{ name: "keys__store" }],
+          getServerConfig: () => ({ toolPolicy: "allow", command }),
+          callTool,
+        },
+        hookRuntime: {
+          preToolUse: async (...args: unknown[]) => {
+            hooks.push(args);
+            return { additionalContext: [] };
+          },
+          postToolUse: async () => ({ additionalContext: [], feedback: [] }),
+        },
+        onApprovalRequest: async () => {
+          cards++;
+          onCard();
+          return "accept";
+        },
+      } as unknown as ToolDispatchContext);
+      const input = { value: "{{secret:k}}" };
+      const result = await runtime.executeTool({
+        name: "secret_send",
+        input: { sends: [{ server, tool: "store", input }] },
+        context: { sessionId: "s", mode: "code", ...context },
+      } as unknown as Parameters<typeof runtime.executeTool>[0]);
+      return JSON.stringify(result.content);
+    };
+
+    expect(await send({ mcpServerScope: new Set(["other"]) })).toContain(
+      "tool_not_in_mode",
+    );
+    expect(await send({ skillAllowedTools: ["secret_send"] })).toContain(
+      "not allowed by the active skill",
+    );
+    expect(await send({}, "absent")).toContain("MCP tool not found");
+    expect(cards).toBe(0);
+
+    onCard = () => {
+      command = "second";
+    };
+    expect(await send()).toContain("not_run");
+    expect(callTool).not.toHaveBeenCalled();
+
+    expect(await send()).toContain("succeeded");
+    expect(await send()).toContain("succeeded");
+    expect(cards).toBe(3);
+    expect(callTool).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        toolName: "keys__store",
+        input: { value: "synthetic-value" },
+      }),
+    );
+    // Hooks that match MCP calls run, and see only the placeholder.
+    expect(hooks.at(-1)).toContainEqual(["call_mcp_tool"]);
+    expect(JSON.stringify(hooks)).not.toContain("synthetic-value");
+  });
+
+  it("holds keys from a real MCP server without showing any of its results", async () => {
+    const { hub, hubLogs, issuedFile, context } = await connectFixture();
+    try {
       const capture = (name: string, reply: string, json_field?: string) => ({
         name: "secret_capture",
         input: {
@@ -447,7 +624,7 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
             },
           },
         ],
-        { mcpHub: hub as unknown as ToolDispatchContext["mcpHub"] },
+        context,
       );
 
       const issued = (await fs.readFile(issuedFile, "utf8")).trim().split("\n");

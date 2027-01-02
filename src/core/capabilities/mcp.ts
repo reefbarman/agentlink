@@ -20,6 +20,8 @@ export interface McpToolInvocationRequest {
   signal?: AbortSignal;
   /** Surface-owned evidence that ordinary approval checks completed. */
   authorizedByCaller?: boolean;
+  /** The arguments or result hold a secret, so keep server output out of logs. */
+  confidential?: boolean;
   /** Receives the server's live progress notifications for this call. */
   onProgress?: (progress: McpToolProgress) => void;
   /**

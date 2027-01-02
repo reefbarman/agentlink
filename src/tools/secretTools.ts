@@ -39,6 +39,10 @@ const MAX_FINGERPRINT_BYTES = 5 * 1024 * 1024;
 const MAX_SOURCE_COMMAND_CHARS = 120;
 /** Longer arguments could not be read properly on the approval card. */
 const MAX_MCP_INPUT_CHARS = 20_000;
+/** Stands for a held secret in the arguments of an MCP send. */
+const PLACEHOLDER_PATTERN = /\{\{secret:([^{}]*)\}\}/g;
+/** Also matches misspelled placeholders, which would be sent as plain text. */
+const PLACEHOLDER_START_PATTERN = /\{\{\s*secrets?\s*:/i;
 
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Commands that usually print or re-encode what they are given. */
@@ -109,13 +113,32 @@ interface SecretCommand {
   readonly inputs: readonly SecretInput[];
 }
 
-/** A command with the values, sources and files it would use right now. */
-interface PreparedCommand extends SecretCommand {
+/** Held values, and where each came from, as they are right now. */
+interface SecretValues {
   readonly values: ReadonlyMap<string, { id: string; value: string }>;
   readonly sources: ReadonlyMap<string, string>;
+}
+
+/** A command with the values, sources and files it would use right now. */
+interface PreparedCommand extends SecretCommand, SecretValues {
   readonly files: ReadonlyMap<string, string>;
   /** Identifies exactly what an approval covers. */
   readonly grantKey: string;
+}
+
+/** One destination of secret_send, ready to approve and then run. */
+interface PreparedSend {
+  readonly kind: "command" | "MCP tool";
+  readonly values: SecretValues["values"];
+  /** Describes exactly what will happen, for the approval card. */
+  readonly card: readonly string[];
+  /** What a session approval covers. Undefined when it must always ask. */
+  readonly grantKey: string | undefined;
+  readonly hasChanged: () => Promise<boolean>;
+  readonly run: () => Promise<{
+    readonly status: "succeeded" | "failed" | "unknown" | "not_run";
+    readonly fields: Record<string, unknown>;
+  }>;
 }
 
 interface ApprovalOutcome {
@@ -373,20 +396,14 @@ export class SecretToolHost {
     existing: HeldSecretSummary | undefined,
     context: SecretToolContext,
   ): Promise<CapturedSecret | { result: ToolResult }> {
-    const server = requireString(params.server, "server").trim();
-    const tool = requireString(params.tool, "tool").trim();
+    const { server, tool, input, card } = parseMcpCall(params);
     const field =
       params.json_field === undefined
         ? undefined
         : requireString(params.json_field, "json_field");
-    const input = params.input ?? {};
-    if (typeof input !== "object" || Array.isArray(input)) {
-      throw new SecretClipboardError("input must be an object");
-    }
-    const inputText = JSON.stringify(input, null, 2);
-    if (inputText.length > MAX_MCP_INPUT_CHARS) {
+    if (PLACEHOLDER_START_PATTERN.test(JSON.stringify(input))) {
       throw new SecretClipboardError(
-        "input is too long to show on the approval card",
+        "{{secret:name}} works only in secret_send. secret_capture would pass it on as plain text.",
       );
     }
     if (!context.useMcpTool) {
@@ -401,9 +418,7 @@ export class SecretToolHost {
           {
             title: `Call an MCP tool and hold its result as ${name}?`,
             detail: [
-              `Server: ${visibleText(server)}`,
-              `Tool: ${visibleText(tool)}`,
-              `Arguments: ${visibleText(inputText)}`,
+              ...card,
               "",
               `Holds: ${field ? `the field ${visibleText(field)} of its result` : "its whole result"}, without showing any of the result to the agent`,
               ...(field
@@ -420,7 +435,7 @@ export class SecretToolHost {
         );
         if (!approval.approved) return { result: rejected(approval) };
 
-        const output = await call(input as Record<string, unknown>);
+        const output = await call(input);
         if (!output) {
           return {
             result: errorResult(
@@ -488,49 +503,200 @@ export class SecretToolHost {
     const sends = Array.isArray(params.sends) ? params.sends : [];
     if (sends.length === 0 || sends.length > MAX_SENDS) {
       throw new SecretClipboardError(
-        `sends must list from 1 to ${MAX_SENDS} commands`,
+        `sends must list from 1 to ${MAX_SENDS} commands or MCP calls`,
       );
     }
-    const commands: PreparedCommand[] = [];
-    for (const item of sends) {
-      commands.push(
-        await this.prepare(
-          await parseCommand(
-            (item ?? {}) as Record<string, unknown>,
-            context.projectRoot,
-            true,
-          ),
-        ),
-      );
-    }
+    const outcome = await this.withSends(
+      sends.map((item) => (item ?? {}) as Record<string, unknown>),
+      context,
+      (prepared) => this.approveAndSend(prepared, params.reason, context),
+    );
+    return "result" in outcome ? outcome.result : outcome;
+  }
 
-    const granted = this.grants.get(context.sessionId);
-    let fields: Record<string, unknown> = {};
-    if (!commands.every(({ grantKey }) => granted?.has(grantKey))) {
-      const names = new Set(
-        commands.flatMap(({ inputs }) => inputs.map(({ name }) => name)),
+  /** Nested, so every MCP server stays available until the last send ends. */
+  private async withSends(
+    items: readonly Record<string, unknown>[],
+    context: SecretToolContext,
+    use: (sends: readonly PreparedSend[]) => Promise<ToolResult>,
+    prepared: readonly PreparedSend[] = [],
+  ): Promise<ToolResult | { result: ToolResult }> {
+    const item = items[prepared.length];
+    if (!item) return use(prepared);
+    const next = (send: PreparedSend) =>
+      this.withSends(items, context, use, [...prepared, send]);
+
+    const isMcp = item.server !== undefined || item.tool !== undefined;
+    if (isMcp === (item.command !== undefined)) {
+      throw new SecretClipboardError(
+        "Each send needs either command, or server and tool",
       );
+    }
+    if (!isMcp) {
+      const command = await parseCommand(item, context.projectRoot, true);
+      return next(await this.prepareCommandSend(command, context));
+    }
+    if (item.secrets !== undefined) {
+      throw new SecretClipboardError(
+        "An MCP send has no secrets list. Write {{secret:name}} in input where each value belongs.",
+      );
+    }
+    if (!context.useMcpTool) {
+      throw new SecretClipboardError("MCP tools are not available here.");
+    }
+    const target = parseMcpCall(item);
+    return context.useMcpTool(target.server, target.tool, async (call) =>
+      next(await this.prepareMcpSend(target, call)),
+    );
+  }
+
+  private async prepareCommandSend(
+    parsed: SecretCommand,
+    context: SecretToolContext,
+  ): Promise<PreparedSend> {
+    const command = await this.prepare(parsed);
+    return {
+      kind: "command",
+      values: command.values,
+      card: describeCommand(command),
+      grantKey: command.grantKey,
+      hasChanged: () => this.hasChanged(command),
+      run: async () => {
+        const output = await this.run(command, context.signal);
+        const ok = succeeded(output);
+        return {
+          status: ok
+            ? "succeeded"
+            : output.started && (output.timedOut || output.cancelled)
+              ? "unknown"
+              : "failed",
+          fields: {
+            exit_code: output.exitCode,
+            ...(ok ? {} : { message: describeFailure(output) }),
+            ...this.maskedOutput(output),
+          },
+        };
+      },
+    };
+  }
+
+  private async prepareMcpSend(
+    { server, tool, input, card }: McpCallTarget,
+    call: SecretMcpCall,
+  ): Promise<PreparedSend> {
+    const names = placeholderNames(input);
+    if (names.length === 0) {
+      throw new SecretClipboardError(
+        "An MCP send needs {{secret:name}} in at least one text argument",
+      );
+    }
+    const { values, sources } = await this.readValues(names);
+    return {
+      kind: "MCP tool",
+      values,
+      card: [
+        ...card,
+        "Receives:",
+        ...names.map(
+          (name) =>
+            `- ${name} in place of {{secret:${name}}} (${sources.get(name)})`,
+        ),
+        "⚠ The server gets the real value. AgentLink cannot control where it stores or sends it.",
+      ],
+      // The same call can have a different effect each time.
+      grantKey: undefined,
+      hasChanged: async () => {
+        for (const [name, { id }] of values) {
+          if ((await this.clipboard.read(name))?.id !== id) return true;
+        }
+        return false;
+      },
+      run: async () => {
+        const output = await call(fillPlaceholders(input, values));
+        if (!output) {
+          return {
+            status: "not_run",
+            fields: {
+              server,
+              tool,
+              message:
+                "The request ended or the MCP server changed after approval, so the tool was not called.",
+            },
+          };
+        }
+        // Only a reply from the server has mcpMeta. Anything else, such as a
+        // timeout, does not say whether the server acted on the call.
+        const status = !output.mcpMeta
+          ? "unknown"
+          : output.isError
+            ? "failed"
+            : "succeeded";
+        const text = lastChars(
+          this.clipboard.mask(mcpTextBlocks(output).join("\n")),
+        );
+        return {
+          status,
+          fields: {
+            server,
+            tool,
+            ...(status === "failed"
+              ? { message: "The MCP tool reported an error." }
+              : status === "unknown"
+                ? {
+                    message:
+                      "No usable reply came from the MCP server, so the tool may or may not have run.",
+                  }
+                : {}),
+            ...(text ? { output: text } : {}),
+            // A picture cannot be masked.
+            ...(output.content.some((block) => block.type === "image")
+              ? { images: "Withheld because they could show the secret." }
+              : {}),
+          },
+        };
+      },
+    };
+  }
+
+  private async approveAndSend(
+    sends: readonly PreparedSend[],
+    reason: unknown,
+    context: SecretToolContext,
+  ): Promise<ToolResult> {
+    const granted = this.grants.get(context.sessionId);
+    const grantKeys = sends.flatMap(({ grantKey }) => grantKey ?? []);
+    const canGrant = grantKeys.length === sends.length;
+    let fields: Record<string, unknown> = {};
+    if (!canGrant || !grantKeys.every((key) => granted?.has(key))) {
+      const names = new Set(sends.flatMap(({ values }) => [...values.keys()]));
+      const kinds = new Set(sends.map(({ kind }) => kind));
+      const kind = kinds.size === 1 ? sends[0]!.kind : "destination";
+      const destination =
+        sends.length > 1
+          ? `${sends.length} ${kind}s`
+          : `${kind === "MCP tool" ? "an" : "a"} ${kind}`;
       const approval = await this.approve(
         {
-          title:
-            names.size === 1
-              ? `Send the secret ${[...names][0]} to ${commands.length === 1 ? "a command" : `${commands.length} commands`}?`
-              : `Send ${names.size} secrets to ${commands.length === 1 ? "a command" : `${commands.length} commands`}?`,
+          title: `Send ${names.size === 1 ? `the secret ${[...names][0]}` : `${names.size} secrets`} to ${destination}?`,
           detail: [
-            ...commands.flatMap((command, index) => [
-              ...(commands.length > 1
+            ...sends.flatMap((send, index) => [
+              ...(sends.length > 1
                 ? [
-                    `${index > 0 ? "\n" : ""}Command ${index + 1} of ${commands.length}`,
+                    `${index > 0 ? "\n" : ""}${send.kind === "command" ? "Command" : send.kind} (${index + 1} of ${sends.length})`,
                   ]
                 : []),
-              ...describeCommand(command),
+              ...send.card,
             ]),
-            ...describeReason(params.reason),
-            "",
-            "Allow for Session also covers later sends in this chat of the same secrets to exactly the same commands. It asks again if a value or a file listed above changes, but cannot detect changes to other files a command loads.",
+            ...describeReason(reason),
+            ...(canGrant
+              ? [
+                  "",
+                  "Allow for Session also covers later sends in this chat of the same secrets to exactly the same commands. It asks again if a value or a file listed above changes, but cannot detect changes to other files a command loads.",
+                ]
+              : []),
           ],
           acceptLabel: "Send",
-          sessionLabel: "Allow for Session",
+          ...(canGrant ? { sessionLabel: "Allow for Session" } : {}),
         },
         context,
       );
@@ -538,64 +704,53 @@ export class SecretToolHost {
       fields = approval.fields;
       if (approval.forSession) {
         const grants = granted ?? new Set<string>();
-        for (const { grantKey } of commands) grants.add(grantKey);
+        for (const key of grantKeys) grants.add(key);
         this.grants.set(context.sessionId, grants);
       }
-      for (const command of commands) {
-        if (await this.hasChanged(command)) return changedSinceApproval(fields);
+      for (const send of sends) {
+        if (await send.hasChanged()) return changedSinceApproval(fields);
       }
     }
 
     const results: Record<string, unknown>[] = [];
     let stopped = false;
-    for (const command of commands) {
-      const secrets = command.inputs.map(({ name }) => name);
+    for (const send of sends) {
+      const secrets = [...send.values.keys()];
       if (stopped) {
         results.push({ secrets, status: "not_run" });
         continue;
       }
-      // An earlier command may have edited this one's script, or taken long
+      // An earlier send may have edited this one's script, or taken long
       // enough for a value to expire.
-      if (await this.hasChanged(command)) {
+      if (await send.hasChanged()) {
         stopped = true;
         results.push({
           secrets,
           status: "not_run",
           message:
-            "A secret or a file this command uses changed after approval. Call secret_send again for the remaining commands.",
+            "A secret or a file this send uses changed after approval. Call secret_send again for the remaining sends.",
         });
         continue;
       }
-      const output = await this.run(command, context.signal);
-      const ok = succeeded(output);
-      stopped = !ok;
-      if (ok) {
-        for (const [name, { id }] of command.values) {
+      const outcome = await send.run();
+      stopped = outcome.status !== "succeeded";
+      if (!stopped) {
+        for (const [name, { id }] of send.values) {
           await this.clipboard.markDelivered(name, id);
         }
       }
-      results.push({
-        secrets,
-        status: ok
-          ? "succeeded"
-          : output.started && (output.timedOut || output.cancelled)
-            ? "unknown"
-            : "failed",
-        exit_code: output.exitCode,
-        ...(ok ? {} : { message: describeFailure(output) }),
-        ...this.maskedOutput(output),
-      });
+      results.push({ secrets, status: outcome.status, ...outcome.fields });
     }
     const payload = {
       status: stopped ? "incomplete" : "sent",
       results,
       note: stopped
         ? "The values are still held. For an unknown result, check the destination before sending again."
-        : "Each command exited successfully. Confirm at the destination without printing the value, for example by listing its name or version. The values are still held until discarded or expired.",
+        : "Every send reported success. Confirm at the destination without printing the value, for example by listing its name or version. The values are still held until discarded or expired.",
       ...fields,
     };
     return stopped
-      ? errorResult("Not every command succeeded.", payload)
+      ? errorResult("Not every send succeeded.", payload)
       : jsonResult(payload);
   }
 
@@ -712,16 +867,23 @@ export class SecretToolHost {
     };
   }
 
-  private async prepare(command: SecretCommand): Promise<PreparedCommand> {
+  private async readValues(names: readonly string[]): Promise<SecretValues> {
     const values = new Map<string, { id: string; value: string }>();
     const sources = new Map<string, string>();
-    for (const { name } of command.inputs) {
+    for (const name of names) {
       const secret = await this.clipboard.read(name);
       const summary = await this.clipboard.get(name);
       if (!secret || !summary) throw notHeld(name);
       values.set(name, secret);
       sources.set(name, summary.source);
     }
+    return { values, sources };
+  }
+
+  private async prepare(command: SecretCommand): Promise<PreparedCommand> {
+    const { values, sources } = await this.readValues(
+      command.inputs.map(({ name }) => name),
+    );
     const files = await fingerprintFiles(command);
     const grantKey = JSON.stringify([
       command.command,
@@ -871,6 +1033,11 @@ async function parseCommand(
   needsSecret: boolean,
 ): Promise<SecretCommand> {
   const command = requireString(params.command, "command");
+  if (PLACEHOLDER_START_PATTERN.test(command)) {
+    throw new SecretClipboardError(
+      "{{secret:name}} works only in the input of an MCP send. Give a command its secrets through the secrets list.",
+    );
+  }
   const cwd = path.resolve(
     projectRoot ?? os.homedir(),
     typeof params.cwd === "string" ? params.cwd : ".",
@@ -968,6 +1135,95 @@ async function fingerprintFiles(
   return files;
 }
 
+interface McpCallTarget {
+  readonly server: string;
+  readonly tool: string;
+  readonly input: Record<string, unknown>;
+  /** The exact call, for the approval card. */
+  readonly card: readonly string[];
+}
+
+function parseMcpCall(params: Record<string, unknown>): McpCallTarget {
+  const server = requireString(params.server, "server").trim();
+  const tool = requireString(params.tool, "tool").trim();
+  const input = params.input ?? {};
+  if (typeof input !== "object" || Array.isArray(input)) {
+    throw new SecretClipboardError("input must be an object");
+  }
+  const inputText = JSON.stringify(input, null, 2);
+  if (inputText.length > MAX_MCP_INPUT_CHARS) {
+    throw new SecretClipboardError(
+      "input is too long to show on the approval card",
+    );
+  }
+  return {
+    server,
+    tool,
+    input: input as Record<string, unknown>,
+    card: [
+      `Server: ${visibleText(server)}`,
+      `Tool: ${visibleText(tool)}`,
+      `Arguments: ${visibleText(inputText)}`,
+    ],
+  };
+}
+
+/** Lists the secrets named in text values, refusing any that would not fill. */
+function placeholderNames(input: unknown): string[] {
+  const names = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") {
+      const rest = value.replace(
+        PLACEHOLDER_PATTERN,
+        (_match, name: string) => {
+          assertSecretName(name);
+          names.add(name);
+          return " ";
+        },
+      );
+      if (PLACEHOLDER_START_PATTERN.test(rest)) {
+        throw new SecretClipboardError(
+          "A placeholder in input is misspelled. Write it exactly as {{secret:name}}.",
+        );
+      }
+    } else if (Array.isArray(value)) {
+      value.forEach(visit);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [key, entry] of Object.entries(value)) {
+        if (PLACEHOLDER_START_PATTERN.test(key)) {
+          throw new SecretClipboardError(
+            "{{secret:name}} can be used in argument values, not argument names",
+          );
+        }
+        visit(entry);
+      }
+    }
+  };
+  visit(input);
+  return [...names];
+}
+
+/** Fills in one pass, so a value that looks like a placeholder stays as is. */
+function fillPlaceholders(
+  input: Record<string, unknown>,
+  values: SecretValues["values"],
+): Record<string, unknown> {
+  const fill = (value: unknown): unknown => {
+    if (typeof value === "string") {
+      return value.replace(
+        PLACEHOLDER_PATTERN,
+        (_match, name: string) => values.get(name)!.value,
+      );
+    }
+    if (Array.isArray(value)) return value.map(fill);
+    if (typeof value !== "object" || value === null) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, fill(entry)]),
+    );
+  };
+  return fill(input) as Record<string, unknown>;
+}
+
 function mcpTextBlocks(result: ToolResult): string[] {
   return result.content.flatMap((block) =>
     block.type === "text" ? [block.text] : [],
@@ -1062,7 +1318,7 @@ function rejected(approval: ApprovalOutcome): ToolResult {
 
 function changedSinceApproval(fields: Record<string, unknown>): ToolResult {
   return errorResult(
-    "A secret or a file the command uses changed while approval was pending, so nothing was run. Call the tool again to ask about the current version.",
+    "A secret or a file in use changed while approval was pending, so nothing was run. Call the tool again to ask about the current version.",
     { status: "changed_since_approval", ...fields },
   );
 }

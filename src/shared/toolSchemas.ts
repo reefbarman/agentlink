@@ -1161,20 +1161,40 @@ export const secretSendSchema = {
       z.object({
         command: z
           .string()
+          .optional()
           .describe(
-            "Shell command that stores or uses the secret, e.g. gcloud secrets versions add NAME --data-file=-. It must not print the value.",
+            "Shell command that stores or uses the secret, e.g. gcloud secrets versions add NAME --data-file=-. It must not print the value. Give either command, or server and tool.",
           ),
         secrets: secretInputsSchema
           .min(1)
           .max(10)
-          .describe("Held secrets this command receives. One may use stdin."),
+          .optional()
+          .describe(
+            "Required with command: held secrets it receives. One may use stdin.",
+          ),
         ...secretCommandSchema,
+        server: z
+          .string()
+          .optional()
+          .describe(
+            "To send to an MCP tool: server name, as in call_mcp_tool.",
+          ),
+        tool: z
+          .string()
+          .optional()
+          .describe("With server: bare tool name without the server prefix."),
+        input: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe(
+            'With server: arguments for the tool. Write {{secret:name}} where a held value belongs, e.g. {"value": "{{secret:workos/api-key}}"}. It can be part of a longer text and is filled in after approval.',
+          ),
       }),
     )
     .min(1)
     .max(20)
     .describe(
-      "Commands to run in order, covered by one approval. Stops at the first failure.",
+      "Commands and MCP calls to run in order, covered by one approval. Stops at the first failure.",
     ),
   reason: z
     .string()

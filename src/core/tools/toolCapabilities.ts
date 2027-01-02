@@ -366,7 +366,7 @@ const toolCapabilities = [
   metadata(
     "secret_send",
     "terminal",
-    ["secrets.deliver", "terminal.execute"],
+    ["secrets.deliver", "terminal.execute", "mcp.call"],
     "execute",
     "always",
     false,
