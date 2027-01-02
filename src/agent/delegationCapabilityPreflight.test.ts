@@ -18,20 +18,32 @@ describe("findDelegationCapabilityGaps", () => {
     "Review the changes in `call_mcp_tool`.",
     "Review this diff: `call_mcp_tool` now returns structured errors.",
     "Review how `call_mcp_tool` handles timeouts.",
+    "Review the issue with `call_mcp_tool`.",
+    "Review how results returned via `call_mcp_tool` are truncated.",
+    "Check callers that use `call_mcp_tool`.",
+    "Do not use call_mcp_tool.",
   ])("allows bridge names as review subjects: %s", (message) => {
     expect(findDelegationCapabilityGaps(message, readOnlyNoMcp)).toEqual([]);
   });
 
-  it("flags both tools in a request joined by and", () => {
-    expect(
-      findDelegationCapabilityGaps(
-        "Run `find_mcp_tools` and `call_mcp_tool`.",
-        readOnlyNoMcp,
-      ),
-    ).toEqual([
+  it.each([
+    "Run `find_mcp_tools` and `call_mcp_tool`.",
+    "Use both `find_mcp_tools` and `call_mcp_tool`.",
+    "Use the MCP tools find_mcp_tools and call_mcp_tool.",
+  ])("flags both requested tools: %s", (message) => {
+    expect(findDelegationCapabilityGaps(message, readOnlyNoMcp)).toEqual([
       { kind: "mcp_bridge", reference: "find_mcp_tools" },
       { kind: "mcp_bridge", reference: "call_mcp_tool" },
     ]);
+  });
+
+  it.each(["through", "via", "with"])("flags a query %s a bridge", (via) => {
+    expect(
+      findDelegationCapabilityGaps(
+        `Query the catalog ${via} call_mcp_tool.`,
+        readOnlyNoMcp,
+      ),
+    ).toEqual([{ kind: "mcp_bridge", reference: "call_mcp_tool" }]);
   });
 
   it("distinguishes bridge code under review from a request to use it", () => {

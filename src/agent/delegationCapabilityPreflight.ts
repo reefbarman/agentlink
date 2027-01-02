@@ -37,6 +37,23 @@ const SCOPED_PR_READ_PATTERN = /^gh\s+pr\s+(?:view|diff)\b/i;
 
 const MCP_BRIDGE_PATTERN = /\b(?:find_mcp_tools|call_mcp_tool)\b/g;
 
+function requestsBridge(prefix: string): boolean {
+  const cue =
+    /\b(use|call|run|invoke|using|via|with|through)\s+(?:both\s+)?(?:the\s+)?(?:MCP\s+tools?\s+)?[`"']?$/i.exec(
+      prefix,
+    );
+  if (!cue) return false;
+  const before = prefix.slice(0, cue.index).trimEnd();
+  if (/\b(?:not|never|don['’]t|that|which|who)$/i.test(before)) return false;
+  // Prepositions alone also describe code ("the issue with ...").
+  if (/^(?:via|with|through)$/i.test(cue[1])) {
+    return /(?:^|[.!?;:\n])\s*(?:please\s+|then\s+)?(?:use|call|run|invoke|query|fetch|search|read|check|verify|get|list|look up)\b[^.!?;:\n]*$/i.test(
+      before,
+    );
+  }
+  return true;
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -94,9 +111,7 @@ export function findDelegationCapabilityGaps(
       for (const match of message.matchAll(MCP_BRIDGE_PATTERN)) {
         const prefix = message.slice(previousEnd, match.index);
         requested =
-          /\b(?:use|call|run|invoke|via|with|using)\s+(?:the\s+)?[`"']?$/i.test(
-            prefix,
-          ) ||
+          requestsBridge(prefix) ||
           (requested && /^[`"']?\s*(?:\/|,|and|or)\s*[`"']?$/i.test(prefix));
         previousEnd = match.index + match[0].length;
         if (requested) push({ kind: "mcp_bridge", reference: match[0] });
