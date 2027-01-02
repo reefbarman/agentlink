@@ -253,6 +253,17 @@ export class BrowserGatewayOwnerRuntime {
     this.commandControllers.set(command.operationId, controller);
     try {
       await this.acknowledge(command, { state: "accepted" });
+      if (this.disposed) return;
+      if (controller.signal.aborted) {
+        return this.acknowledge(command, {
+          state: "failed",
+          message: "browser_gateway_owner_command_cancelled",
+        });
+      }
+      // Acceptance retries can outlast the deadline while cancellation waits on the stream.
+      if (command.deadlineAt <= this.now()) {
+        throw new Error("command_deadline_expired");
+      }
       const result =
         command.command.kind === "transcript.block-detail"
           ? {
