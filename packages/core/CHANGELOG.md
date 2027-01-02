@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.86.0 — 2027-01-02
+
+- feat(tools): fill browser fields with held secrets without showing them
+
 ## 0.85.0 — 2027-01-02
 
 - feat(tools): send held secrets to MCP tools without showing them

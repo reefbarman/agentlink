@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.160.0
+
+- The agent can now fill a web page field with a held secret through Chrome DevTools MCP, without seeing it. You approve a card showing the exact site, page and field, and the field then shows dots. Page reads mask the value, and screenshots and recordings through Chrome DevTools MCP are refused while the page could show it. Before, you had to fill these fields yourself.
+
 ## 1.159.0
 
 - The agent can now send a held secret to an MCP tool, such as one that saves a key in a secrets manager, without seeing it. It writes `{{secret:name}}` where the value belongs, and you approve a card showing the exact server, tool and arguments before the value is filled in. Held values in the reply are masked. Before, held secrets could only be sent to commands.

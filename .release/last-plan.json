@@ -1,185 +1,134 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-  "createdAt": "2027-01-02T12:26:21.202Z",
+  "sourceSha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+  "createdAt": "2027-01-02T13:35:15.685Z",
   "units": {
     "vscode": {
-      "published": "1.158.0",
-      "baselineRef": "v1.158.0",
-      "reserved": "1.158.0",
-      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
-      "changes": [".release/changes/secret-send-mcp.md"],
+      "published": "1.159.0",
+      "baselineRef": "v1.159.0",
+      "reserved": "1.159.0",
+      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
+      "changes": [".release/changes/secret-send-browser-field.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.159.0",
+      "version": "1.160.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.159.0",
+      "tag": "v1.160.0",
       "notes": [
         {
-          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+          "subject": "feat(tools): fill browser fields with held secrets without showing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/secret-send-mcp.md",
+          "file": ".release/changes/secret-send-browser-field.md",
           "breaking": false,
-          "note": "- The agent can now send a held secret to an MCP tool, such as one that saves a key in a secrets manager, without seeing it. It writes `{{secret:name}}` where the value belongs, and you approve a card showing the exact server, tool and arguments before the value is filled in. Held values in the reply are masked. Before, held secrets could only be sent to commands."
+          "note": "- The agent can now fill a web page field with a held secret through Chrome DevTools MCP, without seeing it. You approve a card showing the exact site, page and field, and the field then shows dots. Page reads mask the value, and screenshots and recordings through Chrome DevTools MCP are refused while the page could show it. Before, you had to fill these fields yourself."
         }
       ]
     },
     "desktop": {
-      "published": "0.156.0",
-      "baselineRef": "desktop-v0.156.0",
+      "published": "0.157.0",
+      "baselineRef": "desktop-v0.157.0",
       "reserved": "0.157.0",
-      "commits": [
-        "f6562c456d5078789e3d5002264d29b39b6433b1",
-        "bd20ab30305f795fb29c642d057dc560fc2a7715",
-        "3498fa9d790c3a2f4ad63707fd876043b111574d",
-        "67f6e87694f88c87a2476139f34a39c65aa9b104",
-        "4f259b58883089adf05ccc423d6321922dea608a",
-        "3e221accb4923b6e645aad028705170910ba57bc",
-        "861bae9fbafb069adf056d4877c762994f1f26ec",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-        "feeef8c8e84003a0c6dd5e0e036b198116877a3d"
-      ],
+      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.157.0",
+      "version": "0.158.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": true,
+      "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.157.0",
-      "pendingBump": "minor",
+      "tag": "desktop-v0.158.0",
       "notes": [
         {
-          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
-          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
-          "breaking": false
-        },
-        {
-          "sha": "bd20ab30305f795fb29c642d057dc560fc2a7715",
-          "subject": "fix: preserve overlapping Desktop settings saves (#149)",
-          "breaking": false
-        },
-        {
-          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
-          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
-          "breaking": false
-        },
-        {
-          "sha": "67f6e87694f88c87a2476139f34a39c65aa9b104",
-          "subject": "perf: skip historical payloads during automatic memory recall (#151)",
-          "breaking": false
-        },
-        {
-          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
-          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
-          "subject": "feat(tools): hold secrets from MCP results without showing them",
-          "breaking": false
-        },
-        {
-          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
-          "subject": "feat(terminal): allow comments in tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-          "subject": "fix: show shared question context before the user answers (#148)",
-          "breaking": false
-        },
-        {
-          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+          "subject": "feat(tools): fill browser fields with held secrets without showing them",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.104.0",
-      "baselineRef": "cli-v0.104.0",
-      "reserved": "0.104.0",
-      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
+      "published": "0.105.0",
+      "baselineRef": "cli-v0.105.0",
+      "reserved": "0.105.0",
+      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.105.0",
+      "version": "0.106.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.105.0",
+      "tag": "cli-v0.106.0",
       "notes": [
         {
-          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+          "subject": "feat(tools): fill browser fields with held secrets without showing them",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.84.0",
-      "baselineRef": "sdk-v0.84.0",
-      "reserved": "0.84.0",
-      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
+      "published": "0.85.0",
+      "baselineRef": "sdk-v0.85.0",
+      "reserved": "0.85.0",
+      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.85.0",
+      "version": "0.86.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.85.0",
+      "tag": "sdk-v0.86.0",
       "notes": [
         {
-          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+          "subject": "feat(tools): fill browser fields with held secrets without showing them",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.132.0",
-      "baselineRef": "assistant-v0.132.0",
-      "reserved": "0.132.0",
-      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
+      "published": "0.133.0",
+      "baselineRef": "assistant-v0.133.0",
+      "reserved": "0.133.0",
+      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.133.0",
+      "version": "0.134.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.133.0",
+      "tag": "assistant-v0.134.0",
       "notes": [
         {
-          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
-          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
+          "subject": "feat(tools): fill browser fields with held secrets without showing them",
           "breaking": false
         }
       ],

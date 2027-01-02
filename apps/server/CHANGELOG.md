@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.134.0
+
+- feat(tools): fill browser fields with held secrets without showing them
+
 ## 0.133.0
 
 - feat(tools): send held secrets to MCP tools without showing them
