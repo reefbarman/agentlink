@@ -172,10 +172,16 @@ export function rehydrateTranscriptPayloads(
   messages: AgentMessage[],
   readPayload: (hash: string) => string | null,
 ): AgentMessage[] {
+  // Share reads (including misses) only within this restore.
+  const payloads = new Map<string, string | null>();
   const onString: Transform = (value) => {
     const marker = parseTranscriptPayloadMarker(value as string);
     if (!marker) return value;
-    const payload = readPayload(marker.hash);
+    let payload = payloads.get(marker.hash);
+    if (payload === undefined) {
+      payload = readPayload(marker.hash);
+      payloads.set(marker.hash, payload);
+    }
     if (payload === null || payload.length !== marker.length) return value;
     return payload;
   };
