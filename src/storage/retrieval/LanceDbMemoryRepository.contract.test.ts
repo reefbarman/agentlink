@@ -61,6 +61,20 @@ describe("LanceDbMemoryRepository persistence", () => {
           observedAt: "2026-07-25T00:30:00.000Z",
         },
       });
+      const obsolete = await firstService.manage({
+        operation: "remember",
+        scope,
+        kind: "gotcha",
+        statement: "Run the legacy packaging script on Fridays.",
+        provenance,
+      });
+      await firstService.manage({
+        operation: "forget",
+        scope,
+        targetId: obsolete.record!.id,
+        expectedRevision: obsolete.record!.revision,
+        provenance,
+      });
       await firstRepository.close();
 
       const reopenedRepository = new LanceDbMemoryRepository({ root });
@@ -93,9 +107,9 @@ describe("LanceDbMemoryRepository persistence", () => {
         expect(await reopenedService.health()).toMatchObject({
           status: "ready",
           retrieval: "lexical-only",
-          recordCount: 1,
+          recordCount: 2,
           activeRecordCount: 1,
-          auditEventCount: 2,
+          auditEventCount: 4,
         });
 
         const search = vi.spyOn(Query.prototype, "fullTextSearch");
@@ -110,9 +124,9 @@ describe("LanceDbMemoryRepository persistence", () => {
             status: "degraded",
             retrieval: "unavailable",
             reason: "index unavailable",
-            recordCount: 1,
+            recordCount: 2,
             activeRecordCount: 1,
-            auditEventCount: 2,
+            auditEventCount: 4,
           });
         } finally {
           search.mockRestore();
