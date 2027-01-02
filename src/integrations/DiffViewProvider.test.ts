@@ -245,6 +245,17 @@ describe("pending diffs", () => {
         expect(secondApproval).toHaveBeenCalledOnce();
       });
 
+      const activateDiff = (filePath: string) => {
+        const original = vscode.Uri.file("/workspace/original.ts");
+        const modified = vscode.Uri.file(filePath);
+        activeTabGroup.activeTab.input = Object.assign(
+          new vscode.TabInputTextDiff(original, modified),
+          { original, modified },
+        );
+      };
+
+      expect(resolveCurrentDiff("accept")).toBe(false);
+      activateDiff("/workspace/unrelated.ts");
       expect(resolveCurrentDiff("accept")).toBe(false);
       await expect(revealPendingDiff("missing-request")).resolves.toBe(false);
       await expect(revealPendingDiff("diff-request-2")).resolves.toBe(true);
@@ -252,12 +263,7 @@ describe("pending diffs", () => {
       expect(secondReveal).toHaveBeenCalledOnce();
       await expect(revealPendingDiff("diff-request-1")).resolves.toBe(true);
 
-      const original = vscode.Uri.file("/workspace/original.ts");
-      const modified = vscode.Uri.file("/workspace/second.ts");
-      activeTabGroup.activeTab.input = Object.assign(
-        new vscode.TabInputTextDiff(original, modified),
-        { original, modified },
-      );
+      activateDiff("/workspace/second.ts");
       expect(resolveCurrentDiff("accept")).toBe(true);
       await expect(revealPendingDiff("diff-request-1")).resolves.toBe(true);
       await expect(revealPendingDiff("diff-request-2")).resolves.toBe(false);
