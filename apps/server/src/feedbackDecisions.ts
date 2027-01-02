@@ -1,9 +1,7 @@
 import {
+  isStarted,
   isUndecided,
   type ImprovementBacklog,
-  FINDING_STARTED,
-  IDEA_STARTED,
-  TRIAGE_STARTED,
 } from "./improvementBacklog.js";
 import { HttpError } from "./httpJson.js";
 import type { TaskRunner } from "./taskRunner.js";
@@ -41,7 +39,7 @@ function handedOver(candidate: Candidate) {
     candidate.taskId &&
     !candidate.finishedPull &&
     (latest.decision === "defer" || latest.decision === "investigate") &&
-    ![TRIAGE_STARTED, FINDING_STARTED, IDEA_STARTED].includes(latest.reason)
+    !isStarted(latest)
     ? latest
     : undefined;
 }

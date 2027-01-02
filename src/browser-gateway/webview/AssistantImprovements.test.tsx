@@ -330,6 +330,25 @@ describe("Assistant improvements in Tasks", () => {
     expect(screen.getAllByText(/Reopened/)).toHaveLength(2);
   });
 
+  it("says that a finding is held for related work", async () => {
+    stubFetch({
+      [`GET ${API}`]: () => ({
+        ...backlog(),
+        candidates: [
+          {
+            ...candidate,
+            held: true,
+            decisions: [{ decision: "hold", reason: "Too small", at: 2 }],
+          },
+        ],
+      }),
+    });
+    await showBacklog();
+    await screen.findByText("Held for related work");
+    expect(screen.getByText("Held")).toBeTruthy();
+    expect(screen.getByText("Too small")).toBeTruthy();
+  });
+
   it("shows the question and proposals of an item left to the owner", async () => {
     const calls = stubFetch({
       [`GET ${API}`]: () => ({

@@ -2717,6 +2717,11 @@ export async function startAssistantService(
         server !== undefined &&
         auth.principal.subjectId === server.store.ownerId,
       factory,
+      buildsFindings: () =>
+        feedbackTriage !== undefined &&
+        triageGrantedAt(repositorySettings.get(IMPROVEMENT_REPOSITORY), {
+          finding: "test",
+        }) !== undefined,
     });
     const taskRoutes = createTaskRoutes({
       store: taskStore,

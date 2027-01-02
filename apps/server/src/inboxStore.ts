@@ -455,7 +455,7 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
         };
       }
       if (task.error === "triage_no_change") {
-        const { finding, idea, verdict } = task.triage ?? {};
+        const { cleanup, finding, idea, verdict } = task.triage ?? {};
         if (verdict && needsOwner(verdict)) {
           return {
             ...base,
@@ -469,6 +469,28 @@ export function inboxEntryForTask(task: TaskRun): NewInboxEntry | undefined {
                   `${index + 1}. ${option}${index === 0 ? " (recommended)" : ""}`,
               ),
               "Answer in Tasks → Improvement backlog, or in the Feedback section of the VS Code sidebar if it forwards feedback here.",
+            ),
+          };
+        }
+        if (cleanup) {
+          return {
+            ...base,
+            kind: "task_blocked",
+            title: `Clean-up changed nothing: ${name}`,
+            body: joinLines(
+              verdict?.reason,
+              "Each finding has its own decision in Tasks → Improvement backlog.",
+            ),
+          };
+        }
+        if (verdict?.decision === "hold") {
+          return {
+            ...base,
+            kind: "task_blocked",
+            title: `Finding held for related work: ${name}`,
+            body: joinLines(
+              verdict.reason,
+              "It is done along with other work on the same files, or once its area has enough for a clean-up.",
             ),
           };
         }

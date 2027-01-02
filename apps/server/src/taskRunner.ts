@@ -7,10 +7,13 @@ import type { GitHubConnectionStore } from "./githubConnections.js";
 import { HttpError } from "./httpJson.js";
 import { parseUpdateReview } from "./dependencyUpdates.js";
 import {
+  mayHold,
   parseTriageVerdict,
   triageGrantedAt,
   type TaskTriage,
+  type TriageVerdict,
 } from "./improvementTriage.js";
+import { parseBundleOutcomes, type BundleOutcome } from "./findingBundles.js";
 import { findingScopeProblem } from "./findingScope.js";
 import {
   PublisherRequestError,
@@ -232,7 +235,7 @@ export interface TaskRunner {
       /** Server-only ID reserved by the improvement workflow using newTaskId. */
       readonly improvementTaskId?: string;
       /** Started without the owner, under this permission. */
-      readonly triage?: Omit<TaskTriage, "review" | "verdict">;
+      readonly triage?: Omit<TaskTriage, "outcomes" | "review" | "verdict">;
     },
   ): Promise<TaskRun>;
   /**
@@ -1026,14 +1029,30 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
           return { state: "cancelled", error: "triage_no_change" };
         }
       }
+      const outcomes =
+        triage?.bundle && !entry.task.pullRequest
+          ? (parseBundleOutcomes(answer?.closing, triage.bundle) ??
+            parseBundleOutcomes(answer?.text, triage.bundle))
+          : undefined;
+      // A later turn that only fixes something need not repeat them.
+      if (outcomes) await save(entry, { triage: { ...triage!, outcomes } });
       const problem = workProblem(entry.task, inspection);
       if (problem) {
         const verdict =
-          triage && !triage.update && problem === "no_commits"
-            ? (parseTriageVerdict(answer?.closing) ??
-              parseTriageVerdict(answer?.text))
+          triage &&
+          !triage.update &&
+          (problem === "no_commits" || problem === "no_plan")
+            ? triage.cleanup
+              ? cleanupVerdict(outcomes)
+              : (parseTriageVerdict(answer?.closing, mayHold(triage)) ??
+                parseTriageVerdict(answer?.text, mayHold(triage)))
             : undefined;
-        if (verdict) {
+        // A plan nobody is asked about would never be agreed to.
+        const unasked =
+          problem === "no_plan" &&
+          verdict?.decision === "defer" &&
+          !verdict.question;
+        if (verdict && !unasked) {
           await save(entry, { triage: { ...entry.task.triage!, verdict } });
           return { state: "cancelled", error: "triage_no_change" };
         }
@@ -1046,6 +1065,19 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
         }
         followUps += 1;
         prompt = followUpPrompt(entry.task, problem, inspection);
+        continue;
+      }
+      // Worth asking for, but finished work does not fail without it: what
+      // it did not name is held again.
+      if (
+        entry.task.triage?.bundle &&
+        !entry.task.triage.outcomes &&
+        !entry.task.pullRequest &&
+        followUps < followUpLimit
+      ) {
+        followUps += 1;
+        prompt =
+          'Your last message did not say what became of the numbered findings. Change nothing more for this. End your next message with a short summary and exactly one fenced JSON block, with an entry for each of them: {"findings":[{"number":1,"decision":"done" | "covered" | "decline" | "hold","reason":"why, in a plain sentence"}]}. Only what you committed is `done`.';
         continue;
       }
       const head = inspection.head;
@@ -1481,6 +1513,7 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
   const mayOpenTriagePull = (task: TaskRun) =>
     task.triage !== undefined &&
     task.pullRequest === undefined &&
+    !task.triage.plan &&
     (!task.triage.update || task.triage.review?.recommendation === "fix") &&
     triageGrantedAt(options.repositories?.get(task.repository), task.triage) ===
       task.triage.grantedAt;
@@ -1674,7 +1707,11 @@ export function createTaskRunner(options: TaskRunnerOptions): TaskRunner {
       let outside: string | undefined;
       try {
         outside = findingScopeProblem(
-          task.triage.finding,
+          [
+            // In a clean-up, the bundle has them all.
+            task.triage.finding,
+            ...(task.triage.bundle ?? []).map(({ type }) => type),
+          ],
           await workspaces.changes(task),
         );
       } catch (error) {
@@ -2677,8 +2714,13 @@ function workProblem(
   | "wrong_branch"
   | "uncommitted_changes"
   | "no_commits"
+  | "no_plan"
   | "no_review"
   | undefined {
+  // Whatever it tried in the clone is not for a pull request.
+  if (task.triage?.plan && !task.triage.verdict && !task.pullRequest) {
+    return "no_plan";
+  }
   if (inspection.branch !== task.branch) return "wrong_branch";
   if (!inspection.clean) return "uncommitted_changes";
   if (inspection.commits.length === 0) return "no_commits";
@@ -2794,11 +2836,37 @@ function triageRule(task: TaskRun): string[] {
       "- End your final message with the JSON block the objective describes, whether or not you commit a fix. With no fix to commit, leave no commits: that is a finished task.",
     ];
   }
+  if (task.triage?.plan) {
+    return [
+      "- This task only makes a plan: commit nothing, and end your final message with the JSON block the objective describes. That is a finished task.",
+    ];
+  }
   return task.triage
     ? [
         "- If you decide on no change, commit nothing and end with the JSON block the objective describes, instead of a commit and summary.",
+        ...(task.triage.bundle
+          ? [
+              "- If you commit, end your summary with the JSON block that says what became of each numbered finding.",
+            ]
+          : []),
       ]
     : [];
+}
+
+/** A clean-up that changed nothing, in the words of its findings. */
+function cleanupVerdict(
+  outcomes: readonly BundleOutcome[] | undefined,
+): TriageVerdict | undefined {
+  // Without a commit, nothing can be done.
+  if (!outcomes || outcomes.some(({ decision }) => decision === "done"))
+    return undefined;
+  return {
+    decision: "decline",
+    reason: outcomes
+      .map(({ number, reason }) => `${number}. ${reason}`)
+      .join(" ")
+      .slice(0, 1_000),
+  };
 }
 
 /** What the task's chat is told when the owner hands the folder back. */
@@ -2963,12 +3031,17 @@ function followUpPrompt(
       ].join("\n");
     case "no_review":
       return "The task is not finished: your last message did not end with a valid review. End your next message with the JSON block the objective describes. Recommend `fix` only if the update needs the fix you committed.";
+    case "no_plan":
+      return `The task is not finished: it only makes a plan, and your last message did not end with a valid one. Commit nothing, and end your next message with exactly one fenced JSON block, as the objective describes: {"decision":"defer","reason":"the plan","question":"...","options":["...","..."]}, or {"decision":"covered" | "decline" | "hold","reason":"why"} if it is not worth it.`;
     case "no_commits":
+      if (task.triage?.cleanup) {
+        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision about each finding. Either do at least one and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"findings":[{"number":1,"decision":"covered" | "decline" | "hold","reason":"why, in a plain sentence"}]}, with an entry for each.`;
+      }
       if (task.triage?.update) {
         return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid review that says no fix is needed. Either commit the update with its fix on ${task.branch}, or recommend \`merge\`, \`check\` or \`hold\`. End your next message with the JSON block the objective describes.`;
       }
       if (task.triage) {
-        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | "investigate" | "defer","reason":"why, in one or two plain sentences"}. With "investigate" or "defer", add "question" and "options" as the objective describes.`;
+        return `The task is not finished: ${task.branch} has no commits beyond the base, and your last message did not end with a valid decision. Either make the change and commit it on ${task.branch}, or end your next message with exactly one fenced JSON block: {"decision":"covered" | "decline" | ${mayHold(task.triage) ? '"hold" | ' : ""}"investigate" | "defer","reason":"why, in one or two plain sentences"}. With "investigate" or "defer", add "question" and "options" as the objective describes.`;
       }
       return `The task is not finished: ${task.branch} has no commits beyond the base. Make the change and commit it on ${task.branch}. If you are sure no change is needed, explain why in one paragraph.`;
   }

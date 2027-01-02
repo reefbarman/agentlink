@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AssistantServerAuth } from "./assistantServer.js";
 import type { FactoryPause } from "./factoryPause.js";
 import type { ImprovementDecisions } from "./feedbackDecisions.js";
+import { isHeld } from "./findingBundles.js";
 import { HttpError, readJsonBody, sendJson } from "./httpJson.js";
 import { decisions, type ImprovementBacklog } from "./improvementBacklog.js";
 import { IMPROVEMENT_REPOSITORY } from "./improvementTriage.js";
@@ -28,6 +29,8 @@ export function createImprovementRoutes(options: {
   audit: Pick<TaskAudit, "request">;
   isOwner: (auth: AssistantServerAuth) => boolean;
   factory: Pick<FactoryPause, "running" | "set">;
+  /** Code review findings are built without asking. */
+  buildsFindings: () => boolean;
 }) {
   const { backlog, runner, owner } = options;
   const jobs = () => options.jobs.list().map(({ id, name }) => ({ id, name }));
@@ -60,6 +63,8 @@ export function createImprovementRoutes(options: {
               : {}),
             ...(owner.canReopen(c) ? { canReopen: true } : {}),
             ...(owner.needsAnswer(c) ? { needsAnswer: true } : {}),
+            // Otherwise nothing would come for it: it waits for the owner.
+            ...(options.buildsFindings() && isHeld(c) ? { held: true } : {}),
           }))
           .reverse(),
       });

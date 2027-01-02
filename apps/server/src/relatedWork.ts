@@ -1,9 +1,8 @@
+import { findingFiles, isHeld } from "./findingBundles.js";
 import type { RelatedPull } from "./githubApi.js";
 import {
-  FINDING_STARTED,
-  IDEA_STARTED,
+  isStarted,
   isUndecided,
-  TRIAGE_STARTED,
   type Candidate,
 } from "./improvementBacklog.js";
 import type { RunPreparation } from "./jobRunner.js";
@@ -28,12 +27,6 @@ const MAX_RELATED_TEXT = 10_000;
 const MAX_EARLIER_TEXT = 3_000;
 const MAX_REASON_LENGTH = 300;
 
-const STARTED: readonly string[] = [
-  TRIAGE_STARTED,
-  FINDING_STARTED,
-  IDEA_STARTED,
-];
-
 type TaskOf = (taskId: string) => TaskRun | undefined;
 
 /** What became of a candidate, in a few words. */
@@ -44,12 +37,13 @@ function outcome(candidate: Candidate, taskOf: TaskOf): string {
   }
   const latest = candidate.decisions.at(-1);
   const reason = latest?.reason.slice(0, MAX_REASON_LENGTH);
+  if (isHeld(candidate)) return "held, to be done along with related work";
   if (!latest || isUndecided(candidate)) {
     return latest ? `sent back by the owner: ${reason}` : "not looked at yet";
   }
   const task = taskId ? taskOf(taskId) : undefined;
   if (task?.pullRequest) return `pull request open: ${task.pullRequest.url}`;
-  if (STARTED.includes(latest.reason)) {
+  if (isStarted(latest)) {
     return task
       ? `its task is ${task.state}, without a pull request`
       : "its task was deleted";
@@ -131,31 +125,21 @@ export interface RelatedWork {
   readonly taskOf: TaskOf;
 }
 
-/** The files a candidate's findings name. */
-export function findingFiles(candidate: Candidate): string[] {
-  return [
-    ...new Set(
-      candidate.evidence.flatMap((item) =>
-        item.kind === "finding" ? item.files : [],
-      ),
-    ),
-  ];
-}
-
-/** The lines about related work in a finding's task, within `left`. */
+/** The lines about work related to a task's findings, within `left`. */
 export function relatedWorkLines(
-  candidate: Candidate,
+  candidates: readonly Candidate[],
   { earlier, pulls, taskOf }: RelatedWork,
   left: number,
 ): string[] {
-  const files = findingFiles(candidate);
+  const files = candidates.flatMap(findingFiles);
+  const own = new Set(candidates.map(({ id }) => id));
   const shared = (others: readonly string[]) =>
     others.filter((file) => files.includes(file));
   // The closest last: those are kept when there is no room for all.
   const findings = earlier
     .flatMap((other) => {
       const same = shared(findingFiles(other));
-      if (other.id === candidate.id || same.length === 0) return [];
+      if (own.has(other.id) || same.length === 0) return [];
       const details = other.evidence.flatMap((item) =>
         item.kind === "finding" ? [item.detail] : [],
       );

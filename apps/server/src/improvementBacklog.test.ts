@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HttpError } from "./httpJson.js";
 import { feedbackStatuses } from "./feedbackStatus.js";
-import { openImprovementBacklog } from "./improvementBacklog.js";
+import { isUndecided, openImprovementBacklog } from "./improvementBacklog.js";
 
 let file: string;
 beforeEach(async () => {
@@ -217,7 +217,7 @@ it("only reopens a decided candidate whose task is over", async () => {
   });
   const taskId = await store.triage(
     id,
-    () => "First",
+    () => ({ objective: "First" }),
     2,
     async () => undefined,
   );
@@ -236,6 +236,98 @@ it("only reopens a decided candidate whose task is over", async () => {
   expect(
     store.snapshot().candidates[0]!.decisions.map((made) => made.decision),
   ).toEqual(["investigate", "reopen"]);
+});
+
+it("gives bundled findings one task, and lets go of those it did not do", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.select({ reviewJobId: "review" });
+  const line = (title: string, extra: object) =>
+    `AGENTLINK_FINDING: ${JSON.stringify({ type: "refactor", title, detail: "Because", files: ["src/a.ts"], ...extra })}`;
+  await store.report(
+    "review",
+    "run",
+    [
+      line("First", { impact: "low", large: true }),
+      line("Second", { impact: "huge", large: "yes" }),
+      line("Third", { type: "bug", large: true }),
+      line("Unknown", { urgent: true }),
+    ].join("\n"),
+    1,
+  );
+  const ids = store.snapshot().candidates.map(({ id }) => id);
+  const marks = store.snapshot().candidates.map(({ evidence: [item] }) => ({
+    impact: item && "impact" in item ? item.impact : undefined,
+    large: item && "large" in item ? item.large : undefined,
+  }));
+  // An unusable mark is left out, not the finding.
+  expect(marks).toEqual([
+    { impact: "low", large: true },
+    { impact: undefined, large: undefined },
+    { impact: undefined, large: undefined },
+  ]);
+  const start = (create: () => Promise<void>) =>
+    store.triage(
+      ids[0]!,
+      () => ({ objective: "Do them", bundled: ids.slice(1) }),
+      2,
+      create,
+    );
+  // Nothing was admitted, so all of them are as before.
+  await expect(
+    start(async () => {
+      throw new HttpError(503, "maintenance");
+    }),
+  ).rejects.toMatchObject({ code: "maintenance" });
+  for (const candidate of store.snapshot().candidates)
+    expect(candidate).toMatchObject({ decisions: [] });
+  const taskId = (await start(async () => undefined))!;
+  expect(store.snapshot().candidates.map((c) => c.taskId)).toEqual([
+    taskId,
+    taskId,
+    taskId,
+  ]);
+
+  await store.finishPull(taskId, "https://github.com/o/r/pull/1", "merged", 3);
+  await store.settle(
+    taskId,
+    { decision: "hold", reason: "Unrelated", at: 4 },
+    { id: ids[1]!, release: true },
+  );
+  const [first, second, third] = (await openImprovementBacklog(file)).snapshot()
+    .candidates;
+  expect(first!.finishedPull?.outcome).toBe("merged");
+  expect(third!.finishedPull?.outcome).toBe("merged");
+  expect(second).not.toHaveProperty("taskId");
+  expect(second).not.toHaveProperty("finishedPull");
+  expect(isUndecided(second!)).toBe(true);
+});
+
+it("holds bundled findings again when their task is given up for one of them", async () => {
+  const store = await openImprovementBacklog(file);
+  await store.select({ reviewJobId: "review" });
+  await store.report(
+    "review",
+    "run",
+    ["First", "Second"]
+      .map(
+        (title) =>
+          `AGENTLINK_FINDING: ${JSON.stringify({ type: "refactor", title, detail: "Because", files: ["src/a.ts"] })}`,
+      )
+      .join("\n"),
+    1,
+  );
+  const [first, second] = store.snapshot().candidates.map(({ id }) => id);
+  await store.triage(
+    first!,
+    () => ({ objective: "Do them", bundled: [second!] }),
+    2,
+    async () => undefined,
+  );
+  await store.reopen(first!, "Again", 3, () => true);
+  expect(store.snapshot().candidates[1]).toMatchObject({
+    decisions: [{ decision: "investigate" }, { decision: "hold" }],
+  });
+  expect(store.snapshot().candidates[1]).not.toHaveProperty("taskId");
 });
 
 it("only admits a build once, even for concurrent approvals and a lost response", async () => {

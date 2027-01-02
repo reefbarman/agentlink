@@ -5,7 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DependencyUpdates } from "./dependencyUpdates.js";
 import { createImprovementDecisions } from "./feedbackDecisions.js";
 import { HttpError } from "./httpJson.js";
-import { openImprovementBacklog } from "./improvementBacklog.js";
+import { isHeld, parseBundleOutcomes } from "./findingBundles.js";
+import {
+  BUNDLE_STARTED,
+  openImprovementBacklog,
+} from "./improvementBacklog.js";
 import {
   createImprovementTriage,
   findingObjective,
@@ -66,6 +70,7 @@ async function setup(updates?: DependencyUpdates) {
     }),
     resume: vi.fn<TaskRunner["resume"]>(async (id) => tasks.get(id)!),
     publish: vi.fn<TaskRunner["publish"]>(async (id) => tasks.get(id)!),
+    retire: vi.fn<TaskRunner["retire"]>(async () => true),
   };
   let paused = false;
   const relatedPulls = vi.fn<PublisherClient["relatedPulls"]>(async () => []);
@@ -586,14 +591,23 @@ async function withFindings(
   const { triage: _triage, ...rest } = test.settings();
   test.set({ ...rest, ...permissions });
   await test.backlog.select({ reviewJobId: "review" });
-  const report = (...findings: { type: string; title: string }[]) =>
+  // High impact unless a test says otherwise: those get tasks of their own.
+  const report = (
+    ...findings: {
+      type: string;
+      title: string;
+      files?: string[];
+      impact?: string;
+      large?: boolean;
+    }[]
+  ) =>
     test.backlog.report(
       "review",
       "run",
       findings
         .map(
           (finding) =>
-            `AGENTLINK_FINDING: ${JSON.stringify({ detail: "Because", files: ["src/a.ts"], ...finding })}`,
+            `AGENTLINK_FINDING: ${JSON.stringify({ detail: "Because", files: ["src/a.ts"], impact: "high", ...finding })}`,
         )
         .join("\n"),
       1,
@@ -601,9 +615,9 @@ async function withFindings(
   return { ...test, report };
 }
 
-it("builds every type of finding, one at a time, up to the daily limit", async () => {
+it("gives findings that matter their own task, one at a time, up to the daily limit", async () => {
   const test = await withFindings();
-  const types = ["bug", "performance", "test", "refactor"];
+  const types = ["bug", "performance", "test"];
   // One more than a day's limit, in two reports: one takes at most 50.
   const more = Array.from(
     { length: MAX_DAILY_FINDINGS + 1 - types.length },
@@ -671,12 +685,372 @@ it("keeps findings and feedback to their own permission and limits", async () =>
   expect(test.runner.create).toHaveBeenCalledTimes(1 + MAX_DAILY_TRIAGE);
 
   // Feedback's daily limit leaves room for a finding.
-  await test.report({ type: "refactor", title: "Tangled" });
+  await test.report({ type: "performance", title: "Slow" });
   await test.triage.check();
   expect(test.runner.create.mock.calls.at(-1)![1]!.triage).toEqual({
     grantedAt: 7,
-    finding: "refactor",
+    finding: "performance",
   });
+});
+
+it("holds small findings until a task works on the same files", async () => {
+  const test = await withFindings();
+  await test.report(
+    { type: "refactor", title: "Tangled", files: ["src/a.ts"] },
+    {
+      type: "test",
+      title: "Untested",
+      files: ["src/a.test.ts"],
+      impact: "low",
+    },
+    { type: "performance", title: "Slow", files: ["src/b.ts"], impact: "low" },
+  );
+  const [tangled, untested, slow] = test.backlog.snapshot().candidates;
+  const now = (id: string) =>
+    test.backlog.snapshot().candidates.find((c) => c.id === id)!;
+  await test.triage.check();
+  expect(test.runner.create).not.toHaveBeenCalled();
+
+  await test.report({ type: "bug", title: "Wrong", files: ["src/a.ts"] });
+  await test.triage.check();
+  const [request, extras] = test.runner.create.mock.calls[0]!;
+  expect(extras!.triage).toEqual({
+    grantedAt: 7,
+    finding: "bug",
+    bundle: [
+      { id: tangled!.id, type: "refactor" },
+      { id: untested!.id, type: "test" },
+    ],
+  });
+  expect(request.objective).toContain('"title":"Tangled"');
+  expect(request.objective).toContain("says what became of each");
+  expect(request.objective).not.toContain("Slow");
+  // They do not use up the day's tasks, and nobody is asked about them.
+  expect(now(tangled!.id).decisions.at(-1)!.reason).toBe(BUNDLE_STARTED);
+
+  test.end({
+    ...pull(1),
+    triage: {
+      ...test.latest().triage!,
+      outcomes: [
+        { number: 1, decision: "done", reason: "One helper" },
+        { number: 2, decision: "hold", reason: "Needs its own fixture" },
+      ],
+    },
+  });
+  await test.triage.check();
+  await test.triage.check();
+  expect(now(tangled!.id).decisions.map((made) => made.decision)).toEqual([
+    "investigate",
+    "build",
+  ]);
+  expect(now(untested!.id)).not.toHaveProperty("taskId");
+  expect(now(untested!.id).decisions.at(-1)).toMatchObject({
+    decision: "hold",
+    reason: "Needs its own fixture",
+  });
+  expect(isHeld(now(untested!.id))).toBe(true);
+  expect(isHeld(now(slow!.id))).toBe(true);
+});
+
+it("leaves bundled findings held when their task changes nothing, and declines one left out again and again", async () => {
+  const test = await withFindings();
+  await test.report({ type: "refactor", title: "Tangled" });
+  const tangled = () => test.backlog.snapshot().candidates[0]!;
+  await test.report({ type: "bug", title: "Not a bug" });
+  await test.triage.check();
+  test.end({
+    state: "cancelled",
+    error: "triage_no_change",
+    triage: {
+      ...test.latest().triage!,
+      verdict: { decision: "decline", reason: "It cannot happen" },
+    },
+  });
+  await test.triage.check();
+  expect(tangled().decisions.at(-1)).toMatchObject({ decision: "hold" });
+  expect(test.backlog.snapshot().candidates[1]!.decisions.at(-1)).toMatchObject(
+    { decision: "decline", reason: "It cannot happen" },
+  );
+
+  for (let index = 1; index <= 3; index++) {
+    expect(isHeld(tangled())).toBe(true);
+    await test.report({ type: "bug", title: `Bug ${index}` });
+    await test.triage.check();
+    // It did not say what became of the other one.
+    test.end(pull(index));
+    test.advance(1);
+    await test.triage.check();
+  }
+  expect(tangled().decisions.at(-1)).toMatchObject({
+    decision: "decline",
+    reason: expect.stringContaining("3 tasks left this out"),
+  });
+  expect(tangled()).not.toHaveProperty("taskId");
+});
+
+it("cleans up an area once it has enough held findings", async () => {
+  const test = await withFindings();
+  const small = (index: number, folder = "apps/server/src") => ({
+    type: index % 2 ? "refactor" : "test",
+    title: `Small ${index}`,
+    files: [`${folder}/${index}.ts`],
+    impact: "low",
+  });
+  await test.report(
+    small(1),
+    small(2),
+    small(3),
+    small(9, "packages/core/src"),
+  );
+  await test.triage.check();
+  expect(test.runner.create).not.toHaveBeenCalled();
+
+  await test.report(small(4), small(5), small(6));
+  await test.triage.check();
+  const [request, extras] = test.runner.create.mock.calls[0]!;
+  const { bundle, ...kind } = extras!.triage!;
+  expect(kind).toEqual({ grantedAt: 7, finding: "refactor", cleanup: true });
+  const taken = () =>
+    test.backlog
+      .snapshot()
+      .candidates.filter((candidate) => candidate.taskId)
+      .map((candidate) => candidate.title);
+  expect(taken()).toEqual([
+    "Small 1",
+    "Small 2",
+    "Small 3",
+    "Small 4",
+    "Small 5",
+  ]);
+  expect(bundle).toHaveLength(5);
+  expect(request.objective).toContain("Do this clean-up");
+  expect(request.objective).not.toContain("Small 6");
+  expect(request.objective).not.toContain("Small 9");
+
+  test.end({
+    ...pull(1),
+    triage: {
+      ...test.latest().triage!,
+      outcomes: [1, 2, 3, 4, 5].map((number) =>
+        number === 2
+          ? { number, decision: "covered" as const, reason: "Tested already" }
+          : { number, decision: "done" as const, reason: "" },
+      ),
+    },
+  });
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledOnce();
+  expect(taken()).toEqual(["Small 1", "Small 3", "Small 4", "Small 5"]);
+  const covered = test.backlog
+    .snapshot()
+    .candidates.find((candidate) => candidate.title === "Small 2")!;
+  expect(covered.decisions.at(-1)).toMatchObject({
+    decision: "covered",
+    reason: "Tested already",
+  });
+  expect(isHeld(covered)).toBe(false);
+});
+
+it("starts the next clean-up only once one that changed nothing cannot work again", async () => {
+  const test = await withFindings();
+  const titles = ["A", "B", "C", "D"];
+  await test.report(...titles.map((title) => ({ type: "refactor", title })));
+  await test.triage.check();
+  test.end({
+    state: "cancelled",
+    error: "triage_no_change",
+    triage: {
+      ...test.latest().triage!,
+      outcomes: titles.map((_, index) => ({
+        number: index + 1,
+        decision: "hold" as const,
+        reason: "Risky",
+      })),
+    },
+  });
+  test.runner.retire.mockResolvedValue(false);
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledOnce();
+  test.runner.retire.mockResolvedValue(true);
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledTimes(2);
+});
+
+it("takes new marks from a finding that is otherwise the same", async () => {
+  const test = await withFindings();
+  await test.report({ type: "test", title: "Untested", impact: "low" });
+  await test.triage.check();
+  expect(test.runner.create).not.toHaveBeenCalled();
+  await test.report({ type: "test", title: "Untested" });
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledOnce();
+});
+
+it("holds a finding its own task found too small, and builds it again with new evidence", async () => {
+  const test = await withFindings();
+  await test.report({ type: "performance", title: "Slow" });
+  await test.triage.check();
+  expect(test.runner.create.mock.calls[0]![0].objective).toContain(
+    "Decide `hold`",
+  );
+  test.end({
+    state: "cancelled",
+    error: "triage_no_change",
+    triage: {
+      ...test.latest().triage!,
+      verdict: { decision: "hold", reason: "Two reads become one" },
+    },
+  });
+  // Its last turn is still ending: it must not work again after this.
+  test.runner.retire.mockResolvedValueOnce(false);
+  await test.triage.check();
+  const slow = () => test.backlog.snapshot().candidates[0]!;
+  expect(slow()).toHaveProperty("taskId");
+  await test.triage.check();
+  expect(slow()).not.toHaveProperty("taskId");
+  expect(isHeld(slow())).toBe(true);
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledOnce();
+
+  // Reported again with something new, and marked as high impact.
+  const again = `AGENTLINK_FINDING: ${JSON.stringify({ type: "performance", title: "Slow", detail: "Every token now", files: ["src/a.ts"], impact: "high" })}`;
+  await test.backlog.report("review", "run", again, 10 * DAY + 1);
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledTimes(2);
+});
+
+it("asks about the plan of a larger refactor before it is built, one at a time", async () => {
+  const test = await withFindings();
+  const owner = createImprovementDecisions({
+    backlog: test.backlog,
+    tasks: { get: (id) => test.tasks.get(id) },
+    runner: { retire: async () => true },
+  });
+  await test.report(
+    { type: "refactor", title: "Split the runner", large: true },
+    { type: "refactor", title: "Split the service", large: true },
+    { type: "refactor", title: "Tangled" },
+  );
+  await test.triage.check();
+  const [plan, planned] = test.runner.create.mock.calls[0]!;
+  expect(planned!.triage).toEqual({
+    grantedAt: 7,
+    finding: "refactor",
+    plan: true,
+  });
+  expect(plan.objective).toContain("Change and commit nothing");
+  // A download that is tried again later keeps its place.
+  test.end({
+    state: "failed",
+    error: "fetch_failed",
+    finishedAt: 10 * DAY,
+    updatedAt: 10 * DAY,
+  });
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledOnce();
+  test.end({
+    state: "cancelled",
+    error: "triage_no_change",
+    triage: {
+      ...test.latest().triage!,
+      verdict: {
+        decision: "defer",
+        reason: "Move publishing into its own file",
+        question: "Should it be split?",
+        options: ["Yes, follow the plan", "Leave it as it is"],
+      },
+    },
+  });
+  await test.triage.check();
+  await test.triage.check();
+  // The other one waits while the owner thinks about this.
+  expect(test.runner.create).toHaveBeenCalledOnce();
+  const [question] = owner.pending();
+  expect(question).toMatchObject({
+    kind: "finding",
+    reason: "Move publishing into its own file",
+  });
+  await owner.answer(question!.id, question!.askedAt, "Yes, follow the plan");
+  await test.triage.check();
+  const [build, built] = test.runner.create.mock.calls[1]!;
+  expect(built!.triage).toMatchObject({
+    finding: "refactor",
+    bundle: [{ type: "refactor" }],
+  });
+  expect(built!.triage).not.toHaveProperty("plan");
+  expect(build.objective).toContain("Move publishing into its own file");
+  expect(build.objective).toContain("Yes, follow the plan");
+  expect(build.objective).toContain('"title":"Tangled"');
+
+  // And while its pull request is open.
+  test.end(pull(1));
+  await test.triage.check();
+  expect(test.runner.create).toHaveBeenCalledTimes(2);
+  await test.backlog.finishPull(
+    test.latest().id,
+    "https://github.com/o/r/pull/1",
+    "merged",
+  );
+  await test.triage.check();
+  expect(test.runner.create.mock.calls[2]![0].objective).toContain(
+    "Split the service",
+  );
+});
+
+it("fits what it bundles in a task's limit, leaving out what does not", async () => {
+  const test = await withFindings();
+  const detail = "x".repeat(2_000);
+  const files = Array.from(
+    { length: 30 },
+    (_, index) => `src/${"y".repeat(150)}${index}.ts`,
+  );
+  await test.report(
+    ...Array.from({ length: 6 }, (_, index) => ({
+      type: "refactor",
+      title: `Small ${index}`,
+      detail,
+      files,
+    })),
+  );
+  await test.triage.check();
+  const [cleanup, { triage } = {}] = test.runner.create.mock.calls[0]!;
+  expect(cleanup.objective.length).toBeLessThanOrEqual(MAX_OBJECTIVE_LENGTH);
+  expect(triage!.bundle).toHaveLength(1);
+  test.end(pull(1));
+  await test.report({ type: "bug", title: "Wrong", files });
+  await test.triage.check();
+  expect(
+    test.runner.create.mock.calls[1]![0].objective.length,
+  ).toBeLessThanOrEqual(MAX_OBJECTIVE_LENGTH);
+});
+
+it("reads what a task did with each bundled finding", () => {
+  const bundle = [
+    { id: "a", type: "test" as const },
+    { id: "b", type: "test" as const },
+  ];
+  const block = (value: unknown) =>
+    `Done.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
+  expect(
+    parseBundleOutcomes(
+      block({
+        findings: [
+          { number: 1, decision: "done" },
+          { number: 2, decision: "hold" },
+          { number: 3, decision: "done", reason: "No such finding" },
+          { number: 2, decision: "decline", reason: " Wrong " },
+          null,
+        ],
+      }),
+      bundle,
+    ),
+  ).toEqual([
+    { number: 1, decision: "done", reason: "" },
+    { number: 2, decision: "decline", reason: "Wrong" },
+  ]);
+  for (const text of [undefined, "Done.", block({ decision: "decline" })])
+    expect(parseBundleOutcomes(text, bundle)).toBeUndefined();
 });
 
 /** The two findings behind pull requests #104 and #110, which were the same. */

@@ -156,7 +156,7 @@ describe("send_feedback", () => {
     await send(report);
     const taskId = await backlog.triage(
       backlog.snapshot().candidates[0]!.id,
-      () => "Fix it",
+      () => ({ objective: "Fix it" }),
       1,
       async () => undefined,
     );
