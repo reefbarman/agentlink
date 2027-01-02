@@ -112,9 +112,16 @@ export class LanceDbMemoryRepository implements MemoryRepository {
     request: MemoryLexicalSearchRequest,
   ): Promise<MemoryLexicalCandidate[]> {
     return await this.withTable(async (table) => {
-      const state = await readState(table);
+      const rows = await table
+        .query()
+        .where("row_kind = 'head'")
+        .select(["payload_json"])
+        .toArray();
+      const records = rows.map((row) =>
+        parseJson<MemoryRecord>(row.payload_json),
+      );
       const nativeIds = await this.nativeCandidateIds(table, request);
-      return searchRecords(state, request, nativeIds);
+      return searchRecords(records, request, nativeIds);
     });
   }
 
@@ -246,9 +253,13 @@ export class LanceDbMemoryRepository implements MemoryRepository {
 
   async health(): Promise<MemoryHealthSnapshot> {
     return await this.withTable(async (table) => {
-      const state = await readState(table);
+      const [recordCount, activeRecordCount, auditEventCount] =
+        await Promise.all([
+          table.countRows("row_kind = 'head'"),
+          table.countRows("row_kind = 'head' AND status = 'active'"),
+          table.countRows("row_kind = 'audit'"),
+        ]);
       if (this.lexicalIndex === "unknown") await this.refreshIndexes(table);
-      const records = [...state.records.values()];
       const lexicalReady = this.lexicalIndex === "ready";
       return {
         status: lexicalReady ? "ready" : "degraded",
@@ -257,11 +268,9 @@ export class LanceDbMemoryRepository implements MemoryRepository {
         dedupe: true,
         conflict: true,
         auditUndo: true,
-        recordCount: records.length,
-        activeRecordCount: records.filter(
-          (record) => record.status === "active",
-        ).length,
-        auditEventCount: state.audits.length,
+        recordCount,
+        activeRecordCount,
+        auditEventCount,
         ...(!lexicalReady
           ? {
               reason:
@@ -397,7 +406,8 @@ function transactionView(state: MemoryState): MemoryRepositoryTransaction {
   return {
     get: async (recordId) => clone(state.records.get(recordId) ?? null),
     list: async (scope) => listRecords(state, scope),
-    searchLexical: async (request) => searchRecords(state, request),
+    searchLexical: async (request) =>
+      searchRecords([...state.records.values()], request),
     listRevisions: async (recordId) =>
       clone(state.revisions.get(recordId) ?? []),
     listAudit: async (recordId) => listAudit(state, recordId),
@@ -617,11 +627,11 @@ function listRecords(state: MemoryState, scope?: MemoryScope): MemoryRecord[] {
 }
 
 function searchRecords(
-  state: MemoryState,
+  records: MemoryRecord[],
   request: MemoryLexicalSearchRequest,
   nativeIds?: Set<string>,
 ): MemoryLexicalCandidate[] {
-  const candidates = [...state.records.values()].filter(
+  const candidates = records.filter(
     (record) =>
       request.scopes.some((scope) => sameMemoryScope(record.scope, scope)) &&
       (!nativeIds || nativeIds.has(record.id)),
@@ -639,7 +649,7 @@ function searchRecords(
     )
     .slice(0, request.limit);
   if (ranked.length > 0 || !nativeIds) return ranked;
-  return searchRecords(state, request);
+  return searchRecords(records, request);
 }
 
 function listAudit(state: MemoryState, recordId?: string): MemoryAuditEvent[] {
