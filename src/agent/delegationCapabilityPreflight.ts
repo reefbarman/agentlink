@@ -88,6 +88,20 @@ export function findDelegationCapabilityGaps(
   if (mcpServers !== "all") {
     if (mcpServers.size === 0) {
       for (const match of message.matchAll(MCP_BRIDGE_PATTERN)) {
+        // A bridge can be the code under review. Check each occurrence so a
+        // separate instruction to use the same tool still fails preflight.
+        const before = message.slice(0, match.index);
+        const after = message.slice(match.index + match[0].length);
+        if (
+          /\b(?:review|inspect|audit|changes? to|implementation of|handler for)\s+(?:the\s+)?[`"']?$/i.test(
+            before,
+          ) ||
+          /^[`"']?(?:['’]s)?\s+(?:handler|implementation|schema|tests?)\b/i.test(
+            after,
+          )
+        ) {
+          continue;
+        }
         push({ kind: "mcp_bridge", reference: match[0] });
       }
     }

@@ -13,6 +13,17 @@ const readOnlyNoMcp: DelegationCapabilities = {
 };
 
 describe("findDelegationCapabilityGaps", () => {
+  it("distinguishes bridge code under review from a request to use it", () => {
+    const review = "Review `find_mcp_tools` and the `call_mcp_tool` handler.";
+    expect(findDelegationCapabilityGaps(review, readOnlyNoMcp)).toEqual([]);
+    expect(
+      findDelegationCapabilityGaps(
+        `${review} Then use call_mcp_tool to verify the result.`,
+        readOnlyNoMcp,
+      ),
+    ).toEqual([{ kind: "mcp_bridge", reference: "call_mcp_tool" }]);
+  });
+
   it("flags command-shaped network CLIs for read-only children", () => {
     const gaps = findDelegationCapabilityGaps(
       "Using gh, run `gh pr list --repo speakeasy-api/mcp-setup-docs --state all` and `gh api repos/x/y/pulls/3/comments`, then git fetch origin.",
