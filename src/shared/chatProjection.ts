@@ -516,7 +516,7 @@ function addQuestionContextMessage(
       role: "assistant" as const,
       content: "",
       timestamp: Date.now(),
-      blocks: [{ type: "text" as const, text: trimmed }],
+      blocks: [{ type: "text" as const, text: trimmed, questionContext: true }],
     },
   ];
 }
@@ -2973,10 +2973,8 @@ export function reducer(state: AppState, action: AppAction): AppState {
       // The colon at the end of pre-tool text is Claude's natural lead-in style.
       // MessageBubble renders the completed question preamble immediately.
       // Start a separate block so later deltas still stream normally.
-      const isQuestionContext =
-        last.blocks.length === 1 && last.id.startsWith("question-context-");
       const tail = lastBlock(last.blocks, "text");
-      if (tail && tail.type === "text" && !isQuestionContext) {
+      if (tail?.type === "text" && !tail.questionContext) {
         last.blocks[last.blocks.length - 1] = {
           ...tail,
           text: tail.text + action.text,

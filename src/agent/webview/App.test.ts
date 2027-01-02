@@ -675,7 +675,11 @@ describe("webview App reducer background agent launch blocks", () => {
     const next = reducer(state, { type: "TEXT_DELTA", text: "Next" });
     const continued = reducer(next, { type: "TEXT_DELTA", text: " step" });
     expect(continued.messages[0].blocks).toEqual([
-      { type: "text", text: state.questionRequest!.context },
+      {
+        type: "text",
+        text: state.questionRequest!.context,
+        questionContext: true,
+      },
       { type: "text", text: "Next step" },
     ]);
   });

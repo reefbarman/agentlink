@@ -647,10 +647,8 @@ export function MessageBubble({
       case "text": {
         // addQuestionContextMessage inserts a complete preamble while the turn
         // is still running. Short context would otherwise buffer until answered.
-        const isQuestionContext =
-          blockIndex === 0 && message.id.startsWith("question-context-");
         const isActiveStream =
-          streaming && blockIndex === lastIdx && !isQuestionContext;
+          streaming && blockIndex === lastIdx && !block.questionContext;
         return (
           <TextBlock
             key={`text-${blockIndex}`}

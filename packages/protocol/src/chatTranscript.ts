@@ -55,7 +55,7 @@ export interface ToolCallProgress {
 /** Ordered, serializable content projected into an assistant transcript message. */
 export type ContentBlock =
   | { type: "thinking"; id: string; text: string; complete: boolean }
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; questionContext?: true }
   | {
       type: "tool_call";
       id: string;
