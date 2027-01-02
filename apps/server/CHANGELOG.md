@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.133.0
+
+- feat(tools): send held secrets to MCP tools without showing them
+
 ## 0.132.0
 
 - fix: persist Quick Ask shortcut retries after a failed save (#150)

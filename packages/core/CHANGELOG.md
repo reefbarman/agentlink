@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.85.0 — 2027-01-02
+
+- feat(tools): send held secrets to MCP tools without showing them
+
 ## 0.84.0 — 2027-01-02
 
 - feat(tools): hold secrets from MCP results without showing them

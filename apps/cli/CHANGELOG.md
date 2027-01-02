@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.105.0
+
+- feat(tools): send held secrets to MCP tools without showing them
+
 ## 0.104.0
 
 - feat(terminal): add autocomplete and validation for tasks.json

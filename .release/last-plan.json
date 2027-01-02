@@ -1,101 +1,43 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-  "createdAt": "2027-01-02T12:09:28.443Z",
+  "sourceSha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+  "createdAt": "2027-01-02T12:26:21.202Z",
   "units": {
     "vscode": {
-      "published": "1.157.1",
-      "baselineRef": "v1.157.1",
-      "reserved": "1.157.1",
-      "commits": [
-        "3498fa9d790c3a2f4ad63707fd876043b111574d",
-        "67f6e87694f88c87a2476139f34a39c65aa9b104",
-        "4f259b58883089adf05ccc423d6321922dea608a",
-        "3e221accb4923b6e645aad028705170910ba57bc",
-        "861bae9fbafb069adf056d4877c762994f1f26ec",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
-      ],
-      "changes": [
-        ".release/changes/question-context-streaming.md",
-        ".release/changes/terminal-tasks-comments.md",
-        ".release/changes/secret-capture-mcp.md",
-        ".release/changes/terminal-tasks-autocomplete.md",
-        ".release/changes/memory-recall-history.md"
-      ],
+      "published": "1.158.0",
+      "baselineRef": "v1.158.0",
+      "reserved": "1.158.0",
+      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
+      "changes": [".release/changes/secret-send-mcp.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.158.0",
+      "version": "1.159.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.158.0",
+      "tag": "v1.159.0",
       "notes": [
         {
-          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
-          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
-          "breaking": false
-        },
-        {
-          "sha": "67f6e87694f88c87a2476139f34a39c65aa9b104",
-          "subject": "perf: skip historical payloads during automatic memory recall (#151)",
-          "breaking": false
-        },
-        {
-          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
-          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
-          "subject": "feat(tools): hold secrets from MCP results without showing them",
-          "breaking": false
-        },
-        {
-          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
-          "subject": "feat(terminal): allow comments in tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-          "subject": "fix: show shared question context before the user answers (#148)",
+          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+          "subject": "feat(tools): send held secrets to MCP tools without showing them",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/question-context-streaming.md",
+          "file": ".release/changes/secret-send-mcp.md",
           "breaking": false,
-          "note": "- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes."
-        },
-        {
-          "file": ".release/changes/terminal-tasks-comments.md",
-          "breaking": false,
-          "note": "- You can now use comments and trailing commas in `.agentlink/tasks.json`, for example to comment out a terminal task you want to keep for later. Before, a single comment stopped every task in the file from loading."
-        },
-        {
-          "file": ".release/changes/secret-capture-mcp.md",
-          "breaking": false,
-          "note": "- The agent can now hold a secret that an MCP tool returns, such as a new API key, without seeing it. It names the field to hold, you approve the exact call, and none of the result or error text is shown to the agent. Before, it could only hold generated values, ones you typed and command output."
-        },
-        {
-          "file": ".release/changes/terminal-tasks-autocomplete.md",
-          "breaking": false,
-          "note": "- Editing `.agentlink/tasks.json` now has autocomplete and inline help. VS Code suggests every icon name for terminal task buttons, explains each field on hover, links to the icon gallery, and underlines unknown icons, misspelled fields and missing required fields. Before, a mistyped icon name left a blank icon with no warning."
-        },
-        {
-          "file": ".release/changes/memory-recall-history.md",
-          "breaking": false,
-          "note": "- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores."
+          "note": "- The agent can now send a held secret to an MCP tool, such as one that saves a key in a secrets manager, without seeing it. It writes `{{secret:name}}` where the value belongs, and you approve a card showing the exact server, tool and arguments before the value is filled in. Held values in the reply are masked. Before, held secrets could only be sent to commands."
         }
       ]
     },
     "desktop": {
       "published": "0.156.0",
       "baselineRef": "desktop-v0.156.0",
-      "reserved": "0.156.1",
+      "reserved": "0.157.0",
       "commits": [
         "f6562c456d5078789e3d5002264d29b39b6433b1",
         "bd20ab30305f795fb29c642d057dc560fc2a7715",
@@ -104,14 +46,10 @@
         "4f259b58883089adf05ccc423d6321922dea608a",
         "3e221accb4923b6e645aad028705170910ba57bc",
         "861bae9fbafb069adf056d4877c762994f1f26ec",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+        "feeef8c8e84003a0c6dd5e0e036b198116877a3d"
       ],
-      "changes": [
-        ".release/changes/question-context-streaming.md",
-        ".release/changes/memory-recall-history.md",
-        ".release/changes/quick-ask-shortcut-retry.md",
-        ".release/changes/desktop-preference-saves.md"
-      ],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
@@ -119,10 +57,10 @@
       "version": "0.157.0",
       "effectiveBump": "minor",
       "breaking": false,
-      "usedReservation": false,
+      "usedReservation": true,
       "consumedIntent": false,
       "tag": "desktop-v0.157.0",
-      "pendingBump": "patch",
+      "pendingBump": "minor",
       "notes": [
         {
           "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
@@ -163,149 +101,85 @@
           "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
           "subject": "fix: show shared question context before the user answers (#148)",
           "breaking": false
+        },
+        {
+          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+          "subject": "feat(tools): send held secrets to MCP tools without showing them",
+          "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/question-context-streaming.md",
-          "breaking": false,
-          "note": "- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes."
-        },
-        {
-          "file": ".release/changes/memory-recall-history.md",
-          "breaking": false,
-          "note": "- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores."
-        },
-        {
-          "file": ".release/changes/quick-ask-shortcut-retry.md",
-          "breaking": false,
-          "note": "- Retrying a failed Quick Ask shortcut change now saves the preference. Previously, a shortcut you turned off could come back after restarting Desktop. If Desktop can’t restore the previous shortcut after a failed save, the menus no longer show it as active."
-        },
-        {
-          "file": ".release/changes/desktop-preference-saves.md",
-          "breaking": false,
-          "note": "- Saving Desktop settings in quick succession no longer undoes an earlier change, such as a new Assistant address, when you restart."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
-      "published": "0.103.0",
-      "baselineRef": "cli-v0.103.0",
-      "reserved": "0.103.0",
-      "commits": [
-        "4f259b58883089adf05ccc423d6321922dea608a",
-        "3e221accb4923b6e645aad028705170910ba57bc",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
-      ],
+      "published": "0.104.0",
+      "baselineRef": "cli-v0.104.0",
+      "reserved": "0.104.0",
+      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.104.0",
+      "version": "0.105.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.104.0",
+      "tag": "cli-v0.105.0",
       "notes": [
         {
-          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
-          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
-          "subject": "feat(tools): hold secrets from MCP results without showing them",
-          "breaking": false
-        },
-        {
-          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-          "subject": "fix: show shared question context before the user answers (#148)",
+          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+          "subject": "feat(tools): send held secrets to MCP tools without showing them",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.83.0",
-      "baselineRef": "sdk-v0.83.0",
-      "reserved": "0.83.0",
-      "commits": [
-        "3e221accb4923b6e645aad028705170910ba57bc",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
-      ],
+      "published": "0.84.0",
+      "baselineRef": "sdk-v0.84.0",
+      "reserved": "0.84.0",
+      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.84.0",
+      "version": "0.85.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.84.0",
+      "tag": "sdk-v0.85.0",
       "notes": [
         {
-          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
-          "subject": "feat(tools): hold secrets from MCP results without showing them",
-          "breaking": false
-        },
-        {
-          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-          "subject": "fix: show shared question context before the user answers (#148)",
+          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+          "subject": "feat(tools): send held secrets to MCP tools without showing them",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.131.1",
-      "baselineRef": "assistant-v0.131.1",
-      "reserved": "0.131.1",
-      "commits": [
-        "3498fa9d790c3a2f4ad63707fd876043b111574d",
-        "4f259b58883089adf05ccc423d6321922dea608a",
-        "3e221accb4923b6e645aad028705170910ba57bc",
-        "861bae9fbafb069adf056d4877c762994f1f26ec",
-        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
-      ],
+      "published": "0.132.0",
+      "baselineRef": "assistant-v0.132.0",
+      "reserved": "0.132.0",
+      "commits": ["feeef8c8e84003a0c6dd5e0e036b198116877a3d"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.132.0",
+      "version": "0.133.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.132.0",
+      "tag": "assistant-v0.133.0",
       "notes": [
         {
-          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
-          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
-          "breaking": false
-        },
-        {
-          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
-          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
-          "subject": "feat(tools): hold secrets from MCP results without showing them",
-          "breaking": false
-        },
-        {
-          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
-          "subject": "feat(terminal): allow comments in tasks.json",
-          "breaking": false
-        },
-        {
-          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
-          "subject": "fix: show shared question context before the user answers (#148)",
+          "sha": "feeef8c8e84003a0c6dd5e0e036b198116877a3d",
+          "subject": "feat(tools): send held secrets to MCP tools without showing them",
           "breaking": false
         }
       ],
