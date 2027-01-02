@@ -13,6 +13,7 @@ import { agentMessagesToChatMessages, initialState, reducer } from "../App";
 
 import type { ChatMessage } from "@agentlink/protocol/chat-transcript";
 import { MessageBubble } from "./MessageBubble";
+import { MarkdownImageProvider } from "./MarkdownImage";
 import { buildBtwChatMessage } from "../../../shared/btwThread";
 import { formatMcpPromptMessage } from "../../../agent/mcpPromptCommands.js";
 
@@ -25,6 +26,36 @@ vi.mock("./mermaidRenderer", () => ({
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
+});
+
+it("shows audio in shared question context while the turn is still streaming", () => {
+  const streaming = { ...initialState, streaming: true };
+  const before = reducer(streaming, {
+    type: "TEXT_DELTA",
+    text: "![Chime](samples/chime.mp3)",
+  });
+  const state = reducer(before, {
+    type: "SET_QUESTION",
+    id: "choice",
+    toolCallId: "ask",
+    context: "![Tone](samples/tone.mp3)",
+    questions: [{ id: "q", type: "text", question: "What do you hear?" }],
+  });
+  const resolve = vi.fn();
+  render(
+    <MarkdownImageProvider scopeKey="chat" resolve={resolve}>
+      {state.messages.map((message) => (
+        <MessageBubble
+          key={message.id}
+          message={message}
+          streaming={state.streaming && message === state.messages.at(-1)}
+        />
+      ))}
+    </MarkdownImageProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Play Chime" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Play Tone" })).toBeTruthy();
+  expect(resolve).not.toHaveBeenCalled();
 });
 
 describe("user-selected MCP prompt cards", () => {

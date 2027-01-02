@@ -645,7 +645,10 @@ export function MessageBubble({
       case "skill_load":
         return <SkillLoadBlock key={block.id} block={block} />;
       case "text": {
-        const isActiveStream = streaming && blockIndex === lastIdx;
+        // addQuestionContextMessage inserts a complete preamble while the turn
+        // is still running. Short context would otherwise buffer until answered.
+        const isActiveStream =
+          streaming && blockIndex === lastIdx && !block.questionContext;
         return (
           <TextBlock
             key={`text-${blockIndex}`}

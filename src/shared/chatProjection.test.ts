@@ -1300,6 +1300,24 @@ describe("BG_AGENT_DONE result placement", () => {
     };
   }
 
+  it("keeps question context separate from replies after a background result", () => {
+    const pending = reducer(stateWith([], true), {
+      type: "SET_QUESTION",
+      id: "choice",
+      context: "Two options.",
+      questions: [{ id: "q", type: "text", question: "Which one?" }],
+    });
+    const next = reducer(reducer(pending, bgDone), {
+      type: "TEXT_DELTA",
+      text: "Next step",
+    });
+    expect(next.messages.at(-1)?.blocks).toMatchObject([
+      { type: "bg_agent_result" },
+      { type: "text", text: "Two options." },
+      { type: "text", text: "Next step" },
+    ]);
+  });
+
   it("inserts the result before a still-running tool call at the tail", () => {
     const state = stateWith(
       [
