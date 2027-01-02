@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.156.0
+
+- The AgentLink Terminal toolbar can show one-click buttons for your project's own commands, such as Play, Test or Build. Ask your agent to set them up, or add `"pinned": true` and an optional `icon` to tasks in `.agentlink/tasks.json`. AgentLink shows the command and asks before a button runs it for the first time, and again if that command changes.
+
 ## 1.155.2
 
 - Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size.

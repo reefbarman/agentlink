@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.82.0 — 2027-01-02
+
+- feat: add pinned task buttons to the terminal toolbar
+
 ## 0.81.1 — 2027-01-01
 
 - Restore and Undo now check the scope’s record limit before restoring forgotten memories. Undo can still reverse a forget, a clear, or an earlier Undo if the scope was already over the limit, without increasing its previous size.

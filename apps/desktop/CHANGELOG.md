@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.155.0
+
+- feat: add pinned task buttons to the terminal toolbar
+- feat(assistant): hold small findings for related work, and plan larger refactors first
+
 ## 0.154.2
 
 - Desktop stops checking for the VS Code gateway while the chat window is hidden and checks again when you reopen it with VS Code selected.
