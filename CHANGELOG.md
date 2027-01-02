@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.156.1
+
+- Browser chat no longer reports a successful send as failed when a connection interruption prevents delivery of the confirmation. If AgentLink reconnects while the send is still pending and before it times out, it retries the confirmation without sending the message again.
+- Chats that reuse the same screenshot or attachment reopen faster in VS Code because each attachment is read only once per restore.
+- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain.
+
 ## 1.156.0
 
 - The AgentLink Terminal toolbar can show one-click buttons for your project's own commands, such as Play, Test or Build. Ask your agent to set them up, or add `"pinned": true` and an optional `icon` to tasks in `.agentlink/tasks.json`. AgentLink shows the command and asks before a button runs it for the first time, and again if that command changes.

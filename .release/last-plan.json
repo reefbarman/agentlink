@@ -1,166 +1,196 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "0ef4347404b8a3d988624315e5cf330c5c08212d",
-  "createdAt": "2027-01-02T01:31:14.008Z",
+  "sourceSha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
+  "createdAt": "2027-01-02T02:08:06.725Z",
   "units": {
     "vscode": {
-      "published": "1.155.2",
-      "baselineRef": "v1.155.2",
-      "reserved": "1.155.2",
+      "published": "1.156.0",
+      "baselineRef": "v1.156.0",
+      "reserved": "1.156.0",
       "commits": [
-        "847dd3e6363799cf08e9431d3edcfbae2376d001",
-        "bd569052452cd35bc98bca1e8a9a403df49d985d"
+        "20a98b9da95b9145868dd329d8f81eab08823965",
+        "17a97af310002bdc59d9683500e48e96eaae9a34",
+        "a8b55191914856d0a24c7eaaf911c706883f81fa"
       ],
-      "changes": [".release/changes/terminal-quick-buttons.md"],
+      "changes": [
+        ".release/changes/browser-send-completion.md",
+        ".release/changes/restore-repeated-attachments.md",
+        ".release/changes/browser-send-deadline.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "1.156.0",
-      "effectiveBump": "minor",
+      "version": "1.156.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.156.0",
+      "tag": "v1.156.1",
       "notes": [
         {
-          "sha": "847dd3e6363799cf08e9431d3edcfbae2376d001",
-          "subject": "feat: add pinned task buttons to the terminal toolbar",
+          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
+          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
           "breaking": false
         },
         {
-          "sha": "bd569052452cd35bc98bca1e8a9a403df49d985d",
-          "subject": "feat(assistant): hold small findings for related work, and plan larger refactors first",
+          "sha": "17a97af310002bdc59d9683500e48e96eaae9a34",
+          "subject": "perf: read each attachment once per VS Code transcript restore (#145)",
+          "breaking": false
+        },
+        {
+          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
+          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-quick-buttons.md",
+          "file": ".release/changes/browser-send-completion.md",
           "breaking": false,
-          "note": "- The AgentLink Terminal toolbar can show one-click buttons for your project's own commands, such as Play, Test or Build. Ask your agent to set them up, or add `\"pinned\": true` and an optional `icon` to tasks in `.agentlink/tasks.json`. AgentLink shows the command and asks before a button runs it for the first time, and again if that command changes."
+          "note": "- Browser chat no longer reports a successful send as failed when a connection interruption prevents delivery of the confirmation. If AgentLink reconnects while the send is still pending and before it times out, it retries the confirmation without sending the message again."
+        },
+        {
+          "file": ".release/changes/restore-repeated-attachments.md",
+          "breaking": false,
+          "note": "- Chats that reuse the same screenshot or attachment reopen faster in VS Code because each attachment is read only once per restore."
+        },
+        {
+          "file": ".release/changes/browser-send-deadline.md",
+          "breaking": false,
+          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
         }
       ]
     },
     "desktop": {
-      "published": "0.154.2",
-      "baselineRef": "desktop-v0.154.2",
-      "reserved": "0.154.2",
+      "published": "0.155.0",
+      "baselineRef": "desktop-v0.155.0",
+      "reserved": "0.155.0",
       "commits": [
-        "847dd3e6363799cf08e9431d3edcfbae2376d001",
-        "bd569052452cd35bc98bca1e8a9a403df49d985d"
+        "d5dc03373f07e7defa699a0879945bc9a4e4e2a6",
+        "20a98b9da95b9145868dd329d8f81eab08823965",
+        "17a97af310002bdc59d9683500e48e96eaae9a34",
+        "a8b55191914856d0a24c7eaaf911c706883f81fa"
       ],
-      "changes": [],
+      "changes": [".release/changes/browser-send-deadline.md"],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "minor",
+      "bump": "patch",
       "status": "release",
-      "version": "0.155.0",
-      "effectiveBump": "minor",
+      "version": "0.155.1",
+      "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.155.0",
+      "tag": "desktop-v0.155.1",
       "notes": [
         {
-          "sha": "847dd3e6363799cf08e9431d3edcfbae2376d001",
-          "subject": "feat: add pinned task buttons to the terminal toolbar",
+          "sha": "d5dc03373f07e7defa699a0879945bc9a4e4e2a6",
+          "subject": "refactor: share Desktop shell layout handling across embedded views (#141)",
           "breaking": false
         },
         {
-          "sha": "bd569052452cd35bc98bca1e8a9a403df49d985d",
-          "subject": "feat(assistant): hold small findings for related work, and plan larger refactors first",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.101.1",
-      "baselineRef": "cli-v0.101.1",
-      "reserved": "0.101.1",
-      "commits": ["847dd3e6363799cf08e9431d3edcfbae2376d001"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.102.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.102.0",
-      "notes": [
-        {
-          "sha": "847dd3e6363799cf08e9431d3edcfbae2376d001",
-          "subject": "feat: add pinned task buttons to the terminal toolbar",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.81.1",
-      "baselineRef": "sdk-v0.81.1",
-      "reserved": "0.81.1",
-      "commits": ["847dd3e6363799cf08e9431d3edcfbae2376d001"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.82.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.82.0",
-      "notes": [
-        {
-          "sha": "847dd3e6363799cf08e9431d3edcfbae2376d001",
-          "subject": "feat: add pinned task buttons to the terminal toolbar",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.129.2",
-      "baselineRef": "assistant-v0.129.2",
-      "reserved": "0.129.2",
-      "commits": [
-        "847dd3e6363799cf08e9431d3edcfbae2376d001",
-        "bd569052452cd35bc98bca1e8a9a403df49d985d"
-      ],
-      "changes": [".release/changes/hold-small-findings.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "minor",
-      "status": "release",
-      "version": "0.130.0",
-      "effectiveBump": "minor",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.130.0",
-      "notes": [
-        {
-          "sha": "847dd3e6363799cf08e9431d3edcfbae2376d001",
-          "subject": "feat: add pinned task buttons to the terminal toolbar",
+          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
+          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
           "breaking": false
         },
         {
-          "sha": "bd569052452cd35bc98bca1e8a9a403df49d985d",
-          "subject": "feat(assistant): hold small findings for related work, and plan larger refactors first",
+          "sha": "17a97af310002bdc59d9683500e48e96eaae9a34",
+          "subject": "perf: read each attachment once per VS Code transcript restore (#145)",
+          "breaking": false
+        },
+        {
+          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
+          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/hold-small-findings.md",
+          "file": ".release/changes/browser-send-deadline.md",
           "breaking": false,
-          "note": "- Automatic work on code review findings no longer opens a pull request for every small improvement. Bugs, and performance problems and missing tests with high impact, still get their own. Smaller findings are held in the improvement backlog and done together with other work on the same files, or as one clean-up once an area has enough of them. Larger refactors start with a plan that you are asked to agree to. Ask your code review job to add `\"impact\"` and `\"large\"` to its findings; without them, everything except bugs is held."
+          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.102.0",
+      "baselineRef": "cli-v0.102.0",
+      "reserved": "0.102.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "sdk": {
+      "published": "0.82.0",
+      "baselineRef": "sdk-v0.82.0",
+      "reserved": "0.82.0",
+      "commits": [],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "none",
+      "status": "skip",
+      "reason": "no shipped changes",
+      "notes": [],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.130.0",
+      "baselineRef": "assistant-v0.130.0",
+      "reserved": "0.130.0",
+      "commits": [
+        "be77fe5a4ccf77ebcfa524d586099030d5fd07c1",
+        "20a98b9da95b9145868dd329d8f81eab08823965",
+        "a8b55191914856d0a24c7eaaf911c706883f81fa"
+      ],
+      "changes": [
+        ".release/changes/browser-send-deadline.md",
+        ".release/changes/watch-stop-fetch.md"
+      ],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.130.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.130.1",
+      "notes": [
+        {
+          "sha": "be77fe5a4ccf77ebcfa524d586099030d5fd07c1",
+          "subject": "fix: cancel page fetches when watches are paused or deleted (#137)",
+          "breaking": false
+        },
+        {
+          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
+          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
+          "breaking": false
+        },
+        {
+          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
+          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/browser-send-deadline.md",
+          "breaking": false,
+          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
+        },
+        {
+          "file": ".release/changes/watch-stop-fetch.md",
+          "breaking": false,
+          "note": "- Pausing or deleting a watch now cancels an in-progress page fetch instead of waiting for the page to load or time out. Cancellation works during DNS lookup, TLS negotiation and compressed page reads. DNS and connection timeouts are reported separately from cancellations."
         }
       ]
     }
