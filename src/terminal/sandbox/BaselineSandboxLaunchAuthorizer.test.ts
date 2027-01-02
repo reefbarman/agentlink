@@ -38,7 +38,7 @@ async function createWorkspaceFixtureRoot(prefix: string): Promise<string> {
   return mkdtemp(path.join(parent, prefix));
 }
 
-async function fixture() {
+async function fixture(hostEnvironment?: NodeJS.ProcessEnv) {
   const root = await createWorkspaceFixtureRoot("al-authorizer-");
   const workspace = path.join(root, "workspace");
   const privateRoot = path.join(root, "private");
@@ -88,6 +88,7 @@ async function fixture() {
   ]);
   const authorizer = new BaselineSandboxLaunchAuthorizer({
     workspaceRoots: [workspace],
+    hostEnvironment,
     privateDirectoryPrefix: path.join(privateRoot, "al-"),
     homeDirectory: path.join(root, "real-home"),
     hostTemporaryDirectory: os.tmpdir(),
@@ -167,7 +168,8 @@ describe("BaselineSandboxLaunchAuthorizer", () => {
   });
 
   it("compiles a loopback workspace-write policy without a grant", async () => {
-    const test = await fixture();
+    const hostPath = "/shims:/usr/bin:/bin";
+    const test = await fixture({ ...process.env, PATH: hostPath });
     try {
       const launch = await authorizeAndActivate(
         test.authorizer,
@@ -286,13 +288,17 @@ describe("BaselineSandboxLaunchAuthorizer", () => {
       expect(environment.CLAUDE_CODE_TMPDIR).toMatch(/\/private\/al-[^/]+\/t$/);
       expect(environment.PATH).not.toContain("attacker");
       if (await exists("/var/select/developer_dir")) {
-        expect(environment.DEVELOPER_DIR).toBe(
-          await realpath("/var/select/developer_dir"),
+        const developerDir = await realpath("/var/select/developer_dir");
+        expect(environment.DEVELOPER_DIR).toBe(developerDir);
+        expect(environment.PATH).toBe(
+          `/shims:${developerDir}/usr/bin:/usr/bin:/bin`,
         );
         expect(policy.readableRoots).toEqual(["/"]);
         expect(environment.xcrun_db).toBe(
           path.join(environment.CLAUDE_CODE_TMPDIR, "xcrun_db"),
         );
+      } else {
+        expect(environment.PATH).toBe(hostPath);
       }
       expect(launch.bindingDigest).toMatch(/^[a-f0-9]{64}$/);
       expect(launch.metadata.capabilityRequest).toBeUndefined();
