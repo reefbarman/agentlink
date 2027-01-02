@@ -1,6 +1,7 @@
-import * as path from "node:path";
+import { readFile } from "node:fs/promises";
+import { writeTextFileAtomic } from "../../../src/browser-gateway/atomicFile.js";
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+const pendingUpdates = new Map<string, Promise<void>>();
 
 export interface DesktopPreferences {
   quickAskShortcut?: string | null;
@@ -32,11 +33,23 @@ export async function updateDesktopPreferences(
   filePath: string,
   update: DesktopPreferences,
 ): Promise<void> {
-  const current = await readDesktopPreferences(filePath);
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(
-    filePath,
-    `${JSON.stringify({ ...current, ...update }, null, 2)}\n`,
-    "utf-8",
-  );
+  const previous = pendingUpdates.get(filePath) ?? Promise.resolve();
+  const save = async () => {
+    const current = await readDesktopPreferences(filePath);
+    await writeTextFileAtomic(
+      filePath,
+      `${JSON.stringify({ ...current, ...update }, null, 2)}\n`,
+      { mode: 0o600 },
+    );
+  };
+  // A failed save rejects its own caller, not the next update in line.
+  const pending = previous.then(save, save);
+  pendingUpdates.set(filePath, pending);
+  try {
+    await pending;
+  } finally {
+    if (pendingUpdates.get(filePath) === pending) {
+      pendingUpdates.delete(filePath);
+    }
+  }
 }

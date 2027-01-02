@@ -2,7 +2,9 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { updateDesktopPreferences } from "./desktopPreferences.js";
 import {
   assistantSettingsFrom,
   readAssistantConfig,
@@ -11,6 +13,15 @@ import {
 
 import { DEFAULT_ASSISTANT_ORIGIN } from "../../../src/shared/assistantAddress.js";
 import forge from "node-forge";
+
+import { writeTextFileAtomic } from "../../../src/browser-gateway/atomicFile.js";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>();
+  return { ...actual, readFile: vi.fn(actual.readFile) };
+});
+
+vi.mock("../../../src/browser-gateway/atomicFile.js", { spy: true });
 
 const cleanup: string[] = [];
 afterEach(async () => {
@@ -41,6 +52,48 @@ function caPem() {
 }
 
 describe("desktop Assistant settings", () => {
+  it("keeps overlapping Assistant and shortcut saves across restart", async () => {
+    const file = await preferencesFile();
+    const initial = { automaticUpdateChecks: false };
+    await fs.writeFile(file, JSON.stringify(initial));
+
+    // Snapshot each read at invocation, but let the shortcut write finish last.
+    vi.mocked(fs.readFile)
+      .mockResolvedValueOnce(JSON.stringify(initial))
+      .mockImplementationOnce(async () => {
+        const snapshot = readFileSync(file, "utf8");
+        await address;
+        return snapshot;
+      });
+    const address = updateDesktopPreferences(file, {
+      assistantOrigin: "https://assistant.local",
+    });
+    const shortcut = updateDesktopPreferences(file, { quickAskShortcut: null });
+    await Promise.all([address, shortcut]);
+
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
+      ...initial,
+      assistantOrigin: "https://assistant.local",
+      quickAskShortcut: null,
+    });
+  });
+
+  it("runs a queued save after a write fails", async () => {
+    const file = await preferencesFile();
+    vi.mocked(writeTextFileAtomic).mockRejectedValueOnce(
+      new Error("disk full"),
+    );
+    const failed = updateDesktopPreferences(file, { quickAskShortcut: null });
+    const next = updateDesktopPreferences(file, {
+      automaticUpdateChecks: false,
+    });
+    await expect(failed).rejects.toThrow("disk full");
+    await next;
+    expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
+      automaticUpdateChecks: false,
+    });
+  });
+
   it("defaults to the mDNS address with nothing pinned", async () => {
     const file = await preferencesFile();
     expect(assistantSettingsFrom(await readAssistantConfig(file))).toEqual({
