@@ -135,8 +135,14 @@ import { handleExecuteCommand } from "../tools/executeCommand.js";
 import { handleFindAndReplace } from "../tools/findAndReplace.js";
 import { handleGenerateAudio } from "../tools/generateAudio.js";
 import {
+  isPictureTool,
+  isSecretBrowserServer,
+  SECRET_BROWSER_TOOLS,
+} from "../tools/secretBrowser.js";
+import {
   SECRET_TOOL_NAMES,
   type SecretToolHost,
+  type UseSecretBrowser,
   type UseSecretMcpTool,
 } from "../tools/secretTools.js";
 import { handleGenerateImage } from "../tools/generateImage.js";
@@ -1862,12 +1868,22 @@ async function checkMcpToolTarget(
  * The result goes only to the secret tools. Progress is dropped because its
  * text comes from the server and could contain the value.
  */
-function createSecretMcpCaller(
+function createSecretMcpAccess(
   caller: string,
   ctx: ToolDispatchContext,
   skillAllowlist: ReadonlySet<string> | undefined,
-): UseSecretMcpTool {
-  return async (server, tool, use) => {
+): { useMcpTool: UseSecretMcpTool; useBrowser: UseSecretBrowser } {
+  const useServer = async <T>(
+    server: string,
+    tools: readonly string[],
+    use: (
+      call: (
+        tool: string,
+        input: Record<string, unknown>,
+      ) => Promise<ToolResult | undefined>,
+      isBrowser: boolean,
+    ) => Promise<T>,
+  ): Promise<T | { result: ToolResult }> => {
     const lease = ctx.mcpToolInvocationProvider
       ? undefined
       : ctx.acquireCurrentMcpHub?.();
@@ -1879,43 +1895,72 @@ function createSecretMcpCaller(
           ? createMcpToolInvocationProvider(hub, ctx.mcpToolAccess)
           : undefined);
       if (!provider) return { result: errorResult("MCP hub not available") };
-      const error = await checkMcpToolTarget(
-        caller,
-        server,
-        tool,
-        hub,
-        provider,
-        skillAllowlist,
-        ctx,
-      );
-      if (error) return { result: error };
+      for (const tool of tools) {
+        const error = await checkMcpToolTarget(
+          caller,
+          server,
+          tool,
+          hub,
+          provider,
+          skillAllowlist,
+          ctx,
+        );
+        if (error) return { result: error };
+      }
       // Another server can take over the name while the card is open.
       const currentConfig = () =>
         JSON.stringify(provider.getServerConfig(server));
       const approvedConfig = currentConfig();
-      return await use(async (input) => {
-        if (
-          ctx.toolAbortSignal?.aborted ||
-          ctx.isSessionActive?.(ctx.sessionId) === false ||
-          currentConfig() !== approvedConfig
-        ) {
-          return undefined;
-        }
-        const sessionContext = ctx.getMcpSessionContext?.(ctx.sessionId);
-        return provider
-          .callTool({
-            toolName: `${server}__${tool}`,
-            input,
-            signal: ctx.toolAbortSignal,
-            authorizedByCaller: true,
-            confidential: true,
-            ...(sessionContext ? { sessionContext } : {}),
-          })
-          .catch(handleToolError);
-      });
+      return await use(
+        async (tool, input) => {
+          if (
+            ctx.toolAbortSignal?.aborted ||
+            ctx.isSessionActive?.(ctx.sessionId) === false ||
+            currentConfig() !== approvedConfig
+          ) {
+            return undefined;
+          }
+          const sessionContext = ctx.getMcpSessionContext?.(ctx.sessionId);
+          return provider
+            .callTool({
+              toolName: `${server}__${tool}`,
+              input,
+              signal: ctx.toolAbortSignal,
+              authorizedByCaller: true,
+              confidential: true,
+              ...(sessionContext ? { sessionContext } : {}),
+            })
+            .catch(handleToolError);
+        },
+        isSecretBrowserServer(provider.getToolDefs(), server),
+      );
     } finally {
       lease?.release();
     }
+  };
+  return {
+    useMcpTool: (server, tool, use) =>
+      useServer(server, [tool], async (call, isBrowser) => {
+        // Nothing would cover the value on the page or check the field.
+        if (isBrowser && caller === "secret_send") {
+          return {
+            result: errorResult(
+              "To put a secret in a web page, use browser_field instead of server and tool. Other browser tools cannot receive secrets.",
+            ),
+          };
+        }
+        // These save files that could show a secret already on the page.
+        if (isBrowser && isPictureTool(tool)) {
+          return {
+            result: errorResult(
+              "Screenshots and recordings cannot be held as secrets.",
+            ),
+          };
+        }
+        return use((input) => call(tool, input));
+      }),
+    useBrowser: (server, use) =>
+      useServer(server, SECRET_BROWSER_TOOLS, (call) => use(call)),
   };
 }
 
@@ -3136,7 +3181,10 @@ function hookMatcherAliases(
   if (
     toolName === "secret_send" &&
     Array.isArray(input.sends) &&
-    input.sends.some((send: { server?: unknown } | null) => send?.server)
+    input.sends.some(
+      (send: { server?: unknown; browser_field?: unknown } | null) =>
+        send?.server || send?.browser_field,
+    )
   ) {
     return ["call_mcp_tool"];
   }
@@ -4326,21 +4374,45 @@ async function dispatchToolCallWithTrackedApprovals(
     const progressToolCallId = ctx.toolCallId;
     const onToolProgress = ctx.onToolProgress;
     const sessionContext = ctx.getMcpSessionContext?.(sessionId);
-    const result = await mcpToolInvocationProvider
-      .callTool({
-        toolName,
-        input,
-        signal: toolAbortSignal,
-        authorizedByCaller: true,
-        ...(sessionContext ? { sessionContext } : {}),
-        ...(progressToolCallId && onToolProgress
-          ? {
-              onProgress: (progress) =>
-                onToolProgress({ toolCallId: progressToolCallId, ...progress }),
-            }
-          : {}),
-      })
-      .catch(handleToolError);
+    const callMcpTool = () =>
+      mcpToolInvocationProvider
+        .callTool({
+          toolName,
+          input,
+          signal: toolAbortSignal,
+          authorizedByCaller: true,
+          ...(sessionContext ? { sessionContext } : {}),
+          ...(progressToolCallId && onToolProgress
+            ? {
+                onProgress: (progress) =>
+                  onToolProgress({
+                    toolCallId: progressToolCallId,
+                    ...progress,
+                  }),
+              }
+            : {}),
+        })
+        .catch(handleToolError);
+    const result = ctx.secretTools
+      ? await ctx.secretTools.guardMcpCall(
+          {
+            server: serverName,
+            tool: bareToolName,
+            input,
+            tools: mcpToolInvocationProvider.getToolDefs(),
+            call: (tool, browserInput) =>
+              mcpToolInvocationProvider.callTool({
+                toolName: `${serverName}__${tool}`,
+                input: browserInput,
+                signal: toolAbortSignal,
+                authorizedByCaller: true,
+                confidential: true,
+                ...(sessionContext ? { sessionContext } : {}),
+              }),
+          },
+          callMcpTool,
+        )
+      : await callMcpTool();
     // Never accept authorization metadata supplied by an MCP server/provider.
     result.uiMeta = { ...result.uiMeta, authorizationAudit };
     if (promotionMeta) {
@@ -4801,7 +4873,7 @@ async function dispatchToolCallWithTrackedApprovals(
             projectRoot: ctx.projectRoot,
             onApprovalRequest,
             signal: toolAbortSignal,
-            useMcpTool: createSecretMcpCaller(toolName, ctx, skillAllowlist),
+            ...createSecretMcpAccess(toolName, ctx, skillAllowlist),
           })
         : errorResult("Secret handling is not available here.");
     case "list_voices":

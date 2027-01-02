@@ -22,6 +22,18 @@ import {
   type ToolResult,
 } from "@agentlink/protocol/tool-result";
 
+import {
+  assertFieldFits,
+  checkPageForSecrets,
+  describeBrowserField,
+  fillBrowserField,
+  isPictureTool,
+  isSecretBrowserServer,
+  RECORDING_TOOLS,
+  type BrowserField,
+  type SecretBrowserCall,
+} from "./secretBrowser.js";
+
 export const SECRET_TOOL_NAMES: ReadonlySet<string> = new Set([
   "secret_capture",
   "secret_send",
@@ -84,6 +96,12 @@ export type UseSecretMcpTool = <T>(
   use: (call: SecretMcpCall) => Promise<T>,
 ) => Promise<T | { result: ToolResult }>;
 
+/** Like UseSecretMcpTool, for the fixed calls AgentLink makes to a browser. */
+export type UseSecretBrowser = <T>(
+  server: string,
+  use: (call: SecretBrowserCall) => Promise<T>,
+) => Promise<T | { result: ToolResult }>;
+
 interface CapturedSecret {
   readonly value: string;
   readonly source: string;
@@ -98,6 +116,7 @@ export interface SecretToolContext {
   readonly onApprovalRequest: OnApprovalRequest | undefined;
   readonly signal: AbortSignal | undefined;
   readonly useMcpTool: UseSecretMcpTool | undefined;
+  readonly useBrowser: UseSecretBrowser | undefined;
 }
 
 interface SecretInput {
@@ -128,7 +147,9 @@ interface PreparedCommand extends SecretCommand, SecretValues {
 
 /** One destination of secret_send, ready to approve and then run. */
 interface PreparedSend {
-  readonly kind: "command" | "MCP tool";
+  readonly kind: "command" | "MCP tool" | "browser field";
+  /** False when a later step, such as submitting a form, saves the value. */
+  readonly delivers: boolean;
   readonly values: SecretValues["values"];
   /** Describes exactly what will happen, for the approval card. */
   readonly card: readonly string[];
@@ -141,6 +162,13 @@ interface PreparedSend {
   }>;
 }
 
+interface BrowserRecording {
+  readonly tool: string;
+  readonly pageId: number | undefined;
+  /** Shows whichever tab is in front, not only its own page. */
+  readonly showsAnyPage: boolean;
+}
+
 interface ApprovalOutcome {
   readonly approved: boolean;
   readonly fields: Record<string, unknown>;
@@ -151,6 +179,8 @@ export class SecretToolHost {
   readonly clipboard: SecretClipboard;
   /** Exact command approvals by session. In memory, so a reload asks again. */
   private readonly grants = new Map<string, Set<string>>();
+  /** Browser recordings that are, or may still be, running on each server. */
+  private readonly recordings = new Map<string, BrowserRecording[]>();
 
   constructor(private readonly options: SecretToolHostOptions) {
     this.clipboard = options.clipboard;
@@ -158,6 +188,104 @@ export class SecretToolHost {
 
   isEnabled(): boolean {
     return this.options.isEnabled();
+  }
+
+  /**
+   * Runs an ordinary MCP call, unless it would take a picture showing a held
+   * value. Returns an error for the agent in that case.
+   */
+  async guardMcpCall(
+    request: {
+      readonly server: string;
+      readonly tool: string;
+      readonly input: Readonly<Record<string, unknown>>;
+      readonly tools: readonly { readonly name: string }[];
+      readonly call: SecretBrowserCall;
+    },
+    run: () => Promise<ToolResult>,
+  ): Promise<ToolResult> {
+    const { server, tool, input } = request;
+    const stops = [...RECORDING_TOOLS].find(([, end]) => end === tool)?.[0];
+    if (
+      (!stops && !isPictureTool(tool)) ||
+      !isSecretBrowserServer(request.tools, server)
+    ) {
+      return run();
+    }
+    const pageId = typeof input.pageId === "number" ? input.pageId : undefined;
+    const forget = (isOver: (recording: BrowserRecording) => boolean) =>
+      this.recordings.set(
+        server,
+        (this.recordings.get(server) ?? []).filter((item) => !isOver(item)),
+      );
+    if (stops) {
+      const result = await run();
+      if (result.mcpMeta && !result.isError) {
+        forget((item) => item.tool === stops && item.pageId === pageId);
+      }
+      return result;
+    }
+
+    const isRecording = RECORDING_TOOLS.has(tool);
+    const recording: BrowserRecording = {
+      tool,
+      pageId,
+      showsAnyPage: pageId === undefined || input.browserWindow === true,
+    };
+    // Before the check, so no field is filled between it and the start.
+    if (isRecording) {
+      this.recordings.set(server, [
+        ...(this.recordings.get(server) ?? []),
+        recording,
+      ]);
+    }
+    const refusal = await this.refusePicture(
+      tool,
+      pageId,
+      // Only one page is checked, and a window can show others.
+      input.browserWindow === true ? undefined : request.call,
+      isRecording,
+    );
+    if (refusal) {
+      forget((item) => item === recording);
+      return refusal;
+    }
+    const result = await run();
+    const endsByItself =
+      tool !== "screencast_start" && input.autoStop !== false;
+    // Without a reply from the server, it may still be recording.
+    if (
+      !RECORDING_TOOLS.get(tool) ||
+      (result.mcpMeta && (result.isError || endsByItself))
+    ) {
+      forget((item) => item === recording);
+    }
+    return result;
+  }
+
+  private async refusePicture(
+    tool: string,
+    pageId: number | undefined,
+    call: SecretBrowserCall | undefined,
+    isRecording: boolean,
+  ): Promise<ToolResult | undefined> {
+    await this.clipboard.ready().catch(() => undefined);
+    if (!this.clipboard.hasMaskedValues()) return undefined;
+    const visibility = call
+      ? await checkPageForSecrets(
+          call,
+          pageId,
+          (text) => this.clipboard.mask(text) !== text,
+          isRecording,
+        ).catch(() => "unknown" as const)
+      : "unknown";
+    if (visibility === "clear") return undefined;
+    return errorResult(
+      visibility === "shown"
+        ? "This page contains a held secret that a picture could show, so the tool was not called. Use take_snapshot, which masks it. Pictures work again once the value is gone from the page, for example after the form is submitted or the page is reloaded."
+        : "AgentLink could not check whether this would show a held secret, so the tool was not called. Use take_snapshot, which masks held values, or ask the user to look at the page.",
+      { status: "secret_may_be_visible", tool },
+    );
   }
 
   async execute(
@@ -503,7 +631,7 @@ export class SecretToolHost {
     const sends = Array.isArray(params.sends) ? params.sends : [];
     if (sends.length === 0 || sends.length > MAX_SENDS) {
       throw new SecretClipboardError(
-        `sends must list from 1 to ${MAX_SENDS} commands or MCP calls`,
+        `sends must list from 1 to ${MAX_SENDS} commands, MCP calls or browser fields`,
       );
     }
     const outcome = await this.withSends(
@@ -527,12 +655,28 @@ export class SecretToolHost {
       this.withSends(items, context, use, [...prepared, send]);
 
     const isMcp = item.server !== undefined || item.tool !== undefined;
-    if (isMcp === (item.command !== undefined)) {
+    const isBrowser = item.browser_field !== undefined;
+    const isCommand = item.command !== undefined;
+    if ([isMcp, isBrowser, isCommand].filter(Boolean).length !== 1) {
       throw new SecretClipboardError(
-        "Each send needs either command, or server and tool",
+        "Each send needs exactly one of: command, server and tool, or browser_field",
       );
     }
-    if (!isMcp) {
+    if (isBrowser) {
+      if (item.secrets !== undefined || item.input !== undefined) {
+        throw new SecretClipboardError(
+          "A browser send takes only browser_field, with the secret's name inside it",
+        );
+      }
+      if (!context.useBrowser) {
+        throw new SecretClipboardError("Browser tools are not available here.");
+      }
+      const target = parseBrowserTarget(item.browser_field);
+      return context.useBrowser(target.server, async (call) =>
+        next(await this.prepareBrowserSend(target, call)),
+      );
+    }
+    if (isCommand) {
       const command = await parseCommand(item, context.projectRoot, true);
       return next(await this.prepareCommandSend(command, context));
     }
@@ -557,6 +701,7 @@ export class SecretToolHost {
     const command = await this.prepare(parsed);
     return {
       kind: "command",
+      delivers: true,
       values: command.values,
       card: describeCommand(command),
       grantKey: command.grantKey,
@@ -593,6 +738,7 @@ export class SecretToolHost {
     const { values, sources } = await this.readValues(names);
     return {
       kind: "MCP tool",
+      delivers: true,
       values,
       card: [
         ...card,
@@ -605,12 +751,7 @@ export class SecretToolHost {
       ],
       // The same call can have a different effect each time.
       grantKey: undefined,
-      hasChanged: async () => {
-        for (const [name, { id }] of values) {
-          if ((await this.clipboard.read(name))?.id !== id) return true;
-        }
-        return false;
-      },
+      hasChanged: () => this.haveValuesChanged(values),
       run: async () => {
         const output = await call(fillPlaceholders(input, values));
         if (!output) {
@@ -658,6 +799,73 @@ export class SecretToolHost {
     };
   }
 
+  private async haveValuesChanged(
+    values: SecretValues["values"],
+  ): Promise<boolean> {
+    for (const [name, { id }] of values) {
+      if ((await this.clipboard.read(name))?.id !== id) return true;
+    }
+    return false;
+  }
+
+  private async prepareBrowserSend(
+    { server, pageId, uid, secret }: BrowserTarget,
+    call: SecretBrowserCall,
+  ): Promise<PreparedSend> {
+    const { values, sources } = await this.readValues([secret]);
+    const { value } = values.get(secret)!;
+    const assertNotRecording = () => {
+      const recording = this.recordings
+        .get(server)
+        ?.find((item) => item.showsAnyPage || item.pageId === pageId);
+      if (!recording) return;
+      const endTool = RECORDING_TOOLS.get(recording.tool);
+      const page =
+        recording.pageId === undefined ? "" : ` for page ${recording.pageId}`;
+      throw new SecretClipboardError(
+        `The browser is being recorded, which could show the secret. ${endTool ? `Call ${endTool}${page}` : `Wait for ${recording.tool} to finish`} first.`,
+      );
+    };
+    assertNotRecording();
+    const field = await describeBrowserField(call, pageId, uid);
+    if (!field) {
+      throw new SecretClipboardError(
+        "That page or field was not found. Take a new snapshot and use the page ID and uid from it.",
+      );
+    }
+    assertFieldFits(field, value);
+    const identity = JSON.stringify(field);
+    return {
+      kind: "browser field",
+      delivers: false,
+      values,
+      card: describeField(field, server, secret, sources.get(secret)!),
+      // Another page or field could be behind the same IDs next time.
+      grantKey: undefined,
+      hasChanged: async () => {
+        if (await this.haveValuesChanged(values)) return true;
+        const current = await describeBrowserField(call, pageId, uid);
+        return JSON.stringify(current) !== identity;
+      },
+      run: async () => {
+        assertNotRecording();
+        const outcome = await fillBrowserField(call, pageId, uid, value);
+        return {
+          status:
+            outcome === "filled"
+              ? "succeeded"
+              : outcome === "rejected"
+                ? "failed"
+                : outcome,
+          fields: {
+            page: this.clipboard.mask(visibleText(field.pageUrl)),
+            message: FILL_MESSAGES[outcome],
+          },
+        };
+      },
+    };
+  }
+
   private async approveAndSend(
     sends: readonly PreparedSend[],
     reason: unknown,
@@ -682,7 +890,7 @@ export class SecretToolHost {
             ...sends.flatMap((send, index) => [
               ...(sends.length > 1
                 ? [
-                    `${index > 0 ? "\n" : ""}${send.kind === "command" ? "Command" : send.kind} (${index + 1} of ${sends.length})`,
+                    `${index > 0 ? "\n" : ""}${send.kind[0]!.toUpperCase()}${send.kind.slice(1)} (${index + 1} of ${sends.length})`,
                   ]
                 : []),
               ...send.card,
@@ -728,13 +936,13 @@ export class SecretToolHost {
           secrets,
           status: "not_run",
           message:
-            "A secret or a file this send uses changed after approval. Call secret_send again for the remaining sends.",
+            "A secret, file or browser field this send uses changed after approval. Call secret_send again for the remaining sends.",
         });
         continue;
       }
       const outcome = await send.run();
       stopped = outcome.status !== "succeeded";
-      if (!stopped) {
+      if (!stopped && send.delivers) {
         for (const [name, { id }] of send.values) {
           await this.clipboard.markDelivered(name, id);
         }
@@ -1135,6 +1343,93 @@ async function fingerprintFiles(
   return files;
 }
 
+const FILL_MESSAGES = {
+  filled:
+    "The field has the exact value and shows dots. The page has not been submitted, so nothing is saved there yet and the secret still counts as unsent.",
+  not_run:
+    "The request ended, or the field or MCP server changed after approval, so the secret was not put in the page.",
+  rejected:
+    "The page did not keep the exact value covered with dots, so the field was emptied again. Ask the user to fill it.",
+  unknown:
+    "The field could not be read back. It may hold part of the secret, or the page may have moved on. Do not read the page until the user has checked it.",
+} as const;
+
+interface BrowserTarget {
+  readonly server: string;
+  readonly pageId: number;
+  readonly uid: string;
+  readonly secret: string;
+}
+
+function parseBrowserTarget(item: unknown): BrowserTarget {
+  const target = (item ?? {}) as Record<string, unknown>;
+  const pageId = Number(target.page_id ?? Number.NaN);
+  if (!Number.isInteger(pageId)) {
+    throw new SecretClipboardError("browser_field.page_id is required");
+  }
+  const secret = requireString(target.secret, "browser_field.secret");
+  assertSecretName(secret);
+  return {
+    server: requireString(target.server, "browser_field.server").trim(),
+    pageId,
+    uid: requireString(target.uid, "browser_field.uid").trim(),
+    secret,
+  };
+}
+
+function describeField(
+  field: BrowserField,
+  server: string,
+  secret: string,
+  source: string,
+): string[] {
+  const page = parseUrl(field.pageUrl);
+  const frame = parseUrl(field.url);
+  const form = parseUrl(field.formUrl);
+  const isInFrame = field.url !== field.pageUrl;
+  const label = visibleText(field.label).replace(/\s+/g, " ");
+  const name = visibleText(field.name).replace(/\s+/g, " ");
+  const kind =
+    field.tag === "TEXTAREA"
+      ? "text area"
+      : field.type === "password"
+        ? "password field"
+        : "text field";
+  return [
+    `Site: ${page?.origin ?? "unknown"}`,
+    `Page: ${visibleText(field.pageUrl)}`,
+    ...(isInFrame ? [`Frame inside it: ${visibleText(field.url)}`] : []),
+    `Field: ${label ? `"${label}"` : "no label"} (${kind}${name ? `, named "${name}"` : ""})`,
+    `Receives: ${secret} (${source})`,
+    `Browser: MCP server ${visibleText(server)}`,
+    "",
+    "Fills the field but does not submit the page. The page can read the value as soon as it is filled. The field's label comes from the page, so check the site.",
+    ...(isInFrame && frame?.origin !== page?.origin
+      ? [
+          `⚠ The field belongs to a different site: ${frame?.origin ?? "unknown"}`,
+        ]
+      : []),
+    ...(form && form.origin !== frame?.origin
+      ? [`⚠ Its form submits to a different site: ${form.origin}`]
+      : []),
+    ...([page, frame].some((url) => url && !isPrivateConnection(url))
+      ? ["⚠ The connection to this page is not encrypted."]
+      : []),
+    ...(field.hasText ? ["⚠ Replaces what is already in the field."] : []),
+  ];
+}
+
+function parseUrl(url: string): URL | undefined {
+  return URL.canParse(url) ? new URL(url) : undefined;
+}
+
+function isPrivateConnection({ protocol, hostname }: URL): boolean {
+  return (
+    protocol !== "http:" ||
+    /^(?:localhost|127(?:\.\d+){3}|\[::1\])$|\.localhost$/.test(hostname)
+  );
+}
+
 interface McpCallTarget {
   readonly server: string;
   readonly tool: string;
@@ -1318,7 +1613,7 @@ function rejected(approval: ApprovalOutcome): ToolResult {
 
 function changedSinceApproval(fields: Record<string, unknown>): ToolResult {
   return errorResult(
-    "A secret or a file in use changed while approval was pending, so nothing was run. Call the tool again to ask about the current version.",
+    "A secret, file or browser field in use changed while approval was pending, so nothing was run. Call the tool again to ask about the current version.",
     { status: "changed_since_approval", ...fields },
   );
 }

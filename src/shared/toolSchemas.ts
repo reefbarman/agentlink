@@ -1163,7 +1163,7 @@ export const secretSendSchema = {
           .string()
           .optional()
           .describe(
-            "Shell command that stores or uses the secret, e.g. gcloud secrets versions add NAME --data-file=-. It must not print the value. Give either command, or server and tool.",
+            "Shell command that stores or uses the secret, e.g. gcloud secrets versions add NAME --data-file=-. It must not print the value. Give exactly one of command, server and tool, or browser_field.",
           ),
         secrets: secretInputsSchema
           .min(1)
@@ -1189,12 +1189,30 @@ export const secretSendSchema = {
           .describe(
             'With server: arguments for the tool. Write {{secret:name}} where a held value belongs, e.g. {"value": "{{secret:workos/api-key}}"}. It can be part of a longer text and is filled in after approval.',
           ),
+        browser_field: z
+          .object({
+            server: z
+              .string()
+              .describe("Chrome DevTools MCP server, e.g. chrome-devtools."),
+            page_id: z.coerce
+              .number()
+              .int()
+              .describe("The page's ID from list_pages."),
+            uid: z
+              .string()
+              .describe("The field's uid from the latest take_snapshot."),
+            secret: z.string().describe("Name of the held secret."),
+          })
+          .optional()
+          .describe(
+            "To fill a text field, password field or text area in the browser. Use this instead of server and tool. Fills it without submitting the page.",
+          ),
       }),
     )
     .min(1)
     .max(20)
     .describe(
-      "Commands and MCP calls to run in order, covered by one approval. Stops at the first failure.",
+      "Commands, MCP calls and browser fields to handle in order, covered by one approval. Stops at the first failure.",
     ),
   reason: z
     .string()

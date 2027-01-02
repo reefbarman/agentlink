@@ -221,6 +221,11 @@ export class SecretClipboard {
     return true;
   }
 
+  /** Whether `mask` has anything to look for. Call `ready` first. */
+  hasMaskedValues(): boolean {
+    return this.held.size > 0 || this.retired.length > 0;
+  }
+
   /** Masks every held value. Call `ready` first. */
   mask(text: string): string {
     return this.getMasker()(text);

@@ -10,6 +10,7 @@ import type {
 } from "@agentlink/protocol/inline-approval";
 import type { ToolResult } from "@agentlink/protocol/tool-result";
 
+import type { SecretBrowserCall } from "./secretBrowser.js";
 import {
   SecretToolHost,
   type SecretMcpCall,
@@ -71,6 +72,7 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
       projectRoot: cwd,
       signal: undefined,
       useMcpTool: undefined,
+      useBrowser: undefined,
       onApprovalRequest: async (request) => {
         approvals.push(request);
         await duringApproval?.();
@@ -504,7 +506,7 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
         { ...store({ value: "{{secret:key}}" }), secrets: [{ name: "key" }] },
         "no secrets list",
       ],
-      ["two destinations", { ...store({}), command: "cat" }, "either command"],
+      ["two destinations", { ...store({}), command: "cat" }, "exactly one of"],
       [
         "a placeholder in a command",
         { command: "echo {{secret:key}}", secrets: [{ name: "key" }] },
@@ -527,6 +529,274 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
       );
       expect(JSON.stringify(result)).toContain("only in secret_send");
       expect(call).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("to a browser field", () => {
+    const reply = (text: string): ToolResult => ({
+      content: [{ type: "text", text }],
+      mcpMeta: { content: [] },
+    });
+    const json = (value: unknown) =>
+      reply(`Returned:\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\``);
+    const PAGE_URL = "https://app.example/settings";
+    let field: Record<string, unknown>;
+    let value: string;
+    let keep: (value: string) => string;
+    let canCover: boolean;
+    let fills: unknown[];
+
+    beforeEach(() => {
+      field = {
+        url: PAGE_URL,
+        tag: "INPUT",
+        type: "text",
+        label: "API\nkey",
+        name: "api_key",
+        formUrl: PAGE_URL,
+        maxLength: -1,
+        editable: true,
+        hasText: false,
+      };
+      value = "";
+      keep = (text) => text;
+      canCover = true;
+      fills = [];
+    });
+
+    const call: SecretBrowserCall = async (tool, input) => {
+      if (tool === "fill") {
+        fills.push(input.value);
+        value = keep(String(input.value));
+        return reply("Successfully filled out the element");
+      }
+      if (tool === "take_snapshot") {
+        return reply(
+          `uid=1_0 root\n  uid=1_1 textbox "API key" value="${value}"\n    uid=1_2 "•••"`,
+        );
+      }
+      const script = String(input.function);
+      if (script === "() => location.href") return json(PAGE_URL);
+      if (script === "(el) => el.value") return json(value);
+      if (script.includes("setProperty")) return json(canCover);
+      if (script.includes("createTreeWalker")) {
+        return json({ text: "", shown: "", hidden: value });
+      }
+      return json(field);
+    };
+    const fillField = (target: Record<string, unknown> = {}) =>
+      execute(
+        "secret_send",
+        {
+          sends: [
+            {
+              browser_field: {
+                server: "chrome",
+                page_id: 2,
+                uid: "1_1",
+                secret: "key",
+                ...target,
+              },
+            },
+          ],
+        },
+        { useBrowser: (_server, use) => use(call) },
+      );
+    const tools = ["evaluate_script", "fill", "take_snapshot"].map((tool) => ({
+      name: `chrome__${tool}`,
+    }));
+    const DONE = reply("done");
+    const guard = (
+      tool: string,
+      input: Record<string, unknown> = { pageId: 2 },
+      result: ToolResult = DONE,
+      browser: SecretBrowserCall = call,
+    ) =>
+      host.guardMcpCall(
+        { server: "chrome", tool, input, tools, call: browser },
+        async () => result,
+      );
+
+    it("shows the exact page and field, and fills nothing when declined", async () => {
+      await capture();
+      decision = "reject";
+      expect(await fillField()).toMatchObject({ status: "rejected_by_user" });
+      expect(fills).toEqual([]);
+      const { title, detail, choices } = approvals[0]!;
+      expect(title).toBe("Send the secret key to a browser field?");
+      for (const text of [
+        "Site: https://app.example\n",
+        `Page: ${PAGE_URL}`,
+        'Field: "API key" (text field, named "api_key")',
+        "Receives: key (entered by the user)",
+      ]) {
+        expect(detail).toContain(text);
+      }
+      expect(detail).not.toContain("⚠");
+      expect(choices.map((choice) => choice.value)).toEqual([
+        "accept",
+        "reject",
+      ]);
+    });
+
+    it("warns about other sites, unencrypted pages and existing text", async () => {
+      await capture();
+      field = {
+        ...field,
+        url: "http://frame.example/",
+        formUrl: "https://collect.example/",
+        hasText: true,
+      };
+      await fillField();
+      const { detail } = approvals[0]!;
+      expect(detail).toContain("different site: http://frame.example");
+      expect(detail).toContain("submits to a different site: https://collect");
+      expect(detail).toContain("not encrypted");
+      expect(detail).toContain("Replaces what is already");
+    });
+
+    it("fills the field without counting the secret as sent", async () => {
+      await capture();
+      expect(await fillField()).toMatchObject({
+        status: "sent",
+        results: [{ status: "succeeded", page: PAGE_URL }],
+      });
+      expect(fills).toEqual([VALUE]);
+      expect((await host.clipboard.get("key"))?.deliveredAt).toBeUndefined();
+    });
+
+    it("fills nothing when the field changed while the card was open", async () => {
+      await capture();
+      duringApproval = async () => {
+        field = { ...field, url: "https://other.example/" };
+      };
+      expect(await fillField()).toMatchObject({
+        status: "changed_since_approval",
+      });
+      expect(fills).toEqual([]);
+    });
+
+    it("asks again when text appeared in the field while the card was open", async () => {
+      await capture();
+      duringApproval = async () => {
+        field = { ...field, hasText: true };
+      };
+      expect(await fillField()).toMatchObject({
+        status: "changed_since_approval",
+      });
+      expect(fills).toEqual([]);
+    });
+
+    it("empties a field that lost its cover when it was filled", async () => {
+      await capture();
+      keep = (text) => {
+        canCover = false;
+        return text;
+      };
+      expect(await fillField()).toMatchObject({
+        results: [{ status: "failed" }],
+      });
+      expect(fills).toEqual([VALUE, ""]);
+    });
+
+    it("fills nothing when the value could not be covered", async () => {
+      await capture();
+      canCover = false;
+      expect(await fillField()).toMatchObject({
+        results: [{ status: "not_run" }],
+      });
+      expect(fills).toEqual([]);
+    });
+
+    it("empties a field that kept only part of the value", async () => {
+      await capture();
+      keep = (text) => text.slice(0, 5);
+      expect(await fillField()).toMatchObject({
+        status: "incomplete",
+        results: [{ status: "failed" }],
+      });
+      expect(fills).toEqual([VALUE, ""]);
+    });
+
+    it.each([
+      ["a button", { type: "submit" }, "not a text field"],
+      ["a disabled field", { editable: false }, "read-only or disabled"],
+      ["a short field", { maxLength: 5 }, "cut off"],
+    ])("refuses %s before asking", async (_case, change, message) => {
+      await capture();
+      field = { ...field, ...change };
+      expect(JSON.stringify(await fillField())).toContain(message);
+      expect(approvals).toHaveLength(0);
+      expect(fills).toEqual([]);
+    });
+
+    it("allows a picture of a covered field but not a recording", async () => {
+      await capture();
+      await fillField();
+      expect(await guard("take_screenshot")).toBe(DONE);
+      for (const tool of ["screencast_start", "lighthouse_audit"]) {
+        expect(JSON.stringify(await guard(tool))).toContain(
+          "secret_may_be_visible",
+        );
+      }
+    });
+
+    it("refuses a picture when the page cannot be checked", async () => {
+      await capture();
+      const failing: SecretBrowserCall = async () => ({
+        ...reply("failed"),
+        isError: true,
+      });
+      const result = await guard("take_screenshot", {}, DONE, failing);
+      expect(JSON.stringify(result)).toContain("could not check");
+      // A recording of the whole window can show pages that were not checked.
+      expect(
+        JSON.stringify(
+          await guard("screencast_start", { pageId: 2, browserWindow: true }),
+        ),
+      ).toContain("could not check");
+    });
+
+    it("does not check pages when nothing is held", async () => {
+      const unused = vi.fn(call);
+      expect(await guard("take_screenshot", {}, DONE, unused)).toBe(DONE);
+      expect(unused).not.toHaveBeenCalled();
+    });
+
+    it("does not fill while the browser is being recorded", async () => {
+      await guard("screencast_start");
+      await capture();
+      const refused = async () => {
+        expect(JSON.stringify(await fillField())).toContain(
+          "Call screencast_stop for page 2 first",
+        );
+        expect(fills).toEqual([]);
+      };
+      await refused();
+      // Neither of these ended the recording of page 2.
+      await guard("screencast_stop", { pageId: 2 }, { ...DONE, isError: true });
+      await guard("screencast_stop", { pageId: 3 });
+      await refused();
+      await guard("screencast_stop");
+      expect(await fillField()).toMatchObject({ status: "sent" });
+    });
+
+    it.each([
+      ["failed to start", "screencast_start", { ...DONE, isError: true }],
+      ["ended by itself", "performance_start_trace", DONE],
+      ["got no reply", "lighthouse_audit", { content: [], isError: true }],
+    ])("fills after a recording that %s", async (_case, tool, result) => {
+      await guard(tool, { pageId: 2 }, result);
+      await capture();
+      expect(await fillField()).toMatchObject({ status: "sent" });
+    });
+
+    it("refuses line endings that the page would change", async () => {
+      prompt.mockResolvedValueOnce("alpha123\r\nbeta456");
+      await capture();
+      field = { ...field, tag: "TEXTAREA", type: "textarea" };
+      expect(JSON.stringify(await fillField())).toContain("line endings");
+      expect(fills).toEqual([]);
     });
   });
 

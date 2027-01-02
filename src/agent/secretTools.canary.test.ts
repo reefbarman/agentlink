@@ -1,4 +1,6 @@
 import * as fs from "fs/promises";
+import { createServer } from "http";
+import type { AddressInfo } from "net";
 import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +43,42 @@ const SECRET_MCP_SERVER = path.resolve(
   __dirname,
   "../../packages/node-host/test-fixtures/secretMcpServer.mjs",
 );
+
+const BROWSER_SERVERS = [
+  {
+    browser: "the fixture browser",
+    args: [
+      path.resolve(
+        __dirname,
+        "../../packages/node-host/test-fixtures/browserMcpServer.mjs",
+      ),
+    ],
+  },
+  // Set to the chrome-devtools-mcp entry file to repeat this in real Chrome,
+  // headless and with a temporary profile.
+  ...(process.env.AGENTLINK_TEST_CHROME_DEVTOOLS_MCP
+    ? [
+        {
+          browser: "real Chrome",
+          args: [
+            process.env.AGENTLINK_TEST_CHROME_DEVTOOLS_MCP,
+            "--headless",
+            "--isolated",
+            "--no-usage-statistics",
+          ],
+        },
+      ]
+    : []),
+];
+
+const BROWSER_PAGE = `<!doctype html><title>Token settings</title>
+<form>
+  <label>API key <input name="api_key"></label>
+  <label>Shouting <input oninput="this.value = this.value.toUpperCase()"></label>
+</form>
+<button onclick="out.hidden = false; out.textContent = document.querySelector('input').value">Reveal</button>
+<button onclick="out.hidden = true">Hide</button>
+<p id="out" aria-hidden="true"></p>`;
 
 /**
  * Runs scripted tool calls through the real engine, runtime, handlers and
@@ -373,11 +411,8 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
     expect(callTool).toHaveBeenCalledTimes(1);
   });
 
-  /** A real hub connected to the fixture server as `keys`. */
-  async function connectFixture() {
-    const issuedFile = path.join(cwd, "issued");
-    const storedFile = path.join(cwd, "stored");
-    const hub = new McpClientHub(
+  function createHub() {
+    return new McpClientHub(
       {
         authorizeNativeConnection: () => true,
         notify: async () => undefined,
@@ -402,6 +437,173 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
         }),
       },
     );
+  }
+
+  it.each(BROWSER_SERVERS)(
+    "fills a field in $browser and keeps the value out of later reads and pictures",
+    async ({ args }) => {
+      const picturesFile = path.join(cwd, "pictures");
+      const web = createServer((_request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.end(BROWSER_PAGE);
+      });
+      await new Promise<void>((resolve) => web.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/`;
+      const hub = createHub();
+      const hubLogs: string[] = [];
+      hub.onLog = (message) => hubLogs.push(message);
+      try {
+        await hub.connect([
+          {
+            name: "browser",
+            command: process.execPath,
+            args,
+            env: { FIXTURE_PICTURES: picturesFile },
+            toolPolicy: "allow",
+          },
+        ]);
+        const direct = async (tool: string, input: Record<string, unknown>) => {
+          const [block] = (await hub.callTool(`browser__${tool}`, input))
+            .content;
+          return block?.type === "text" ? block.text : "";
+        };
+        const pages = await direct("new_page", { url });
+        const pageId = Number(/^(\d+): .*127\.0\.0\.1/m.exec(pages)![1]);
+        const before = await direct("take_snapshot", { pageId });
+        const uid = (name: string) =>
+          new RegExp(`uid=(\\S+) (?:textbox|button) "${name}`).exec(
+            before,
+          )![1]!;
+
+        const browse = (tool: string, input: Record<string, unknown> = {}) => ({
+          name: "call_mcp_tool",
+          input: { server: "browser", tool, input: { pageId, ...input } },
+        });
+        const fill = (field: string) => ({
+          name: "secret_send",
+          input: {
+            sends: [
+              {
+                browser_field: {
+                  server: "browser",
+                  page_id: pageId,
+                  uid: uid(field),
+                  secret: "canary/key",
+                },
+              },
+            ],
+          },
+        });
+        const { observed, session, clipboard } = await runCalls(
+          [
+            {
+              name: "secret_capture",
+              input: { name: "canary/key", source: "generate" },
+            },
+            fill("API key"),
+            browse("take_snapshot"),
+            browse("evaluate_script", {
+              function: "() => document.querySelector('input').value",
+            }),
+            browse("take_screenshot"),
+            browse("click", { uid: uid("Reveal") }),
+            browse("take_screenshot"),
+            browse("click", { uid: uid("Hide") }),
+            browse("take_screenshot"),
+            fill("Shouting"),
+            browse("take_snapshot"),
+            // The ordinary way to send to an MCP tool would not cover it.
+            {
+              name: "secret_send",
+              input: {
+                sends: [
+                  {
+                    server: "browser",
+                    tool: "fill",
+                    input: {
+                      pageId,
+                      uid: uid("API key"),
+                      value: "{{secret:canary/key}}",
+                    },
+                  },
+                ],
+              },
+            },
+            { name: "secret_list", input: {} },
+            {
+              name: "secret_capture",
+              input: {
+                name: "canary/picture",
+                source: "mcp",
+                server: "browser",
+                tool: "take_screenshot",
+                input: { pageId },
+              },
+            },
+          ],
+          { mcpHub: hub as unknown as ToolDispatchContext["mcpHub"] },
+        );
+
+        const { value } = (await clipboard.read("canary/key"))!;
+        expect(
+          await direct("evaluate_script", {
+            pageId,
+            function: "() => document.querySelector('input').value",
+          }),
+        ).toContain(value);
+
+        const results = observed.events
+          .filter((event) => event.type === "tool_result")
+          .map((event) => JSON.stringify(event));
+        expect(results).toHaveLength(14);
+        expect(results[1]).toContain("succeeded");
+        // Proves that page reads really did return the value.
+        expect(results[2]).toContain("[secret:canary/key]");
+        expect(results[3]).toContain("[secret:canary/key]");
+        expect(results[4]).toContain("image/png");
+        expect(results[6]).toContain("secret_may_be_visible");
+        expect(results[6]).not.toContain("image/png");
+        expect(results[8]).toContain("image/png");
+        expect(results[9]).toContain("did not keep the exact value");
+        expect(results[11]).toContain("use browser_field");
+        expect(results[12]).toMatch(/sent\W+false/);
+        expect(results[13]).toContain("cannot be held as secrets");
+
+        expect(observed.approvals).toHaveLength(2);
+        const card = JSON.stringify(observed.approvals[0]);
+        expect(card).toContain(`Page: ${url}`);
+        expect(card).toContain("API key");
+
+        const everything = JSON.stringify({
+          ...observed,
+          hubLogs,
+          transcript: session.getAllMessages(),
+        });
+        expect(everything).not.toContain(value);
+        // The page's own reformatted copy, which masking would not recognize.
+        expect(everything).not.toContain(value.toUpperCase());
+        const pictures = await fs
+          .readFile(picturesFile, "utf8")
+          .catch(() => undefined);
+        // Only the fixture records what its pictures show.
+        if (pictures !== undefined) {
+          expect(pictures.trim().split("\n")).toHaveLength(2);
+          expect(pictures).toContain("•".repeat(value.length));
+          expect(pictures).not.toContain(value);
+        }
+      } finally {
+        await hub.disconnectAll();
+        web.closeAllConnections();
+        web.close();
+      }
+    },
+  );
+
+  /** A real hub connected to the fixture server as `keys`. */
+  async function connectFixture() {
+    const issuedFile = path.join(cwd, "issued");
+    const storedFile = path.join(cwd, "stored");
+    const hub = createHub();
     const hubLogs: string[] = [];
     hub.onLog = (message) => hubLogs.push(message);
     const hubStatuses: string[] = [];
