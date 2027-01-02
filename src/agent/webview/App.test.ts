@@ -671,6 +671,13 @@ describe("webview App reducer background agent launch blocks", () => {
       questions: [],
     });
     expect(repeated.messages).toHaveLength(1);
+
+    const next = reducer(state, { type: "TEXT_DELTA", text: "Next" });
+    const continued = reducer(next, { type: "TEXT_DELTA", text: " step" });
+    expect(continued.messages[0].blocks).toEqual([
+      { type: "text", text: state.questionRequest!.context },
+      { type: "text", text: "Next step" },
+    ]);
   });
 
   it("restores ask_user shared context as assistant text", async () => {
