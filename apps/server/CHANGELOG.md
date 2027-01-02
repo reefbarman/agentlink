@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.135.0
+
+- feat: capture secrets from web pages without showing the agent
+
 ## 0.134.0
 
 - feat(tools): fill browser fields with held secrets without showing them

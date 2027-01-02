@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.161.0
+
+- The agent can now take a key from a web page through Chrome DevTools MCP without seeing it. You approve a card showing the page and button, then AgentLink clicks, holds the value and hides it on the page. The agent cannot use that browser while this happens. If it fails, the browser stays paused until you confirm the page is clear. Before, you had to copy such keys into the private input box yourself.
+
 ## 1.160.0
 
 - The agent can now fill a web page field with a held secret through Chrome DevTools MCP, without seeing it. You approve a card showing the exact site, page and field, and the field then shows dots. Page reads mask the value, and screenshots and recordings through Chrome DevTools MCP are refused while the page could show it. Before, you had to fill these fields yourself.

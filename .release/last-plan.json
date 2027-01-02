@@ -1,134 +1,134 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-  "createdAt": "2027-01-02T13:35:15.685Z",
+  "sourceSha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+  "createdAt": "2027-01-02T14:18:56.928Z",
   "units": {
     "vscode": {
-      "published": "1.159.0",
-      "baselineRef": "v1.159.0",
-      "reserved": "1.159.0",
-      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
-      "changes": [".release/changes/secret-send-browser-field.md"],
+      "published": "1.160.0",
+      "baselineRef": "v1.160.0",
+      "reserved": "1.160.0",
+      "commits": ["99596d693b72cc2bad307931540cd056d4ebed4b"],
+      "changes": [".release/changes/secret-capture-browser.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "1.160.0",
+      "version": "1.161.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.160.0",
+      "tag": "v1.161.0",
       "notes": [
         {
-          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-          "subject": "feat(tools): fill browser fields with held secrets without showing them",
+          "sha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+          "subject": "feat: capture secrets from web pages without showing the agent",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/secret-send-browser-field.md",
+          "file": ".release/changes/secret-capture-browser.md",
           "breaking": false,
-          "note": "- The agent can now fill a web page field with a held secret through Chrome DevTools MCP, without seeing it. You approve a card showing the exact site, page and field, and the field then shows dots. Page reads mask the value, and screenshots and recordings through Chrome DevTools MCP are refused while the page could show it. Before, you had to fill these fields yourself."
+          "note": "- The agent can now take a key from a web page through Chrome DevTools MCP without seeing it. You approve a card showing the page and button, then AgentLink clicks, holds the value and hides it on the page. The agent cannot use that browser while this happens. If it fails, the browser stays paused until you confirm the page is clear. Before, you had to copy such keys into the private input box yourself."
         }
       ]
     },
     "desktop": {
-      "published": "0.157.0",
-      "baselineRef": "desktop-v0.157.0",
-      "reserved": "0.157.0",
-      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
+      "published": "0.158.0",
+      "baselineRef": "desktop-v0.158.0",
+      "reserved": "0.158.0",
+      "commits": ["99596d693b72cc2bad307931540cd056d4ebed4b"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.158.0",
+      "version": "0.159.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.158.0",
+      "tag": "desktop-v0.159.0",
       "notes": [
         {
-          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-          "subject": "feat(tools): fill browser fields with held secrets without showing them",
+          "sha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+          "subject": "feat: capture secrets from web pages without showing the agent",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "cli": {
-      "published": "0.105.0",
-      "baselineRef": "cli-v0.105.0",
-      "reserved": "0.105.0",
-      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
+      "published": "0.106.0",
+      "baselineRef": "cli-v0.106.0",
+      "reserved": "0.106.0",
+      "commits": ["99596d693b72cc2bad307931540cd056d4ebed4b"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.106.0",
+      "version": "0.107.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "cli-v0.106.0",
+      "tag": "cli-v0.107.0",
       "notes": [
         {
-          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-          "subject": "feat(tools): fill browser fields with held secrets without showing them",
+          "sha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+          "subject": "feat: capture secrets from web pages without showing the agent",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "sdk": {
-      "published": "0.85.0",
-      "baselineRef": "sdk-v0.85.0",
-      "reserved": "0.85.0",
-      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
+      "published": "0.86.0",
+      "baselineRef": "sdk-v0.86.0",
+      "reserved": "0.86.0",
+      "commits": ["99596d693b72cc2bad307931540cd056d4ebed4b"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.86.0",
+      "version": "0.87.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "sdk-v0.86.0",
+      "tag": "sdk-v0.87.0",
       "notes": [
         {
-          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-          "subject": "feat(tools): fill browser fields with held secrets without showing them",
+          "sha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+          "subject": "feat: capture secrets from web pages without showing the agent",
           "breaking": false
         }
       ],
       "changeNotes": []
     },
     "assistant": {
-      "published": "0.133.0",
-      "baselineRef": "assistant-v0.133.0",
-      "reserved": "0.133.0",
-      "commits": ["cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a"],
+      "published": "0.134.0",
+      "baselineRef": "assistant-v0.134.0",
+      "reserved": "0.134.0",
+      "commits": ["99596d693b72cc2bad307931540cd056d4ebed4b"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "minor",
       "status": "release",
-      "version": "0.134.0",
+      "version": "0.135.0",
       "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.134.0",
+      "tag": "assistant-v0.135.0",
       "notes": [
         {
-          "sha": "cd023bb2be0f20d1df900cfa5d4afd6f9bb0cd8a",
-          "subject": "feat(tools): fill browser fields with held secrets without showing them",
+          "sha": "99596d693b72cc2bad307931540cd056d4ebed4b",
+          "subject": "feat: capture secrets from web pages without showing the agent",
           "breaking": false
         }
       ],
