@@ -409,12 +409,21 @@ function backgroundStatus(status: string): BgSessionInfo["status"] {
 }
 
 function projectMessage(message: BrowserGatewayTranscriptMessage): ChatMessage {
+  const blocks = message.blocks.flatMap((block) =>
+    projectBlock(block, message),
+  );
+  // The relay carries the synthetic message ID but not the context marker.
+  // Background results can precede the preamble; later text is a normal reply.
+  if (message.messageId.startsWith("question-context-")) {
+    const preamble = blocks.find((block) => block.type === "text");
+    if (preamble) preamble.questionContext = true;
+  }
   return {
     id: message.messageId,
     role: message.role,
     content: transcriptText(message.content),
     timestamp: message.createdAt,
-    blocks: message.blocks.flatMap((block) => projectBlock(block, message)),
+    blocks,
     ...(message.badge ? { badge: message.badge } : {}),
     ...(message.isSlashCommand !== undefined
       ? { isSlashCommand: message.isSlashCommand }

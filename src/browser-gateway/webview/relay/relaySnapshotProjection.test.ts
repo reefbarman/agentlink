@@ -769,6 +769,43 @@ describe("RelaySnapshotProjector", () => {
     ).toBeNull();
   });
 
+  it("restores only the question preamble after a background result", () => {
+    const context = message("question-context-choice", 2);
+    context.blocks = [
+      {
+        type: "bg_agent_result",
+        blockId: "result",
+        sessionId: "background-1",
+        task: "Review",
+        status: "completed",
+        resultState: "completed",
+      },
+      {
+        type: "text",
+        blockId: "text-1",
+        text: { kind: "inline", text: "![Tone](tone.mp3)" },
+      },
+      {
+        type: "text",
+        blockId: "text-2",
+        text: { kind: "inline", text: "Next step" },
+      },
+    ];
+    const projected = new RelaySnapshotProjector().project(
+      checkpoint({
+        transcript: {
+          messages: [context],
+          earlierCursor: null,
+          hasEarlier: false,
+        },
+      }),
+    ).session.foreground!.projectedMessages[0]!;
+    expect(projected.blocks.slice(1)).toEqual([
+      { type: "text", text: "![Tone](tone.mp3)", questionContext: true },
+      { type: "text", text: "Next step" },
+    ]);
+  });
+
   it("preserves typed background result fields", () => {
     const terminalMessage = message("background-result-message", 2);
     terminalMessage.blocks = [
