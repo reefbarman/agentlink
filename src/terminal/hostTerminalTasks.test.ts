@@ -104,6 +104,30 @@ describe("hostTerminalTasks", () => {
     ]);
   });
 
+  it("allows comments and trailing commas without changing commands", () => {
+    const parsed = parseHostTerminalTasks(`{
+      // Everyday commands
+      "tasks": [
+        {
+          "label": "Open", // the local site
+          "command": "open http://localhost:3000 /* not a comment */ '[a,]'",
+        },
+        /* { "label": "Old", "command": "npm run old" }, */
+      ],
+    }`);
+
+    expect(parsed).toEqual({
+      tasks: [
+        {
+          id: "task-0",
+          label: "Open",
+          command: "open http://localhost:3000 /* not a comment */ '[a,]'",
+        },
+      ],
+      errors: [],
+    });
+  });
+
   it("rejects invalid and oversized files", () => {
     expect(parseHostTerminalTasks("{").errors).toEqual([
       "tasks.json is not valid JSON",

@@ -3,6 +3,7 @@ import {
   MAX_TERMINAL_INPUT_BYTES,
   type HostTerminalTaskMenuItem,
 } from "@agentlink/protocol/terminal-surface";
+import { parseJsonWithComments } from "@agentlink/protocol/jsonc";
 import { isAbsolute, relative, resolve } from "node:path";
 
 import { Buffer } from "node:buffer";
@@ -87,7 +88,7 @@ export function parseHostTerminalTasks(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(content);
+    parsed = parseJsonWithComments<unknown>(content);
   } catch {
     return { tasks: [], errors: ["tasks.json is not valid JSON"] };
   }
