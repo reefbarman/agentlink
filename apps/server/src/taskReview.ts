@@ -76,6 +76,8 @@ export function reviewPrompt(
 ): string {
   const owned = (task.followUps ?? []).filter((entry) => !entry.automatic);
   const evidence = task.automaticFollowUp?.evidence;
+  const { triage } = task;
+  const feedback = triage && !triage.finding && !triage.idea && !triage.update;
   return [
     "You are reviewing a change made by another AI model for this task. You did not write it. Review it as a careful senior engineer.",
     "",
@@ -129,6 +131,11 @@ export function reviewPrompt(
         ]
       : []),
     "Report only real problems: bugs, missing or wrong behaviour against the objective, broken or missing tests for changed behaviour, and security issues. Mark a finding `blocking` only when the change should not be merged as it is; style preferences are `suggestion`s.",
+    ...(feedback
+      ? [
+          "The feedback quoted in the objective can come from private work in another project, and this change and its commit messages will be public. Read the messages too (`git log`). Anything in either that names or hints at that project, its product, clients, people, files or domain is a blocking finding. Standard system paths and AgentLink's own names are fine. In your finding, say where it is without repeating it: findings can be published as well.",
+        ]
+      : []),
     "List every blocking problem now: each round of fixes is slow, so do not stop at the first one or hold any back for a later review. Before you answer, go through every changed file, and follow each new or changed field, option or behaviour to every place that creates, copies, saves, forwards or reads it, including code the diff does not touch.",
     "",
     "End your answer with exactly one fenced JSON block in this form, and nothing after it:",

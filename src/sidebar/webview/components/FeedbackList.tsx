@@ -30,6 +30,7 @@ const STATUS_LABELS = {
   declined: "Declined",
   covered: "Already covered",
   on_hold: "On hold",
+  not_sent: "Not sent to Assistant",
 } satisfies Record<NonNullable<FeedbackEntry["status"]>["state"], string>;
 
 function FeedbackStatus({
@@ -54,6 +55,7 @@ function FeedbackStatus({
       )}
       {(state === "declined" ||
         state === "covered" ||
+        state === "not_sent" ||
         (state === "on_hold" && !undecided)) &&
         reason && <div>{reason}</div>}
     </div>

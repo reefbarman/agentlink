@@ -105,6 +105,29 @@ describe("review prompt", () => {
     expect(prompt).toContain("do not ask for them to be removed");
   });
 
+  it("has a fix for feedback checked for private details, and no other work", () => {
+    const prompt = (triage?: object) =>
+      reviewPrompt(
+        {
+          objective: "Triage this feedback",
+          branch: "agentlink/fix-1",
+          workspace: "/projects/.tasks/aaaaaaaaaaaa/agentlink",
+          triage,
+        } as unknown as TaskRun,
+        { stat: "", patch: "", truncated: false },
+      );
+    const check = "names or hints at that project";
+    expect(prompt({ grantedAt: 1 })).toContain(check);
+    for (const other of [
+      undefined,
+      { grantedAt: 1, finding: "bug" },
+      { grantedAt: 1, idea: true },
+      { grantedAt: 1, update: { number: 1 } },
+    ]) {
+      expect(prompt(other)).not.toContain(check);
+    }
+  });
+
   it("lists the task's read-only references", () => {
     const prompt = reviewPrompt(
       {

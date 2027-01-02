@@ -841,44 +841,44 @@
     {
       "mode": "code",
       "toolCount": 69,
-      "chars": 113751,
-      "estimatedTokens": 28438,
-      "sha256": "33458c01374af96ad46dd1ec67ef0b49ee77af1c74068f598b90a813433f4bd1"
+      "chars": 113859,
+      "estimatedTokens": 28465,
+      "sha256": "184f4327d780653cbf13e90ebd847473863d693a6195761f71a6022f2889ddcc"
     },
     {
       "mode": "architect",
       "toolCount": 64,
-      "chars": 107123,
-      "estimatedTokens": 26781,
-      "sha256": "fcbfb9a808eb496a0180f0e5e5c21ee18d63170ed1832a2fb210fffa4d1897fd"
+      "chars": 107231,
+      "estimatedTokens": 26808,
+      "sha256": "431d41b0e246c9adeeceed6f035d0a67fbd67c11311aff37eafc4a15749acf13"
     },
     {
       "mode": "orchestrate",
       "toolCount": 56,
-      "chars": 74672,
-      "estimatedTokens": 18668,
-      "sha256": "21459fd4db8dbac15a7a5f6217bf75791e1aa8652a0c81ea17ebc0798e4683b8"
+      "chars": 74780,
+      "estimatedTokens": 18695,
+      "sha256": "d5e7e772c6209736b8ee12f4429207e061a35b93793befd1dd2e1f32d91c1284"
     },
     {
       "mode": "ask",
       "toolCount": 41,
-      "chars": 65944,
-      "estimatedTokens": 16486,
-      "sha256": "c28c243c608eec53a5034098bf28540e22ea5cd4f3ccc7a347996786c41471c9"
+      "chars": 66052,
+      "estimatedTokens": 16513,
+      "sha256": "df7648afb469ff1790cb6720b06864b8d750bee90bf2a5c6b067fa3a2fee7c5b"
     },
     {
       "mode": "debug",
       "toolCount": 59,
-      "chars": 89856,
-      "estimatedTokens": 22464,
-      "sha256": "7cfb625189dc49081b266ab0050c19386fa9d21606360d63f0368daf901049f9"
+      "chars": 89964,
+      "estimatedTokens": 22491,
+      "sha256": "31aba20588da0d3da60b8ff1df7d7ddb06dbf9e72ae9d4756abfbb144fa207a1"
     },
     {
       "mode": "review",
       "toolCount": 53,
-      "chars": 86119,
-      "estimatedTokens": 21530,
-      "sha256": "757ded798da8fe11f3cdd4ff0fda392bdf90c35961bbeb4af5e0f9453a88db47"
+      "chars": 86227,
+      "estimatedTokens": 21557,
+      "sha256": "e76f5905d0dc073dbfb94de3494bbd0e4604293860e70aa74d7b0fca9cd98ace"
     }
   ],
   "projectedToolsByMode": [
@@ -886,49 +886,49 @@
       "mode": "code",
       "toolCount": 27,
       "deferredToolCount": 42,
-      "chars": 65708,
-      "estimatedTokens": 16427,
-      "sha256": "2cd5979e79d74d23b2df0dd67661cb8d521b9afec5d487e69d4d497f93050a94"
+      "chars": 65816,
+      "estimatedTokens": 16454,
+      "sha256": "c32c2ae326ef35e004985201c39189fc5617c876d90e8e8b86f49340206aa2bc"
     },
     {
       "mode": "architect",
       "toolCount": 26,
       "deferredToolCount": 38,
-      "chars": 63965,
-      "estimatedTokens": 15992,
-      "sha256": "8735694e94f9ca21603111648b4b12d0c732c83118637a7d7f1814f320cbed6f"
+      "chars": 64073,
+      "estimatedTokens": 16019,
+      "sha256": "54487f798dfab57a9f8f8386ba067b6ed625ffa5f1bfe10904094113bfe87400"
     },
     {
       "mode": "orchestrate",
       "toolCount": 22,
       "deferredToolCount": 34,
-      "chars": 43991,
-      "estimatedTokens": 10998,
-      "sha256": "d0e538e1bb905668c3bd84cfbf0c1e160113f536a0f06bac6b6c9d22997b6d1a"
+      "chars": 44099,
+      "estimatedTokens": 11025,
+      "sha256": "bfaf3c38d5055772a1ee92c77dff67834d06575411067f2b420ca3edb424d9b4"
     },
     {
       "mode": "ask",
       "toolCount": 21,
       "deferredToolCount": 20,
-      "chars": 44284,
-      "estimatedTokens": 11071,
-      "sha256": "99247b176be3f38dd3e61d169f9f15dc14f1b1911ce73b525d42b5592218f481"
+      "chars": 44392,
+      "estimatedTokens": 11098,
+      "sha256": "0588f9beb66f44dd4d4695ef584493dabc5543b8495ba7702d18edb8468f9629"
     },
     {
       "mode": "debug",
       "toolCount": 24,
       "deferredToolCount": 35,
-      "chars": 58372,
-      "estimatedTokens": 14593,
-      "sha256": "27786716bc4b4a307979b4c4e0e6eb600dc69cb7a2d7a0ccb252831e1c74f983"
+      "chars": 58480,
+      "estimatedTokens": 14620,
+      "sha256": "ef7209cd7299aa34c5bfa9906aa935d9d4c1137f7ac93cd271583bdc45b1700a"
     },
     {
       "mode": "review",
       "toolCount": 23,
       "deferredToolCount": 30,
-      "chars": 57768,
-      "estimatedTokens": 14442,
-      "sha256": "77580d5e4e4f275e29e93faff0669a148af09297b846bf2a50a1d5408ebe1721"
+      "chars": 57876,
+      "estimatedTokens": 14469,
+      "sha256": "6b90709e1d9a43974abb02fa83e0a2ac7be93205f8751a71181cde3cbb98b04d"
     }
   ],
   "profileMatrix": {

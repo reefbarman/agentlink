@@ -237,9 +237,22 @@ export function sendableFeedback(projectId: string): SendableFeedback[] {
 }
 
 const statuses = new Map<string, FeedbackStatus>();
+/** Reports in scope that cannot be sent: incomplete, damaged or empty. */
+const unsendable = new Set<string>();
 const listeners = new Set<() => void>();
-export function getFeedbackStatus(id: string) {
-  return statuses.get(id);
+export function getFeedbackStatus(id: string): FeedbackStatus | undefined {
+  // Assistant may have a report that an earlier version could send.
+  return (
+    statuses.get(id) ??
+    (unsendable.has(id)
+      ? {
+          id,
+          state: "not_sent",
+          reason:
+            "This report is incomplete or damaged, so it is only on this computer.",
+        }
+      : undefined)
+  );
 }
 export function onFeedbackStatusChanged(listener: () => void) {
   listeners.add(listener);
@@ -463,6 +476,7 @@ export function startFeedbackForwarder(options: {
       const marker = path.join(directory, id);
       let payload: FeedbackPayload | undefined;
       let foreign = false;
+      let withheld = false;
       try {
         const why = (await fs.promises.readFile(marker, "utf8")).trim();
         // Turned off since it was queued: the project check below drops it.
@@ -470,6 +484,7 @@ export function startFeedbackForwarder(options: {
         const full = readFeedbackContent(id);
         foreign = chosen && full.record.workspace !== projectId;
         payload = outboundReport(full, chosen ? undefined : projectId);
+        withheld = !payload && !outboundReport(full);
       } catch (error) {
         if (!(error instanceof FeedbackLookupError)) throw error;
         if (error.code !== "not_found") continue; // Do not block healthy reports on one unreadable record.
@@ -488,7 +503,13 @@ export function startFeedbackForwarder(options: {
         }
         if (result === "rejected") skipped.add(id);
         warned = false;
-      } else skipped.add(id);
+      } else {
+        skipped.add(id);
+        if (withheld && !unsendable.has(id)) {
+          unsendable.add(id);
+          notify();
+        }
+      }
       await fs.promises.rm(marker, { force: true });
     }
   };
@@ -550,6 +571,19 @@ export function startFeedbackForwarder(options: {
       if (uuid.test(id) && !live.has(id))
         fs.rmSync(path.join(chosenDirectory, id), { force: true });
     for (const id of statuses.keys()) if (!live.has(id)) statuses.delete(id);
+    // Queue entries are gone once read, so after a restart look again.
+    for (const id of unsendable) if (!live.has(id)) unsendable.delete(id);
+    const before = unsendable.size;
+    if (ids.some((id) => !statuses.has(id) && !unsendable.has(id))) {
+      try {
+        for (const full of readAllFeedbackContent())
+          if (live.has(full.record.id) && !outboundReport(full))
+            unsendable.add(full.record.id);
+      } catch {
+        // Unreadable storage must not stop the status check.
+      }
+    }
+    if (unsendable.size !== before) notify();
     for (let i = 0; i < ids.length && active(); i += 100) {
       const batch = ids.slice(i, i + 100);
       const result = await request({ ids: batch });
@@ -658,8 +692,9 @@ export function startFeedbackForwarder(options: {
       clearInterval(timer);
       stop.abort();
       if (sendAnswer === answerDecision) sendAnswer = undefined;
-      if (statuses.size || decisions.length) {
+      if (statuses.size || unsendable.size || decisions.length) {
         statuses.clear();
+        unsendable.clear();
         decisions = [];
         notify();
       }

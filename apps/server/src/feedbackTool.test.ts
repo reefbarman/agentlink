@@ -79,7 +79,7 @@ async function setup() {
 }
 
 describe("send_feedback", () => {
-  it("records a filtered report with where it came from", async () => {
+  it("records a report as written, without a credential, and where it came from", async () => {
     const { feedback, send, reports } = await setup();
     // A session runner only passes on tools that need no approval.
     expect(feedback.tools("home")[0]!.authorization).toBe("none");
@@ -87,7 +87,7 @@ describe("send_feedback", () => {
       send(
         {
           ...report,
-          feedback: `${report.feedback}\nSeen in /Users/sam/Secret Client/plan.txt`,
+          feedback: `${report.feedback}\nSeen in src/plan.txt with ghp_${"a1B2".repeat(8)}`,
           suggested_change: "Count the last line.",
         },
         "task-0123456789ab",
@@ -98,10 +98,7 @@ describe("send_feedback", () => {
         kind: "feedback",
         tool: "read_file",
         category: "bug",
-        summary: `${report.feedback} ${report.observed_impact}`.replace(
-          ". The last",
-          ".\nThe last",
-        ),
+        summary: `${report.feedback} Seen in src/plan.txt with [removed]\n${report.observed_impact}`,
         suggestion: "Count the last line.",
         version: "0.122.0+assistant",
         source: {
@@ -111,17 +108,13 @@ describe("send_feedback", () => {
         },
       }),
     ]);
-    expect(JSON.stringify(reports())).not.toMatch(/sam|Secret|Client/u);
+    expect(JSON.stringify(reports())).not.toContain("a1B2");
   });
 
-  it("asks for plain words when nothing safe is left", async () => {
+  it("refuses a report with no visible text", async () => {
     const { send, reports } = await setup();
     await expect(
-      send({
-        ...report,
-        feedback: "/Users/sam/plan.txt",
-        observed_impact: "/Users/sam/plan.txt",
-      }),
+      send({ ...report, feedback: "\u200b", observed_impact: "\u200b" }),
     ).resolves.toMatchObject({ status: "rejected", recorded: false });
     expect(reports()).toEqual([]);
   });

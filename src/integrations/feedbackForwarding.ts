@@ -113,7 +113,7 @@ export async function registerFeedbackForwarding(
     const reports = sendableFeedback(selected.id);
     if (!reports.length) {
       void vscode.window.showInformationMessage(
-        "There are no local reports with text that is safe to send.",
+        "There are no complete local reports to send.",
       );
       return;
     }
@@ -121,7 +121,7 @@ export async function registerFeedbackForwarding(
       reports.map(({ payload, timestamp, local }) => ({
         label: payload.summary.replace(/\s+/g, " "),
         description: `${payload.tool} · ${timestamp.slice(0, 10)}${local ? "" : " · another project"}`,
-        // What leaves this machine, after filtering.
+        // What leaves this machine.
         detail: [
           payload.detail,
           payload.suggestion && `Suggested change: ${payload.suggestion}`,
@@ -170,7 +170,7 @@ export async function registerFeedbackForwarding(
         {
           modal: true,
           detail:
-            "HTTP is unencrypted. Includes reports already recorded, and new ones while this folder is open. File paths, addresses and secrets are filtered out, but the filter cannot recognise everything, such as a client or product name in a sentence. Raw tool inputs and results stay local. Status checks send every report’s ID and clear reports when pull requests merge or close.",
+            "HTTP is unencrypted. Includes reports already recorded, and new ones while this folder is open. Reports are sent as written, including any file paths and project names in them. Only recognisable credentials are removed. Raw tool inputs and results stay local. Status checks send every report’s ID and clear reports when pull requests merge or close.",
         },
         accept,
       );
@@ -245,7 +245,7 @@ export async function registerFeedbackForwarding(
       {
         modal: true,
         detail:
-          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}feedback token and filtered feedback, and use the token to answer questions Assistant asks you about improvements. Use only on a trusted LAN. Raw tool inputs and results stay local. Status checks send this folder’s report IDs and clear reports when pull requests merge or close. ` +
+          `HTTP is unencrypted. Anyone observing this network can read the ${migrate ? "saved " : ""}feedback token and the reports, and use the token to answer questions Assistant asks you about improvements. Use only on a trusted LAN. Reports are sent as written, including any file paths and project names in them. Only recognisable credentials are removed. Raw tool inputs and results stay local. Status checks send this folder’s report IDs and clear reports when pull requests merge or close. ` +
           (reuse
             ? "Pending reports will retry."
             : "Previous report text stays local."),

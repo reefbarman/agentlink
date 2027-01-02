@@ -68,6 +68,22 @@ describe("FeedbackList", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("says when a report was not sent, and why", () => {
+    const status = {
+      id: "feedback-id",
+      state: "not_sent" as const,
+      reason: "Nothing safe to send",
+    };
+    render(
+      <FeedbackList
+        entries={[feedbackEntry({ status })]}
+        postCommand={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Not sent to Assistant")).not.toBeNull();
+    expect(screen.getByText("Nothing safe to send")).not.toBeNull();
+  });
+
   it("keeps observations, diagnoses and proposals distinct in the sidebar", () => {
     const fields = {
       observed_impact: "Task succeeded after comparing two histories manually",

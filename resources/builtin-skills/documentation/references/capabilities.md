@@ -43,7 +43,7 @@ At startup, every minute and before scheduled work, the Assistant checks chat si
 
 ### Optional feedback Inbox
 
-Assistant can receive new, filtered feedback from an opted-in VS Code development build. This is off by default. Put a dedicated random token (for example, 32 random bytes encoded as hex) in a private file readable by Assistant. Mount it read-only if using containers. Set `"feedbackToken": { "file": "/run/secrets/feedback-token" }` at the top level of `server.json` using the server-side path, then restart. Assistant listens only on HTTPS and forwarding uses plain HTTP, so run a small HTTP forwarder on your trusted local network that passes `POST /api/feedback` to Assistant (bodies up to 48 KiB, with a `Host` from `publicOrigins`). Then [configure forwarding in VS Code](tools.md#report-bugs-and-self-improvement-opportunities-in-development-builds). Never use a pairing code or provider key.
+Assistant can receive new forwarded feedback from an opted-in VS Code development build. This is off by default. Put a dedicated random token (for example, 32 random bytes encoded as hex) in a private file readable by Assistant. Mount it read-only if using containers. Set `"feedbackToken": { "file": "/run/secrets/feedback-token" }` at the top level of `server.json` using the server-side path, then restart. Assistant listens only on HTTPS and forwarding uses plain HTTP, so run a small HTTP forwarder on your trusted local network that passes `POST /api/feedback` to Assistant (bodies up to 48 KiB, with a `Host` from `publicOrigins`). Then [configure forwarding in VS Code](tools.md#report-bugs-and-self-improvement-opportunities-in-development-builds). Never use a pairing code or provider key.
 
 The token can submit reports, check their backlog status by ID, and list and answer the decisions automatic work leaves to you. If a LAN relay only allows `POST /api/feedback`, also allow `POST /api/feedback/status` and `POST /api/feedback/decisions` with a larger response limit (256 KiB), and `POST /api/feedback/answer`. Otherwise forwarding still works, but the sidebar cannot show progress or decisions.
 
@@ -83,14 +83,14 @@ Automatic feedback triage is also off by default. With validation commands and a
 - When no change is needed, the reason goes to the backlog and Inbox. To have it fixed anyway, say so in the task chat, or reopen it in the backlog with a reason to have it checked again.
 - When the next step is yours to decide, it is marked **Needs your decision**, with a question and proposals. Answer it in the backlog, or in the [VS Code sidebar](#optional-feedback-inbox).
 - It runs one task at a time and starts at most 50 in 24 hours. Open pull requests do not hold it up, so several can be waiting for you, and merging one can cause conflicts in another. It waits while a model sign-in or usage limit blocks a task. A task cut short by a restart carries on by itself. So does one that could not download the repository before starting work: it is tried again after 5 minutes, 30 minutes and 2 hours, and reaches Inbox only if it still fails. The same applies to findings and feature ideas, but not to Dependabot reviews.
-- Descriptions, commits and tests are written generically: a report from another project never has that project named.
+- Descriptions, commits and tests are written generically, without naming the project a report came from. The reviewing model is told to block a fix that reveals it.
 - Anything you have already decided on is left to you. Feature ideas have their own setting below.
 - Turning it off stops new tasks and new pull requests. Merging is always yours.
 
 While this setting is on, the Assistant also reports problems it has with AgentLink itself. Its chats, scheduled jobs and coding tasks get a `send_feedback` tool for a tool that failed or misled them, a confusing error or a missing capability:
 
 - Reports go to the same backlog and Inbox, marked **From the Assistant** in the backlog, with the task that sent them if there was one. They are triaged like any other report.
-- Before a report is stored, file paths, addresses and other private-looking text are taken out, as for reports from VS Code. The Assistant is also told to leave out anything from your projects, chats, email or calendar.
+- The Assistant is told to leave out anything from your projects, chats, email or calendar. Reports are stored as it writes them, except that recognisable credentials are removed, as for reports from VS Code.
 - If the backlog already has reports about the same tool, the Assistant sees them first and only sends its own if the problem is different.
 - A task that is fixing a report cannot send another about the same tool. The Assistant can send at most 25 reports in 24 hours, so there is always room for yours.
 - Turning feedback triage off removes the tool.
@@ -129,7 +129,7 @@ To pause all of this, for example when model usage is running low, open **Tasks 
 - Feedback and pull request activity are still recorded, and dealt with after the pause. Scheduled runs that were passed over are not made up.
 - Your chats, other jobs, **Run now** and tasks you start or resume yourself carry on.
 
-Open **Tasks → Improvement backlog** in Assistant. New filtered feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:
+Open **Tasks → Improvement backlog** in Assistant. New forwarded feedback also appears here, independently of Inbox retention. To add feature suggestions, select one or more existing jobs and save. In **Jobs**, ask each to include a separate line for each idea in its final answer, for example:
 
 ```text
 AGENTLINK_IDEA: {"title":"Explain failed checks","detail":"Show the failing command on the task card.","url":"https://example.org/notes"}

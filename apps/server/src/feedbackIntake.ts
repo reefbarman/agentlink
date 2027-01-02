@@ -42,9 +42,9 @@ export interface FeedbackReport {
     | "feature_request"
     | "uncategorized";
   readonly summary: string;
-  /** What happened, with private-looking parts removed by the sender. */
+  /** What happened, as written. It can name private projects and files. */
   readonly detail?: string;
-  /** The reporter's suggested change, filtered the same way. */
+  /** The reporter's suggested change. */
   readonly suggestion?: string;
   /** AgentLink version the report was made with. */
   readonly version?: string;

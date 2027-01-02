@@ -102,7 +102,8 @@ export function isFeedbackPullRequest(value: unknown): value is string {
 
 export interface FeedbackStatus {
   id: string;
-  state: (typeof feedbackStates)[number];
+  /** `not_sent` is set by the client only; Assistant never reports it. */
+  state: (typeof feedbackStates)[number] | "not_sent";
   pullRequestUrl?: string;
   reason?: string;
 }

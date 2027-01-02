@@ -11,9 +11,9 @@ import type { TaskRun } from "./taskStore.js";
  * `send_feedback`: the Assistant's own chats, jobs and coding tasks report
  * problems they hit with AgentLink into the improvement backlog, where
  * automatic triage picks them up. Offered only while the owner allows that
- * triage. The input is VS Code's, and so is the filter that takes private
- * details out before anything is stored: a fix ends up in a public pull
- * request.
+ * triage. The input is VS Code's, and so is what is stored: the report as
+ * written, without recognisable credentials. The model is told to keep the
+ * owner's details out, since a fix ends up in a public pull request.
  */
 
 /**
@@ -89,7 +89,7 @@ export function createFeedbackTool(options: {
     });
     if (!report) {
       return rejected(
-        "Nothing was left after private-looking text was taken out. Start `feedback` with a plain sentence or two about the problem: no paths, addresses, code, quoted output or names from the owner's work.",
+        "The report has no text. Describe the problem in `feedback`.",
       );
     }
     const { candidates } = backlog.snapshot();
@@ -142,7 +142,7 @@ export function createFeedbackTool(options: {
         defineZodTool({
           name: "send_feedback",
           description:
-            "Report a concrete problem with AgentLink itself, or an improvement grounded in what you just did, to AgentLink's improvement backlog. A coding task then checks it and may open a public draft pull request. Use the affected tool's name, or agentlink for a general workflow. Start `feedback` with a plain sentence that says what went wrong, then how to reproduce it. Describe it generically: never include the owner's personal details, or names, files or content from their projects, chats, email or calendar. Private-looking text is removed. Not for problems in the code you are working on, routine success, wishlists, or defects in a third-party MCP server. Sending a report does not authorize a change or weaker safeguards.",
+            "Report a concrete problem with AgentLink itself, or an improvement grounded in what you just did, to AgentLink's improvement backlog. A coding task then checks it and may open a public draft pull request. Use the affected tool's name, or agentlink for a general workflow. Start `feedback` with a plain sentence that says what went wrong, then how to reproduce it. Describe it generically: never include the owner's personal details, or names, files or content from their projects, chats, email or calendar, and never a credential. The report is kept as you write it. Not for problems in the code you are working on, routine success, wishlists, or defects in a third-party MCP server. Sending a report does not authorize a change or weaker safeguards.",
           inputSchema: sendFeedbackInputSchema,
           displayInput: (input) => ({
             tool_name: input.tool_name,

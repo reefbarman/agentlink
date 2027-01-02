@@ -21,205 +21,196 @@ function record(overrides: Partial<FeedbackRecord> = {}): FeedbackRecord {
   };
 }
 
-function preview(
-  truncated_fields: NonNullable<
-    FeedbackRecord["content_capture"]
-  >["truncated_fields"],
-) {
-  return record({
-    content_status: "preview",
-    content_capture: {
-      version: 1,
-      storage: "overflow",
-      sha256: "unused",
-      bytes: 5_000,
-      truncated_fields,
-    },
-    observed_impact: "The user retried the request.",
-  });
-}
+// Built here so that no scanner takes them for real ones.
+const FAKE = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6";
 
 describe("feedbackPayload", () => {
-  it("projects only the outbound fields, never raw tool data, causes or identity", () => {
+  it("sends the report's words, never raw tool data or where it came from", () => {
     const source = record({
       observed_impact: "  The user retried\n the request.  ",
-      suspected_cause: "Private hypothesis",
+      suspected_cause: "The queue is only in memory.",
       suggested_change: "Keep the queue across reloads.",
-      workaround: "Private workaround",
-      observed_recurrence: "Private count",
-      improvement_signal: "Private measurement",
-      tool_params: "private parameters",
-      tool_result_summary: "private output",
-      workspace: "private-project",
-      session_id: "private-session",
+      workaround: "Sent it again.",
+      observed_recurrence: "Twice today.",
+      improvement_signal: "The message is still queued after a reload.",
+      tool_params: "raw parameters",
+      tool_result_summary: "raw output",
+      workspace: "origin-project",
+      session_id: "origin-session",
     });
-
-    expect(feedbackPayload(source)).toEqual({
+    const payload = feedbackPayload(source);
+    expect(payload).toEqual({
       id: ID,
       tool: "read_file",
       category: "bug",
       summary: `${FEEDBACK}\nThe user retried the request.`,
+      detail: [
+        FEEDBACK,
+        "",
+        "Impact: The user retried\n the request.",
+        "Suspected cause (unverified): The queue is only in memory.",
+        "Workaround: Sent it again.",
+        "Seen: Twice today.",
+        "Check after a fix: The message is still queued after a reload.",
+      ].join("\n"),
       suggestion: "Keep the queue across reloads.",
       version: "1.0.0",
     });
-    expect(source.tool_params).toBe("private parameters");
+    expect(JSON.stringify(payload)).not.toMatch(/raw|origin/);
   });
 
-  it("removes private-looking words from the detail and keeps the rest", () => {
-    const payload = feedbackPayload(
-      record({
-        extension_version: "1.135.0+dev.1797839532843.e27fb7fc",
-        feedback:
-          "Editing files in another repository (/Users/someone/work/Acme Assets, outside the workspace) with `apply_diff` reformatted `src/main.ts` by +1225/-371. The .md result had no approved_proposal_file, so I used save_without_formatting=true and --no-commit/-n. See https://acme.example/x or mail me@acme.example.",
-        observed_impact: "Four extra tool calls.",
-        suggested_change:
-          "Default to save_without_formatting outside ~/work/Client Folder.\nAlso handle Markdown.",
-      }),
-    );
-    expect(payload).toMatchObject({
-      summary: "Four extra tool calls.",
-      detail:
-        "Editing files in another repository [removed] outside the workspace) with apply_diff reformatted [removed] by +1225/-371. The [removed] result had no approved_proposal_file, so I used save_without_formatting=true and --no-commit/-n. See [removed] or mail [removed]",
-      suggestion:
-        "Default to save_without_formatting outside [removed] Also handle Markdown.",
-      version: "1.135.0+dev.1797839532843.e27fb7fc",
+  it("keeps the paths, commands and settings a fix depends on", () => {
+    const feedback =
+      'On macOS, sandboxed commands have /Applications/Xcode.app/Contents/Developer/usr/bin as the FIRST PATH entry, so python3 resolves to Xcode\'s. With `[tools] python = "3.14"` in mise.toml, `mise run TASK` still gets 3.9.6.';
+    const observed_impact =
+      "A test task failed with SyntaxError. It nearly led to a misleading workaround in the project's AGENTS.md.";
+    const suggested_change =
+      "Put the Xcode folder after the user's PATH entries, but before /usr/bin.";
+    expect(
+      feedbackPayload(
+        record({
+          tool_name: "execute_command",
+          feedback,
+          observed_impact,
+          suggested_change,
+        }),
+      ),
+    ).toEqual({
+      id: ID,
+      tool: "execute_command",
+      category: "bug",
+      summary: `${feedback}\n${observed_impact}`,
+      suggestion: suggested_change,
+      version: "1.0.0",
     });
   });
 
   it.each([
-    "password: correct horse. battery staple",
-    "Client secret is hunter two",
-    "It printed ```private output``` there",
-    "<tool_result>private output",
-    '{"account":"private"} was returned',
-    "Stack trace: private frames",
-    "-----BEGIN OPENSSH PRIVATE KEY-----",
-    "    private indented output",
-    "It happened in ACME ASSETS today",
-  ])("ends the detail where %j starts", (sensitive) => {
-    expect(
-      feedbackPayload(
-        record({
-          workspace: "/Users/user/Acme Assets",
-          feedback: `Reading a.ts failed.\n${sensitive}\nprivate continuation`,
-          observed_impact: "Safe impact.",
-        }),
-      )?.detail,
-    ).toBe("Reading [removed] failed. [removed]");
+    "See https://example.test/a?b=1 and mail me@example.test",
+    "It failed with token: undefined and password is required",
+    "Commit 0123456789abcdef0123456789abcdef01234567 broke it",
+    '```json\n{ "path": "src/a.ts" }\n```\nand <b>markup</b>',
+    "mysql -u root --user alice on db-prod:5432",
+  ])("leaves %j as it is", (text) => {
+    const payload = feedbackPayload(record({ feedback: text }));
+    expect(payload?.detail ?? payload?.summary).toBe(text);
   });
 
   it.each([
-    "/Users/Example/Private Client Files/foo",
-    "C:\\Users\\Example\\Private Client\\foo",
-    "\\\\server\\share\\Private Client\\foo",
-    "~/Private Client Files/foo",
-    "private.example",
-    "192.168.1.50",
-    "%68%74%74%70",
-    "glpat-abc123",
-    "AbCdeF147fOoE58bAr1sT837",
-    "1e33de59-f831-7df7-abda-0c1f69d8a537",
-    "9a8ba72c",
-    "account=private",
-    "reefbarman/private",
-  ])("never sends %j in the detail or suggestion", (value) => {
-    const text = `It broke on ${value}`;
+    [`Ran curl with sk-proj-${FAKE} set`, "Ran curl with [removed] set"],
+    [`GH_TOKEN=ghp_${FAKE} gh pr list`, "GH_TOKEN=[removed] gh pr list"],
+    [`mcp__vendor__ghp_${FAKE}`, "mcp__vendor__[removed]"],
+    [`Used github_pat_${FAKE}.`, "Used [removed]."],
+    [`Used AKIA${"ABCD".repeat(4)} there`, "Used [removed] there"],
+    [`Used eyJ${FAKE}.${FAKE}.${FAKE} there`, "Used [removed] there"],
+    [`Authorization: Bearer ${FAKE}`, "Authorization: Bearer [removed]"],
+    [
+      "Cloned https://sam:hunter2@example.test/x",
+      "Cloned https://sam:[removed]@example.test/x",
+    ],
+    [
+      `It printed\n-----BEGIN OPENSSH ${"PRIVATE"} KEY-----\n${FAKE}\n-----END OPENSSH ${"PRIVATE"} KEY-----\nand stopped`,
+      "It printed\n[removed]\nand stopped",
+    ],
+    [
+      `It printed\n-----BEGIN ${"PRIVATE"} KEY-----\n${FAKE}`,
+      "It printed\n[removed]",
+    ],
+  ])("takes only the credential out of every field of %j", (text, sent) => {
     const payload = feedbackPayload(
       record({
-        session_id: "9a8ba72c",
         feedback: text,
+        observed_impact: text,
+        suspected_cause: text,
+        workaround: text,
+        observed_recurrence: text,
+        improvement_signal: text,
         suggested_change: text,
-        observed_impact: "Safe impact.",
       }),
+    )!;
+    expect(payload.suggestion).toBe(sent);
+    expect(payload.detail!.startsWith(`${sent}\n\nImpact: ${sent}\n`)).toBe(
+      true,
     );
-    // A session ID ends the text at its sentence, so nothing is left to send.
-    const expected = value === "9a8ba72c" ? undefined : "It broke on [removed]";
-    expect(payload?.detail).toBe(expected);
-    expect(payload?.suggestion).toBe(expected);
+    expect(payload.summary.startsWith(sent.replace(/\s+/g, " "))).toBe(true);
+    expect(JSON.stringify(payload)).not.toMatch(
+      new RegExp(`${FAKE}|hunter2|ABCDABCD`),
+    );
   });
 
-  it.each([
-    ["Retry on db-prod:5432 now", "Retry on [removed] now"],
-    ["Retry with PIN=123456 on it", undefined],
-    ["Retry with --user alice now", undefined],
-    ["Retry redis-cli -a Hunter42 now", "Retry redis-cli -a [removed] now"],
-    ["Retry redis-cli -a hunter now", "Retry redis-cli -a [removed] now"],
-    ["Retry tool --key-id Abc42 now", "Retry tool --key-id [removed] now"],
-    ["Retry mysql -pHunter42 now", "Retry mysql [removed] now"],
-    [
-      'Retry --output="/Users/alice/Client Acme Payroll" instead',
-      "Retry [removed] instead",
-    ],
-    ["Retry --output=/Users/alice/Client Acme Payroll", "Retry [removed]"],
-    ['Open "docs/Client Acme Payroll" instead', "Open [removed] instead"],
-    ["Open `Client Acme/Payroll notes` instead", "Open [removed] instead"],
-    ["Use --no-commit to skip it", "Use --no-commit to skip it"],
-    [
-      "It didn't work, the user's edit went",
-      "It didn't work, the user's edit went",
-    ],
-  ])("sends %j as %j", (suggested_change, suggestion) => {
-    expect(
-      feedbackPayload(
-        record({ suggested_change, observed_impact: "Safe impact." }),
-      )?.suggestion,
-    ).toBe(suggestion);
+  it("removes a credential before cutting, so that no part of it is left", () => {
+    for (const length of [470, 480, 490, 3_980, 3_990]) {
+      const payload = feedbackPayload(
+        record({ feedback: `${"a ".repeat(length / 2)}ghp_${FAKE} and on` }),
+      );
+      expect(JSON.stringify(payload)).not.toContain("a1B2");
+    }
   });
 
-  it.each([
-    "Retry redis-cli -a Hunter42 now",
-    "Retry redis-cli -a hunter now",
-    'Retry redis-cli -a "correct Hunter42 staple" now',
-    'Retry redis-cli -a "correct Hunter42 staple',
-    'Retry with name="correct Hunter42 staple" now',
-    "Retry mysql -pHunter42 now",
-    "Retry tool --key-id Hunter42 now",
-    "Retry with --auth hunter now",
-    "Retry with PIN is Hunter42",
-  ])("never sends the value in %j from any field", (text) => {
+  it("keeps the impact when the feedback is too long to send whole", () => {
     const payload = feedbackPayload(
       record({
-        feedback: `It broke.\n${text}`,
-        observed_impact: `Safe impact.\n${text}`,
-        suggested_change: text,
+        feedback: "Please retry src/x again. ".repeat(400),
+        observed_impact: "Work was lost.",
+        suggested_change: "Try harder. ".repeat(400),
+        extension_version: "dev build",
       }),
+    )!;
+    expect(payload.summary.length).toBeLessThanOrEqual(500);
+    expect(payload.detail!.length).toBeLessThanOrEqual(4_000);
+    expect(payload.detail!.length).toBeGreaterThan(3_900);
+    expect(payload.detail).toMatch(
+      /… \(shortened\)\n\nImpact: Work was lost\.$/,
     );
-    expect(payload?.summary).toBe("It broke.\nSafe impact.");
-    expect(JSON.stringify(payload)).not.toMatch(/hunter|staple/i);
+    expect(payload.suggestion!.length).toBeLessThanOrEqual(2_000);
+    expect(payload).not.toHaveProperty("version");
   });
 
-  it("filters long unbroken text without slowing down", () => {
-    const started = performance.now();
-    for (const text of [
-      `${".".repeat(120_000)}x`,
-      `${'"'.repeat(120_000)}x`,
-      `x${"'a ".repeat(40_000)}`,
-    ]) {
+  it("does not split a surrogate pair where it cuts", () => {
+    for (const pad of ["", "a"]) {
+      const payload = feedbackPayload(
+        record({ feedback: pad + "😀".repeat(3_000) }),
+      )!;
+      expect(`${payload.summary}${payload.detail}`).not.toMatch(/\p{Cs}/u);
+    }
+  });
+
+  it("drops control and invisible characters", () => {
+    expect(
       feedbackPayload(
-        record({ suggested_change: text, observed_impact: "Safe impact." }),
-      );
+        record({ feedback: "A ze\u200bro\u0000 width\ttab \uD800here" }),
+      )?.detail,
+    ).toBe("A zero width\ttab here");
+  });
+
+  it("handles long unusual text without slowing down", () => {
+    const started = performance.now();
+    for (const text of ["-eyJ", "//a:", "bearer ", "-----BEGIN ", "sk-"]) {
+      feedbackPayload(record({ feedback: text.repeat(30_000) }));
     }
     // Quadratic work on these takes minutes.
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
-  it("caps the detail and suggestion, and leaves out an odd version", () => {
-    const text = "Please retry src/x again. ".repeat(400);
-    const payload = feedbackPayload(
-      record({
-        feedback: text,
-        suggested_change: text,
-        observed_impact: "Safe impact.",
-        extension_version: "dev /Users/someone",
-      }),
-    )!;
-    expect(payload.detail!.length).toBeLessThanOrEqual(4_000);
-    expect(payload.detail!.length).toBeGreaterThan(3_900);
-    expect(payload.suggestion!.length).toBeLessThanOrEqual(2_000);
-    expect(payload.version).toBeUndefined();
+  it("sends the impact alone when that is all there is", () => {
     expect(
-      feedbackPayload(record({ extension_version: `${"1".repeat(100)}.0.0` })),
-    ).not.toHaveProperty("version");
+      feedbackPayload(record({ feedback: " ", observed_impact: "It hung." })),
+    ).toMatchObject({ summary: "It hung." });
+    expect(feedbackPayload(record({ feedback: " \t\n " }))).toBeUndefined();
+  });
+
+  it.each([
+    "preview",
+    "legacy_unverified",
+    "invalid_capture",
+    "unsupported_capture",
+    undefined,
+  ] as const)("does not send a report whose content is %s", (status) => {
+    expect(
+      feedbackPayload(
+        record({ content_status: status as FeedbackRecord["content_status"] }),
+      ),
+    ).toBeUndefined();
   });
 
   it.each(["bug", "improvement", "feature_request"] as const)(
@@ -231,31 +222,27 @@ describe("feedbackPayload", () => {
     },
   );
 
-  it.each([
-    "legacy-deadbeef",
-    "1e33de59-f831-1df7-abda-0c1f69d8a537",
-    "1e33de59-f831-4df7-7bda-0c1f69d8a537",
-    `${ID}\n`,
-  ])("does not emit invalid id %j", (id) => {
-    expect(feedbackPayload(record({ id }))).toBeUndefined();
-  });
-
-  it("maps a missing category to uncategorized", () => {
+  it("maps a missing category to uncategorized and refuses an unknown one", () => {
     expect(feedbackPayload(record({ category: undefined }))?.category).toBe(
       "uncategorized",
     );
-  });
-
-  it.each([null, "unknown", "uncategorized"])(
-    "does not emit a record with explicitly invalid category %j",
-    (category) => {
+    for (const category of [null, "unknown", "uncategorized"]) {
       expect(
         feedbackPayload(
           record({ category: category as FeedbackRecord["category"] }),
         ),
       ).toBeUndefined();
-    },
-  );
+    }
+  });
+
+  it.each([
+    "legacy-deadbeef",
+    "1e33de59-f831-1df7-abda-0c1f69d8a537",
+    "1e33de59-f831-4df7-7bda-0c1f69d8a537",
+    `${ID}\n`,
+  ])("does not send invalid id %j", (id) => {
+    expect(feedbackPayload(record({ id }))).toBeUndefined();
+  });
 
   it.each([
     "",
@@ -263,162 +250,8 @@ describe("feedbackPayload", () => {
     "read file",
     "read_file\n",
     "https://internal.example",
-    "internal.example",
-    "192.168.1.50",
-    ".env",
-    "sk-proj-testsecret",
-    "mcp__vendor__ghp_fakecredential",
-    "github_pat_example",
-    "AKIA1234567890ABCDEF",
-    "AbCdeF147fOoE58bAr1sT837",
-    "eyJheader.payload.signature",
-    ID,
-    "private-session",
-    "private-workspace",
-  ])("replaces unsafe tool name %j with the fixed fallback", (tool_name) => {
-    expect(
-      feedbackPayload(
-        record({
-          tool_name,
-          session_id: "private-session",
-          workspace: "private-workspace",
-        }),
-      )?.tool,
-    ).toBe("agentlink");
-  });
-
-  it.each([
-    "The path is /Users/Example/Private Files/foo",
-    "The path is C:\\Users\\Example\\Private Files\\foo",
-    "The path is \\\\server\\share\\Private Files\\foo",
-    "Try ./relative/file or ~/private/file",
-    "Try a relative path src/engine or a bare filename private.env",
-    "Open private.example in the browser",
-    "Open https://example.test/?secret=hi or //example.test",
-    "See the [details](private) in the output",
-    "Send it to contact+dev@example.test",
-    "The literal is ｃｏｎｔａｃｔ＠ｅｘａｍｐｌｅ．ｔｅｓｔ",
-    "Open %68%74%74%70 somewhere",
-    "Session 1e33de59-f831-7df7-abda-0c1f69d8a537 failed",
-    "Session ID: ab12cd34",
-    "Client secret is a private phrase",
-    "Authorization: Basic ZXhhbXBsZQ==",
-    "This was bearer short-token in the report.",
-    "A secret-looking value was glpat-abc123",
-    "gho_qwertyuiopasdfghjklzxcvbnm",
-    "The SSH material was:\n-----BEGIN OPENSSH PRIVATE KEY-----\nprivate material\n-----END OPENSSH PRIVATE KEY-----",
-    "```json\nsecret material here\n```",
-    "~~~\nsecret material in unclosed fence",
-    "<tool_result>raw output\nprivate material",
-    '{"account":"unlabelled"}\nquoted continuation',
-    "    indented code with private data",
-    "Tool result: raw evidence",
-    "Stack trace:\nframe with private content",
-  ])(
-    "omits a suspect line and any continuation from either text source: %j",
-    (sensitive) => {
-      expect(
-        feedbackPayload(
-          record({
-            feedback: `${FEEDBACK}\n${sensitive}\nContinuation of private data.`,
-            observed_impact: sensitive,
-          }),
-        )?.summary,
-      ).toBe(FEEDBACK);
-    },
-  );
-
-  it("omits echoed workspace names and session IDs even without a label", () => {
-    expect(
-      feedbackPayload(
-        record({
-          workspace: "/Users/user/Acme Assets",
-          session_id: "9a8ba72c",
-          feedback: `${FEEDBACK}\nIt happened in ACME ASSETS.`,
-          observed_impact: "Could not resume 9a8ba72c.",
-        }),
-      )?.summary,
-    ).toBe(FEEDBACK);
-  });
-
-  it.each([
-    "",
-    " \t\n ",
-    "password: private",
-    "The report concealed a ze\u200bro width token.",
-    "Bad\u0000input",
-    "Lone surrogate \uD800",
-  ])("fails closed without safe feedback or impact: %j", (feedback) => {
-    expect(
-      feedbackPayload(record({ feedback, observed_impact: "secret: private" })),
-    ).toBeUndefined();
-    expect(
-      feedbackPayload(
-        record({ feedback, observed_impact: "Safe impact alone." }),
-      )?.summary,
-    ).toBe("Safe impact alone.");
-  });
-
-  it("does not reconstruct a redacted identifier when joining lines or fields", () => {
-    const workspace = "Private Project";
-    expect(
-      feedbackPayload(
-        record({ workspace, feedback: "Checked Private\nProject" }),
-      ),
-    ).toBeUndefined();
-    expect(
-      feedbackPayload(
-        record({
-          workspace,
-          feedback: "Checked Private",
-          observed_impact: "Project was blocked.",
-        }),
-      )?.summary,
-    ).toBe("Checked Private");
-  });
-
-  it("withholds a pre-truncated source field even if its visible prefix looks safe", () => {
-    expect(feedbackPayload(preview(["feedback"]))?.summary).toBe(
-      "The user retried the request.",
-    );
-    expect(feedbackPayload(preview(["observed_impact"]))?.summary).toBe(
-      FEEDBACK,
-    );
-    expect(feedbackPayload(preview(["tool_params"]))?.summary).toBe(
-      `${FEEDBACK}\nThe user retried the request.`,
-    );
-    expect(
-      feedbackPayload(record({ feedback: `${FEEDBACK} gh…(truncated)` })),
-    ).toBeUndefined();
-    expect(
-      feedbackPayload(record({ content_status: "invalid_capture" })),
-    ).toBeUndefined();
-  });
-
-  it("checks entire source lines before clipping, including redaction signals just past the cap", () => {
-    const feedback = `${"The user retried. ".repeat(40)} https://private.example`;
-    expect(feedbackPayload(record({ feedback }))).toBeUndefined();
-    expect(
-      feedbackPayload(record({ observed_impact: feedback }))?.summary,
-    ).toBe(FEEDBACK);
-  });
-
-  it("does not scan unbounded input and handles long near matches", () => {
-    expect(
-      feedbackPayload(record({ feedback: "word ".repeat(30_000) })),
-    ).toBeUndefined();
-    const feedback = `${"token".repeat(25_000)}!`;
-    expect(feedbackPayload(record({ feedback }))).toBeUndefined();
-  });
-
-  it("caps output at 500 UTF-16 units without splitting a surrogate pair", () => {
-    const prefix = `${"a ".repeat(249)}a`;
-    expect(
-      feedbackPayload(record({ feedback: `${prefix}😀 and more.` }))?.summary,
-    ).toBe(prefix);
-    const feedback = "Please retry. ".repeat(50);
-    expect(feedbackPayload(record({ feedback }))?.summary).toBe(
-      feedback.slice(0, 500).trimEnd(),
-    );
+    `ghp_${FAKE}`,
+  ])("replaces tool name %j, which Assistant would refuse", (tool_name) => {
+    expect(feedbackPayload(record({ tool_name }))?.tool).toBe("agentlink");
   });
 });

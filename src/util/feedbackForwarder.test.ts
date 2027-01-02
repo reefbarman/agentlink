@@ -13,6 +13,7 @@ import {
   feedbackOrigin,
   getFeedbackDecisions,
   getFeedbackStatus,
+  onFeedbackStatusChanged,
   postFeedback,
   sendableFeedback,
   startFeedbackForwarder,
@@ -30,7 +31,7 @@ const entry = {
   extension_version: "dev",
   session_id: "private-session",
   tool_name: "read_file",
-  feedback: "A file read was incomplete.\n/Users/secret/private.txt",
+  feedback: "A file read was incomplete.\n/Users/sam/notes.txt",
   tool_params: "private input",
   tool_result_summary: "private result",
   category: "bug" as const,
@@ -53,7 +54,7 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-it("saves first, queues only new scoped IDs offline, and retries the same redacted report after restart", async () => {
+it("saves first, queues only new scoped IDs offline, and retries the same report after restart", async () => {
   appendFeedback(entry);
   const warn = vi.fn();
   const send = vi
@@ -83,8 +84,8 @@ it("saves first, queues only new scoped IDs offline, and retries the same redact
   const payload = {
     id: report.id,
     tool: "read_file",
-    summary: "A file read was incomplete.",
-    detail: "A file read was incomplete. [removed]",
+    summary: "A file read was incomplete. /Users/sam/notes.txt",
+    detail: entry.feedback,
     category: "bug",
   };
   expect(send.mock.calls[0]?.[1]).toEqual(payload);
@@ -145,11 +146,7 @@ it("sends only the earlier reports the user picked, from any project, and surviv
   const unpicked = appendFeedback(entry);
   const earlier = appendFeedback(entry);
   const other = appendFeedback({ ...entry, workspace: "project-other" });
-  appendFeedback({
-    ...entry,
-    feedback: "password: private",
-    observed_impact: "secret: private",
-  });
+  appendFeedback({ ...entry, feedback: " " });
   expect(
     sendableFeedback(projectId).map(({ payload, local }) => [
       payload.id,
@@ -484,7 +481,7 @@ it("sends other projects' reports saved elsewhere once each, and clears them, on
   const unsendable = appendFeedback({
     ...entry,
     workspace: "other",
-    feedback: "password: private",
+    feedback: " ",
   }).id;
   const own = appendFeedback(entry).id;
   const send = vi.fn<typeof postFeedback>().mockResolvedValue(true);
@@ -525,6 +522,60 @@ it("sends other projects' reports saved elsewhere once each, and clears them, on
     expect.any(AbortSignal),
   );
   expect(readFeedback().map((report) => report.id)).toEqual([unsendable, own]);
+});
+
+it("shows which reports in scope could not be sent, at once and after a restart", async () => {
+  const withheld = { ...entry, feedback: " " };
+  const foreign = appendFeedback({ ...withheld, workspace: "other" }).id;
+  const send = vi.fn<typeof postFeedback>().mockResolvedValue(true);
+  let statuses: object[] = [];
+  const options = {
+    root,
+    projectId,
+    destination,
+    warn: vi.fn(),
+    active: () => true,
+    send,
+    status: async () => JSON.stringify({ statuses }),
+    ask: async () => "unsupported",
+  };
+  worker = startFeedbackForwarder(options);
+  await worker.flush();
+  await worker.poll();
+  const changed = vi.fn();
+  const subscription = onFeedbackStatusChanged(changed);
+  const own = appendFeedback(withheld).id;
+  const sent = appendFeedback(entry).id;
+  await worker.flush();
+  await worker.flush();
+  subscription.dispose();
+  expect(changed).toHaveBeenCalledOnce();
+  expect(getFeedbackStatus(own)?.state).toBe("not_sent");
+  expect(getFeedbackStatus(sent)).toBeUndefined();
+  expect(getFeedbackStatus(foreign)).toBeUndefined();
+  expect(send.mock.calls.map((call) => call[1].id)).toEqual([sent]);
+  worker.dispose();
+  expect(getFeedbackStatus(own)).toBeUndefined();
+
+  // Its queue entry is gone by now.
+  worker = startFeedbackForwarder(options);
+  await worker.poll();
+  expect(getFeedbackStatus(own)?.state).toBe("not_sent");
+  expect(getFeedbackStatus(foreign)).toBeUndefined();
+  worker.dispose();
+
+  // What Assistant says about a report it has wins.
+  statuses = [{ id: own, state: "working" }];
+  worker = startFeedbackForwarder(options);
+  await worker.poll();
+  expect(getFeedbackStatus(own)?.state).toBe("working");
+  worker.dispose();
+
+  // Assistant cannot claim it.
+  statuses = [{ id: sent, state: "not_sent" }];
+  worker = startFeedbackForwarder(options);
+  await worker.poll();
+  expect(getFeedbackStatus(sent)).toBeUndefined();
 });
 
 it("drops other projects' queued reports when all projects are turned off before delivery", async () => {
