@@ -1,8 +1,10 @@
 {
   "tasks": [
     {
-      "label": "Release patch and install",
-      "command": "npm run release -- --install"
+      "label": "Release",
+      "command": "npm run release -- --install",
+      "icon": "rocket",
+      "pinned": true
     },
     {
       "label": "Release minor and install",
