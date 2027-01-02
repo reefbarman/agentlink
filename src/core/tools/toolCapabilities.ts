@@ -358,7 +358,7 @@ const toolCapabilities = [
   metadata(
     "secret_capture",
     "terminal",
-    ["secrets.hold", "terminal.execute"],
+    ["secrets.hold", "terminal.execute", "mcp.call"],
     "execute",
     "policy",
     false,

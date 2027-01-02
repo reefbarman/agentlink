@@ -5,6 +5,7 @@ import * as path from "path";
 
 import {
   assertSecretName,
+  assertSecretValue,
   generateSecretValue,
   runPrivateCommand,
   SecretClipboardError,
@@ -36,6 +37,8 @@ const MAX_SENDS = 20;
 const MAX_PREFIX_LENGTH = 12;
 const MAX_FINGERPRINT_BYTES = 5 * 1024 * 1024;
 const MAX_SOURCE_COMMAND_CHARS = 120;
+/** Longer arguments could not be read properly on the approval card. */
+const MAX_MCP_INPUT_CHARS = 20_000;
 
 const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Commands that usually print or re-encode what they are given. */
@@ -59,12 +62,38 @@ export interface SecretToolHostOptions {
   ) => Promise<string | undefined>;
 }
 
+/**
+ * Calls the MCP tool the host resolved. Resolves undefined, without calling
+ * it, when the request ended or the server changed since then.
+ */
+export type SecretMcpCall = (
+  input: Record<string, unknown>,
+) => Promise<ToolResult | undefined>;
+
+/**
+ * Checks that this chat may use an MCP tool and keeps its server available
+ * while `use` runs. Resolves to `result` when the tool cannot be used.
+ */
+export type UseSecretMcpTool = <T>(
+  server: string,
+  tool: string,
+  use: (call: SecretMcpCall) => Promise<T>,
+) => Promise<T | { result: ToolResult }>;
+
+interface CapturedSecret {
+  readonly value: string;
+  readonly source: string;
+  /** Added to the tool result. Must never contain any of the value. */
+  readonly fields: Record<string, unknown>;
+}
+
 export interface SecretToolContext {
   readonly sessionId: string;
   readonly isBackground: boolean;
   readonly projectRoot: string | undefined;
   readonly onApprovalRequest: OnApprovalRequest | undefined;
   readonly signal: AbortSignal | undefined;
+  readonly useMcpTool: UseSecretMcpTool | undefined;
 }
 
 interface SecretInput {
@@ -174,11 +203,7 @@ export class SecretToolHost {
     }
     const replaces = existing !== undefined;
 
-    let captured: {
-      value: string;
-      source: string;
-      fields: Record<string, unknown>;
-    };
+    let captured: CapturedSecret;
     switch (params.source) {
       case "generate": {
         const format = (params.format ?? "base64url") as GeneratedSecretFormat;
@@ -233,9 +258,20 @@ export class SecretToolHost {
         captured = outcome;
         break;
       }
+      case "mcp": {
+        const outcome = await this.captureFromMcp(
+          name,
+          params,
+          existing,
+          context,
+        );
+        if ("result" in outcome) return outcome.result;
+        captured = outcome;
+        break;
+      }
       default:
         throw new SecretClipboardError(
-          "source must be generate, user or command",
+          "source must be generate, user, command or mcp",
         );
     }
 
@@ -266,10 +302,7 @@ export class SecretToolHost {
     params: Record<string, unknown>,
     existing: HeldSecretSummary | undefined,
     context: SecretToolContext,
-  ): Promise<
-    | { value: string; source: string; fields: Record<string, unknown> }
-    | { result: ToolResult }
-  > {
+  ): Promise<CapturedSecret | { result: ToolResult }> {
     const field =
       params.json_field === undefined
         ? undefined
@@ -284,11 +317,7 @@ export class SecretToolHost {
           ...describeCommand(command),
           "",
           `Holds: ${field ? `the JSON field ${visibleText(field)} of its output` : "its whole output"}, without showing it to the agent`,
-          ...(existing
-            ? [
-                `⚠ Replaces the value already held as ${name}${existing.deliveredAt ? "" : ", which has not been sent anywhere"}.`,
-              ]
-            : []),
+          ...describeReplacement(existing),
           ...describeReason(params.reason),
         ],
         acceptLabel: "Run and Hold",
@@ -321,7 +350,7 @@ export class SecretToolHost {
     }
     let value = output.stdout.replace(/(?:\r?\n)+$/, "");
     if (field !== undefined) {
-      const selected = readJsonField(value, field);
+      const selected = readField(parseJson(value), field);
       if (selected === undefined) {
         return {
           result: failure(
@@ -336,6 +365,120 @@ export class SecretToolHost {
       source: `output of: ${shorten(this.clipboard.mask(visibleText(command.command)))}`,
       fields: approval.fields,
     };
+  }
+
+  private async captureFromMcp(
+    name: string,
+    params: Record<string, unknown>,
+    existing: HeldSecretSummary | undefined,
+    context: SecretToolContext,
+  ): Promise<CapturedSecret | { result: ToolResult }> {
+    const server = requireString(params.server, "server").trim();
+    const tool = requireString(params.tool, "tool").trim();
+    const field =
+      params.json_field === undefined
+        ? undefined
+        : requireString(params.json_field, "json_field");
+    const input = params.input ?? {};
+    if (typeof input !== "object" || Array.isArray(input)) {
+      throw new SecretClipboardError("input must be an object");
+    }
+    const inputText = JSON.stringify(input, null, 2);
+    if (inputText.length > MAX_MCP_INPUT_CHARS) {
+      throw new SecretClipboardError(
+        "input is too long to show on the approval card",
+      );
+    }
+    if (!context.useMcpTool) {
+      throw new SecretClipboardError("MCP tools are not available here.");
+    }
+
+    return context.useMcpTool(
+      server,
+      tool,
+      async (call): Promise<CapturedSecret | { result: ToolResult }> => {
+        const approval = await this.approve(
+          {
+            title: `Call an MCP tool and hold its result as ${name}?`,
+            detail: [
+              `Server: ${visibleText(server)}`,
+              `Tool: ${visibleText(tool)}`,
+              `Arguments: ${visibleText(inputText)}`,
+              "",
+              `Holds: ${field ? `the field ${visibleText(field)} of its result` : "its whole result"}, without showing any of the result to the agent`,
+              ...(field
+                ? [
+                    "If that field is missing or unusable, holds the whole result instead if it can, so a value shown only once is not lost.",
+                  ]
+                : []),
+              ...describeReplacement(existing),
+              ...describeReason(params.reason),
+            ],
+            acceptLabel: "Call and Hold",
+          },
+          context,
+        );
+        if (!approval.approved) return { result: rejected(approval) };
+
+        const output = await call(input as Record<string, unknown>);
+        if (!output) {
+          return {
+            result: errorResult(
+              "The request ended or the MCP server changed while approval was pending, so the tool was not called.",
+              { status: "changed_since_approval", ...approval.fields },
+            ),
+          };
+        }
+        // Only a reply from the server has mcpMeta. Without this check, a
+        // host error such as "not connected" would be held as the secret.
+        if (output.isError || !output.mcpMeta) {
+          return {
+            result: errorResult(
+              "The MCP call did not succeed, or its result is unknown. Nothing was stored. Its error text is not shown because it may contain the secret. Check the connection with find_mcp_tools. If the tool creates a key, check whether one was created before calling it again.",
+              {
+                status: "not_held",
+                name,
+                ...(output.error ? { error_kind: output.error.kind } : {}),
+                ...approval.fields,
+              },
+            ),
+          };
+        }
+
+        const source = `result of the MCP tool ${shorten(this.clipboard.mask(visibleText(`${server}.${tool}`)))}`;
+        const selected =
+          field === undefined ? undefined : readMcpField(output, field);
+        if (selected !== undefined && canHold(selected)) {
+          return { value: selected, source, fields: approval.fields };
+        }
+        const extract = `To hold one field of it, call secret_capture with another name, source command, a command that copies standard input to standard output such as cat, secrets set to ${name}, and json_field.`;
+        const value = mcpTextBlocks(output).join("\n");
+        if (!canHold(value)) {
+          return {
+            result: errorResult(
+              "The MCP call succeeded, but its result could not be held: it is too short, too long or not text. Nothing was stored, and the result is not shown because it may contain the secret. If the tool created a key, do not call it again: that key may need to be revoked first.",
+              { status: "not_held", name, ...approval.fields },
+            ),
+          };
+        }
+        const isJson = typeof parseJson(value) === "object";
+        return {
+          value,
+          source: `whole ${source}`,
+          fields: {
+            ...(field !== undefined
+              ? {
+                  status: "field_not_found",
+                  message: `The call succeeded, but json_field did not match one usable text value, so the whole result is held as ${name} instead. Do not call the tool again if it creates a key, and do not send this value as if it were the key. ${isJson ? extract : "It is not JSON, so extract the key with a command that receives it through stdin and prints only the key."}`,
+                }
+              : isJson
+                ? { note: `The held value is JSON. ${extract}` }
+                : {}),
+            ...approval.fields,
+          },
+        };
+      },
+    );
   }
 
   private async send(
@@ -694,6 +837,16 @@ function describeCommand(command: PreparedCommand): string[] {
   ];
 }
 
+function describeReplacement(
+  existing: HeldSecretSummary | undefined,
+): string[] {
+  return existing
+    ? [
+        `⚠ Replaces the value already held as ${existing.name}${existing.deliveredAt ? "" : ", which has not been sent anywhere"}.`,
+      ]
+    : [];
+}
+
 function describeReason(reason: unknown): string[] {
   return typeof reason === "string" && reason.trim()
     ? ["", `Agent's reason: ${visibleText(reason.trim()).slice(0, 500)}`]
@@ -815,13 +968,44 @@ async function fingerprintFiles(
   return files;
 }
 
-function readJsonField(text: string, field: string): string | undefined {
-  let current: unknown;
+function mcpTextBlocks(result: ToolResult): string[] {
+  return result.content.flatMap((block) =>
+    block.type === "text" ? [block.text] : [],
+  );
+}
+
+function canHold(value: string): boolean {
   try {
-    current = JSON.parse(text);
+    assertSecretValue(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Structured content first, then JSON text, which must agree on one value. */
+function readMcpField(result: ToolResult, field: string): string | undefined {
+  const structured = readField(result.data, field);
+  if (structured !== undefined) return structured;
+  const found = new Set(
+    mcpTextBlocks(result)
+      .map((text) => readField(parseJson(text), field))
+      .filter((value) => value !== undefined),
+  );
+  return found.size === 1 ? [...found][0] : undefined;
+}
+
+/** Undefined when the text is not JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+}
+
+function readField(root: unknown, field: string): string | undefined {
+  let current = root;
   for (const key of field.split(".")) {
     if (
       typeof current !== "object" ||

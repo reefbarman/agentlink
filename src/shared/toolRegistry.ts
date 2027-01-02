@@ -154,7 +154,7 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
   secret_capture: {
     label: "Hold a secret",
     description:
-      "Hold a password, API key, token or other secret under a name, without seeing its value. Use this instead of printing a secret, writing it to a file or asking the user to paste it in chat. Sources: generate (a new random value), user (a private input box in VS Code) or command (a command's output, or one JSON field of it, which is never returned to you). Then deliver it with secret_send. Results contain only the name, source, expiry and simple checks. Held for 24 hours in encrypted storage for this workspace. Commands run in a private process outside the sandbox and always need the user's approval.",
+      "Hold a password, API key, token or other secret under a name, without seeing its value. Use this instead of printing a secret, writing it to a file or asking the user to paste it in chat. Sources: generate (a new random value), user (a private input box in VS Code), command (a command's output) or mcp (an MCP tool's result). Command and MCP results are never returned to you; json_field holds one field of them. When an MCP tool would return a secret, such as a new API key, call it through this tool instead of directly. Then deliver the value with secret_send. Results contain only the name, source, expiry and simple checks. Held for 24 hours in encrypted storage for this workspace. Commands run in a private process outside the sandbox. Commands and MCP calls always need the user's approval.",
   },
   secret_send: {
     label: "Send held secrets",

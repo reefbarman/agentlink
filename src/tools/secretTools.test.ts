@@ -10,7 +10,11 @@ import type {
 } from "@agentlink/protocol/inline-approval";
 import type { ToolResult } from "@agentlink/protocol/tool-result";
 
-import { SecretToolHost, type SecretToolContext } from "./secretTools.js";
+import {
+  SecretToolHost,
+  type SecretMcpCall,
+  type SecretToolContext,
+} from "./secretTools.js";
 
 // Synthetic value only.
 const VALUE = "synthetic-user-secret-7f3a";
@@ -66,6 +70,7 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
       isBackground: false,
       projectRoot: cwd,
       signal: undefined,
+      useMcpTool: undefined,
       onApprovalRequest: async (request) => {
         approvals.push(request);
         await duringApproval?.();
@@ -279,6 +284,101 @@ describe.skipIf(process.platform === "win32")("secret tools", () => {
     expect((await host.clipboard.read("minted"))?.value).toBe(
       "synthetic-minted-value",
     );
+  });
+
+  describe("from an MCP tool", () => {
+    const reply = (...texts: string[]): ToolResult => ({
+      content: texts.map((text) => ({ type: "text", text })),
+      mcpMeta: { content: [] },
+    });
+    const captureMcp = (
+      call: SecretMcpCall,
+      params: Record<string, unknown> = {},
+    ) =>
+      execute(
+        "secret_capture",
+        {
+          name: "minted",
+          source: "mcp",
+          server: "keys",
+          tool: "create",
+          input: { label: "ci\u202E" },
+          ...params,
+        },
+        { useMcpTool: (_server, _tool, use) => use(call) },
+      );
+    const value = async () => (await host.clipboard.read("minted"))?.value;
+
+    it("shows the exact call and calls nothing when declined", async () => {
+      const call = vi.fn(async () => reply("synthetic-mcp-value"));
+      decision = "reject";
+      expect(await captureMcp(call, { json_field: "key.token" })).toMatchObject(
+        { status: "rejected_by_user" },
+      );
+      expect(call).not.toHaveBeenCalled();
+      const { detail, choices } = approvals[0]!;
+      for (const text of [
+        "Server: keys",
+        "Tool: create",
+        '"label": "ci\\u{202e}"',
+        "key.token",
+      ]) {
+        expect(detail).toContain(text);
+      }
+      // No session choice: each call may create another key.
+      expect(choices.map((choice) => choice.value)).toEqual([
+        "accept",
+        "reject",
+      ]);
+    });
+
+    it("never holds an error from the host or server as the secret", async () => {
+      const unreachable: ToolResult = {
+        content: [{ type: "text", text: '{"error":"synthetic-host-error"}' }],
+      };
+      for (const result of [
+        unreachable,
+        { ...reply("synthetic-server-error"), isError: true },
+      ]) {
+        const outcome = await captureMcp(async () => result);
+        expect(outcome.status).toBe("not_held");
+        expect(JSON.stringify(outcome)).not.toContain("synthetic-");
+      }
+      expect(await value()).toBeUndefined();
+    });
+
+    it("reports a server that changed while the card was open", async () => {
+      expect(await captureMcp(async () => undefined)).toMatchObject({
+        status: "changed_since_approval",
+      });
+    });
+
+    it("keeps the whole result when the field is empty", async () => {
+      const text = '{"token":"","secret":"synthetic-elsewhere"}';
+      expect(
+        await captureMcp(async () => reply(text), { json_field: "token" }),
+      ).toMatchObject({ status: "field_not_found" });
+      expect(await value()).toBe(text);
+    });
+
+    it("says when a successful call's result could not be held", async () => {
+      const outcome = await captureMcp(async () =>
+        reply("synthetic-".repeat(10_000)),
+      );
+      expect(outcome.status).toBe("not_held");
+      expect(JSON.stringify(outcome)).toContain("do not call it again");
+      expect(JSON.stringify(outcome)).not.toContain("synthetic-");
+    });
+
+    it("does not guess between two different values for a field", async () => {
+      const texts = ['{"k":"synthetic-one"}', '{"k":"synthetic-two"}'];
+      const outcome = await captureMcp(async () => reply(...texts), {
+        json_field: "k",
+      });
+      expect(outcome.status).toBe("field_not_found");
+      expect(JSON.stringify(outcome)).not.toContain("synthetic-");
+      expect(await value()).toBe(texts.join("\n"));
+    });
   });
 
   it("can use a held parent key to create another", async () => {

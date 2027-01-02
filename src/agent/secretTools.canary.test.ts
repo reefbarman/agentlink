@@ -3,7 +3,12 @@ import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SecretClipboard } from "@agentlink/node-host";
+import {
+  McpAuthCoordinator,
+  McpClientHub,
+  SecretClipboard,
+  type McpHubHost,
+} from "@agentlink/node-host";
 
 import { SecretToolHost } from "../tools/secretTools.js";
 import { AgentEngine } from "./AgentEngine.js";
@@ -32,6 +37,11 @@ const CAPABILITIES = {
 
 type Call = { name: string; input: Record<string, unknown> };
 
+const SECRET_MCP_SERVER = path.resolve(
+  __dirname,
+  "../../packages/node-host/test-fixtures/secretMcpServer.mjs",
+);
+
 /**
  * Runs scripted tool calls through the real engine, runtime, handlers and
  * child processes. The value is random, so a match anywhere is a leak.
@@ -45,7 +55,10 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
   });
   afterEach(() => fs.rm(cwd, { recursive: true, force: true }));
 
-  async function runCalls(calls: readonly Call[]) {
+  async function runCalls(
+    calls: readonly Call[],
+    context: Partial<ToolDispatchContext> = {},
+  ) {
     const observed = {
       requests: [] as string[],
       events: [] as AgentEvent[],
@@ -154,6 +167,7 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
           recordCompose: record,
           record,
         },
+        ...context,
       } as unknown as ToolDispatchContext),
     );
     for await (const event of engine.run(session)) observed.events.push(event);
@@ -288,6 +302,184 @@ describe.skipIf(process.platform === "win32")("secret canary", () => {
       bytes.toString("hex"),
     ]) {
       expect(everything).not.toContain(form);
+    }
+  });
+
+  it("applies MCP access rules and always asks before an MCP capture", async () => {
+    const callTool = vi.fn(async () => ({
+      content: [{ type: "text", text: "synthetic-mcp-value" }],
+      mcpMeta: { content: [] },
+    }));
+    let command = "first";
+    let onCard = () => {};
+    let cards = 0;
+    const capture = async (
+      context: Record<string, unknown> = {},
+      server = "keys",
+    ) => {
+      const runtime = createAgentToolRuntime({
+        // Always-allowed MCP tools must still show the capture card.
+        approvalManager: { isMcpApproved: () => true },
+        approvalPanel: {},
+        sessionId: "s",
+        extensionUri: { fsPath: cwd },
+        secretTools: new SecretToolHost({
+          clipboard: new SecretClipboard(undefined),
+          isEnabled: () => true,
+          promptForSecret: async () => undefined,
+        }),
+        mcpToolInvocationProvider: {
+          getToolDefs: () => [
+            { name: "keys__create" },
+            { name: "keys___create" },
+          ],
+          getServerConfig: () => ({ toolPolicy: "allow", command }),
+          callTool,
+        },
+        onApprovalRequest: async () => {
+          cards++;
+          onCard();
+          return "accept";
+        },
+      } as unknown as ToolDispatchContext);
+      const result = await runtime.executeTool({
+        name: "secret_capture",
+        input: { name: "k", source: "mcp", server, tool: "create" },
+        context: { sessionId: "s", mode: "code", ...context },
+      } as unknown as Parameters<typeof runtime.executeTool>[0]);
+      return JSON.stringify(result.content);
+    };
+
+    expect(await capture({ mcpServerScope: new Set(["other"]) })).toContain(
+      "tool_not_in_mode",
+    );
+    expect(await capture({ skillAllowedTools: ["secret_capture"] })).toContain(
+      "not allowed by the active skill",
+    );
+    expect(await capture({}, "keys__create")).toContain("without '__'");
+    expect(await capture({}, "absent")).toContain("MCP tool not found");
+    // Would show "keys_" on the card but call "_create" on "keys".
+    expect(await capture({}, "keys_")).toContain("MCP tool not found");
+    expect(cards).toBe(0);
+
+    onCard = () => {
+      command = "second";
+    };
+    expect(await capture()).toContain("changed_since_approval");
+    expect(callTool).not.toHaveBeenCalled();
+
+    expect(await capture()).toContain("held");
+    expect(cards).toBe(2);
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds keys from a real MCP server without showing any of its results", async () => {
+    const issuedFile = path.join(cwd, "issued");
+    const hub = new McpClientHub(
+      {
+        authorizeNativeConnection: () => true,
+        notify: async () => undefined,
+        baseEnvironment: () => ({ PATH: process.env.PATH ?? "" }),
+        buildPluginEnvironment: (base) => base,
+        fetch: globalThis.fetch,
+        createNativeFetch: (_config, baseFetch) => baseFetch,
+        createPluginFetch: (_url, _headers, baseFetch) => baseFetch,
+        createPluginSseTransport: () => {
+          throw new Error("not used");
+        },
+        createSchemaValidator: async () => {
+          const { AjvJsonSchemaValidator } =
+            await import("@modelcontextprotocol/client/validators/ajv");
+          return new AjvJsonSchemaValidator();
+        },
+      } satisfies McpHubHost,
+      "test",
+      {
+        authCoordinator: new McpAuthCoordinator({
+          stateDirectory: path.join(cwd, "mcp-auth"),
+        }),
+      },
+    );
+    const hubLogs: string[] = [];
+    hub.onLog = (message) => hubLogs.push(message);
+    try {
+      await hub.connect([
+        {
+          name: "keys",
+          command: process.execPath,
+          args: [SECRET_MCP_SERVER],
+          env: { FIXTURE_ISSUED: issuedFile },
+        },
+      ]);
+      const capture = (name: string, reply: string, json_field?: string) => ({
+        name: "secret_capture",
+        input: {
+          name,
+          source: "mcp",
+          server: "keys",
+          tool: "create_key",
+          input: { label: name, reply },
+          ...(json_field ? { json_field } : {}),
+        },
+      });
+      const { observed, session, clipboard } = await runCalls(
+        [
+          capture("json", "json", "data.token"),
+          capture("structured", "structured", "data.token"),
+          capture("missing", "json", "data.secret"),
+          capture("prose", "prose"),
+          capture("failed", "error", "data.token"),
+          {
+            name: "secret_send",
+            input: {
+              sends: [{ command: "cat > sent", secrets: [{ name: "json" }] }],
+            },
+          },
+          // Recovers the key from the whole result without calling again.
+          {
+            name: "secret_capture",
+            input: {
+              name: "recovered",
+              source: "command",
+              command: "cat",
+              secrets: [{ name: "missing" }],
+              json_field: "data.token",
+            },
+          },
+        ],
+        { mcpHub: hub as unknown as ToolDispatchContext["mcpHub"] },
+      );
+
+      const issued = (await fs.readFile(issuedFile, "utf8")).trim().split("\n");
+      expect(issued).toHaveLength(5);
+      const held = async (name: string) => (await clipboard.read(name))?.value;
+      expect(await held("json")).toBe(issued[0]);
+      expect(await held("structured")).toBe(issued[1]);
+      expect(await held("missing")).toBe(
+        JSON.stringify({ data: { id: "missing", token: issued[2] } }),
+      );
+      expect(await held("recovered")).toBe(issued[2]);
+      expect(await held("prose")).toBe(`Your new key is ${issued[3]}`);
+      expect(await held("failed")).toBeUndefined();
+      expect(await fs.readFile(path.join(cwd, "sent"), "utf8")).toBe(issued[0]);
+
+      const results = observed.events.filter(
+        (event) => event.type === "tool_result",
+      );
+      expect(JSON.stringify(results[2])).toContain("field_not_found");
+      expect(JSON.stringify(results[4])).toContain("not_held");
+      expect(observed.hookResults).toHaveLength(7);
+      const everything = JSON.stringify({
+        ...observed,
+        hubLogs,
+        transcript: session.getAllMessages(),
+      });
+      // The failed call's key was never held, so masking cannot have hidden it.
+      for (const token of issued) expect(everything).not.toContain(token);
+      expect(everything).not.toContain("Could not save");
+      expect(everything).not.toContain("Your new key");
+    } finally {
+      await hub.disconnectAll();
     }
   });
 });

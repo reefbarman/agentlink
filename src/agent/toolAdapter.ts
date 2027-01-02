@@ -137,6 +137,7 @@ import { handleGenerateAudio } from "../tools/generateAudio.js";
 import {
   SECRET_TOOL_NAMES,
   type SecretToolHost,
+  type UseSecretMcpTool,
 } from "../tools/secretTools.js";
 import { handleGenerateImage } from "../tools/generateImage.js";
 import { handleListVoices } from "../tools/listVoices.js";
@@ -1796,6 +1797,125 @@ function createMcpToolInvocationProvider(
   };
 }
 
+/**
+ * Checks that a named MCP tool exists and that this request may use it,
+ * connecting a server that waits for first use. Returns the error, if any.
+ */
+async function checkMcpToolTarget(
+  caller: string,
+  server: string,
+  tool: string,
+  hub: McpClientHub | undefined,
+  provider: McpToolInvocationProvider,
+  skillAllowlist: ReadonlySet<string> | undefined,
+  ctx: ToolDispatchContext,
+): Promise<ToolResult | undefined> {
+  if (!server || !tool) {
+    return errorResult(`${caller} requires server and tool`);
+  }
+  if (server.includes("__")) {
+    return errorResult(
+      `${caller} expects a server name without '__'; pass the bare tool name separately in tool`,
+    );
+  }
+  const toolName = `${server}__${tool}`;
+  // "keys_" and "create" join to a name that the hub reads as the tool
+  // "_create" of "keys", which is not what was checked or shown.
+  const parsed = parseMcpToolName(toolName);
+  if (parsed?.serverName !== server || parsed.bareToolName !== tool) {
+    return errorResult(
+      `MCP tool not found: ${toolName}. Use find_mcp_tools to discover available tools.`,
+    );
+  }
+  if (!skillAllowlistAllowsMcpTool(skillAllowlist, toolName)) {
+    return errorResult(
+      `MCP tool is not allowed by the active skill allowed-tools allowlist: ${toolName}`,
+    );
+  }
+  if (!mcpScopeAllowsServer(ctx.mcpServerScope, server)) {
+    return mcpServerOutOfModeError(server, ctx.mode);
+  }
+  if (hub?.getPendingServerNames?.().includes(server)) {
+    await hub.activatePendingServer(server, ctx.toolAbortSignal);
+  }
+  if (provider.getToolDefs().some((toolDef) => toolDef.name === toolName)) {
+    return undefined;
+  }
+  const unavailable = hub
+    ?.getServerInfos?.()
+    .find((info) => info.name === server && info.status !== "connected");
+  if (unavailable) {
+    return {
+      ...jsonResult(mcpServerUnavailable(unavailable), true),
+      isError: true,
+    };
+  }
+  return errorResult(
+    `MCP tool not found: ${toolName}. Use find_mcp_tools to discover available tools.`,
+  );
+}
+
+/**
+ * Lets secret_capture call an MCP tool after its own approval card, which
+ * always asks a person, so the ordinary MCP approval is not asked as well.
+ * The result goes only to the secret tools. Progress is dropped because its
+ * text comes from the server and could contain the value.
+ */
+function createSecretMcpCaller(
+  ctx: ToolDispatchContext,
+  skillAllowlist: ReadonlySet<string> | undefined,
+): UseSecretMcpTool {
+  return async (server, tool, use) => {
+    const lease = ctx.mcpToolInvocationProvider
+      ? undefined
+      : ctx.acquireCurrentMcpHub?.();
+    try {
+      const hub = lease?.hub ?? ctx.mcpHub;
+      const provider =
+        ctx.mcpToolInvocationProvider ??
+        (hub
+          ? createMcpToolInvocationProvider(hub, ctx.mcpToolAccess)
+          : undefined);
+      if (!provider) return { result: errorResult("MCP hub not available") };
+      const error = await checkMcpToolTarget(
+        "secret_capture",
+        server,
+        tool,
+        hub,
+        provider,
+        skillAllowlist,
+        ctx,
+      );
+      if (error) return { result: error };
+      // Another server can take over the name while the card is open.
+      const currentConfig = () =>
+        JSON.stringify(provider.getServerConfig(server));
+      const approvedConfig = currentConfig();
+      return await use(async (input) => {
+        if (
+          ctx.toolAbortSignal?.aborted ||
+          ctx.isSessionActive?.(ctx.sessionId) === false ||
+          currentConfig() !== approvedConfig
+        ) {
+          return undefined;
+        }
+        const sessionContext = ctx.getMcpSessionContext?.(ctx.sessionId);
+        return provider
+          .callTool({
+            toolName: `${server}__${tool}`,
+            input,
+            signal: ctx.toolAbortSignal,
+            authorizedByCaller: true,
+            ...(sessionContext ? { sessionContext } : {}),
+          })
+          .catch(handleToolError);
+      });
+    } finally {
+      lease?.release();
+    }
+  };
+}
+
 function createUserQuestionProvider(
   onQuestion: NonNullable<ToolDispatchContext["onQuestion"]>,
   pendingQuestionRecovery?: AgentToolExecutionRequest["context"]["pendingQuestionRecovery"],
@@ -3004,6 +3124,10 @@ function hookMatcherAliases(
   if (toolName === "execute_command") return ["Bash", "Shell", "shell_command"];
   if (toolName === "apply_diff" || toolName === "write_file") {
     return ["apply_patch", "Edit", "Write"];
+  }
+  // Takes the same server, tool and input, so hooks on MCP calls still apply.
+  if (toolName === "secret_capture" && input.source === "mcp") {
+    return ["call_mcp_tool"];
   }
   return [];
 }
@@ -4666,6 +4790,7 @@ async function dispatchToolCallWithTrackedApprovals(
             projectRoot: ctx.projectRoot,
             onApprovalRequest,
             signal: toolAbortSignal,
+            useMcpTool: createSecretMcpCaller(ctx, skillAllowlist),
           })
         : errorResult("Secret handling is not available here.");
     case "list_voices":
@@ -5146,46 +5271,17 @@ async function dispatchToolCallWithTrackedApprovals(
           return errorResult("MCP hub not available");
         const server = String(params.server ?? "").trim();
         const tool = String(params.tool ?? "").trim();
-        if (!server || !tool) {
-          return errorResult("call_mcp_tool requires server and tool");
-        }
-        if (server.includes("__")) {
-          return errorResult(
-            "call_mcp_tool expects a server name without '__'; pass the bare tool name separately in tool",
-          );
-        }
+        const targetError = await checkMcpToolTarget(
+          "call_mcp_tool",
+          server,
+          tool,
+          currentHub,
+          mcpToolInvocationProvider,
+          skillAllowlist,
+          ctx,
+        );
+        if (targetError) return targetError;
         const toolName = `${server}__${tool}`;
-        if (!skillAllowlistAllowsMcpTool(skillAllowlist, toolName)) {
-          return errorResult(
-            `MCP tool is not allowed by the active skill allowed-tools allowlist: ${toolName}`,
-          );
-        }
-        if (!mcpScopeAllowsServer(ctx.mcpServerScope, server)) {
-          return mcpServerOutOfModeError(server, ctx.mode);
-        }
-        if (currentHub?.getPendingServerNames?.().includes(server)) {
-          await currentHub.activatePendingServer(server, toolAbortSignal);
-        }
-        if (
-          !mcpToolInvocationProvider
-            .getToolDefs()
-            .some((toolDef) => toolDef.name === toolName)
-        ) {
-          const unavailable = currentHub
-            ?.getServerInfos?.()
-            .find(
-              (info) => info.name === server && info.status !== "connected",
-            );
-          if (unavailable) {
-            return {
-              ...jsonResult(mcpServerUnavailable(unavailable), true),
-              isError: true,
-            };
-          }
-          return errorResult(
-            `MCP tool not found: ${toolName}. Use find_mcp_tools to discover available tools.`,
-          );
-        }
         const toolInput =
           params.input &&
           typeof params.input === "object" &&

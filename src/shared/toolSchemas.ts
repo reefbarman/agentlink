@@ -1084,9 +1084,9 @@ export const secretCaptureSchema = {
       "Name to hold the secret under, e.g. workos/api-key. Never put any part of the value here.",
     ),
   source: z
-    .enum(["generate", "user", "command"])
+    .enum(["generate", "user", "command", "mcp"])
     .describe(
-      "generate: a new random value. user: a private input box. command: the output of a command.",
+      "generate: a new random value. user: a private input box. command: the output of a command. mcp: the result of an MCP tool.",
     ),
   replace: z
     .boolean()
@@ -1121,8 +1121,20 @@ export const secretCaptureSchema = {
     .string()
     .optional()
     .describe(
-      "For command: hold only this text field of JSON output, as a dotted path such as data.token.",
+      "For command and mcp: hold only this text field of a JSON result, as a dotted path such as data.token or keys.0.value.",
     ),
+  server: z
+    .string()
+    .optional()
+    .describe("For mcp: server name, as in call_mcp_tool."),
+  tool: z
+    .string()
+    .optional()
+    .describe("For mcp: bare tool name without the server prefix."),
+  input: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe("For mcp: arguments for the tool. Never put a secret here."),
   secrets: secretInputsSchema
     .max(10)
     .optional()
@@ -1140,7 +1152,7 @@ export const secretCaptureSchema = {
   reason: z
     .string()
     .optional()
-    .describe("For command: short reason shown on the approval card."),
+    .describe("For command and mcp: short reason shown on the approval card."),
 };
 
 export const secretSendSchema = {

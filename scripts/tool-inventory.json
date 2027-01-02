@@ -812,6 +812,7 @@
         "cwd",
         "expect_prefix",
         "format",
+        "input",
         "json_field",
         "length",
         "name",
@@ -819,8 +820,10 @@
         "reason",
         "replace",
         "secrets",
+        "server",
         "source",
-        "timeout_seconds"
+        "timeout_seconds",
+        "tool"
       ],
       "cluster": "terminal",
       "sideEffect": "execute",
@@ -1030,5 +1033,5 @@
       "definitionSource": "registry-schema"
     }
   ],
-  "revision": "55a83ce41dcf57fecf3742e7d815344ba46068f7cf0a46ef8624e62993fd0113"
+  "revision": "6c03332b42e1ff5cbd9d4154f1afe367b84daef923f2229b7dab196525b3b737"
 }
