@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.82.2 — 2027-01-02
+
+- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions.
+
 ## 0.82.1 — 2027-01-02
 
 - fix: send feedback to Assistant as written, minus credentials

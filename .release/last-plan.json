@@ -1,142 +1,160 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-  "createdAt": "2027-01-02T02:43:11.315Z",
+  "sourceSha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+  "createdAt": "2027-01-02T03:14:20.056Z",
   "units": {
     "vscode": {
-      "published": "1.156.1",
-      "baselineRef": "v1.156.1",
-      "reserved": "1.156.1",
-      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
-      "changes": [".release/changes/feedback-sent-as-written.md"],
+      "published": "1.156.2",
+      "baselineRef": "v1.156.2",
+      "reserved": "1.156.2",
+      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
+      "changes": [".release/changes/macos-sandbox-tool-path.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.156.2",
+      "version": "1.156.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.156.2",
+      "tag": "v1.156.3",
       "notes": [
         {
-          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-          "subject": "fix: send feedback to Assistant as written, minus credentials",
+          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-sent-as-written.md",
+          "file": ".release/changes/macos-sandbox-tool-path.md",
           "breaking": false,
-          "note": "- Feedback forwarded to Assistant is now sent as written, with the suspected cause and workaround, so a fix has the paths, commands and settings it depends on. Before, those were replaced with `[removed]`, and a report that started with a file name could be dropped without a message. Only recognisable credentials, such as API keys, are still removed, and raw tool inputs and results still stay on your machine. Agents are told to leave credentials and confidential content out of reports, and Assistant's reviewer blocks a fix that reveals the private project a report came from. A report that cannot be sent is marked **Not sent to Assistant** in the VS Code sidebar."
+          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
         }
       ]
     },
     "desktop": {
-      "published": "0.155.1",
-      "baselineRef": "desktop-v0.155.1",
-      "reserved": "0.155.1",
-      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
-      "changes": [],
+      "published": "0.155.2",
+      "baselineRef": "desktop-v0.155.2",
+      "reserved": "0.155.2",
+      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
+      "changes": [".release/changes/macos-sandbox-tool-path.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.155.2",
+      "version": "0.155.3",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.155.2",
+      "tag": "desktop-v0.155.3",
       "notes": [
         {
-          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-          "subject": "fix: send feedback to Assistant as written, minus credentials",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "cli": {
-      "published": "0.102.0",
-      "baselineRef": "cli-v0.102.0",
-      "reserved": "0.102.0",
-      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.102.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "cli-v0.102.1",
-      "notes": [
-        {
-          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-          "subject": "fix: send feedback to Assistant as written, minus credentials",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "sdk": {
-      "published": "0.82.0",
-      "baselineRef": "sdk-v0.82.0",
-      "reserved": "0.82.0",
-      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.82.1",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "sdk-v0.82.1",
-      "notes": [
-        {
-          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-          "subject": "fix: send feedback to Assistant as written, minus credentials",
-          "breaking": false
-        }
-      ],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.130.1",
-      "baselineRef": "assistant-v0.130.1",
-      "reserved": "0.130.1",
-      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
-      "changes": [".release/changes/feedback-sent-as-written.md"],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
-      "status": "release",
-      "version": "0.130.2",
-      "effectiveBump": "patch",
-      "breaking": false,
-      "usedReservation": false,
-      "consumedIntent": false,
-      "tag": "assistant-v0.130.2",
-      "notes": [
-        {
-          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
-          "subject": "fix: send feedback to Assistant as written, minus credentials",
+          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/feedback-sent-as-written.md",
+          "file": ".release/changes/macos-sandbox-tool-path.md",
           "breaking": false,
-          "note": "- Feedback forwarded to Assistant is now sent as written, with the suspected cause and workaround, so a fix has the paths, commands and settings it depends on. Before, those were replaced with `[removed]`, and a report that started with a file name could be dropped without a message. Only recognisable credentials, such as API keys, are still removed, and raw tool inputs and results still stay on your machine. Agents are told to leave credentials and confidential content out of reports, and Assistant's reviewer blocks a fix that reveals the private project a report came from. A report that cannot be sent is marked **Not sent to Assistant** in the VS Code sidebar."
+          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+        }
+      ]
+    },
+    "cli": {
+      "published": "0.102.1",
+      "baselineRef": "cli-v0.102.1",
+      "reserved": "0.102.1",
+      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
+      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.102.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.102.2",
+      "notes": [
+        {
+          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "breaking": false,
+          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+        }
+      ]
+    },
+    "sdk": {
+      "published": "0.82.1",
+      "baselineRef": "sdk-v0.82.1",
+      "reserved": "0.82.1",
+      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
+      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.82.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "sdk-v0.82.2",
+      "notes": [
+        {
+          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "breaking": false,
+          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
+        }
+      ]
+    },
+    "assistant": {
+      "published": "0.130.2",
+      "baselineRef": "assistant-v0.130.2",
+      "reserved": "0.130.2",
+      "commits": ["287a429cdf4a403af23f4dd09ef4b7feff33868d"],
+      "changes": [".release/changes/macos-sandbox-tool-path.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.130.3",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.130.3",
+      "notes": [
+        {
+          "sha": "287a429cdf4a403af23f4dd09ef4b7feff33868d",
+          "subject": "fix: preserve user toolchain precedence in the macOS sandbox (#147)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": [
+        {
+          "file": ".release/changes/macos-sandbox-tool-path.md",
+          "breaking": false,
+          "note": "- Sandboxed commands on macOS now prefer tools you put before `/usr/bin` on `PATH`. Previously, Xcode’s bundled tools could override your chosen versions."
         }
       ]
     }
