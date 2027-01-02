@@ -2,6 +2,7 @@ import { promises as dns } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net, { type Socket } from "node:net";
+import { addAbortSignal, pipeline } from "node:stream";
 import tls from "node:tls";
 import zlib from "node:zlib";
 
@@ -132,7 +133,26 @@ export function directConnector(
       if (!decision.allowed) {
         throw new WebFetchError(`Blocked ${hostname}: ${decision.reason}`);
       }
-      const addresses = await lookup(hostname).catch(() => []);
+      const abortError = (action: string) =>
+        new WebFetchError(
+          signal.reason instanceof DOMException &&
+            signal.reason.name === "TimeoutError"
+            ? `Timed out ${action} ${hostname}`
+            : "Cancelled",
+        );
+      // dns.lookup cannot be interrupted. Stop waiting and ignore late results.
+      if (signal.aborted) throw abortError("resolving");
+      const addresses = await new Promise<readonly string[]>((resolve) => {
+        const abort = () => resolve([]);
+        signal.addEventListener("abort", abort, { once: true });
+        void lookup(hostname)
+          .catch(() => [])
+          .then((result) => {
+            signal.removeEventListener("abort", abort);
+            resolve(result);
+          });
+      });
+      if (signal.aborted) throw abortError("resolving");
       if (addresses.length === 0) {
         throw new WebFetchError(`${hostname} could not be resolved`);
       }
@@ -149,7 +169,7 @@ export function directConnector(
         }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
         const abort = () => {
           socket.destroy();
-          reject(new WebFetchError("Cancelled"));
+          reject(abortError("connecting to"));
         };
         signal.addEventListener("abort", abort, { once: true });
         socket.once("connect", () => {
@@ -312,13 +332,14 @@ function header(
     : undefined;
 }
 
-const tlsSocket: SecureSocket = (raw, hostname) =>
+const tlsSocket = (raw: Socket, hostname: string, signal: AbortSignal) =>
   new Promise<Socket>((resolve, reject) => {
     const socket = tls.connect({
       socket: raw,
       servername: hostname,
       ALPNProtocols: ["http/1.1"],
     });
+    addAbortSignal(signal, socket);
     socket.once("secureConnect", () => resolve(socket));
     socket.once("error", (error) => {
       raw.destroy();
@@ -345,7 +366,9 @@ async function requestOnce(
     policy: options.policy,
     signal,
   });
-  const secure = await (options.secureSocket ?? tlsSocket)(raw, hostname);
+  const secure = options.secureSocket
+    ? await options.secureSocket(raw, hostname)
+    : await tlsSocket(raw, hostname, signal);
   const conditional = options.conditional;
   return await new Promise<http.IncomingMessage>((resolve, reject) => {
     const request = https.request({
@@ -420,7 +443,9 @@ async function readPage(
         : encoding === "br"
           ? zlib.createBrotliDecompress()
           : undefined;
-  const stream = decoder ? response.pipe(decoder) : response;
+  // A premature response close must also wake the decoder's async iterator.
+  // The iterator below handles stream errors, including cancellation.
+  const stream = decoder ? pipeline(response, decoder, () => {}) : response;
   const chunks: Buffer[] = [];
   let bytes = 0;
   let bodyTruncated = false;
