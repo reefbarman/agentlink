@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.155.2
+
+- fix: send feedback to Assistant as written, minus credentials
+
 ## 0.155.1
 
 - Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain.

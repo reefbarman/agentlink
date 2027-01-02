@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.102.1
+
+- fix: send feedback to Assistant as written, minus credentials
+
 ## 0.102.0
 
 - feat: add pinned task buttons to the terminal toolbar

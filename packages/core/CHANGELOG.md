@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.82.1 — 2027-01-02
+
+- fix: send feedback to Assistant as written, minus credentials
+
 ## 0.82.0 — 2027-01-02
 
 - feat: add pinned task buttons to the terminal toolbar

@@ -1,196 +1,142 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
-  "createdAt": "2027-01-02T02:08:06.725Z",
+  "sourceSha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+  "createdAt": "2027-01-02T02:43:11.315Z",
   "units": {
     "vscode": {
-      "published": "1.156.0",
-      "baselineRef": "v1.156.0",
-      "reserved": "1.156.0",
-      "commits": [
-        "20a98b9da95b9145868dd329d8f81eab08823965",
-        "17a97af310002bdc59d9683500e48e96eaae9a34",
-        "a8b55191914856d0a24c7eaaf911c706883f81fa"
-      ],
-      "changes": [
-        ".release/changes/browser-send-completion.md",
-        ".release/changes/restore-repeated-attachments.md",
-        ".release/changes/browser-send-deadline.md"
-      ],
+      "published": "1.156.1",
+      "baselineRef": "v1.156.1",
+      "reserved": "1.156.1",
+      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
+      "changes": [".release/changes/feedback-sent-as-written.md"],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "1.156.1",
+      "version": "1.156.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.156.1",
+      "tag": "v1.156.2",
       "notes": [
         {
-          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
-          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
-          "breaking": false
-        },
-        {
-          "sha": "17a97af310002bdc59d9683500e48e96eaae9a34",
-          "subject": "perf: read each attachment once per VS Code transcript restore (#145)",
-          "breaking": false
-        },
-        {
-          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
-          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
+          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+          "subject": "fix: send feedback to Assistant as written, minus credentials",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/browser-send-completion.md",
+          "file": ".release/changes/feedback-sent-as-written.md",
           "breaking": false,
-          "note": "- Browser chat no longer reports a successful send as failed when a connection interruption prevents delivery of the confirmation. If AgentLink reconnects while the send is still pending and before it times out, it retries the confirmation without sending the message again."
-        },
-        {
-          "file": ".release/changes/restore-repeated-attachments.md",
-          "breaking": false,
-          "note": "- Chats that reuse the same screenshot or attachment reopen faster in VS Code because each attachment is read only once per restore."
-        },
-        {
-          "file": ".release/changes/browser-send-deadline.md",
-          "breaking": false,
-          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
+          "note": "- Feedback forwarded to Assistant is now sent as written, with the suspected cause and workaround, so a fix has the paths, commands and settings it depends on. Before, those were replaced with `[removed]`, and a report that started with a file name could be dropped without a message. Only recognisable credentials, such as API keys, are still removed, and raw tool inputs and results still stay on your machine. Agents are told to leave credentials and confidential content out of reports, and Assistant's reviewer blocks a fix that reveals the private project a report came from. A report that cannot be sent is marked **Not sent to Assistant** in the VS Code sidebar."
         }
       ]
     },
     "desktop": {
-      "published": "0.155.0",
-      "baselineRef": "desktop-v0.155.0",
-      "reserved": "0.155.0",
-      "commits": [
-        "d5dc03373f07e7defa699a0879945bc9a4e4e2a6",
-        "20a98b9da95b9145868dd329d8f81eab08823965",
-        "17a97af310002bdc59d9683500e48e96eaae9a34",
-        "a8b55191914856d0a24c7eaaf911c706883f81fa"
-      ],
-      "changes": [".release/changes/browser-send-deadline.md"],
+      "published": "0.155.1",
+      "baselineRef": "desktop-v0.155.1",
+      "reserved": "0.155.1",
+      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
+      "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.155.1",
+      "version": "0.155.2",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.155.1",
+      "tag": "desktop-v0.155.2",
       "notes": [
         {
-          "sha": "d5dc03373f07e7defa699a0879945bc9a4e4e2a6",
-          "subject": "refactor: share Desktop shell layout handling across embedded views (#141)",
-          "breaking": false
-        },
-        {
-          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
-          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
-          "breaking": false
-        },
-        {
-          "sha": "17a97af310002bdc59d9683500e48e96eaae9a34",
-          "subject": "perf: read each attachment once per VS Code transcript restore (#145)",
-          "breaking": false
-        },
-        {
-          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
-          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
+          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+          "subject": "fix: send feedback to Assistant as written, minus credentials",
           "breaking": false
         }
       ],
-      "changeNotes": [
-        {
-          "file": ".release/changes/browser-send-deadline.md",
-          "breaking": false,
-          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
-        }
-      ]
+      "changeNotes": []
     },
     "cli": {
       "published": "0.102.0",
       "baselineRef": "cli-v0.102.0",
       "reserved": "0.102.0",
-      "commits": [],
+      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.102.1",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.102.1",
+      "notes": [
+        {
+          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+          "subject": "fix: send feedback to Assistant as written, minus credentials",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.82.0",
       "baselineRef": "sdk-v0.82.0",
       "reserved": "0.82.0",
-      "commits": [],
+      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
       "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.130.0",
-      "baselineRef": "assistant-v0.130.0",
-      "reserved": "0.130.0",
-      "commits": [
-        "be77fe5a4ccf77ebcfa524d586099030d5fd07c1",
-        "20a98b9da95b9145868dd329d8f81eab08823965",
-        "a8b55191914856d0a24c7eaaf911c706883f81fa"
-      ],
-      "changes": [
-        ".release/changes/browser-send-deadline.md",
-        ".release/changes/watch-stop-fetch.md"
-      ],
       "unknownPaths": [],
       "breakingCommits": [],
       "bump": "patch",
       "status": "release",
-      "version": "0.130.1",
+      "version": "0.82.1",
       "effectiveBump": "patch",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.130.1",
+      "tag": "sdk-v0.82.1",
       "notes": [
         {
-          "sha": "be77fe5a4ccf77ebcfa524d586099030d5fd07c1",
-          "subject": "fix: cancel page fetches when watches are paused or deleted (#137)",
+          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+          "subject": "fix: send feedback to Assistant as written, minus credentials",
           "breaking": false
-        },
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.130.1",
+      "baselineRef": "assistant-v0.130.1",
+      "reserved": "0.130.1",
+      "commits": ["3fe302cadc83364298a5c22f795a878f0b24005b"],
+      "changes": [".release/changes/feedback-sent-as-written.md"],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "patch",
+      "status": "release",
+      "version": "0.130.2",
+      "effectiveBump": "patch",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.130.2",
+      "notes": [
         {
-          "sha": "20a98b9da95b9145868dd329d8f81eab08823965",
-          "subject": "fix: prevent browser sends from starting after their deadline (#144)",
-          "breaking": false
-        },
-        {
-          "sha": "a8b55191914856d0a24c7eaaf911c706883f81fa",
-          "subject": "fix: preserve browser chat completion when acknowledgement delivery fails (#143)",
+          "sha": "3fe302cadc83364298a5c22f795a878f0b24005b",
+          "subject": "fix: send feedback to Assistant as written, minus credentials",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/browser-send-deadline.md",
+          "file": ".release/changes/feedback-sent-as-written.md",
           "breaking": false,
-          "note": "- Fixed a delay that could cause a browser chat message to be sent after the request had already timed out. Sends cancelled before they start now report failure instead of leaving the outcome uncertain."
-        },
-        {
-          "file": ".release/changes/watch-stop-fetch.md",
-          "breaking": false,
-          "note": "- Pausing or deleting a watch now cancels an in-progress page fetch instead of waiting for the page to load or time out. Cancellation works during DNS lookup, TLS negotiation and compressed page reads. DNS and connection timeouts are reported separately from cancellations."
+          "note": "- Feedback forwarded to Assistant is now sent as written, with the suspected cause and workaround, so a fix has the paths, commands and settings it depends on. Before, those were replaced with `[removed]`, and a report that started with a file name could be dropped without a message. Only recognisable credentials, such as API keys, are still removed, and raw tool inputs and results still stay on your machine. Agents are told to leave credentials and confidential content out of reports, and Assistant's reviewer blocks a fix that reveals the private project a report came from. A report that cannot be sent is marked **Not sent to Assistant** in the VS Code sidebar."
         }
       ]
     }
