@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.132.0
+
+- fix: persist Quick Ask shortcut retries after a failed save (#150)
+- feat(terminal): add autocomplete and validation for tasks.json
+- feat(tools): hold secrets from MCP results without showing them
+- feat(terminal): allow comments in tasks.json
+- fix: show shared question context before the user answers (#148)
+
 ## 0.131.1
 
 - fix(terminal): keep the tab you are using selected when agents run commands

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.158.0
+
+- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes.
+- You can now use comments and trailing commas in `.agentlink/tasks.json`, for example to comment out a terminal task you want to keep for later. Before, a single comment stopped every task in the file from loading.
+- The agent can now hold a secret that an MCP tool returns, such as a new API key, without seeing it. It names the field to hold, you approve the exact call, and none of the result or error text is shown to the agent. Before, it could only hold generated values, ones you typed and command output.
+- Editing `.agentlink/tasks.json` now has autocomplete and inline help. VS Code suggests every icon name for terminal task buttons, explains each field on hover, links to the icon gallery, and underlines unknown icons, misspelled fields and missing required fields. Before, a mistyped icon name left a blank icon with no warning.
+- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores.
+
 ## 1.157.1
 
 - Agent commands no longer switch the AgentLink Terminal away from a tab you are using. Your tab stays selected until 30 seconds after you last typed, pasted or switched tabs. Before, an agent command could take over while you were typing at an idle prompt or using an agent's terminal.

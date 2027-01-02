@@ -1,112 +1,311 @@
 {
   "schemaVersion": 2,
-  "sourceSha": "f6562c456d5078789e3d5002264d29b39b6433b1",
-  "createdAt": "2027-01-02T11:27:56.979Z",
+  "sourceSha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+  "createdAt": "2027-01-02T12:09:28.443Z",
   "units": {
     "vscode": {
-      "published": "1.157.0",
-      "baselineRef": "v1.157.0",
-      "reserved": "1.157.0",
-      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
-      "changes": [".release/changes/terminal-typing-hold.md"],
+      "published": "1.157.1",
+      "baselineRef": "v1.157.1",
+      "reserved": "1.157.1",
+      "commits": [
+        "3498fa9d790c3a2f4ad63707fd876043b111574d",
+        "67f6e87694f88c87a2476139f34a39c65aa9b104",
+        "4f259b58883089adf05ccc423d6321922dea608a",
+        "3e221accb4923b6e645aad028705170910ba57bc",
+        "861bae9fbafb069adf056d4877c762994f1f26ec",
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+      ],
+      "changes": [
+        ".release/changes/question-context-streaming.md",
+        ".release/changes/terminal-tasks-comments.md",
+        ".release/changes/secret-capture-mcp.md",
+        ".release/changes/terminal-tasks-autocomplete.md",
+        ".release/changes/memory-recall-history.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "1.157.1",
-      "effectiveBump": "patch",
+      "version": "1.158.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "v1.157.1",
+      "tag": "v1.158.0",
       "notes": [
         {
-          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
-          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
+          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
+          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
+          "breaking": false
+        },
+        {
+          "sha": "67f6e87694f88c87a2476139f34a39c65aa9b104",
+          "subject": "perf: skip historical payloads during automatic memory recall (#151)",
+          "breaking": false
+        },
+        {
+          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
+          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
+          "subject": "feat(tools): hold secrets from MCP results without showing them",
+          "breaking": false
+        },
+        {
+          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
+          "subject": "feat(terminal): allow comments in tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+          "subject": "fix: show shared question context before the user answers (#148)",
           "breaking": false
         }
       ],
       "changeNotes": [
         {
-          "file": ".release/changes/terminal-typing-hold.md",
+          "file": ".release/changes/question-context-streaming.md",
           "breaking": false,
-          "note": "- Agent commands no longer switch the AgentLink Terminal away from a tab you are using. Your tab stays selected until 30 seconds after you last typed, pasted or switched tabs. Before, an agent command could take over while you were typing at an idle prompt or using an agent's terminal."
+          "note": "- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes."
+        },
+        {
+          "file": ".release/changes/terminal-tasks-comments.md",
+          "breaking": false,
+          "note": "- You can now use comments and trailing commas in `.agentlink/tasks.json`, for example to comment out a terminal task you want to keep for later. Before, a single comment stopped every task in the file from loading."
+        },
+        {
+          "file": ".release/changes/secret-capture-mcp.md",
+          "breaking": false,
+          "note": "- The agent can now hold a secret that an MCP tool returns, such as a new API key, without seeing it. It names the field to hold, you approve the exact call, and none of the result or error text is shown to the agent. Before, it could only hold generated values, ones you typed and command output."
+        },
+        {
+          "file": ".release/changes/terminal-tasks-autocomplete.md",
+          "breaking": false,
+          "note": "- Editing `.agentlink/tasks.json` now has autocomplete and inline help. VS Code suggests every icon name for terminal task buttons, explains each field on hover, links to the icon gallery, and underlines unknown icons, misspelled fields and missing required fields. Before, a mistyped icon name left a blank icon with no warning."
+        },
+        {
+          "file": ".release/changes/memory-recall-history.md",
+          "breaking": false,
+          "note": "- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores."
         }
       ]
     },
     "desktop": {
       "published": "0.156.0",
       "baselineRef": "desktop-v0.156.0",
-      "reserved": "0.156.0",
-      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
-      "changes": [],
+      "reserved": "0.156.1",
+      "commits": [
+        "f6562c456d5078789e3d5002264d29b39b6433b1",
+        "bd20ab30305f795fb29c642d057dc560fc2a7715",
+        "3498fa9d790c3a2f4ad63707fd876043b111574d",
+        "67f6e87694f88c87a2476139f34a39c65aa9b104",
+        "4f259b58883089adf05ccc423d6321922dea608a",
+        "3e221accb4923b6e645aad028705170910ba57bc",
+        "861bae9fbafb069adf056d4877c762994f1f26ec",
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+      ],
+      "changes": [
+        ".release/changes/question-context-streaming.md",
+        ".release/changes/memory-recall-history.md",
+        ".release/changes/quick-ask-shortcut-retry.md",
+        ".release/changes/desktop-preference-saves.md"
+      ],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.156.1",
-      "effectiveBump": "patch",
+      "version": "0.157.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "desktop-v0.156.1",
+      "tag": "desktop-v0.157.0",
+      "pendingBump": "patch",
       "notes": [
         {
           "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
           "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
           "breaking": false
+        },
+        {
+          "sha": "bd20ab30305f795fb29c642d057dc560fc2a7715",
+          "subject": "fix: preserve overlapping Desktop settings saves (#149)",
+          "breaking": false
+        },
+        {
+          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
+          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
+          "breaking": false
+        },
+        {
+          "sha": "67f6e87694f88c87a2476139f34a39c65aa9b104",
+          "subject": "perf: skip historical payloads during automatic memory recall (#151)",
+          "breaking": false
+        },
+        {
+          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
+          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
+          "subject": "feat(tools): hold secrets from MCP results without showing them",
+          "breaking": false
+        },
+        {
+          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
+          "subject": "feat(terminal): allow comments in tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+          "subject": "fix: show shared question context before the user answers (#148)",
+          "breaking": false
         }
       ],
-      "changeNotes": []
+      "changeNotes": [
+        {
+          "file": ".release/changes/question-context-streaming.md",
+          "breaking": false,
+          "note": "- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes."
+        },
+        {
+          "file": ".release/changes/memory-recall-history.md",
+          "breaking": false,
+          "note": "- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores."
+        },
+        {
+          "file": ".release/changes/quick-ask-shortcut-retry.md",
+          "breaking": false,
+          "note": "- Retrying a failed Quick Ask shortcut change now saves the preference. Previously, a shortcut you turned off could come back after restarting Desktop. If Desktop can’t restore the previous shortcut after a failed save, the menus no longer show it as active."
+        },
+        {
+          "file": ".release/changes/desktop-preference-saves.md",
+          "breaking": false,
+          "note": "- Saving Desktop settings in quick succession no longer undoes an earlier change, such as a new Assistant address, when you restart."
+        }
+      ]
     },
     "cli": {
       "published": "0.103.0",
       "baselineRef": "cli-v0.103.0",
       "reserved": "0.103.0",
-      "commits": [],
+      "commits": [
+        "4f259b58883089adf05ccc423d6321922dea608a",
+        "3e221accb4923b6e645aad028705170910ba57bc",
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.104.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "cli-v0.104.0",
+      "notes": [
+        {
+          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
+          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
+          "subject": "feat(tools): hold secrets from MCP results without showing them",
+          "breaking": false
+        },
+        {
+          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+          "subject": "fix: show shared question context before the user answers (#148)",
+          "breaking": false
+        }
+      ],
       "changeNotes": []
     },
     "sdk": {
       "published": "0.83.0",
       "baselineRef": "sdk-v0.83.0",
       "reserved": "0.83.0",
-      "commits": [],
+      "commits": [
+        "3e221accb4923b6e645aad028705170910ba57bc",
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+      ],
       "changes": [],
       "unknownPaths": [],
       "breakingCommits": [],
-      "bump": "none",
-      "status": "skip",
-      "reason": "no shipped changes",
-      "notes": [],
-      "changeNotes": []
-    },
-    "assistant": {
-      "published": "0.131.0",
-      "baselineRef": "assistant-v0.131.0",
-      "reserved": "0.131.0",
-      "commits": ["f6562c456d5078789e3d5002264d29b39b6433b1"],
-      "changes": [],
-      "unknownPaths": [],
-      "breakingCommits": [],
-      "bump": "patch",
+      "bump": "minor",
       "status": "release",
-      "version": "0.131.1",
-      "effectiveBump": "patch",
+      "version": "0.84.0",
+      "effectiveBump": "minor",
       "breaking": false,
       "usedReservation": false,
       "consumedIntent": false,
-      "tag": "assistant-v0.131.1",
+      "tag": "sdk-v0.84.0",
       "notes": [
         {
-          "sha": "f6562c456d5078789e3d5002264d29b39b6433b1",
-          "subject": "fix(terminal): keep the tab you are using selected when agents run commands",
+          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
+          "subject": "feat(tools): hold secrets from MCP results without showing them",
+          "breaking": false
+        },
+        {
+          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+          "subject": "fix: show shared question context before the user answers (#148)",
+          "breaking": false
+        }
+      ],
+      "changeNotes": []
+    },
+    "assistant": {
+      "published": "0.131.1",
+      "baselineRef": "assistant-v0.131.1",
+      "reserved": "0.131.1",
+      "commits": [
+        "3498fa9d790c3a2f4ad63707fd876043b111574d",
+        "4f259b58883089adf05ccc423d6321922dea608a",
+        "3e221accb4923b6e645aad028705170910ba57bc",
+        "861bae9fbafb069adf056d4877c762994f1f26ec",
+        "d67ccb59c22e9ea64598a34e25fa3c6126b9727f"
+      ],
+      "changes": [],
+      "unknownPaths": [],
+      "breakingCommits": [],
+      "bump": "minor",
+      "status": "release",
+      "version": "0.132.0",
+      "effectiveBump": "minor",
+      "breaking": false,
+      "usedReservation": false,
+      "consumedIntent": false,
+      "tag": "assistant-v0.132.0",
+      "notes": [
+        {
+          "sha": "3498fa9d790c3a2f4ad63707fd876043b111574d",
+          "subject": "fix: persist Quick Ask shortcut retries after a failed save (#150)",
+          "breaking": false
+        },
+        {
+          "sha": "4f259b58883089adf05ccc423d6321922dea608a",
+          "subject": "feat(terminal): add autocomplete and validation for tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "3e221accb4923b6e645aad028705170910ba57bc",
+          "subject": "feat(tools): hold secrets from MCP results without showing them",
+          "breaking": false
+        },
+        {
+          "sha": "861bae9fbafb069adf056d4877c762994f1f26ec",
+          "subject": "feat(terminal): allow comments in tasks.json",
+          "breaking": false
+        },
+        {
+          "sha": "d67ccb59c22e9ea64598a34e25fa3c6126b9727f",
+          "subject": "fix: show shared question context before the user answers (#148)",
           "breaking": false
         }
       ],

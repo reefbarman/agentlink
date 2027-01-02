@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.104.0
+
+- feat(terminal): add autocomplete and validation for tasks.json
+- feat(tools): hold secrets from MCP results without showing them
+- fix: show shared question context before the user answers (#148)
+
 ## 0.103.0
 
 - Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed.

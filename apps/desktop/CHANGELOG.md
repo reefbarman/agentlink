@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.157.0
+
+- Shared context above a question now appears while you answer, including when viewing a VS Code chat in the browser. Previously, short explanations and embedded audio players could stay hidden until you submitted your answer. Replies also stay separate from the question context when a background task finishes.
+- Automatic memory recall no longer loads the full edit and audit history before each turn, reducing delays in long-lived memory stores.
+- Retrying a failed Quick Ask shortcut change now saves the preference. Previously, a shortcut you turned off could come back after restarting Desktop. If Desktop can’t restore the previous shortcut after a failed save, the menus no longer show it as active.
+- Saving Desktop settings in quick succession no longer undoes an earlier change, such as a new Assistant address, when you restart.
+
 ## 0.156.1
 
 - fix(terminal): keep the tab you are using selected when agents run commands

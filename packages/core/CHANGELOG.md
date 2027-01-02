@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.84.0 — 2027-01-02
+
+- feat(tools): hold secrets from MCP results without showing them
+- fix: show shared question context before the user answers (#148)
+
 ## 0.83.0 — 2027-01-02
 
 - Agents are now told to treat passwords, API keys and tokens as secrets: not to print them, put them in commands or files, or ask you to paste them in chat, and to tell you if one is exposed.
