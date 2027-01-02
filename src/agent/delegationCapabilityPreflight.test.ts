@@ -13,6 +13,27 @@ const readOnlyNoMcp: DelegationCapabilities = {
 };
 
 describe("findDelegationCapabilityGaps", () => {
+  it.each([
+    "Review `find_mcp_tools` and `call_mcp_tool`.",
+    "Review the changes in `call_mcp_tool`.",
+    "Review this diff: `call_mcp_tool` now returns structured errors.",
+    "Review how `call_mcp_tool` handles timeouts.",
+  ])("allows bridge names as review subjects: %s", (message) => {
+    expect(findDelegationCapabilityGaps(message, readOnlyNoMcp)).toEqual([]);
+  });
+
+  it("flags both tools in a request joined by and", () => {
+    expect(
+      findDelegationCapabilityGaps(
+        "Run `find_mcp_tools` and `call_mcp_tool`.",
+        readOnlyNoMcp,
+      ),
+    ).toEqual([
+      { kind: "mcp_bridge", reference: "find_mcp_tools" },
+      { kind: "mcp_bridge", reference: "call_mcp_tool" },
+    ]);
+  });
+
   it("distinguishes bridge code under review from a request to use it", () => {
     const review = "Review `find_mcp_tools` and the `call_mcp_tool` handler.";
     expect(findDelegationCapabilityGaps(review, readOnlyNoMcp)).toEqual([]);

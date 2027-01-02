@@ -6,7 +6,7 @@
  * had started and spent its run on refused calls.
  *
  * Detection is deliberately narrow: only command-shaped network CLI calls and
- * explicit MCP references (bridge tool names, `server__tool` names, or
+ * explicit MCP requests (bridge use, `server__tool` names, or
  * "<server> MCP" phrases for configured servers) count. Dispatch-time policy
  * stays authoritative; this only rejects work that cannot succeed.
  */
@@ -87,22 +87,19 @@ export function findDelegationCapabilityGaps(
   const { mcpServers } = capabilities;
   if (mcpServers !== "all") {
     if (mcpServers.size === 0) {
+      // A name alone may be the subject of a review. Carry an explicit
+      // request across a list like "via find_mcp_tools/call_mcp_tool".
+      let previousEnd = 0;
+      let requested = false;
       for (const match of message.matchAll(MCP_BRIDGE_PATTERN)) {
-        // A bridge can be the code under review. Check each occurrence so a
-        // separate instruction to use the same tool still fails preflight.
-        const before = message.slice(0, match.index);
-        const after = message.slice(match.index + match[0].length);
-        if (
-          /\b(?:review|inspect|audit|changes? to|implementation of|handler for)\s+(?:the\s+)?[`"']?$/i.test(
-            before,
+        const prefix = message.slice(previousEnd, match.index);
+        requested =
+          /\b(?:use|call|run|invoke|via|with|using)\s+(?:the\s+)?[`"']?$/i.test(
+            prefix,
           ) ||
-          /^[`"']?(?:['’]s)?\s+(?:handler|implementation|schema|tests?)\b/i.test(
-            after,
-          )
-        ) {
-          continue;
-        }
-        push({ kind: "mcp_bridge", reference: match[0] });
+          (requested && /^[`"']?\s*(?:\/|,|and|or)\s*[`"']?$/i.test(prefix));
+        previousEnd = match.index + match[0].length;
+        if (requested) push({ kind: "mcp_bridge", reference: match[0] });
       }
     }
     for (const server of capabilities.knownMcpServers) {
