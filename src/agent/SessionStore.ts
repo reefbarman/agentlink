@@ -44,7 +44,11 @@ import {
   SESSION_PROJECT_SCOPE_SCHEMA_VERSION,
   type SessionProjectScope,
 } from "@agentlink/protocol/workspace-project";
-import { getRestoreTailSnapshot } from "./transcriptChunks.js";
+import {
+  findFirstUserMessage,
+  getTailChunkByUserTurns,
+  RESTORE_TAIL_TURNS,
+} from "./transcriptChunks.js";
 import { getLatestTodoState, type TodoItem } from "./todoTool.js";
 
 /**
@@ -1194,7 +1198,10 @@ export class SessionStore implements SessionPersistenceProvider {
     externalizedMessages: AgentMessage[],
   ): Promise<void> {
     try {
-      const tail = getRestoreTailSnapshot(externalizedMessages);
+      const tail = getTailChunkByUserTurns(
+        externalizedMessages,
+        RESTORE_TAIL_TURNS,
+      );
       const tailFile: SessionTailSnapshotFile = {
         schemaVersion: SCHEMA_VERSION,
         totalMessages: externalizedMessages.length,
@@ -1203,7 +1210,7 @@ export class SessionStore implements SessionPersistenceProvider {
         hasMoreBefore: tail.hasMoreBefore,
         transcriptRevision: record.transcriptRevision,
         todos: getLatestTodoState(record.messages),
-        firstUserMessage: tail.firstUserMessage,
+        firstUserMessage: findFirstUserMessage(externalizedMessages),
         messages: tail.chunk,
       };
       // Checkpoint durability: readers validate against messages.json and

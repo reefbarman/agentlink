@@ -5,9 +5,7 @@ import {
 } from "@agentlink/protocol/todo-continuation";
 import { describe, expect, it } from "vitest";
 import {
-  RESTORE_TAIL_TURNS,
   getPreviousChunkByUserTurns,
-  getRestoreTailSnapshot,
   getTailChunkByUserTurns,
   projectFirstUserPrompt,
 } from "./transcriptChunks.js";
@@ -71,45 +69,6 @@ describe("projectFirstUserPrompt", () => {
       { role: "assistant", content: "hello" },
     ] as unknown as AgentMessage[];
     expect(projectFirstUserPrompt(messages)).toBeUndefined();
-  });
-});
-
-describe("getRestoreTailSnapshot", () => {
-  const internal = [
-    { role: "user", content: TODO_AUTO_CONTINUE_PROMPT },
-    {
-      role: "user",
-      content: "continue",
-      uiHint: { userMessage: { hidden: true } },
-    },
-    {
-      role: "user",
-      content: [{ type: "tool_result", tool_use_id: "t0", content: "done" }],
-    },
-  ] as AgentMessage[];
-
-  it("keeps the first visible prompt outside the paginated tail", () => {
-    const first: AgentMessage = { role: "user", content: "original" };
-    const turns = Array.from({ length: RESTORE_TAIL_TURNS }, (_, i) => ({
-      role: "user" as const,
-      content: `turn ${i}`,
-    }));
-    const chunk = [...turns, ...internal];
-    expect(getRestoreTailSnapshot([...internal, first, ...chunk])).toEqual({
-      firstUserMessage: first,
-      chunk,
-      userTurnOffset: 1,
-      hasMoreBefore: true,
-    });
-  });
-
-  it("retains the full transcript when no user turn is visible", () => {
-    expect(getRestoreTailSnapshot(internal)).toEqual({
-      firstUserMessage: undefined,
-      chunk: internal,
-      userTurnOffset: 0,
-      hasMoreBefore: false,
-    });
   });
 });
 
