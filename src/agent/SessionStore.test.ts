@@ -6,6 +6,7 @@ import { buildContextLedger } from "@agentlink/protocol/context-ledger";
 import type { SessionProjectScope } from "@agentlink/protocol/workspace-project";
 import type { AgentMessage } from "./types.js";
 import { SessionStore, type SessionSummary } from "./SessionStore.js";
+import * as transcriptPayloads from "./transcriptPayloads.js";
 import type {
   PersistedSessionMetadata,
   PersistedSessionRecord,
@@ -2214,6 +2215,31 @@ describe("SessionStore tail snapshots", () => {
     // state is computed from the full transcript at write time.
     expect(snapshot!.hasMoreBefore).toBe(true);
     expect(snapshot!.todos).toEqual(todos);
+  });
+
+  it("reads a shared first prompt attachment once per tail restore", async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "agentlink-session-store-"));
+    const store = new SessionStore(tmpDir);
+    const prompt: AgentMessage = { role: "user", content: "x".repeat(512_000) };
+    const id = "shared-tail-prompt";
+    await store.saveSession({
+      session: createRecord({
+        summary: createSummary({ id }),
+        messages: [prompt],
+        transcriptRevision: 1,
+      }),
+      expectedRevision: null,
+    });
+
+    const hydrate = vi.spyOn(transcriptPayloads, "rehydrateTranscriptPayloads");
+    try {
+      const snapshot = await store.readSessionTailSnapshot(id);
+      expect(snapshot?.firstUserMessage).toEqual(prompt);
+      expect(snapshot?.messages).toEqual([prompt]);
+      expect(hydrate).toHaveBeenCalledTimes(1);
+    } finally {
+      hydrate.mockRestore();
+    }
   });
 
   it("keeps oversized payloads externalized in the tail file and rehydrates them on read", async () => {
