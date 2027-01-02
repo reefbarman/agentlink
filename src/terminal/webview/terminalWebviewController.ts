@@ -109,6 +109,12 @@ export interface TerminalTasksMenuState {
   listRequestId?: string;
 }
 
+export interface TerminalPinnedTasksState {
+  tasks: readonly HostTerminalTaskMenuItem[];
+  revision?: string;
+  pendingRun?: string;
+}
+
 export interface TerminalWebviewState {
   phase: "loading" | "ready";
   tabs: readonly TerminalTabView[];
@@ -126,6 +132,7 @@ export interface TerminalWebviewState {
   rendererErrors: Readonly<Record<string, string>>;
   replayWarnings: Readonly<Record<string, string>>;
   tasksMenu: TerminalTasksMenuState;
+  pinnedTasks: TerminalPinnedTasksState;
 }
 
 interface RendererEntry {
@@ -236,6 +243,7 @@ export class TerminalWebviewController {
     rendererErrors: {},
     replayWarnings: {},
     tasksMenu: { open: false, loading: false, tasks: [] },
+    pinnedTasks: { tasks: [] },
   };
   private configuration = DEFAULT_CONFIGURATION;
   private rendererEpoch: string | undefined;
@@ -350,6 +358,24 @@ export class TerminalWebviewController {
       requestId,
       revision,
       taskId,
+    });
+    return requestId;
+  }
+
+  runPinnedTask(taskId: string): string | undefined {
+    const { revision, pendingRun } = this.state.pinnedTasks;
+    if (!revision || pendingRun) return undefined;
+    this.requestCounter += 1;
+    const requestId = `terminal-pinned-run-${this.requestCounter}-${this.createRequestId()}`;
+    this.patchState({
+      pinnedTasks: { ...this.state.pinnedTasks, pendingRun: requestId },
+    });
+    this.post({
+      type: "terminal-view/run-task",
+      requestId,
+      revision,
+      taskId,
+      origin: "toolbar",
     });
     return requestId;
   }
@@ -613,7 +639,32 @@ export class TerminalWebviewController {
           },
         });
         return;
+      case "terminal-view/pinned-tasks":
+        this.patchState({
+          pinnedTasks: {
+            tasks: message.tasks,
+            revision: message.revision,
+            pendingRun: this.state.pinnedTasks.pendingRun,
+          },
+        });
+        return;
       case "terminal-view/task-run-result":
+        if (this.state.pinnedTasks.pendingRun === message.requestId) {
+          this.patchState({
+            pinnedTasks: { ...this.state.pinnedTasks, pendingRun: undefined },
+          });
+          if (message.status !== "started" && message.status !== "cancelled") {
+            // The toolbar has no room for an error, so explain it in the menu.
+            this.openTasksMenu();
+            this.patchState({
+              tasksMenu: {
+                ...this.state.tasksMenu,
+                errorSummary: message.message ?? "The task could not be run.",
+              },
+            });
+          }
+          return;
+        }
         if (this.state.tasksMenu.pendingRun !== message.requestId) return;
         this.patchState({
           tasksMenu: {
@@ -843,6 +894,7 @@ export class TerminalWebviewController {
       rendererErrors,
       replayWarnings,
       tasksMenu: this.state.tasksMenu,
+      pinnedTasks: this.state.pinnedTasks,
     };
     this.emit();
     if (

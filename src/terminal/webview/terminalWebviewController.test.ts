@@ -357,6 +357,52 @@ describe("TerminalWebviewController", () => {
     });
   });
 
+  it("runs pinned tasks from the toolbar and explains failures in the menu", async () => {
+    const test = harness();
+    const pinned = [
+      { id: "task-0", label: "Play", command: "npm run dev", pinned: true },
+    ];
+    await test.controller.receive({
+      type: "terminal-view/pinned-tasks",
+      revision: "revision-1",
+      tasks: pinned,
+    });
+
+    const first = test.controller.runPinnedTask("task-0");
+    expect(test.postMessage).toHaveBeenLastCalledWith({
+      type: "terminal-view/run-task",
+      requestId: first,
+      revision: "revision-1",
+      taskId: "task-0",
+      origin: "toolbar",
+    });
+    expect(test.controller.runPinnedTask("task-0")).toBeUndefined();
+    await test.controller.receive({
+      type: "terminal-view/task-run-result",
+      requestId: first!,
+      status: "cancelled",
+    });
+    expect(test.controller.getSnapshot()).toMatchObject({
+      tasksMenu: { open: false },
+      pinnedTasks: { tasks: pinned, pendingRun: undefined },
+    });
+
+    const second = test.controller.runPinnedTask("task-0");
+    await test.controller.receive({
+      type: "terminal-view/task-run-result",
+      requestId: second!,
+      status: "failed",
+      message: "The task cwd must exist inside the project folder.",
+    });
+    expect(test.controller.getSnapshot()).toMatchObject({
+      tasksMenu: {
+        open: true,
+        errorSummary: "The task cwd must exist inside the project folder.",
+      },
+      pinnedTasks: { pendingRun: undefined },
+    });
+  });
+
   it("retains multiple tabs from sequential New Terminal lifecycles", async () => {
     const test = harness();
     await test.controller.receive(bootstrap([], []));

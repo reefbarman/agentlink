@@ -285,6 +285,7 @@ import {
   readVscodeTerminalSurfaceConfiguration,
   resolveVscodeTerminalCreateRequest,
 } from "./terminal/vscodeTerminalConfiguration.js";
+import { createVscodeTaskRunConfirmation } from "./terminal/vscodeTaskRunConfirmation.js";
 import { createVscodeTasksFileAdapter } from "./terminal/vscodeTasksFileAdapter.js";
 import { showWebAccessDisclosureOnce } from "./util/webAccessDisclosure.js";
 
@@ -760,9 +761,12 @@ export async function activate(
         writeClipboard: (text) => vscode.env.clipboard.writeText(text),
         resolveTasksProjectRoot: (activeTerminalCwd) =>
           tasksFileAdapter.resolveProjectRoot(activeTerminalCwd),
+        findTasksProjectRoot: (activeTerminalCwd) =>
+          tasksFileAdapter.findProjectRoot(activeTerminalCwd),
         readTasksFile: (projectRoot) => tasksFileAdapter.read(projectRoot),
         openTasksFile: (projectRoot, template) =>
           tasksFileAdapter.open(projectRoot, template),
+        confirmTaskRun: createVscodeTaskRunConfirmation(context.workspaceState),
         sandboxChannelHub: sandboxTerminalChannelHub,
         requestTerminalViewReveal: (options) => {
           agentTerminalViewProvider?.revealPreservingFocus(options);
@@ -805,9 +809,13 @@ export async function activate(
               );
             }
           });
+        const tasksSubscription = tasksFileAdapter.watch(() => {
+          void controller.refreshPinnedTasks();
+        });
         customTerminalRuntimeWarning = undefined;
         return {
           dispose: () => {
+            tasksSubscription.dispose();
             if (agentTerminalViewProvider === provider) {
               agentTerminalViewProvider = undefined;
             }

@@ -145,18 +145,7 @@ The custom **AgentLink Terminal** currently requires a local macOS extension hos
 
 If VS Code was launched from Finder and does not inherit the shell path used by a version manager such as fnm, nvm, or Volta, set `agentlink.terminal.nodePath` to the absolute standalone Node.js executable. Do not point it at VS Code's Electron executable.
 
-The AgentLink Terminal toolbar includes a **Tasks** button. It reads project tasks from `.agentlink/tasks.json` each time the menu opens. A task has a `label`, a shell `command`, and an optional project-relative `cwd`:
-
-```json
-{
-  "tasks": [
-    { "label": "Build", "command": "npm run build" },
-    { "label": "Tests", "command": "npm test", "cwd": "packages/app" }
-  ]
-}
-```
-
-Choosing a task reuses a user Host Shell that is at a clean idle prompt and switches to its tab: the active tab if it qualifies, otherwise the most recently opened idle one. Agent terminals, shells running a command, and shells with text already typed at the prompt are never used. If no user shell is idle, AgentLink opens a fresh one. Tasks always run from the project folder, or from the task's `cwd` when set, even if the reused shell is in another directory. Task commands run unsandboxed as the user and require an explicit click; agents cannot invoke this menu as a tool. Optional `cwd` values must resolve inside the project folder.
+The toolbar's **Tasks** menu and quick buttons run project commands from `.agentlink/tasks.json`. See [Terminal tasks and quick buttons](terminal-tasks.md).
 
 When the dependency is missing or incompatible, AgentLink:
 

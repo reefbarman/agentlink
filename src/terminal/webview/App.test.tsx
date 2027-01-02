@@ -1141,6 +1141,58 @@ describe("terminal App", () => {
     expect(screen.queryByRole("menu", { name: "Terminal tasks" })).toBeNull();
   });
 
+  it("shows pinned tasks as toolbar buttons and marks them in the menu", async () => {
+    const test = controller();
+    render(
+      <App
+        vscodeApi={{ postMessage: test.postMessage }}
+        controller={test.terminalController}
+      />,
+    );
+    expect(screen.queryByRole("group", { name: "Project tasks" })).toBeNull();
+
+    const task = {
+      id: "task-0",
+      label: "Test",
+      command: "npm test",
+      icon: "beaker",
+      pinned: true,
+    };
+    await test.terminalController.receive({
+      type: "terminal-view/pinned-tasks",
+      revision: "revision-1",
+      tasks: [task],
+    });
+    const button = screen.getByRole("button", { name: "Run Test" });
+    expect(button.getAttribute("title")).toBe("Test\nnpm test");
+    expect(button.querySelector(".codicon-beaker")).toBeTruthy();
+    fireEvent.click(button);
+    expect(test.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "terminal-view/run-task",
+        taskId: "task-0",
+        origin: "toolbar",
+      }),
+    );
+    expect(button.hasAttribute("disabled")).toBe(true);
+
+    const requestId = test.terminalController.openTasksMenu();
+    await test.terminalController.receive({
+      type: "terminal-view/tasks",
+      requestId,
+      status: "ok",
+      revision: "revision-1",
+      tasks: [task, { id: "task-1", label: "Clean", command: "npm run clean" }],
+    });
+    expect(screen.getAllByLabelText("Pinned to toolbar")).toHaveLength(1);
+
+    await test.terminalController.receive({
+      type: "terminal-view/pinned-tasks",
+      tasks: [],
+    });
+    expect(screen.queryByRole("button", { name: "Run Test" })).toBeNull();
+  });
+
   it("renders a compact terminal toolbar and delegates on-demand search", async () => {
     const test = controller();
     render(

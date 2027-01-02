@@ -124,6 +124,47 @@ input:focus-visible {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
+.terminal-pinned-tasks {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+  border-right: 1px solid var(--vscode-panel-border);
+  padding-right: 6px;
+}
+
+.terminal-pinned-tasks button {
+  display: flex;
+  width: auto;
+  min-width: 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.terminal-pinned-tasks button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.terminal-pinned-tasks .codicon {
+  font-size: 14px;
+}
+
+.terminal-pinned-tasks .codicon-play {
+  color: var(--vscode-testing-iconPassed, #4ec9b0);
+}
+
+.terminal-pinned-task-label {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .terminal-tasks-control {
   position: relative;
 }
@@ -155,6 +196,20 @@ input:focus-visible {
   gap: 2px;
   padding: 6px 8px;
   text-align: left;
+}
+
+.terminal-task-label {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.terminal-task-label .codicon {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-size: 14px;
 }
 
 .terminal-task-command,
@@ -806,6 +861,27 @@ input:focus-visible {
   bottom: 8px;
   border-color: var(--vscode-panel-border);
   color: var(--vscode-descriptionForeground);
+}
+
+/* Narrow panels keep the buttons but drop their labels. */
+@media (max-width: 820px) {
+  .terminal-pinned-tasks.many .terminal-pinned-task-label {
+    display: none;
+  }
+
+  .terminal-pinned-tasks.many button {
+    padding: 0;
+  }
+}
+
+@media (max-width: 620px) {
+  .terminal-pinned-tasks .terminal-pinned-task-label {
+    display: none;
+  }
+
+  .terminal-pinned-tasks button {
+    padding: 0;
+  }
 }
 
 @media (max-width: 520px) {

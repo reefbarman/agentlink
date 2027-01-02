@@ -82,6 +82,22 @@ describe("terminal surface protocol", () => {
         requestId: "open-1",
       }),
     ).toBe(true);
+    for (const [origin, accepted] of [
+      ["menu", true],
+      ["toolbar", true],
+      ["agent", false],
+      [undefined, false],
+    ] as const) {
+      expect(
+        isTerminalSurfaceRequest({
+          type: "terminal-view/run-task",
+          requestId: "run-1",
+          revision: "abc123",
+          taskId: "task-0",
+          origin,
+        }),
+      ).toBe(accepted);
+    }
     expect(
       isTerminalSurfaceRequest({
         type: "terminal-view/run-task",

@@ -657,6 +657,41 @@ function EmptyState({
   );
 }
 
+function PinnedTasks({
+  controller,
+  state,
+}: {
+  controller: TerminalWebviewController;
+  state: TerminalWebviewState;
+}) {
+  const { tasks, pendingRun } = state.pinnedTasks;
+  if (tasks.length === 0) return null;
+  return (
+    <div
+      class={`terminal-pinned-tasks${tasks.length > 3 ? " many" : ""}`}
+      role="group"
+      aria-label="Project tasks"
+    >
+      {tasks.map((task) => (
+        <button
+          key={task.id}
+          type="button"
+          aria-label={`Run ${task.label}`}
+          title={`${task.label}\n${task.command}`}
+          disabled={Boolean(pendingRun)}
+          onClick={() => controller.runPinnedTask(task.id)}
+        >
+          <span
+            class={`codicon codicon-${task.icon ?? "play"}`}
+            aria-hidden="true"
+          />
+          <span class="terminal-pinned-task-label">{task.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function TasksMenu({
   controller,
   state,
@@ -732,7 +767,16 @@ function TasksMenu({
             disabled={Boolean(menu.pendingRun)}
             onClick={() => controller.runTask(menu.revision!, task.id)}
           >
-            <span>{task.label}</span>
+            <span class="terminal-task-label">
+              <span>{task.label}</span>
+              {task.pinned && (
+                <span
+                  class="codicon codicon-pinned"
+                  role="img"
+                  aria-label="Pinned to toolbar"
+                />
+              )}
+            </span>
             <span class="terminal-task-command">{task.command}</span>
           </button>
         ))
@@ -983,6 +1027,7 @@ export function App({ vscodeApi, controller: providedController }: AppProps) {
           )}
         </div>
         <div class="terminal-actions" aria-label="Terminal actions">
+          <PinnedTasks controller={controller} state={state} />
           <div class="terminal-tasks-control" ref={tasksControlRef}>
             <button
               type="button"
