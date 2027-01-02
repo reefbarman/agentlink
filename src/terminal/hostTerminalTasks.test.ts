@@ -3,6 +3,7 @@ import {
   composeHostTerminalTaskCommand,
   createHostTerminalTasksRevision,
   parseHostTerminalTasks,
+  pinnedHostTerminalTasks,
   quoteHostShellArgument,
 } from "./hostTerminalTasks.js";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,20 @@ import { Buffer } from "node:buffer";
 import { MAX_TERMINAL_INPUT_BYTES } from "@agentlink/protocol/terminal-surface";
 
 describe("hostTerminalTasks", () => {
+  it("rejects commands containing terminal control keys", () => {
+    const parse = (command: string) =>
+      parseHostTerminalTasks(
+        JSON.stringify({ tasks: [{ label: "Test", command }] }),
+      );
+    for (const key of ["\u0010", "\t", "\r", "\u001b", "\u007f"]) {
+      expect(parse(`npm test${key}`)).toEqual({
+        tasks: [],
+        errors: ["Task 1 has a tab or control character in its command"],
+      });
+    }
+    expect(parse("npm run build\nnpm test").tasks).toHaveLength(1);
+  });
+
   it("parses valid tasks and skips invalid entries", () => {
     expect(
       parseHostTerminalTasks(
@@ -34,6 +49,59 @@ describe("hostTerminalTasks", () => {
       ],
       errors: ["Task 3 has an invalid label"],
     });
+  });
+
+  it("keeps a task runnable when its icon or pinned value is invalid", () => {
+    expect(
+      parseHostTerminalTasks(
+        JSON.stringify({
+          tasks: [
+            { label: "Play", command: "dev", icon: "play", pinned: true },
+            { label: "Bad", command: "bad", icon: 'x" onload', pinned: "yes" },
+            { label: "Menu", command: "menu", pinned: false },
+          ],
+        }),
+      ),
+    ).toEqual({
+      tasks: [
+        {
+          id: "task-0",
+          label: "Play",
+          command: "dev",
+          icon: "play",
+          pinned: true,
+        },
+        { id: "task-1", label: "Bad", command: "bad" },
+        { id: "task-2", label: "Menu", command: "menu" },
+      ],
+      errors: [
+        "Task 2 has an invalid icon",
+        "Task 2 has an invalid pinned value",
+      ],
+    });
+  });
+
+  it("limits toolbar tasks and says so", () => {
+    const parsed = parseHostTerminalTasks(
+      JSON.stringify({
+        tasks: Array.from({ length: 6 }, (_, index) => ({
+          label: `Task ${index}`,
+          command: "true",
+          pinned: true,
+        })),
+      }),
+    );
+    expect(parsed.tasks).toHaveLength(6);
+    expect(pinnedHostTerminalTasks(parsed.tasks).map(({ id }) => id)).toEqual([
+      "task-0",
+      "task-1",
+      "task-2",
+      "task-3",
+      "task-4",
+    ]);
+    expect(parsed.errors).toEqual([
+      "Only the first 5 pinned tasks appear in the toolbar",
+    ]);
   });
 
   it("rejects invalid and oversized files", () => {

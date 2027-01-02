@@ -90,7 +90,15 @@ export interface HostTerminalTaskMenuItem {
   id: string;
   label: string;
   command: string;
+  /** Codicon name, without the `codicon-` prefix. */
+  icon?: string;
+  /** Shown as a one-click button in the terminal toolbar. */
+  pinned?: boolean;
 }
+
+/** Where a task run was requested. Toolbar buttons hide the command, so the
+ * host confirms new or changed commands before running them. */
+export type HostTerminalTaskRunOrigin = "menu" | "toolbar";
 
 export type HostTerminalTasksStatus =
   | "ok"
@@ -100,6 +108,7 @@ export type HostTerminalTasksStatus =
 
 export type HostTerminalTaskRunStatus =
   | "started"
+  | "cancelled"
   | "stale"
   | "unavailable"
   | "failed";
@@ -167,6 +176,8 @@ export type TerminalSurfaceRequest =
       requestId: string;
       revision: string;
       taskId: string;
+      /** Defaults to "menu". */
+      origin?: HostTerminalTaskRunOrigin;
     }
   | { type: "terminal-view/open-tasks-file"; requestId: string };
 
@@ -374,6 +385,12 @@ export type TerminalSurfaceEvent =
       errorSummary?: string;
     }
   | {
+      /** Pushed when the project's toolbar tasks change. */
+      type: "terminal-view/pinned-tasks";
+      revision?: string;
+      tasks: readonly HostTerminalTaskMenuItem[];
+    }
+  | {
       type: "terminal-view/task-run-result";
       requestId: string;
       status: HostTerminalTaskRunStatus;
@@ -485,10 +502,17 @@ export function isTerminalSurfaceRequest(
 
   if (value.type === "terminal-view/run-task") {
     return (
-      hasExactKeys(value, ["type", "requestId", "revision", "taskId"]) &&
+      hasExactKeys(
+        value,
+        ["type", "requestId", "revision", "taskId"],
+        ["origin"],
+      ) &&
       isIdentifier(value.requestId) &&
       isIdentifier(value.revision) &&
-      isIdentifier(value.taskId)
+      isIdentifier(value.taskId) &&
+      (!Object.hasOwn(value, "origin") ||
+        value.origin === "menu" ||
+        value.origin === "toolbar")
     );
   }
 

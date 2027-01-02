@@ -17,6 +17,21 @@ export function isBuildableFinding(type: unknown): type is BuildableFinding {
   return BUILDABLE_FINDINGS.some((buildable) => buildable === type);
 }
 
+/** A backlog finding that a task does along with others. */
+export interface BundledFinding {
+  readonly id: string;
+  readonly type: BuildableFinding;
+}
+export function isBundle(value: unknown): value is readonly BundledFinding[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item: Partial<BundledFinding> | null) =>
+        typeof item?.id === "string" && isBuildableFinding(item.type),
+    )
+  );
+}
+
 export interface ChangedFile {
   readonly path: string;
   /** Added plus removed; undefined for a binary file, link or submodule. */
@@ -58,15 +73,21 @@ function isFixPath(path: string): boolean {
   return CODE.test(path) || FIX_NOTES.test(path);
 }
 
-/** Why the owner has to publish this change, or undefined when it fits. */
+/**
+ * Why the owner has to publish this change, or undefined when it fits. With
+ * several findings in one task, each file has to fit one of them.
+ */
 export function findingScopeProblem(
-  finding: BuildableFinding,
+  findings: readonly BuildableFinding[],
   files: readonly ChangedFile[],
 ): string | undefined {
-  const { fits, what } = ALLOWED[finding];
+  const allowed = [...new Set(findings)].map((finding) => ALLOWED[finding]);
   const outside = files.find(
     ({ path, lines }) =>
-      lines === undefined || CONFIG.test(path) || !fits(path),
+      lines === undefined ||
+      CONFIG.test(path) ||
+      !allowed.some(({ fits }) => fits(path)),
   );
+  const what = [...new Set(allowed.map((item) => item.what))].join(" or ");
   return outside && `It changes ${outside.path}, which is not ${what}.`;
 }

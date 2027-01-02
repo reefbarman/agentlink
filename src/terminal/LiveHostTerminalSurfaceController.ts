@@ -23,8 +23,12 @@ import {
   createHostTerminalTasksRevision,
   HOST_TERMINAL_TASKS_TEMPLATE,
   parseHostTerminalTasks,
+  pinnedHostTerminalTasks,
   resolveHostTerminalTaskCwd,
+  toHostTerminalTaskMenuItem,
   type HostTerminalTaskDefinition,
+  type HostTerminalTaskRunConfirmationRequest,
+  type HostTerminalTaskRunDecision,
 } from "./hostTerminalTasks.js";
 import { HostTerminalRuntime } from "./HostTerminalRuntime.js";
 import type {
@@ -155,8 +159,14 @@ export interface LiveHostTerminalSurfaceControllerOptions {
   resolveTasksProjectRoot?(
     activeTerminalCwd?: string,
   ): Promise<string | undefined>;
+  /** Like `resolveTasksProjectRoot`, but never asks the user to choose. */
+  findTasksProjectRoot?(activeTerminalCwd?: string): string | undefined;
   readTasksFile?(projectRoot: string): Promise<string | undefined>;
   openTasksFile?(projectRoot: string, template: string): Promise<void>;
+  /** Approves a toolbar task whose command the user may not have seen. */
+  confirmTaskRun?(
+    request: HostTerminalTaskRunConfirmationRequest,
+  ): Promise<HostTerminalTaskRunDecision>;
   runtimeWatermarks?: {
     high: number;
     low: number;
@@ -244,6 +254,12 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
   >();
   private readonly taskRootsByRevision = new Map<string, string>();
   private latestTasksRoot: string | undefined;
+  private pinnedTasks: { root?: string; revision: string } = { revision: "" };
+  private pinnedTasksGeneration = 0;
+  private readonly postedPinnedRevisions = new WeakMap<
+    HostTerminalSurfaceConnection,
+    string
+  >();
   private readonly interactionGenerations = new Map<string, number>();
   private nextConnectionGeneration = 1;
   private state: HostTerminalState = EMPTY_HOST_TERMINAL_STATE;
@@ -780,6 +796,7 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
     for (const terminal of this.terminals.values()) {
       if (terminal.pendingTask) this.deliverPendingTask(terminal, connection);
     }
+    await this.refreshPinnedTasks(true);
   }
 
   private handleAgentRawData(update: {
@@ -1302,6 +1319,52 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
     };
   }
 
+  /**
+   * Sends the toolbar tasks for the active terminal's project. Call it when the
+   * tasks file, workspace folders, or workspace trust change; terminal
+   * activation and cwd changes refresh automatically.
+   */
+  async refreshPinnedTasks(force = false): Promise<void> {
+    const generation = ++this.pinnedTasksGeneration;
+    let root: string | undefined;
+    let revision = "";
+    let tasks: readonly HostTerminalTaskDefinition[] = [];
+    try {
+      // An agent terminal has no project of its own, so keep the last project
+      // while it is still open rather than making the buttons disappear.
+      root =
+        this.options.findTasksProjectRoot?.(
+          this.activeUserTerminal()?.runtime.currentCwd,
+        ) ??
+        (this.pinnedTasks.root
+          ? this.options.findTasksProjectRoot?.(this.pinnedTasks.root)
+          : undefined);
+      if (
+        root &&
+        this.options.getConfigurationSnapshot({ cwd: root }).isWorkspaceTrusted
+      ) {
+        const loaded = await this.loadTasks(root);
+        tasks = pinnedHostTerminalTasks(loaded.tasks);
+        if (tasks.length > 0) revision = loaded.revision;
+      }
+    } catch (error) {
+      this.options.log?.(`Terminal toolbar tasks failed: ${String(error)}`);
+    }
+    if (this.disposed || generation !== this.pinnedTasksGeneration) return;
+    this.pinnedTasks = { root, revision };
+
+    const connection = this.currentReadyConnection();
+    if (!connection) return;
+    const posted = this.postedPinnedRevisions.get(connection) ?? "";
+    if (posted === revision && (!force || !revision)) return;
+    this.postedPinnedRevisions.set(connection, revision);
+    await this.post(connection, {
+      type: "terminal-view/pinned-tasks",
+      ...(revision ? { revision } : {}),
+      tasks: tasks.map(toHostTerminalTaskMenuItem),
+    });
+  }
+
   private async listTasks(
     connection: HostTerminalSurfaceConnection,
     requestId: string,
@@ -1347,11 +1410,7 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
             ? "invalid"
             : "ok",
         ...(loaded.revision ? { revision: loaded.revision } : {}),
-        tasks: loaded.tasks.map(({ id, label, command }) => ({
-          id,
-          label,
-          command,
-        })),
+        tasks: loaded.tasks.map(toHostTerminalTaskMenuItem),
         ...(loaded.errors.length > 0
           ? { errorSummary: loaded.errors.join("; ").slice(0, 2_048) }
           : {}),
@@ -1377,6 +1436,9 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
     try {
       const projectRoot =
         this.taskRootsByRevision.get(request.revision) ??
+        (request.revision === this.pinnedTasks.revision
+          ? this.pinnedTasks.root
+          : undefined) ??
         (await this.resolveTasksRoot());
       if (!projectRoot) {
         await this.post(connection, {
@@ -1431,6 +1493,31 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
           message: "The task cwd must exist inside the project folder.",
         });
         return;
+      }
+
+      if (request.origin === "toolbar") {
+        if (!this.options.confirmTaskRun) {
+          throw new Error("Task confirmation is unavailable.");
+        }
+        const decision = await this.options.confirmTaskRun({
+          projectRoot,
+          task,
+        });
+        if (!this.isCurrent(connection)) return;
+        if (decision !== "run") {
+          await this.post(connection, {
+            type: "terminal-view/task-run-result",
+            requestId: request.requestId,
+            status: "cancelled",
+          });
+          if (decision === "edit") {
+            await this.options.openTasksFile?.(
+              projectRoot,
+              HOST_TERMINAL_TASKS_TEMPLATE,
+            );
+          }
+          return;
+        }
       }
 
       const taskCwd = resolvedCwd ?? projectRoot;
@@ -2184,6 +2271,15 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
     event: TerminalSurfaceEvent,
   ): Promise<boolean> {
     if (!this.connections.has(connection) || this.disposed) return false;
+    // These are the events that can change which project the toolbar follows.
+    if (
+      event.type === "host-terminal/opened" ||
+      event.type === "host-terminal/activated" ||
+      event.type === "host-terminal/cwd" ||
+      event.type === "host-terminal/closed"
+    ) {
+      void this.refreshPinnedTasks();
+    }
     try {
       return await connection.postMessage(event);
     } catch (error) {
@@ -2193,7 +2289,21 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
   }
 
   private disposeTerminal(terminal: ManagedSurfaceTerminal): void {
-    if (terminal.pendingTask) clearTimeout(terminal.pendingTask.timeout);
+    const pendingTask = terminal.pendingTask;
+    if (pendingTask) {
+      terminal.pendingTask = undefined;
+      clearTimeout(pendingTask.timeout);
+      // Without a result the toolbar would keep waiting for this run.
+      const connection = this.currentReadyConnection();
+      if (connection) {
+        void this.post(connection, {
+          type: "terminal-view/task-run-result",
+          requestId: pendingTask.requestId,
+          status: "failed",
+          message: "The new terminal closed before the task ran.",
+        });
+      }
+    }
     this.deleteConfirmationsForTerminal(terminal.terminalId);
     terminal.serviceSubscription.dispose();
     terminal.service.dispose();

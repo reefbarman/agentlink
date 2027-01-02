@@ -2047,6 +2047,83 @@ describe("publishing tasks", () => {
     await test.waitFor(outside.id, "published");
   });
 
+  it("records what became of bundled findings, and lets each file fit any of them", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      findings: 5,
+    });
+    const create = (extra: object) =>
+      test.runner.create(REQUEST, {
+        improvementTaskId: newTaskId(),
+        triage: { grantedAt: 5, finding: "test", ...extra },
+      });
+    const { id } = await create({ bundle: [{ id: "b", type: "refactor" }] });
+    await test.waitForTurns(1);
+    test.workspaces.changes.mockResolvedValueOnce([
+      { path: "src/clock.test.ts", lines: 2 },
+      { path: "src/clock.ts", lines: 2 },
+    ]);
+    // It is asked once more when it does not say.
+    test.endTurn("completed", { text: "Done." });
+    await test.waitForTurns(2);
+    test.endTurn("completed", {
+      text: 'Done.\n\n```json\n{"findings":[{"number":1,"decision":"done","reason":"Shared"}]}\n```',
+    });
+    await test.waitFor(id, "published");
+    expect(test.store.get(id)?.triage?.outcomes).toEqual([
+      { number: 1, decision: "done", reason: "Shared" },
+    ]);
+
+    // A clean-up without a change ends with the same block.
+    const commits = test.workspaces.inspect.getMockImplementation()!;
+    test.workspaces.inspect.mockImplementation(async (...args) => ({
+      ...(await commits(...args)),
+      commits: [],
+    }));
+    const cleanup = await create({
+      bundle: [{ id: "b", type: "test" }],
+      cleanup: true,
+    });
+    await test.waitForTurns(3);
+    test.endTurn("completed", {
+      text: '```json\n{"findings":[{"number":1,"decision":"decline","reason":"Tested"}]}\n```',
+    });
+    await test.waitFor(cleanup.id, "cancelled");
+    expect(test.store.get(cleanup.id)).toMatchObject({
+      error: "triage_no_change",
+      triage: { verdict: { decision: "decline", reason: "1. Tested" } },
+    });
+  });
+
+  it("never publishes what a planning task commits, and waits for its question", async () => {
+    const test = await setup({
+      permission: true,
+      validation: ["npm test"],
+      findings: 5,
+    });
+    const { id } = await test.runner.create(REQUEST, {
+      improvementTaskId: newTaskId(),
+      triage: { grantedAt: 5, finding: "refactor", plan: true },
+    });
+    await test.waitForTurns(1);
+    test.endTurn("completed", { text: "I did it already." });
+    await test.waitForTurns(2);
+    test.endTurn("completed", {
+      text: '```json\n{"decision":"defer","reason":"The plan"}\n```',
+    });
+    await test.waitForTurns(3);
+    test.endTurn("completed", {
+      text: '```json\n{"decision":"defer","reason":"The plan","question":"Go ahead?"}\n```',
+    });
+    await test.waitFor(id, "cancelled");
+    expect(test.store.get(id)).toMatchObject({
+      error: "triage_no_change",
+      triage: { verdict: { decision: "defer", question: "Go ahead?" } },
+    });
+    expect(test.publisher.publish).not.toHaveBeenCalled();
+  });
+
   it("checks a triage push again after preparing it", async () => {
     const options: Parameters<typeof setup>[0] = {
       permission: true,

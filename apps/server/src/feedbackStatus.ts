@@ -1,9 +1,4 @@
-import {
-  TRIAGE_STARTED,
-  FINDING_STARTED,
-  IDEA_STARTED,
-  type ImprovementBacklog,
-} from "./improvementBacklog.js";
+import { isStarted, type ImprovementBacklog } from "./improvementBacklog.js";
 import { isOverTask, type TaskStore } from "./taskStore.js";
 
 type Candidate = ReturnType<
@@ -16,7 +11,8 @@ export function feedbackState(
   pull?: { url: string; outcome: Outcome | undefined },
   stopped = false,
 ) {
-  if (!latest || latest.decision === "reopen") return "waiting";
+  if (!latest || latest.decision === "reopen" || latest.decision === "hold")
+    return "waiting";
   if (pull) return pull.outcome ?? "pull_request";
   switch (latest.decision) {
     case "decline":
@@ -27,10 +23,7 @@ export function feedbackState(
       return stopped ? "on_hold" : "working";
     case "investigate":
       // Automatic triage reserves a task with a provisional investigate decision.
-      return !stopped &&
-        [TRIAGE_STARTED, FINDING_STARTED, IDEA_STARTED].includes(latest.reason)
-        ? "working"
-        : "on_hold";
+      return !stopped && isStarted(latest) ? "working" : "on_hold";
     case "defer":
       return "on_hold";
   }

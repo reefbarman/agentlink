@@ -1156,7 +1156,7 @@ function RepositoryForm({
             <strong>Build code review findings automatically</strong>
             <small>
               {canFollowUp
-                ? "Each bug, performance problem, missing test or refactor the code review job finds starts a task that checks it against the code. A small change that passes validation and another model's review opens a draft pull request without asking. One at a time, up to 5 a day, separately from feedback. You still merge."
+                ? "Each bug the code review job finds, and each performance problem or missing test with high impact, starts a task that checks it against the code. Smaller findings and refactors wait to be done together with related work, and you are asked about the plan for a larger refactor first. A change that passes validation and another model's review opens a draft pull request without asking. One at a time, up to 50 a day, separately from feedback. You still merge."
                 : "Needs validation commands and a publishing account."}
             </small>
           </span>

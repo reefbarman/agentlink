@@ -2,7 +2,7 @@ import { HttpError } from "./httpJson.js";
 import { promises as fs } from "node:fs";
 import { parseGitHubRepository } from "./githubApi.js";
 import type { TaskTriage } from "./improvementTriage.js";
-import { isBuildableFinding } from "./findingScope.js";
+import { isBuildableFinding, isBundle } from "./findingScope.js";
 import type { AutomaticFollowUp } from "./pullFollowUp.js";
 import type { PullReply } from "./pullReplies.js";
 import path from "node:path";
@@ -598,6 +598,8 @@ function isStoredTask(value: unknown): value is TaskRun {
       (typeof (task.triage as TaskTriage | null)?.grantedAt === "number" &&
         ((task.triage as TaskTriage).finding === undefined ||
           isBuildableFinding((task.triage as TaskTriage).finding)) &&
+        ((task.triage as TaskTriage).bundle === undefined ||
+          isBundle((task.triage as TaskTriage).bundle)) &&
         ((task.triage as TaskTriage).update === undefined ||
           typeof (task.triage as TaskTriage).update?.branch === "string"))) &&
     typeof task.projectId === "string" &&

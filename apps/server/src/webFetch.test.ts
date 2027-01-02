@@ -1,7 +1,7 @@
 import http from "node:http";
 import net, { type AddressInfo, type Socket } from "node:net";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 
 import {
   decodeEntities,
@@ -75,6 +75,58 @@ describe("fetchWebPage", () => {
     ).rejects.toThrow("Network access is off");
   });
 
+  it.each(["TLS handshake", "gzip body"])(
+    "cancels a stalled %s",
+    async (stage) => {
+      const controller = new AbortController();
+      const server = net.createServer((peer) => {
+        // Cancelling the client can reset the peer rather than close it cleanly.
+        peer.on("error", (error: NodeJS.ErrnoException) => {
+          if (error.code !== "ECONNRESET") throw error;
+        });
+        peer.once("data", () => {
+          if (stage === "TLS handshake") {
+            controller.abort();
+          } else {
+            peer.write(
+              "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 100\r\n\r\n",
+            );
+            peer.write(Buffer.from([0x1f, 0x8b]));
+          }
+        });
+      });
+      await new Promise<void>((resolve) =>
+        server.listen(0, "127.0.0.1", resolve),
+      );
+      const { port } = server.address() as AddressInfo;
+      const raw = net.connect({ host: "127.0.0.1", port });
+      onTestFinished(() => {
+        raw.destroy();
+        server.close();
+      });
+      const page = fetchWebPage({
+        url: "https://example.com/",
+        policy: OPEN,
+        signal: controller.signal,
+        connector: { connect: async () => raw },
+        ...(stage === "gzip body"
+          ? {
+              secureSocket: async () => {
+                // Let the HTTP parser deliver the response before stopping.
+                raw.once("data", () => setImmediate(() => controller.abort()));
+                return raw;
+              },
+            }
+          : {}),
+      });
+      await expect(page).rejects.toThrow(
+        stage === "gzip body" ? "Reading" : "TLS with",
+      );
+      expect(controller.signal.aborted).toBe(true);
+      expect(raw.destroyed).toBe(true);
+    },
+  );
+
   it("validates the URL before connecting", async () => {
     await expect(
       fetchWebPage({
@@ -90,6 +142,55 @@ describe("directConnector", () => {
   const neverConnect = (): Socket => {
     throw new Error("should not connect");
   };
+
+  it("reports a fetch deadline during DNS lookup as a timeout", async () => {
+    await expect(
+      fetchWebPage({
+        url: "https://example.com/",
+        policy: OPEN,
+        timeoutMs: 1,
+        connector: directConnector({
+          lookup: () => new Promise(() => {}),
+          connect: neverConnect,
+        }),
+      }),
+    ).rejects.toThrow("Timed out resolving example.com");
+  });
+
+  it("cancels without waiting for a stalled DNS lookup", async () => {
+    const controller = new AbortController();
+    const connector = directConnector({
+      lookup: () => new Promise(() => {}),
+      connect: neverConnect,
+    });
+    const connecting = connector.connect({
+      hostname: "example.com",
+      port: 443,
+      policy: OPEN,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(connecting).rejects.toThrow("Cancelled");
+  });
+
+  it("does not connect after cancellation during DNS lookup", async () => {
+    const controller = new AbortController();
+    const connector = directConnector({
+      lookup: async () => {
+        controller.abort();
+        return ["93.184.215.14"];
+      },
+      connect: neverConnect,
+    });
+    await expect(
+      connector.connect({
+        hostname: "example.com",
+        port: 443,
+        policy: OPEN,
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow("Cancelled");
+  });
 
   it("applies the preset before resolving", async () => {
     const connector = directConnector({

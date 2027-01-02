@@ -6,7 +6,7 @@ const files = (...paths: string[]) => paths.map((path) => ({ path, lines: 5 }));
 it("allows tests and test helpers only for a test finding", () => {
   expect(
     findingScopeProblem(
-      "test",
+      ["test"],
       files(
         "src/a.test.ts",
         "src/webview/B.test.tsx",
@@ -24,15 +24,15 @@ it("allows tests and test helpers only for a test finding", () => {
     "package.json",
     ".github/workflows/ci.yml",
   ])
-    expect(findingScopeProblem("test", files("src/a.test.ts", path))).toContain(
-      path,
-    );
+    expect(
+      findingScopeProblem(["test"], files("src/a.test.ts", path)),
+    ).toContain(path);
 });
 
 it("allows source code only for a refactor", () => {
   expect(
     findingScopeProblem(
-      "refactor",
+      ["refactor"],
       files("src/a.ts", "src/a.test.ts", "src/B.tsx", "src/c.css"),
     ),
   ).toBeUndefined();
@@ -44,7 +44,7 @@ it("allows source code only for a refactor", () => {
     ".release/changes/x.md",
     ".github/workflows/ci.yml",
   ])
-    expect(findingScopeProblem("refactor", files(path))).toContain(path);
+    expect(findingScopeProblem(["refactor"], files(path))).toContain(path);
 });
 
 it.each(["bug", "performance"] as const)(
@@ -52,7 +52,7 @@ it.each(["bug", "performance"] as const)(
   (finding) => {
     expect(
       findingScopeProblem(
-        finding,
+        [finding],
         files(
           "src/a.ts",
           "src/a.test.ts",
@@ -72,7 +72,7 @@ it.each(["bug", "performance"] as const)(
       ".agents/skills/x/SKILL.md",
       "resources/builtin-skills/documentation/SKILL.md",
     ])
-      expect(findingScopeProblem(finding, files("src/a.ts", path))).toContain(
+      expect(findingScopeProblem([finding], files("src/a.ts", path))).toContain(
         path,
       );
   },
@@ -80,10 +80,10 @@ it.each(["bug", "performance"] as const)(
 
 it("refuses binary files, not large changes", () => {
   const path = "src/a.test.ts";
-  expect(findingScopeProblem("test", [{ path }])).toContain(path);
+  expect(findingScopeProblem(["test"], [{ path }])).toContain(path);
   const many = Array.from({ length: 300 }, (_, index) => ({
     path: `src/${index}.ts`,
     lines: 1_000,
   }));
-  expect(findingScopeProblem("refactor", many)).toBeUndefined();
+  expect(findingScopeProblem(["refactor"], many)).toBeUndefined();
 });

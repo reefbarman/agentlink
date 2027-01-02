@@ -1261,6 +1261,13 @@ export class SessionStore implements SessionPersistenceProvider {
       const metadataResult = this.readMetadataFile(sessionId);
       if (!metadataResult.ok) return null;
       const metadata = metadataResult.value;
+      // Restore both fields together so overlapping attachments are read once.
+      const messages = this.rehydrateMessages(
+        sessionId,
+        parsed.firstUserMessage
+          ? [parsed.firstUserMessage, ...parsed.messages]
+          : parsed.messages,
+      );
       return {
         sessionId,
         totalMessages: parsed.totalMessages,
@@ -1274,10 +1281,8 @@ export class SessionStore implements SessionPersistenceProvider {
         lastInputTokens: metadata.lastInputTokens,
         todos: parsed.todos,
         runStatePhase: metadata.runState?.phase,
-        firstUserMessage: parsed.firstUserMessage
-          ? this.rehydrateMessages(sessionId, [parsed.firstUserMessage])[0]
-          : undefined,
-        messages: this.rehydrateMessages(sessionId, parsed.messages),
+        firstUserMessage: parsed.firstUserMessage ? messages[0] : undefined,
+        messages: parsed.firstUserMessage ? messages.slice(1) : messages,
       };
     } catch {
       return null;

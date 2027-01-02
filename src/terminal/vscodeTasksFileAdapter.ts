@@ -9,6 +9,10 @@ import {
 
 export interface VscodeTasksFileAdapter {
   resolveProjectRoot(activeTerminalCwd?: string): Promise<string | undefined>;
+  /** Resolves without prompting; undefined when the project is ambiguous. */
+  findProjectRoot(activeTerminalCwd?: string): string | undefined;
+  /** Fires when a tasks file, the open folders, or workspace trust changes. */
+  watch(onChange: () => void): vscode.Disposable;
   read(projectRoot: string): Promise<string | undefined>;
   open(projectRoot: string, template: string): Promise<void>;
 }
@@ -19,19 +23,39 @@ function localWorkspaceFolders(): readonly vscode.WorkspaceFolder[] {
   );
 }
 
+function findProjectRoot(activeTerminalCwd?: string): string | undefined {
+  if (activeTerminalCwd) {
+    const owner = vscode.workspace.getWorkspaceFolder(
+      vscode.Uri.file(activeTerminalCwd),
+    );
+    if (owner?.uri.scheme === "file") return owner.uri.fsPath;
+  }
+  const folders = localWorkspaceFolders();
+  return folders.length === 1 ? folders[0]?.uri.fsPath : undefined;
+}
+
 export function createVscodeTasksFileAdapter(): VscodeTasksFileAdapter {
   return {
     async resolveProjectRoot(activeTerminalCwd) {
-      const folders = localWorkspaceFolders();
-      if (activeTerminalCwd) {
-        const owner = vscode.workspace.getWorkspaceFolder(
-          vscode.Uri.file(activeTerminalCwd),
-        );
-        if (owner?.uri.scheme === "file") return owner.uri.fsPath;
-      }
-      if (folders.length === 1) return folders[0]?.uri.fsPath;
-      if (folders.length === 0) return undefined;
+      const found = findProjectRoot(activeTerminalCwd);
+      if (found || localWorkspaceFolders().length === 0) return found;
       return (await vscode.window.showWorkspaceFolderPick())?.uri.fsPath;
+    },
+
+    findProjectRoot,
+
+    watch(onChange) {
+      const watcher = vscode.workspace.createFileSystemWatcher(
+        `**/${HOST_TERMINAL_TASKS_RELATIVE_PATH}`,
+      );
+      return vscode.Disposable.from(
+        watcher,
+        watcher.onDidCreate(onChange),
+        watcher.onDidChange(onChange),
+        watcher.onDidDelete(onChange),
+        vscode.workspace.onDidChangeWorkspaceFolders(onChange),
+        vscode.workspace.onDidGrantWorkspaceTrust(onChange),
+      );
     },
 
     async read(projectRoot) {

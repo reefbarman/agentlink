@@ -114,6 +114,27 @@ describe("externalizeTranscriptPayloads", () => {
 });
 
 describe("rehydrateTranscriptPayloads", () => {
+  it("reads each hash once per restore but checks every marker length", () => {
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+    const wrong = buildTranscriptPayloadMarker(a, 4);
+    const valid = buildTranscriptPayloadMarker(a, 3);
+    const missing = buildTranscriptPayloadMarker(b, 3);
+    const user = (content: string): AgentMessage => ({ role: "user", content });
+    const messages = [wrong, valid, valid, wrong, missing, missing].map(user);
+    const reads: string[] = [];
+    const restored = rehydrateTranscriptPayloads(messages, (hash) => {
+      reads.push(hash);
+      return hash === a ? "one" : null;
+    });
+    expect(reads).toEqual([a, b]);
+    expect(restored).toEqual(
+      [wrong, "one", "one", wrong, missing, missing].map(user),
+    );
+    expect(rehydrateTranscriptPayloads(messages, () => "two")).toEqual(
+      [wrong, "two", "two", wrong, "two", "two"].map(user),
+    );
+  });
   it("restores the exact original structure", () => {
     const image = bigPayload("iVBORw0K");
     const messages = [

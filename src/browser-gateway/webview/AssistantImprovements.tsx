@@ -13,8 +13,10 @@ const REASON_LIMIT = 1_000;
 const OBJECTIVE_LIMIT = 2_000;
 
 type Decision = keyof typeof DECISIONS;
-const decisionLabel = (decision: Decision | "reopen") =>
-  decision === "reopen" ? "Reopened" : DECISIONS[decision];
+/** Recorded by the server, never chosen here. */
+const RECORDED = { reopen: "Reopened", hold: "Held" } as const;
+const decisionLabel = (decision: Decision | keyof typeof RECORDED) =>
+  ({ ...DECISIONS, ...RECORDED })[decision];
 type Evidence =
   | {
       kind: "feedback";
@@ -46,6 +48,8 @@ type Evidence =
       title: string;
       detail: string;
       files: string[];
+      impact?: "high" | "low";
+      large?: boolean;
       at: number;
     };
 type Candidate = {
@@ -53,7 +57,7 @@ type Candidate = {
   title: string;
   evidence: Evidence[];
   decisions: {
-    decision: Decision | "reopen";
+    decision: Decision | keyof typeof RECORDED;
     reason: string;
     /** What automatic work asks the owner, and its proposals, best first. */
     question?: string;
@@ -65,6 +69,8 @@ type Candidate = {
   canReopen?: boolean;
   /** Automatic work left the decision to the owner. */
   needsAnswer?: boolean;
+  /** Automatic work does it along with related work. */
+  held?: boolean;
   objective?: string;
 };
 type Backlog = {
@@ -350,11 +356,15 @@ function JobSources({
           Only this job can add code review findings, with lines like{" "}
           <code class="assistant-task-text">
             {
-              'AGENTLINK_FINDING: {"type":"test","title":"...","detail":"...","files":["src/..."]}'
+              'AGENTLINK_FINDING: {"type":"test","title":"...","detail":"...","files":["src/..."],"impact":"high"}'
             }
           </code>
           . The type is test, refactor, bug or performance. They are built
           without asking only if you allow it for the repository in GitHub.
+          Small ones are then held for related work: everything except bugs, and
+          tests and performance problems with high impact. Add{" "}
+          <code class="assistant-task-text">"large":true</code> to a refactor of
+          a whole area to be asked about a plan first.
         </small>
       </label>
       <div>
@@ -412,9 +422,11 @@ function CandidateDetail({
         <span class="assistant-job-meta">
           {candidate.needsAnswer
             ? "Needs your decision"
-            : latest
-              ? decisionLabel(latest.decision)
-              : "Needs a decision"}
+            : candidate.held
+              ? "Held for related work"
+              : latest
+                ? decisionLabel(latest.decision)
+                : "Needs a decision"}
           {taskMissing ? " · Task missing" : taskId ? " · Task approved" : ""}
         </span>
       </summary>
@@ -431,7 +443,7 @@ function CandidateDetail({
                     {item.kind === "feedback"
                       ? `Feedback · ${item.tool} · ${item.category}${item.version ? ` · ${item.version}` : ""}${item.source ? ` · From the Assistant${item.source.taskId ? ` (task ${item.source.taskId})` : ""}` : ""}`
                       : item.kind === "finding"
-                        ? `Code review · ${item.type} · Run ${item.runId}`
+                        ? `Code review · ${item.large ? "larger " : ""}${item.type}${item.impact ? ` · ${item.impact} impact` : ""} · Run ${item.runId}`
                         : `Feature watch · Run ${item.runId}`}{" "}
                     · {formatWhen(item.at)}
                   </span>

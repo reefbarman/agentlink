@@ -18,47 +18,13 @@ import type {
 } from "../../../src/shared/desktopBridge.js";
 import { openExternalLink } from "./desktopExternalLinks.js";
 import { discoverDesktopRemote } from "./desktopRemoteDiscovery.js";
+import {
+  bindShellLayout,
+  isTrustedDesktopSender,
+} from "./desktopShellLayout.js";
 
 const POLL_MS = 3_000;
 const LOAD_TIMEOUT_MS = 15_000;
-
-export function isDesktopRemoteLayout(
-  value: unknown,
-): value is DesktopRemoteLayout {
-  if (!value || typeof value !== "object") return false;
-  const layout = value as DesktopRemoteLayout;
-  return (
-    (layout.mode === "ask" ||
-      layout.mode === "vscode" ||
-      layout.mode === "assistant") &&
-    !!layout.bounds &&
-    [
-      layout.bounds.x,
-      layout.bounds.y,
-      layout.bounds.width,
-      layout.bounds.height,
-    ].every((part) => typeof part === "number" && Number.isFinite(part)) &&
-    layout.bounds.width >= 0 &&
-    layout.bounds.height >= 0
-  );
-}
-
-export function isTrustedDesktopSender(
-  event: IpcMainEvent,
-  window: BrowserWindow,
-  origin: string,
-): boolean {
-  try {
-    return (
-      !window.isDestroyed() &&
-      event.sender === window.webContents &&
-      event.senderFrame === window.webContents.mainFrame &&
-      new URL(event.senderFrame.url).origin === origin
-    );
-  } catch {
-    return false;
-  }
-}
 
 export function clampDesktopRemoteBounds(
   bounds: DesktopRemoteLayout["bounds"],
@@ -82,10 +48,7 @@ export function clampDesktopRemoteBounds(
 
 export class DesktopRemoteView {
   private readonly view: WebContentsView;
-  private layout: DesktopRemoteLayout = {
-    mode: "ask",
-    bounds: { x: 0, y: 0, width: 0, height: 0 },
-  };
+  private readonly layout: ReturnType<typeof bindShellLayout>;
   private status: DesktopRemoteState["status"] = "idle";
   private targetUrl: string | null = null;
   private attemptedKey: string | null = null;
@@ -150,7 +113,16 @@ export class DesktopRemoteView {
         if (isMainFrame && code !== -3) this.loadFailed();
       },
     );
-    ipcMain.on("agentlink:remote:layout", this.onLayout);
+    this.layout = bindShellLayout(window, shellOrigin, {
+      report: this.onLayout,
+      resize: () => this.updateBounds(),
+      reset: () => {
+        this.tabsSubscribed = false;
+        this.clearTimer();
+        this.updateBounds();
+      },
+      close: this.dispose,
+    });
     ipcMain.on("agentlink:remote:retry", this.onRetry);
     ipcMain.on("agentlink:remote:tabs", this.onTabs);
     ipcMain.on("agentlink:remote:tabs-subscribe", this.onTabsSubscribe);
@@ -160,10 +132,6 @@ export class DesktopRemoteView {
     this.visible = window.isVisible();
     window.on("hide", this.onHide);
     window.on("show", this.onShow);
-    window.on("resize", this.onResize);
-    window.on("closed", this.dispose);
-    window.webContents.on("zoom-changed", this.onResize);
-    window.webContents.on("did-start-navigation", this.onShellNavigation);
   }
 
   private openExternal(url: string): void {
@@ -189,18 +157,13 @@ export class DesktopRemoteView {
     }
   }
 
-  private readonly onLayout = (event: IpcMainEvent, value: unknown): void => {
-    if (
-      !isTrustedDesktopSender(event, this.window, this.shellOrigin) ||
-      !isDesktopRemoteLayout(value)
-    )
-      return;
-    const activate = this.layout.mode !== "vscode" && value.mode === "vscode";
-    this.layout = value;
+  private readonly onLayout = (
+    previousMode: DesktopRemoteLayout["mode"],
+  ): void => {
     this.updateBounds();
     this.publish();
-    if (value.mode !== "vscode") this.clearTimer();
-    else if (activate) void this.check();
+    if (this.layout.mode !== "vscode") this.clearTimer();
+    else if (previousMode !== "vscode") void this.check();
   };
 
   private readonly onRetry = (event: IpcMainEvent): void => {
@@ -268,22 +231,6 @@ export class DesktopRemoteView {
     if (this.layout.mode !== "vscode") return;
     if (this.checking) this.refreshPending = true;
     else void this.check();
-  };
-
-  private readonly onResize = (): void => this.updateBounds();
-
-  private readonly onShellNavigation = (
-    _event: unknown,
-    _url: string,
-    isInPlace: boolean,
-    isMainFrame: boolean,
-  ): void => {
-    if (isMainFrame && !isInPlace) {
-      this.tabsSubscribed = false;
-      this.layout.mode = "ask";
-      this.clearTimer();
-      this.updateBounds();
-    }
   };
 
   private publish(): void {
@@ -396,7 +343,7 @@ export class DesktopRemoteView {
     if (this.disposed) return;
     this.disposed = true;
     this.clearTimer();
-    ipcMain.removeListener("agentlink:remote:layout", this.onLayout);
+    this.layout.dispose();
     ipcMain.removeListener("agentlink:remote:retry", this.onRetry);
     ipcMain.removeListener("agentlink:remote:tabs", this.onTabs);
     ipcMain.removeListener(
@@ -406,14 +353,7 @@ export class DesktopRemoteView {
     ipcMain.removeListener("agentlink:remote:tab-action", this.onTabAction);
     this.window.removeListener("hide", this.onHide);
     this.window.removeListener("show", this.onShow);
-    this.window.removeListener("resize", this.onResize);
-    this.window.removeListener("closed", this.dispose);
     if (!this.window.isDestroyed()) {
-      this.window.webContents.removeListener("zoom-changed", this.onResize);
-      this.window.webContents.removeListener(
-        "did-start-navigation",
-        this.onShellNavigation,
-      );
       this.window.contentView.removeChildView(this.view);
     }
     if (!this.view.webContents.isDestroyed()) this.view.webContents.close();

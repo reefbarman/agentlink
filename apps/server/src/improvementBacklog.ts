@@ -14,8 +14,11 @@ export const decisions = [
   "covered",
 ] as const;
 type Decision = {
-  /** `reopen` is recorded by `reopen`, never chosen as a decision. */
-  decision: (typeof decisions)[number] | "reopen";
+  /**
+   * `reopen` is recorded by `reopen`, never chosen as a decision. Nor is
+   * `hold`: automatic work keeps a small finding for related work.
+   */
+  decision: (typeof decisions)[number] | "reopen" | "hold";
   reason: string;
   /** What automatic work asks the owner, when it left the decision to them. */
   question?: string;
@@ -36,6 +39,7 @@ type Feature = {
 /** What a code review finding asks for. New features are ideas instead. */
 const FINDING_TYPES = ["test", "refactor", "bug", "performance"] as const;
 type FindingType = (typeof FINDING_TYPES)[number];
+const FINDING_IMPACTS = ["high", "low"] as const;
 /** Only ever from the job the owner chose for code review. */
 type Finding = {
   kind: "finding";
@@ -47,6 +51,10 @@ type Finding = {
   detail: string;
   /** Paths in the repository. */
   files: string[];
+  /** The reviewer's claim. Without one, it counts as low. */
+  impact?: (typeof FINDING_IMPACTS)[number];
+  /** A refactor of a whole area, which needs a plan the owner agrees to. */
+  large?: true;
 };
 type Evidence =
   | Feature
@@ -91,11 +99,34 @@ export const FINDING_STARTED =
   "Automatic work on this code review finding has started.";
 /** The same, for a feature idea. */
 export const IDEA_STARTED = "Automatic work on this idea has started.";
+/** The same, for a held finding that another task does along with its own. */
+export const BUNDLE_STARTED =
+  "Automatic work picked this up together with related findings.";
+const STARTED: readonly string[] = [
+  TRIAGE_STARTED,
+  FINDING_STARTED,
+  IDEA_STARTED,
+  BUNDLE_STARTED,
+];
 
-/** Nothing decided yet, or not since the owner reopened it. */
+/** A bundled finding goes back on hold when its task never got to it. */
+export const NOT_LOOKED_AT =
+  "The task it was bundled with ended without getting to it.";
+
+/** The provisional decision while automatic work is on a candidate. */
+export function isStarted({ reason }: Pick<Decision, "reason">): boolean {
+  return STARTED.includes(reason);
+}
+
+/** Its task let it go: whatever is decided next is about a new check. */
+function isReleased({ decision }: Decision): boolean {
+  return decision === "reopen" || decision === "hold";
+}
+
+/** Nothing decided yet, or not since it was reopened or put on hold. */
 export function isUndecided(candidate: Pick<Candidate, "decisions">): boolean {
   const latest = candidate.decisions.at(-1);
-  return !latest || latest.decision === "reopen";
+  return !latest || isReleased(latest);
 }
 
 /** Position of the owner's last reopen, or -1. */
@@ -146,7 +177,7 @@ function suggestions(
     const fields =
       prefix === IDEA
         ? ["title", "detail", "url"]
-        : ["type", "title", "detail", "files"];
+        : ["type", "title", "detail", "files", "impact", "large"];
     try {
       const raw = JSON.parse(line.slice(prefix.length)) as Record<
         string,
@@ -167,6 +198,8 @@ function suggestions(
         const type = FINDING_TYPES.find((known) => known === raw.type);
         const { files } = raw;
         if (!type || !isFileList(files)) continue;
+        // A wrong mark is no mark: it must not cost the finding itself.
+        const impact = FINDING_IMPACTS.find((known) => known === raw.impact);
         items.push({
           kind: "finding",
           type,
@@ -176,6 +209,8 @@ function suggestions(
           title,
           detail,
           files,
+          ...(impact ? { impact } : {}),
+          ...(type === "refactor" && raw.large === true ? { large: true } : {}),
         });
         if (items.length === 50) break;
         continue;
@@ -285,13 +320,22 @@ export async function openImprovementBacklog(
     if (!candidate) throw new HttpError(404, "improvement_not_found");
     return candidate;
   }
-  function replace(candidate: Candidate) {
+  function replace(...changed: Candidate[]) {
+    const byId = new Map(changed.map((c) => [c.id, c]));
     return save({
       ...state,
-      candidates: state.candidates.map((c) =>
-        c.id === candidate.id ? candidate : c,
-      ),
+      candidates: state.candidates.map((c) => byId.get(c.id) ?? c),
     });
+  }
+  /** Without its task, and with the decision that let it go. */
+  function released(candidate: Candidate, decision: Decision): Candidate {
+    const {
+      taskId: _taskId,
+      objective: _objective,
+      finishedPull: _finishedPull,
+      ...rest
+    } = candidate;
+    return { ...rest, decisions: [...rest.decisions, decision] };
   }
   async function ingest(items: Evidence[]) {
     const candidates = new Map(state.candidates.map((c) => [key(c.title), c]));
@@ -316,7 +360,11 @@ export async function openImprovementBacklog(
             e.detail === item.detail &&
             (e.kind === "feature"
               ? item.kind === "feature" && e.url === item.url
-              : item.kind === "finding" && e.type === item.type),
+              : item.kind === "finding" &&
+                e.type === item.type &&
+                // New marks change what happens to it.
+                (e.impact === item.impact || !item.impact) &&
+                (e.large === item.large || !item.large)),
         )
       )
         continue;
@@ -337,17 +385,34 @@ export async function openImprovementBacklog(
     }
     return true;
   }
-  /** Give a candidate its one task. `previous` is kept if none was admitted. */
+  /**
+   * Give a candidate its one task, and the same one to those `bundled` with
+   * it. They are kept as they were if none was admitted.
+   */
   async function admit(
     previous: Candidate,
     reserved: Candidate,
     objective: string,
     create: (taskId: string) => Promise<void>,
+    bundled: readonly Candidate[] = [],
+    at = 0,
   ) {
     // Reserve before the runner can enqueue work. A lost response, deletion or
     // uncertain crash must never give the same candidate a second task.
     const taskId = newTaskId();
-    await replace({ ...reserved, taskId, objective });
+    await replace(
+      { ...reserved, taskId, objective },
+      ...bundled.map((candidate) => ({
+        ...candidate,
+        taskId,
+        // The whole text is with the first one.
+        objective: `Together with: ${previous.title}`,
+        decisions: [
+          ...candidate.decisions,
+          { decision: "investigate" as const, reason: BUNDLE_STARTED, at },
+        ],
+      })),
+    );
     try {
       await create(taskId);
     } catch (error) {
@@ -362,7 +427,7 @@ export async function openImprovementBacklog(
           "authentication_required",
         ].includes(error.code)
       )
-        await replace(previous);
+        await replace(previous, ...bundled);
       throw error;
     }
     return taskId;
@@ -376,18 +441,22 @@ export async function openImprovementBacklog(
       closedAt?: number,
     ) {
       return serial(async () => {
-        const candidate = state.candidates.find((c) => c.taskId === taskId);
         // A reopen retires the old task. A retry must not extend its coverage.
-        if (!candidate || candidate.finishedPull?.url === url) return;
-        await replace({
-          ...candidate,
-          finishedPull: {
-            url,
-            outcome,
-            evidenceCount: candidate.evidence.length,
-            ...(closedAt !== undefined && { closedAt }),
-          },
-        });
+        const finished = state.candidates.filter(
+          (c) => c.taskId === taskId && c.finishedPull?.url !== url,
+        );
+        if (finished.length === 0) return;
+        await replace(
+          ...finished.map((candidate) => ({
+            ...candidate,
+            finishedPull: {
+              url,
+              outcome,
+              evidenceCount: candidate.evidence.length,
+              ...(closedAt !== undefined && { closedAt }),
+            },
+          })),
+        );
       });
     },
     isFull: () => full,
@@ -510,12 +579,8 @@ export async function openImprovementBacklog(
       decidedAt?: number,
     ) {
       return serial(async () => {
-        const {
-          taskId,
-          objective: _objective,
-          finishedPull: _finishedPull,
-          ...candidate
-        } = find(id);
+        const candidate = find(id);
+        const { taskId } = candidate;
         if (isUndecided(candidate))
           throw new HttpError(409, "improvement_not_decided");
         if (
@@ -525,13 +590,20 @@ export async function openImprovementBacklog(
           throw new HttpError(409, "improvement_decision_changed");
         if (taskId && !(await retire(taskId)))
           throw new HttpError(409, "improvement_task_open");
-        await replace({
-          ...candidate,
-          decisions: [
-            ...candidate.decisions,
-            { decision: "reopen", reason, at },
-          ],
-        });
+        // Retired, so it cannot finish what it was given along with this.
+        const waiting = state.candidates.filter(
+          (c) =>
+            taskId &&
+            c.taskId === taskId &&
+            c.id !== id &&
+            isStarted(c.decisions.at(-1)!),
+        );
+        await replace(
+          released(candidate, { decision: "reopen", reason, at }),
+          ...waiting.map((c) =>
+            released(c, { decision: "hold", reason: NOT_LOOKED_AT, at }),
+          ),
+        );
       });
     },
     approve(
@@ -555,11 +627,16 @@ export async function openImprovementBacklog(
      * Start automatic work on a candidate. Does nothing once it has a task or
      * the owner has decided on it, unless they reopened it since. `started`
      * is the decision's reason, which the daily limits count. `plan` sees
-     * the candidate as it is then: no objective leaves it alone.
+     * the candidate as it is then: no objective leaves it alone. Those it
+     * names as `bundled` get the same task.
      */
     triage(
       id: string,
-      plan: (candidate: Candidate) => string | undefined,
+      plan: (
+        candidate: Candidate,
+      ) =>
+        | { readonly objective: string; readonly bundled?: readonly string[] }
+        | undefined,
       at: number,
       create: (taskId: string) => Promise<void>,
       started = TRIAGE_STARTED,
@@ -567,8 +644,14 @@ export async function openImprovementBacklog(
       return serial(async () => {
         const candidate = find(id);
         if (candidate.taskId || !isUndecided(candidate)) return undefined;
-        const objective = plan(candidate);
-        if (!objective) return undefined;
+        const planned = plan(candidate);
+        if (!planned) return undefined;
+        const bundled = (planned.bundled ?? []).map(find);
+        if (
+          bundled.some((c) => c.id === id || c.taskId || !isUndecided(c)) ||
+          new Set(bundled).size !== bundled.length
+        )
+          throw new Error("Only undecided improvements can be bundled");
         const decision: Decision = {
           decision: "investigate",
           reason: started,
@@ -577,21 +660,40 @@ export async function openImprovementBacklog(
         return admit(
           candidate,
           { ...candidate, decisions: [...candidate.decisions, decision] },
-          objective,
+          planned.objective,
           create,
+          bundled,
+          at,
         );
       });
     },
-    /** Record how automatic triage ended, once. */
-    settle(taskId: string, decision: Decision) {
+    /**
+     * Record how automatic triage ended, once. A task with several
+     * candidates settles each by its `id`. `release` lets it go from the
+     * task, which did not make its change.
+     */
+    settle(
+      taskId: string,
+      decision: Decision,
+      {
+        id,
+        release,
+      }: { readonly id?: string; readonly release?: boolean } = {},
+    ) {
       return serial(async () => {
-        const candidate = state.candidates.find((c) => c.taskId === taskId);
+        const candidate = state.candidates.find(
+          (c) => c.taskId === taskId && (id === undefined || c.id === id),
+        );
+        if (candidate && release) {
+          await replace(released(candidate, decision));
+          return;
+        }
         // Any earlier copy counts: a later decision by the owner stands.
-        // Before a reopen, it was another task's.
+        // Before it was released, it was another task's.
         if (
           !candidate ||
           candidate.decisions
-            .slice(lastReopen(candidate) + 1)
+            .slice(candidate.decisions.map(isReleased).lastIndexOf(true) + 1)
             .some(
               (made) =>
                 made.decision === decision.decision &&

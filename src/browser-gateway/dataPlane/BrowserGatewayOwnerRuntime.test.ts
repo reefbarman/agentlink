@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ProductionBrowserGatewayOwnerCommandExecutor } from "./BrowserGatewayOwnerCommandExecutor.js";
+
 import type { BrowserGatewayCoreOwnerLeaseRegistration } from "../protocol.js";
 import {
   parseTranscriptBlockDetailResponse,
@@ -152,6 +154,10 @@ class FakeTransport implements BrowserGatewayOwnerRuntimeTransport {
     if (this.acknowledgementError) throw this.acknowledgementError;
   }
 
+  dispatch(command: BrowserGatewayOwnerCommand) {
+    return this.commandHandler?.(command);
+  }
+
   onCommand(
     handler: (command: BrowserGatewayOwnerCommand) => void | Promise<void>,
   ): { dispose(): void } {
@@ -161,6 +167,10 @@ class FakeTransport implements BrowserGatewayOwnerRuntimeTransport {
         if (this.commandHandler === handler) this.commandHandler = undefined;
       },
     };
+  }
+
+  cancel(operationId: string) {
+    return this.controlHandler?.(control("command.cancelled", { operationId }));
   }
 
   onControl(
@@ -234,6 +244,7 @@ function makeRuntime(
   execute: BrowserGatewayOwnerCommandExecutor["execute"] = vi.fn(
     async () => undefined,
   ),
+  now = () => 2_000,
 ) {
   return {
     execute,
@@ -246,7 +257,7 @@ function makeRuntime(
       executor: { execute },
       commandCapabilities: ["session.stop"],
       heartbeatIntervalMs: 0,
-      now: () => 2_000,
+      now,
       createTransport: () => transport,
     }),
   };
@@ -401,6 +412,56 @@ describe("BrowserGatewayOwnerRuntime", () => {
     await runtime.close();
   });
 
+  it("does not submit a send that expires while awaiting acceptance", async () => {
+    const transport = new FakeTransport();
+    const send = command("operation-send", {
+      kind: "session.send",
+      sessionId: "session-1",
+      text: "hello",
+      detailHandles: [],
+    });
+    let now = send.deadlineAt - 1;
+    const submitBrowserSend = vi.fn(async () => ({ ok: true }));
+    const executor = new ProductionBrowserGatewayOwnerCommandExecutor(
+      {
+        submitBrowserSend,
+        submitBrowserLoadSession: vi.fn(),
+        submitBrowserStop: vi.fn(),
+      },
+      "instance-1",
+      () => null,
+    );
+    const { runtime } = makeRuntime(
+      transport,
+      new ProjectionSources(),
+      executor.execute.bind(executor),
+      () => now,
+    );
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const acknowledge = transport.acknowledge.bind(transport);
+    vi.spyOn(transport, "acknowledge").mockImplementationOnce(async (ack) => {
+      await acknowledge(ack);
+      await held;
+    });
+
+    await runtime.start();
+    const pending = transport.dispatch(send);
+    expect(transport.lifecycle).toContain("ack:accepted");
+    now = send.deadlineAt;
+    release();
+    await pending;
+    await runtime.close();
+
+    expect(submitBrowserSend).not.toHaveBeenCalled();
+    expect(transport.acknowledgements.at(-1)?.operation).toMatchObject({
+      state: "failed",
+      message: "command_deadline_expired",
+    });
+  });
+
   it("uploads command detail before acknowledging its generation-bound handle", async () => {
     const transport = new FakeTransport();
     const body = {
@@ -458,11 +519,19 @@ describe("BrowserGatewayOwnerRuntime", () => {
     await runtime.close();
   });
 
-  it("replays registration-time cancellation after its command and suppresses completion", async () => {
+  it("reports failure for a send cancelled during registration before execution", async () => {
     const transport = new FakeTransport();
     const operationId = "operation-cancelled";
     transport.eventsDuringRegister.push(
-      { kind: "command", value: command(operationId) },
+      {
+        kind: "command",
+        value: command(operationId, {
+          kind: "session.send",
+          sessionId: "session-1",
+          text: "hello",
+          detailHandles: [],
+        }),
+      },
       {
         kind: "control",
         value: control("command.cancelled", { operationId }),
@@ -475,12 +544,35 @@ describe("BrowserGatewayOwnerRuntime", () => {
 
     await runtime.start();
     await vi.waitFor(() => {
-      expect(transport.acknowledgements).toHaveLength(1);
+      expect(transport.acknowledgements).toHaveLength(2);
     });
-    await Promise.resolve();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(transport.acknowledgements[0]?.operation.state).toBe("accepted");
+    expect(transport.acknowledgements[1]?.operation).toMatchObject({
+      operationId,
+      state: "failed",
+      message: "browser_gateway_owner_command_cancelled",
+    });
+    await runtime.close();
+  });
+
+  it("aborts an executing command and suppresses completion", async () => {
+    const transport = new FakeTransport();
+    const operationId = "operation-running";
+    const { runtime, execute } = makeRuntime(
+      transport,
+      new ProjectionSources(),
+      vi.fn(async () => {
+        await transport.cancel(operationId);
+      }),
+    );
+    await runtime.start();
+    await transport.dispatch(command(operationId));
 
     expect(execute).toHaveBeenCalledOnce();
     expect(vi.mocked(execute).mock.calls[0]?.[1].aborted).toBe(true);
+    expect(transport.acknowledgements).toHaveLength(1);
     expect(transport.acknowledgements[0]?.operation.state).toBe("accepted");
     await runtime.close();
   });

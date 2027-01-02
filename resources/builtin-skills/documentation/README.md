@@ -12,6 +12,7 @@ These are the shipped product docs for AgentLink's VS Code extension and standal
 
 - [Providers](references/providers.md): configure OpenAI-compatible endpoints and use Claude Code authentication through Meridian.
 - [Tools](references/tools.md) — built-in tool families, reviewed changes, commands, orchestration, and exact-contract links.
+- [Terminal tasks and quick buttons](references/terminal-tasks.md): run project commands from the AgentLink Terminal toolbar, and set up buttons such as Play, Test or Build.
 - [Semantic search](references/semantic-search.md) — what embeddings add, what is sent to OpenAI, how to turn them on or off, and how to read their health.
 - [Settings](references/settings.md) — grouped `agentlink.*` settings and their purpose.
 - [MCP](references/mcp.md) — configure and use Model Context Protocol servers, including servers contributed by Agent Plugins.

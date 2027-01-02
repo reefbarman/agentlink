@@ -1,6 +1,7 @@
 import {
   MAX_TERMINAL_CWD_BYTES,
   MAX_TERMINAL_INPUT_BYTES,
+  type HostTerminalTaskMenuItem,
 } from "@agentlink/protocol/terminal-surface";
 import { isAbsolute, relative, resolve } from "node:path";
 
@@ -12,17 +13,26 @@ export const HOST_TERMINAL_TASKS_RELATIVE_PATH = ".agentlink/tasks.json";
 export const MAX_HOST_TERMINAL_TASKS_FILE_BYTES = 256 * 1024;
 export const MAX_HOST_TERMINAL_TASKS = 100;
 export const MAX_HOST_TERMINAL_TASK_LABEL_BYTES = 200;
+/** Keeps the terminal toolbar usable; further pinned tasks stay in the menu. */
+export const MAX_HOST_TERMINAL_PINNED_TASKS = 5;
+
+const TASK_ICON_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_TASK_ICON_LENGTH = 64;
 
 export const HOST_TERMINAL_TASKS_TEMPLATE = `{
   "tasks": [
     {
       "label": "Build",
-      "command": "npm run build"
+      "command": "npm run build",
+      "icon": "tools",
+      "pinned": true
     },
     {
       "label": "Tests",
       "command": "npm test",
-      "cwd": "."
+      "cwd": ".",
+      "icon": "beaker",
+      "pinned": true
     }
   ]
 }
@@ -33,7 +43,16 @@ export interface HostTerminalTaskDefinition {
   readonly label: string;
   readonly command: string;
   readonly cwd?: string;
+  readonly icon?: string;
+  readonly pinned?: true;
 }
+
+export interface HostTerminalTaskRunConfirmationRequest {
+  readonly projectRoot: string;
+  readonly task: HostTerminalTaskDefinition;
+}
+
+export type HostTerminalTaskRunDecision = "run" | "edit" | "cancel";
 
 export interface ParsedHostTerminalTasks {
   readonly tasks: readonly HostTerminalTaskDefinition[];
@@ -51,6 +70,12 @@ function validString(value: unknown, maxBytes: number): value is string {
     !value.includes("\0") &&
     Buffer.byteLength(value, "utf8") <= maxBytes
   );
+}
+
+/** Commands are typed into an interactive shell, where control characters act
+ * as keys (Ctrl-P recalls the previous command) instead of text. */
+function hasControlKeys(command: string): boolean {
+  return /[^\P{Cc}\n]/u.test(command);
 }
 
 export function parseHostTerminalTasks(
@@ -90,6 +115,12 @@ export function parseHostTerminalTasks(
       errors.push(`Task ${index + 1} has an invalid command`);
       continue;
     }
+    if (hasControlKeys(candidate.command)) {
+      errors.push(
+        `Task ${index + 1} has a tab or control character in its command`,
+      );
+      continue;
+    }
     if (
       Object.hasOwn(candidate, "cwd") &&
       !validString(candidate.cwd, MAX_TERMINAL_CWD_BYTES)
@@ -97,14 +128,63 @@ export function parseHostTerminalTasks(
       errors.push(`Task ${index + 1} has an invalid cwd`);
       continue;
     }
+    // Presentation mistakes should not stop the task from running.
+    const icon =
+      typeof candidate.icon === "string" &&
+      candidate.icon.length <= MAX_TASK_ICON_LENGTH &&
+      TASK_ICON_PATTERN.test(candidate.icon)
+        ? candidate.icon
+        : undefined;
+    if (Object.hasOwn(candidate, "icon") && !icon) {
+      errors.push(`Task ${index + 1} has an invalid icon`);
+    }
+    if (
+      Object.hasOwn(candidate, "pinned") &&
+      typeof candidate.pinned !== "boolean"
+    ) {
+      errors.push(`Task ${index + 1} has an invalid pinned value`);
+    }
     tasks.push({
       id: `task-${index}`,
       label: candidate.label,
       command: candidate.command,
       ...(typeof candidate.cwd === "string" ? { cwd: candidate.cwd } : {}),
+      ...(icon ? { icon } : {}),
+      ...(candidate.pinned === true ? { pinned: true } : {}),
     });
   }
+  if (
+    tasks.filter(({ pinned }) => pinned).length > MAX_HOST_TERMINAL_PINNED_TASKS
+  ) {
+    errors.push(
+      `Only the first ${MAX_HOST_TERMINAL_PINNED_TASKS} pinned tasks appear in the toolbar`,
+    );
+  }
   return { tasks, errors };
+}
+
+export function pinnedHostTerminalTasks(
+  tasks: readonly HostTerminalTaskDefinition[],
+): readonly HostTerminalTaskDefinition[] {
+  return tasks
+    .filter(({ pinned }) => pinned)
+    .slice(0, MAX_HOST_TERMINAL_PINNED_TASKS);
+}
+
+export function toHostTerminalTaskMenuItem({
+  id,
+  label,
+  command,
+  icon,
+  pinned,
+}: HostTerminalTaskDefinition): HostTerminalTaskMenuItem {
+  return {
+    id,
+    label,
+    command,
+    ...(icon ? { icon } : {}),
+    ...(pinned ? { pinned } : {}),
+  };
 }
 
 export function createHostTerminalTasksRevision(
