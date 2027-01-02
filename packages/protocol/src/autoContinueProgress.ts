@@ -19,6 +19,8 @@ const PROGRESS_TOOL_NAMES = new Set([
   "generate_image",
   "propose_memory",
   "rename_symbol",
+  "secret_capture",
+  "secret_send",
   "spawn_background_agent",
   "todo_write",
   "write_file",

@@ -258,6 +258,26 @@ With Approve for Me on, `execute_command` no longer rejects piped `head`/`tail`/
 
 Exact command-tool parameters: [terminal tools](complete-reference.md#execute_command).
 
+## Move secrets without showing them to the agent
+
+In the VS Code main chat, in Code and Debug modes, the agent can hold API keys, tokens and passwords by name and send them where they belong without the values entering the conversation. This also works when you view that chat in a browser, but the private input box always opens in VS Code. Ask Agent, the CLI, Assistant and background agents do not have these tools.
+
+| Tool             | What it does                                                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secret_capture` | Holds a value under a name. It can be randomly generated (`generate`), typed by you into a private VS Code input box (`user`), or read from a command's output (`command`) |
+| `secret_send`    | Runs up to 20 commands that receive held values through standard input (the default), an environment variable, or a private temporary file                                 |
+| `secret_list`    | Lists names, sources, expiry and problems such as a starred-out placeholder or stray whitespace, never values. Also discards held secrets                                  |
+
+For example: "Generate a session secret and store it in Google Secret Manager as `session-key`", or "I'll give you the WorkOS key, put it in Bitwarden and Cloudflare". The agent uses the command-line tools you already have installed and signed in to. There is no direct Bitwarden, Google or browser integration, and results from MCP tools cannot be captured yet.
+
+**Approvals.** Every command that receives a secret, or whose output is held, shows a card with the full command, folder, secret names and how each is delivered. Approve for Me, saved command rules and `masterBypass` do not skip it. **Allow for Session** covers only the same secrets going to exactly the same commands in that chat, and asks again if a value or a script named in the command changes. It cannot notice changes in other files that a script loads. Discarding or replacing a value that was never sent also asks first.
+
+**Storage.** Values are kept in VS Code's secure storage, separately for each workspace, and expire after 24 hours. A window with no folder open keeps them in memory only, so they are lost when it reloads. Run **AgentLink: Manage Held Secrets** to see or remove them. Set `agentlink.secrets.enabled` to `false` to turn the tools off.
+
+**How commands run.** They run in a private process, not the shared terminal, with your normal access and outside the sandbox. Output from a capture is never returned, including error text when it fails. Output from a send is returned with held values masked as `[secret:name]`. The same masking covers every other tool result in VS Code chats, including common URL, JSON, base64 and hex forms.
+
+**What this does not protect against.** It stops accidental exposure, not a hostile command. An approved command can send a value anywhere or print it in a form masking does not recognise, so read the card. Values shorter than eight characters are refused because they cannot be masked reliably. If an ordinary terminal command prints a held value, the agent sees it masked, but the terminal and its saved output file on your computer keep the original. The agent's ordinary commands can still use any password manager or cloud sign-in that is unlocked on your computer.
+
 ### Ask Agent scratch folder (Desktop and Browser Ask Agent)
 
 Each Ask Agent chat in Desktop (and the Browser Ask Agent served by the same helper) has a private scratch folder at `~/.agentlink/ask-agent-sandboxes/<chat>/work`. It lets the agent analyse data, convert files and make charts without a project:

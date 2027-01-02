@@ -1048,6 +1048,136 @@ export const inspectPageImagesSchema = {
     .describe("Maximum image candidates to return. Default 8, maximum 12."),
 };
 
+const secretInputsSchema = z.array(
+  z.object({
+    name: z.string().describe("Name of a held secret."),
+    as: z
+      .enum(["stdin", "env", "file"])
+      .optional()
+      .describe(
+        "How the command receives it. stdin (default) is safest. env sets env_name to the value. file sets env_name to the path of a temporary file, deleted afterwards.",
+      ),
+    env_name: z
+      .string()
+      .optional()
+      .describe("Environment variable name. Required for env and file."),
+  }),
+);
+
+const secretCommandSchema = {
+  cwd: z
+    .string()
+    .optional()
+    .describe("Folder to run in. Defaults to the project root."),
+  timeout_seconds: z.coerce
+    .number()
+    .min(1)
+    .max(600)
+    .optional()
+    .describe("Default 60, maximum 600."),
+};
+
+export const secretCaptureSchema = {
+  name: z
+    .string()
+    .describe(
+      "Name to hold the secret under, e.g. workos/api-key. Never put any part of the value here.",
+    ),
+  source: z
+    .enum(["generate", "user", "command"])
+    .describe(
+      "generate: a new random value. user: a private input box. command: the output of a command.",
+    ),
+  replace: z
+    .boolean()
+    .optional()
+    .describe("Replace a secret already held under this name."),
+  format: z
+    .enum(["base64url", "base64", "hex", "alphanumeric"])
+    .optional()
+    .describe("For generate. Default base64url."),
+  length: z.coerce
+    .number()
+    .int()
+    .min(16)
+    .max(512)
+    .optional()
+    .describe(
+      "For generate: random bytes, or characters for alphanumeric. Default 32.",
+    ),
+  prompt: z
+    .string()
+    .optional()
+    .describe(
+      "For user: what to enter and where to find it, in one short sentence.",
+    ),
+  command: z
+    .string()
+    .optional()
+    .describe(
+      "For command: shell command that writes the secret to standard output.",
+    ),
+  json_field: z
+    .string()
+    .optional()
+    .describe(
+      "For command: hold only this text field of JSON output, as a dotted path such as data.token.",
+    ),
+  secrets: secretInputsSchema
+    .max(10)
+    .optional()
+    .describe(
+      "For command: held secrets the command needs, such as a parent API key.",
+    ),
+  ...secretCommandSchema,
+  expect_prefix: z
+    .string()
+    .max(12)
+    .optional()
+    .describe(
+      "Public prefix this kind of key always has, such as sk_live_. The result says only whether it matched.",
+    ),
+  reason: z
+    .string()
+    .optional()
+    .describe("For command: short reason shown on the approval card."),
+};
+
+export const secretSendSchema = {
+  sends: z
+    .array(
+      z.object({
+        command: z
+          .string()
+          .describe(
+            "Shell command that stores or uses the secret, e.g. gcloud secrets versions add NAME --data-file=-. It must not print the value.",
+          ),
+        secrets: secretInputsSchema
+          .min(1)
+          .max(10)
+          .describe("Held secrets this command receives. One may use stdin."),
+        ...secretCommandSchema,
+      }),
+    )
+    .min(1)
+    .max(20)
+    .describe(
+      "Commands to run in order, covered by one approval. Stops at the first failure.",
+    ),
+  reason: z
+    .string()
+    .optional()
+    .describe("Short reason shown on the approval card."),
+};
+
+export const secretListSchema = {
+  action: z
+    .enum(["list", "discard"])
+    .optional()
+    .describe("list (default) or discard."),
+  names: z.array(z.string()).optional().describe("Secrets to discard."),
+};
+
 export const generateAudioSchema = {
   description: z
     .string()

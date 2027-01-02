@@ -46,6 +46,7 @@ export const BUILT_IN_MODES: AgentMode[] = [
       "read",
       "edit",
       "command",
+      "secrets",
       "language",
       "search",
       "memory",
@@ -82,7 +83,15 @@ export const BUILT_IN_MODES: AgentMode[] = [
     slug: "debug",
     name: "Debug",
     icon: "debug",
-    toolGroups: ["read", "command", "language", "search", "memory", "mcp"],
+    toolGroups: [
+      "read",
+      "command",
+      "secrets",
+      "language",
+      "search",
+      "memory",
+      "mcp",
+    ],
   },
   {
     slug: "review",
@@ -137,6 +146,7 @@ export const TOOL_GROUPS: Record<string, string[]> = {
     "save_session_image",
   ],
   command: ["execute_command", "get_terminal_output", "close_terminals"],
+  secrets: ["secret_capture", "secret_send", "secret_list"],
   language: [
     "get_diagnostics",
     "get_hover",

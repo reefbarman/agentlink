@@ -38,6 +38,10 @@ import { createMcpNetworkReviewers } from "./approvals/mcpNetworkReviewers.js";
 import type { TypeSafeActionFirstPassOptions } from "./approvals/typeSafeActionFirstPass.js";
 import { registerTypeSafeGuardianCommands } from "./approvals/typeSafeGuardianCommands.js";
 import {
+  createVscodeSecretToolHost,
+  registerHeldSecretsCommand,
+} from "./integrations/heldSecrets.js";
+import {
   createShadowingCommandApprovalReviewer,
   createTypeSafeGuardianShadowReviewer,
   DEFAULT_TYPESAFE_FIRST_PASS_THRESHOLD,
@@ -147,6 +151,7 @@ import {
   SessionPreferencesStore,
   setCredentialsHelperPath,
   SharedOpenAiCompatibleConfigStore,
+  removeStalePrivateCommandFiles,
 } from "@agentlink/node-host";
 
 import {
@@ -3366,9 +3371,13 @@ export async function activate(
     sessionOutcomeTelemetry ?? undefined,
   );
 
+  const secretToolHost = createVscodeSecretToolHost(context);
+  void removeStalePrivateCommandFiles();
+
   // Wire up window-level capabilities. MCP is captured from the session project registry.
   agentSessionManager.setToolContext({
     approvalManager,
+    secretTools: secretToolHost,
     approvalPanel: builtinApprovalPanel,
     sessionId: "agent", // synthetic session ID for the built-in agent
     extensionUri: context.extensionUri,
@@ -3917,6 +3926,7 @@ export async function activate(
       },
     }),
     ...registerTypeSafeGuardianCommands({ secrets: context.secrets }),
+    registerHeldSecretsCommand(secretToolHost),
     ...registerModelAuthCommands({
       openAiAuthManager: openAiCodexAuthManager,
       onApiKeyStored: () => void chatViewProvider.refreshContextHealth(),

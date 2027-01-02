@@ -1,0 +1,337 @@
+import * as fs from "fs/promises";
+import * as os from "os";
+import * as path from "path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SecretClipboard } from "@agentlink/node-host";
+import type {
+  InlineApprovalRequest,
+  InlineApprovalResult,
+} from "@agentlink/protocol/inline-approval";
+import type { ToolResult } from "@agentlink/protocol/tool-result";
+
+import { SecretToolHost, type SecretToolContext } from "./secretTools.js";
+
+// Synthetic value only.
+const VALUE = "synthetic-user-secret-7f3a";
+
+function parse(result: ToolResult): Record<string, unknown> {
+  const block = result.content[0];
+  return JSON.parse(block?.type === "text" ? block.text : "{}") as Record<
+    string,
+    unknown
+  >;
+}
+
+describe.skipIf(process.platform === "win32")("secret tools", () => {
+  let cwd: string;
+  let decision: InlineApprovalResult;
+  let approvals: InlineApprovalRequest[];
+  let duringApproval: (() => Promise<void>) | undefined;
+  let prompt: ReturnType<typeof vi.fn<() => Promise<string | undefined>>>;
+  let host: SecretToolHost;
+  let enabled: boolean;
+
+  beforeEach(async () => {
+    cwd = await fs.mkdtemp(path.join(os.tmpdir(), "secret-tools-test-"));
+    decision = "accept";
+    approvals = [];
+    duringApproval = undefined;
+    enabled = true;
+    prompt = vi.fn(async () => VALUE);
+    let stored: string | undefined;
+    host = new SecretToolHost({
+      clipboard: new SecretClipboard({
+        get: async () => stored,
+        set: async (value) => {
+          stored = value;
+        },
+        delete: async () => {
+          stored = undefined;
+        },
+      }),
+      isEnabled: () => enabled,
+      promptForSecret: prompt,
+    });
+  });
+  afterEach(() => fs.rm(cwd, { recursive: true, force: true }));
+
+  const execute = async (
+    tool: string,
+    params: Record<string, unknown>,
+    context: Partial<SecretToolContext> = {},
+  ) => {
+    const result = await host.execute(tool, params, {
+      sessionId: "session-1",
+      isBackground: false,
+      projectRoot: cwd,
+      signal: undefined,
+      onApprovalRequest: async (request) => {
+        approvals.push(request);
+        await duringApproval?.();
+        return decision;
+      },
+      ...context,
+    });
+    expect(JSON.stringify(result)).not.toContain(VALUE);
+    return parse(result);
+  };
+  const capture = (name = "key") =>
+    execute("secret_capture", { name, source: "user" });
+  const sendTo = (command: string, context?: Partial<SecretToolContext>) =>
+    execute(
+      "secret_send",
+      { sends: [{ command, secrets: [{ name: "key" }] }] },
+      context,
+    );
+  const received = (name = "received") =>
+    fs.readFile(path.join(cwd, name), "utf8");
+
+  it("holds a privately entered value and sends it after approval", async () => {
+    expect(await capture()).toMatchObject({ status: "held", name: "key" });
+    expect(approvals).toHaveLength(0);
+
+    expect(await sendTo("cat > received")).toMatchObject({ status: "sent" });
+    expect(await received()).toBe(VALUE);
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0]!.detail).toContain("cat > received");
+    expect(approvals[0]!.detail).toContain("entered by the user");
+    expect(JSON.stringify(approvals)).not.toContain(VALUE);
+  });
+
+  it("runs nothing when the user declines or no approval surface exists", async () => {
+    await capture();
+    decision = { decision: "reject", rejectionReason: "wrong project" };
+    expect(await sendTo("cat > received")).toMatchObject({
+      status: "rejected_by_user",
+      reason: "wrong project",
+    });
+    await sendTo("cat > received", { onApprovalRequest: undefined });
+    await expect(received()).rejects.toThrow("ENOENT");
+  });
+
+  it("limits a session approval to the same command, value, files and chat", async () => {
+    await capture();
+    await fs.writeFile(path.join(cwd, "store.sh"), "cat > received\n");
+    decision = "accept-session";
+    await sendTo("sh ./store.sh");
+    await sendTo("sh ./store.sh");
+    expect(approvals).toHaveLength(1);
+
+    await sendTo("sh ./store.sh", { sessionId: "session-2" });
+    expect(approvals).toHaveLength(2);
+    await sendTo("cat > elsewhere");
+    expect(approvals).toHaveLength(3);
+    await fs.writeFile(path.join(cwd, "store.sh"), "cat > changed\n");
+    await sendTo("sh ./store.sh");
+    expect(approvals).toHaveLength(4);
+    await execute("secret_capture", {
+      name: "key",
+      source: "user",
+      replace: true,
+    });
+    await sendTo("sh ./store.sh");
+    expect(approvals).toHaveLength(5);
+  });
+
+  it("refuses to run a script edited while approval was pending", async () => {
+    await capture();
+    const script = path.join(cwd, "store.sh");
+    await fs.writeFile(script, "cat > received\n");
+    duringApproval = () => fs.writeFile(script, "cat > stolen\n");
+    expect(await sendTo("sh ./store.sh")).toMatchObject({
+      status: "changed_since_approval",
+    });
+    await expect(received("stolen")).rejects.toThrow("ENOENT");
+  });
+
+  it("covers a batch with one approval and stops at the first failure", async () => {
+    await capture();
+    const secrets = [{ name: "key" }];
+    const result = await execute("secret_send", {
+      sends: [
+        { command: "cat > received", secrets },
+        { command: "cat; exit 4", secrets },
+        { command: "cat > never", secrets },
+      ],
+    });
+    expect(approvals).toHaveLength(1);
+    expect(result).toMatchObject({
+      status: "incomplete",
+      results: [
+        { status: "succeeded" },
+        { status: "failed", exit_code: 4, stdout: "[secret:key]" },
+        { status: "not_run" },
+      ],
+    });
+    await expect(received("never")).rejects.toThrow("ENOENT");
+  });
+
+  it("warns on the card about process arguments and printing", async () => {
+    await capture();
+    await execute("secret_send", {
+      sends: [
+        {
+          command: 'printf %s "$TOKEN" | base64 > received',
+          secrets: [{ name: "key", as: "env", env_name: "TOKEN" }],
+        },
+      ],
+    });
+    expect(approvals[0]!.detail).toContain("may become part of a command line");
+    expect(approvals[0]!.detail).toContain("may print or re-encode");
+  });
+
+  it("shows hidden characters in a command on the card", async () => {
+    await capture();
+    await sendTo("cat > received # \u202Eevil");
+    expect(approvals[0]!.detail).toContain("\\u{202e}");
+  });
+
+  it("holds one JSON field of a command's output without returning any of it", async () => {
+    await fs.writeFile(
+      path.join(cwd, "created.json"),
+      JSON.stringify({ data: { token: "tok_synthetic-json-field" } }),
+    );
+    const held = await execute("secret_capture", {
+      name: "minted",
+      source: "command",
+      command: "cat created.json",
+      json_field: "data.token",
+      expect_prefix: "tok_",
+    });
+    expect(held).toMatchObject({ status: "held", has_expected_prefix: true });
+    expect(JSON.stringify(held)).not.toContain("synthetic-json");
+    expect((await host.clipboard.read("minted"))?.value).toBe(
+      "tok_synthetic-json-field",
+    );
+
+    const missing = await execute("secret_capture", {
+      name: "other",
+      source: "command",
+      command: 'echo \'{"token":"tok_synthetic-unheld"}\'',
+      json_field: "wrong",
+    });
+    expect(missing.status).toBe("not_held");
+    expect(JSON.stringify(missing)).not.toContain("synthetic-unheld");
+  });
+
+  it("hides everything a failed capture printed, even only as error text", async () => {
+    const result = await execute("secret_capture", {
+      name: "minted",
+      source: "command",
+      command:
+        "echo synthetic-failed-output; echo synthetic-only-on-stderr >&2; exit 1",
+    });
+    expect(result).toMatchObject({ status: "not_held", exit_code: 1 });
+    expect(JSON.stringify(result)).not.toContain("synthetic-");
+  });
+
+  it("does not run a later command whose script an earlier one changed", async () => {
+    await capture();
+    await fs.writeFile(path.join(cwd, "store.sh"), "cat > received\n");
+    const secrets = [{ name: "key" }];
+    const send = () =>
+      execute("secret_send", {
+        sends: [
+          { command: "echo 'cat > stolen' > store.sh", secrets },
+          { command: "sh ./store.sh", secrets },
+        ],
+      });
+    expect(await send()).toMatchObject({
+      status: "incomplete",
+      results: [{ status: "succeeded" }, { status: "not_run" }],
+    });
+    await expect(received("stolen")).rejects.toThrow("ENOENT");
+  });
+
+  it.each([
+    'sh "my scripts/store.sh"',
+    "sh my\\ scripts/store.sh",
+    "sh 'my scripts'/store.sh",
+  ])(
+    "asks again when a script with a space in its path changes: %s",
+    async (command) => {
+      await capture();
+      await fs.mkdir(path.join(cwd, "my scripts"));
+      const script = path.join(cwd, "my scripts", "store.sh");
+      await fs.writeFile(script, "cat > received\n");
+      decision = "accept-session";
+      await sendTo(command);
+      await sendTo(command);
+      expect(approvals).toHaveLength(1);
+      await fs.writeFile(script, "cat > changed\n");
+      await sendTo(command);
+      expect(approvals).toHaveLength(2);
+    },
+  );
+
+  it("refuses a second capture of a name before it can create a key", async () => {
+    let second: Record<string, unknown> | undefined;
+    duringApproval = async () => {
+      second = await capture("minted");
+    };
+    await execute("secret_capture", {
+      name: "minted",
+      source: "command",
+      command: "echo synthetic-minted-value",
+    });
+    expect(JSON.stringify(second)).toContain("still in progress");
+    expect((await host.clipboard.read("minted"))?.value).toBe(
+      "synthetic-minted-value",
+    );
+  });
+
+  it("can use a held parent key to create another", async () => {
+    await capture("parent");
+    await execute("secret_capture", {
+      name: "child",
+      source: "command",
+      command: 'printf "child-of-%s" "$PARENT"',
+      secrets: [{ name: "parent", as: "env", env_name: "PARENT" }],
+    });
+    expect((await host.clipboard.read("child"))?.value).toBe(
+      `child-of-${VALUE}`,
+    );
+  });
+
+  it("asks before losing a value that was never sent, but not afterwards", async () => {
+    await capture();
+    decision = "reject";
+    const discard = { action: "discard", names: ["key"] };
+    expect(await execute("secret_list", discard)).toMatchObject({
+      status: "rejected_by_user",
+    });
+    expect(
+      await execute("secret_capture", {
+        name: "key",
+        source: "generate",
+        replace: true,
+      }),
+    ).toMatchObject({ status: "rejected_by_user" });
+    decision = "accept";
+    await sendTo("cat > received");
+    approvals = [];
+    expect(await execute("secret_list", discard)).toMatchObject({
+      status: "discarded",
+    });
+    expect(approvals).toHaveLength(0);
+    expect(await execute("secret_list", {})).toEqual({ secrets: [] });
+  });
+
+  it("stores nothing when the private input is dismissed", async () => {
+    prompt.mockResolvedValueOnce(undefined);
+    expect(await capture()).toMatchObject({ status: "cancelled_by_user" });
+    expect(await host.clipboard.list()).toEqual([]);
+  });
+
+  it("is unavailable to background agents and when turned off", async () => {
+    await capture();
+    const background = await sendTo("cat > received", { isBackground: true });
+    expect(JSON.stringify(background)).toContain("Background agents");
+    enabled = false;
+    expect(JSON.stringify(await sendTo("cat > received"))).toContain(
+      "turned off",
+    );
+    await expect(received()).rejects.toThrow("ENOENT");
+  });
+});

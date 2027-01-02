@@ -134,6 +134,10 @@ import { handleDeleteFeedback } from "../tools/deleteFeedback.js";
 import { handleExecuteCommand } from "../tools/executeCommand.js";
 import { handleFindAndReplace } from "../tools/findAndReplace.js";
 import { handleGenerateAudio } from "../tools/generateAudio.js";
+import {
+  SECRET_TOOL_NAMES,
+  type SecretToolHost,
+} from "../tools/secretTools.js";
 import { handleGenerateImage } from "../tools/generateImage.js";
 import { handleListVoices } from "../tools/listVoices.js";
 import { presentImages } from "../tools/presentImages.js";
@@ -400,6 +404,9 @@ const TOOL_SCHEMAS: Record<string, Record<string, z.ZodTypeAny>> = {
   write_file: schemas.writeFileSchema,
   generate_image: schemas.generateImageSchema,
   generate_audio: schemas.generateAudioSchema,
+  secret_capture: schemas.secretCaptureSchema,
+  secret_send: schemas.secretSendSchema,
+  secret_list: schemas.secretListSchema,
   list_voices: schemas.listVoicesSchema,
   present_images: schemas.presentImagesSchema,
   search_images: schemas.searchImagesSchema,
@@ -1869,6 +1876,8 @@ export interface ToolDispatchContext {
   availableToolNames?: ReadonlySet<string>;
   /** Whether this request belongs to an in-process background session. */
   isBackgroundSession?: boolean;
+  /** Holds secrets for the secret tools and masks them in every tool result. */
+  secretTools?: SecretToolHost;
   /** Waits briefly for a user interjection without consuming it. */
   waitForPendingInterjection?: (timeoutMs: number) => Promise<boolean>;
   /** Immutable project identity captured for this request's tool runtime. */
@@ -2504,6 +2513,31 @@ function observeToolInvocation(
   }
 }
 
+type MaskSecrets = <T>(value: T) => T;
+
+/**
+ * Masks held secrets in everything a tool call sends back. Looks the values up
+ * on each use because the call itself may capture one.
+ */
+async function createSecretMask({
+  clipboard,
+}: SecretToolHost): Promise<MaskSecrets> {
+  // Unreadable storage also means no secret can be sent, so other tools should
+  // keep working without masking.
+  await clipboard.ready().catch(() => undefined);
+  return (value) => clipboard.maskDeep(value);
+}
+
+function maskSecretsInError(error: unknown, mask: MaskSecrets): unknown {
+  if (error instanceof Error) {
+    const message = mask(error.message);
+    if (message !== error.message) error.message = message;
+    if (error.stack) error.stack = mask(error.stack);
+    return error;
+  }
+  return mask(error);
+}
+
 export function createAgentToolRuntime(
   ctx: ToolDispatchContext,
 ): AgentToolRuntime {
@@ -2534,6 +2568,10 @@ export function createAgentToolRuntime(
         request.toolProfile
           ? undefined
           : getMcpServerScopeForMode(request.mode, ctx.mcpHub),
+      ).filter(
+        ({ name }) =>
+          !SECRET_TOOL_NAMES.has(name) ||
+          (!request.isBackground && ctx.secretTools?.isEnabled() === true),
       );
     },
     getMcpServerScopeForMode(mode) {
@@ -2559,6 +2597,27 @@ export function createAgentToolRuntime(
         },
       };
       const providerToolName = request.context.providerToolName ?? request.name;
+      const maskSecrets: MaskSecrets = ctx.secretTools
+        ? await createSecretMask(ctx.secretTools)
+        : (value) => value;
+      const reportProgress = request.context.onToolProgress;
+      if (reportProgress) {
+        request.context.onToolProgress = (event) =>
+          reportProgress(maskSecrets(event));
+      }
+      // A card, and any hook that sees it, can quote a file around an edit.
+      // Only the displayed detail is masked, never what the tool will write.
+      const requestApproval = ctx.onApprovalRequest;
+      const onApprovalRequest: typeof requestApproval =
+        requestApproval && ctx.secretTools
+          ? (approval, ...rest) =>
+              requestApproval(
+                approval.detail === undefined
+                  ? approval
+                  : { ...approval, detail: maskSecrets(approval.detail) },
+                ...rest,
+              )
+          : requestApproval;
       let observedResult: ToolResult | undefined;
       const executeObserved = async (): Promise<ToolResult> => {
         if (resolved.resolutionError) return resolved.resolutionError;
@@ -2781,6 +2840,7 @@ export function createAgentToolRuntime(
                 })
               : await dispatchToolCall(operationName, operationInput, {
                   ...ctx,
+                  onApprovalRequest,
                   sessionId: request.context.sessionId,
                   mode: request.context.mode,
                   mcpServerScope: request.context.mcpServerScope,
@@ -2822,6 +2882,8 @@ export function createAgentToolRuntime(
         let result = ctx.delegationPolicy
           ? await withDelegatedProposalSession(request.context.sessionId, run)
           : await run();
+        // Hooks receive the result too, so mask it before they run.
+        result = maskSecrets(result);
         if (hookRuntime) {
           const postHook = await hookRuntime.postToolUse(
             {
@@ -2864,8 +2926,10 @@ export function createAgentToolRuntime(
         return result;
       };
       try {
-        observedResult = await executeObserved();
+        observedResult = maskSecrets(await executeObserved());
         return observedResult;
+      } catch (error) {
+        throw maskSecretsInError(error, maskSecrets);
       } finally {
         observeToolInvocation(
           ctx,
@@ -3027,6 +3091,8 @@ const PATH_MUTATING_TOOLS = new Set([
   "generate_audio",
   "save_session_image",
   "execute_command",
+  "secret_capture",
+  "secret_send",
   "rename_symbol",
   "apply_code_action",
   "propose_memory",
@@ -4590,6 +4656,18 @@ async function dispatchToolCallWithTrackedApprovals(
             : undefined,
       });
     }
+    case "secret_capture":
+    case "secret_send":
+    case "secret_list":
+      return ctx.secretTools
+        ? ctx.secretTools.execute(toolName, params, {
+            sessionId,
+            isBackground: ctx.isBackgroundSession === true,
+            projectRoot: ctx.projectRoot,
+            onApprovalRequest,
+            signal: toolAbortSignal,
+          })
+        : errorResult("Secret handling is not available here.");
     case "list_voices":
       return handleListVoices(params, { signal: toolAbortSignal });
     case "present_images": {

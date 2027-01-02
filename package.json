@@ -205,6 +205,10 @@
         "title": "AgentLink: Clear OpenAI-compatible API Key"
       },
       {
+        "command": "agentlink.manageHeldSecrets",
+        "title": "AgentLink: Manage Held Secrets"
+      },
+      {
         "command": "agentlink.setTypeSafeGuardianApiKey",
         "title": "AgentLink: Set TypeSafe API Key for Guardian Shadow Mode"
       },
@@ -683,6 +687,12 @@
           "type": "boolean",
           "default": false,
           "description": "Skip ordinary command and file-write approval prompts. Explicit native escalation, outside-path reads, MCP tools, protected paths, and read-only/delegation boundaries still apply. Use with caution."
+        },
+        "agentlink.secrets.enabled": {
+          "scope": "machine",
+          "type": "boolean",
+          "default": true,
+          "description": "Let agents hold and send secrets by name without seeing the values, using `secret_capture`, `secret_send` and `secret_list`. Commands that use a secret always ask you first, even with Approve for Me. When off, agents cannot use these tools; secrets already held stay masked in tool results until they expire or you discard them with **AgentLink: Manage Held Secrets**."
         },
         "agentlink.guardian.typeSafeShadow.enabled": {
           "scope": "machine",

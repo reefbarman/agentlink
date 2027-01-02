@@ -819,10 +819,11 @@ describe("unified context Stage 0 baselines", () => {
       (measurement) => measurement.mode === "code",
     )?.estimatedTokens;
     expect(codeProjectedToolTokens).toBeDefined();
-    // Includes inline search_workspace_sessions and explicit background reasoningEffort selection.
+    // Includes inline search_workspace_sessions, explicit background
+    // reasoningEffort selection and the Secrets section.
     expect(
       codeReasoningPromptTokens + codeProjectedToolTokens!,
-    ).toBeLessThanOrEqual(19_000);
+    ).toBeLessThanOrEqual(19_500);
     if (process.env.UPDATE_UNIFIED_CONTEXT_BASELINE === "1") {
       fs.writeFileSync(
         path.join(fixtureRoot, "runtime-measurements.json"),

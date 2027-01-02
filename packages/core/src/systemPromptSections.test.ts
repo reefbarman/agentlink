@@ -32,6 +32,7 @@ const NO_CAPABILITIES: SystemPromptCapabilities = {
   sessionHistoryRecall: false,
   workspaceSessionRecall: false,
   reviewTempWrites: false,
+  secretTools: false,
 };
 
 const GATED_TOOL_MENTIONS = [
@@ -183,6 +184,24 @@ describe("system prompt sections", () => {
       deriveSystemPromptCapabilities(["write_file", "apply_diff"]).fileEdits,
     ).toBe(false);
   });
+
+  it.each(["compatibility", "reasoning"] as const)(
+    "%s always asks for care with secrets, and names the tools only with them",
+    (profile) => {
+      const build = (secretTools: boolean) =>
+        buildBasePrompt(profile, {
+          identity: "You are AgentLink, a test agent.",
+          cwd: "/repo",
+          capabilities: { ...NO_CAPABILITIES, secretTools },
+        });
+      for (const prompt of [build(false), build(true)]) {
+        expect(prompt).toContain("## Secrets");
+        expect(prompt).toContain("never ask the user to paste one in chat");
+      }
+      expect(build(true)).toContain("`secret_send`");
+      expect(build(false)).not.toContain("secret_send");
+    },
+  );
 
   it.each(["compatibility", "reasoning"] as const)(
     "%s reserves waiting for genuine input blockers",

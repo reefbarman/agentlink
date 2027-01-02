@@ -151,6 +151,21 @@ export const TOOL_REGISTRY: Record<string, ToolMeta> = {
     description:
       "Generate or edit images with GPT-Image-2.6 (or 2.5) Flare or Sunburst, or the older gpt-image-2, and show them inline. Flare remains the fast default; use Sunburst when editing precision or final polish matters. Supports structured dimensions, quality through max, transparent backgrounds, PNG/JPEG/WebP output, compression, explicit edit targets, and PNG masks. On ChatGPT/Codex OAuth the backend chooses the image model, size and quality itself and ignores masks (the result's served_image_tool shows what ran); those options only apply with an OpenAI API key, which the agentlink.imageGeneration.credential setting can select for images while chat stays on OAuth. input_fidelity is not supported by the GPT-Image 2.5/2.6 models and fails before generation. complexity (low/medium/high) is GPT-Image-2.6 only. Generate for Session covers later calls, including edits and masks; xhigh/max quality and output sizes above 2560x1440 ask until Generate for Session is chosen on one of those calls. VS Code can save output files and use workspace images; Browser Ask Agent is display-only and uses session image IDs.",
   },
+  secret_capture: {
+    label: "Hold a secret",
+    description:
+      "Hold a password, API key, token or other secret under a name, without seeing its value. Use this instead of printing a secret, writing it to a file or asking the user to paste it in chat. Sources: generate (a new random value), user (a private input box in VS Code) or command (a command's output, or one JSON field of it, which is never returned to you). Then deliver it with secret_send. Results contain only the name, source, expiry and simple checks. Held for 24 hours in encrypted storage for this workspace. Commands run in a private process outside the sandbox and always need the user's approval.",
+  },
+  secret_send: {
+    label: "Send held secrets",
+    description:
+      "Give held secrets to commands by name, for example to save a token in Google Secret Manager, Cloudflare or a password manager, or to run a script that needs a key. Each command runs in a private process outside the sandbox, receiving the value through stdin (preferred), an environment variable or a temporary file. Put related sends in one call so the user approves them together. Never send a secret to a command that prints, logs, encodes or uploads it anywhere other than its intended destination, and avoid commands that take it as an argument. Returned output is masked. A failed or unknown result keeps the value held.",
+  },
+  secret_list: {
+    label: "List held secrets",
+    description:
+      "List the secrets held for this workspace (name, source, expiry, whether sent, and problems such as a masked placeholder or a duplicate), or discard them when they are no longer needed. Never returns values.",
+  },
   generate_audio: {
     label: "Generate audio",
     description:

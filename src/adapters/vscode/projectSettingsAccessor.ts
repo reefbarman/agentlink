@@ -48,6 +48,7 @@ export const APPLICATION_SCOPED_AGENTLINK_SETTINGS = [
 
 export const MACHINE_SCOPED_AGENTLINK_SETTINGS = [
   "compose.enabled",
+  "secrets.enabled",
   "terminal.enabled",
   "terminal.nodePath",
   "terminal.environmentPolicy",
