@@ -1215,6 +1215,76 @@ describe("LiveHostTerminalSurfaceController", () => {
     expect(userOpened.terminalId).not.toBe("native-agent-1");
   });
 
+  it.each([
+    { name: "typed input", data: "git sta", held: true },
+    { name: "an automatic cursor report", data: "\x1b[12;40R", held: false },
+  ])(
+    "holds an idle user terminal for 30 seconds only after human input: $name",
+    async ({ data, held }) => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      try {
+        const native = nativeHubHarness();
+        const test = harness(snapshot("/bin/zsh", ["-l"]), {
+          sandboxChannelHub: native.hub,
+          ensureRuntimeRoot: async () => {},
+          materializeBootstrap: materializer(vi.fn(async () => {})),
+        });
+        await ready(test);
+        const userTerminal = await create(test);
+        test.processes[0].emitData(
+          `${shellMarker("A", undefined, "identifier_6_1234567890")}$ `,
+        );
+        await test.controller.handleRequest(test.connection, {
+          type: "host-terminal/write",
+          ...userTerminal,
+          rendererEpoch: test.connection.rendererEpoch,
+          data,
+        });
+
+        const startAgentCommand = (generation: number) => {
+          test.events.length = 0;
+          const command = {
+            commandId: `native-command-${generation}`,
+            generation,
+            command: "printf native",
+            cwd: "/workspace",
+            origin: "agent" as const,
+            status: "running" as const,
+            startedAt: 1,
+            output: "",
+            outputBytes: 0,
+            droppedOutputBytes: 0,
+            violations: [],
+          };
+          native.emitLifecycle({
+            event: { type: "command-started", command },
+            snapshot: {
+              ...native.channel,
+              status: "running",
+              activeCommandId: command.commandId,
+              commands: [command],
+            },
+          });
+          return test.events.some(
+            (event) =>
+              event.type === "host-terminal/activated" &&
+              event.terminalId === "native-agent-1",
+          );
+        };
+
+        now.mockReturnValue(1_029_999);
+        expect(startAgentCommand(1)).toBe(!held);
+        expect(test.requestTerminalViewReveal).toHaveBeenCalledTimes(
+          held ? 0 : 1,
+        );
+        now.mockReturnValue(1_030_000);
+        expect(startAgentCommand(2)).toBe(true);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
+
   it("explicitly reveals the exact custom terminal without changing reveal policy", async () => {
     const native = nativeHubHarness();
     const test = harness(snapshot(), { sandboxChannelHub: native.hub });

@@ -105,6 +105,14 @@ interface ManagedSurfaceTerminal {
  */
 const MAX_QUEUED_RENDER_BYTES = 4 * 1024 * 1024;
 const MAX_QUEUED_RENDER_BATCHES = 1024;
+/** How long after the user's last terminal input agent commands leave the
+ * selected tab alone. */
+const USER_INTERACTION_HOLD_MS = 30_000;
+/** Replies xterm sends by itself (focus, cursor, device and colour reports).
+ * They arrive as terminal input but do not mean that someone is typing. */
+const AUTOMATIC_TERMINAL_REPLY =
+  // oxlint-disable-next-line no-control-regex
+  /^(?:\x1b\[(?:[IO]|[?>=]?[\d;]*(?:[cRn]|\$y))|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
 const BRACKETED_PASTE_START = "\x1b[200~";
 const BRACKETED_PASTE_END = "\x1b[201~";
 
@@ -264,6 +272,7 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
   private nextConnectionGeneration = 1;
   private state: HostTerminalState = EMPTY_HOST_TERMINAL_STATE;
   private terminalViewFocused = false;
+  private lastUserInteractionAt: number | undefined;
   private fallback: HostTerminalFallbackState | undefined;
   private disposed = false;
 
@@ -343,6 +352,9 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
       return;
     }
     if (!this.readyConnections.has(connection)) return;
+    if (this.isUserInteraction(request)) {
+      this.lastUserInteractionAt = Date.now();
+    }
 
     if (request.type === "terminal-view/focus-changed") {
       this.terminalViewFocused = request.focused;
@@ -1004,7 +1016,39 @@ export class LiveHostTerminalSurfaceController implements HostTerminalSurfaceCon
     void this.postSandboxLifecycle(terminal, activityEvent);
     if (this.terminalViewFocused && this.activeUserTerminalThatMayBeBusy())
       return;
+    if (this.userRecentlyUsedAnotherTerminal(terminal.terminalId)) return;
     this.activateAgentTerminal(terminal, true);
+  }
+
+  private isUserInteraction(request: TerminalSurfaceRequest): boolean {
+    switch (request.type) {
+      case "host-terminal/write":
+        return !AUTOMATIC_TERMINAL_REPLY.test(request.data);
+      case "host-terminal/create":
+        // The view also creates its first terminal by itself, including when an
+        // agent reveals it, so only count this while the user is in the view.
+        return this.terminalViewFocused;
+      case "host-terminal/activate":
+      case "host-terminal/paste-intent":
+      case "terminal-view/action":
+      case "terminal-view/confirm":
+      case "terminal-view/run-task":
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** True while the selected tab, whether a user or agent terminal, should stay
+   * selected because the user was just using it. */
+  private userRecentlyUsedAnotherTerminal(terminalId: string): boolean {
+    const activeTabId = this.state.activeTabId;
+    return (
+      activeTabId !== undefined &&
+      activeTabId !== terminalId &&
+      this.lastUserInteractionAt !== undefined &&
+      Date.now() - this.lastUserInteractionAt < USER_INTERACTION_HOLD_MS
+    );
   }
 
   private activateAgentTerminal(
