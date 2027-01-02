@@ -2,7 +2,8 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { Query } from "@lancedb/lancedb";
+import { describe, expect, it, vi } from "vitest";
 
 import { AutonomousMemoryService } from "../../core/memory/AutonomousMemoryService.js";
 import { LanceDbMemoryRepository } from "./LanceDbMemoryRepository.js";
@@ -77,14 +78,12 @@ describe("LanceDbMemoryRepository persistence", () => {
         expect(
           await reopenedService.listAudit(created.record!.id),
         ).toHaveLength(2);
-        expect(
-          (
-            await reopenedService.recall({
-              query: "packaging inventory checks",
-              scopes: [scope],
-            })
-          ).memories,
-        ).toMatchObject([
+        const request = {
+          query: "packaging inventory checks",
+          scopes: [scope],
+        };
+        const { memories } = await reopenedService.recall(request);
+        expect(memories).toMatchObject([
           {
             record: { id: created.record!.id, revision: 2 },
             authority: "low-authority-evidence",
@@ -98,6 +97,26 @@ describe("LanceDbMemoryRepository persistence", () => {
           activeRecordCount: 1,
           auditEventCount: 2,
         });
+
+        const search = vi.spyOn(Query.prototype, "fullTextSearch");
+        try {
+          search.mockImplementationOnce(() => {
+            throw new Error("index unavailable");
+          });
+          expect((await reopenedService.recall(request)).memories).toEqual(
+            memories,
+          );
+          expect(await reopenedService.health()).toMatchObject({
+            status: "degraded",
+            retrieval: "unavailable",
+            reason: "index unavailable",
+            recordCount: 1,
+            activeRecordCount: 1,
+            auditEventCount: 2,
+          });
+        } finally {
+          search.mockRestore();
+        }
       } finally {
         await reopenedRepository.close();
       }
