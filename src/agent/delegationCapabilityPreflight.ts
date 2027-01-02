@@ -6,7 +6,7 @@
  * had started and spent its run on refused calls.
  *
  * Detection is deliberately narrow: only command-shaped network CLI calls and
- * explicit MCP references (bridge tool names, `server__tool` names, or
+ * explicit MCP requests (bridge use, `server__tool` names, or
  * "<server> MCP" phrases for configured servers) count. Dispatch-time policy
  * stays authoritative; this only rejects work that cannot succeed.
  */
@@ -36,6 +36,23 @@ const NETWORK_COMMAND_PATTERN =
 const SCOPED_PR_READ_PATTERN = /^gh\s+pr\s+(?:view|diff)\b/i;
 
 const MCP_BRIDGE_PATTERN = /\b(?:find_mcp_tools|call_mcp_tool)\b/g;
+
+function requestsBridge(prefix: string): boolean {
+  const cue =
+    /\b(use|call|run|invoke|using|via|with|through)\s+(?:both\s+)?(?:the\s+)?(?:MCP\s+tools?\s+)?[`"']?$/i.exec(
+      prefix,
+    );
+  if (!cue) return false;
+  const before = prefix.slice(0, cue.index).trimEnd();
+  if (/\b(?:not|never|don['’]t|that|which|who)$/i.test(before)) return false;
+  // Prepositions alone also describe code ("the issue with ...").
+  if (/^(?:via|with|through)$/i.test(cue[1])) {
+    return /(?:^|[.!?;:\n])\s*(?:please\s+|then\s+)?(?:use|call|run|invoke|query|fetch|search|read|check|verify|get|list|look up)\b[^.!?;:\n]*$/i.test(
+      before,
+    );
+  }
+  return true;
+}
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -87,8 +104,17 @@ export function findDelegationCapabilityGaps(
   const { mcpServers } = capabilities;
   if (mcpServers !== "all") {
     if (mcpServers.size === 0) {
+      // A name alone may be the subject of a review. Carry an explicit
+      // request across a list like "via find_mcp_tools/call_mcp_tool".
+      let previousEnd = 0;
+      let requested = false;
       for (const match of message.matchAll(MCP_BRIDGE_PATTERN)) {
-        push({ kind: "mcp_bridge", reference: match[0] });
+        const prefix = message.slice(previousEnd, match.index);
+        requested =
+          requestsBridge(prefix) ||
+          (requested && /^[`"']?\s*(?:\/|,|and|or)\s*[`"']?$/i.test(prefix));
+        previousEnd = match.index + match[0].length;
+        if (requested) push({ kind: "mcp_bridge", reference: match[0] });
       }
     }
     for (const server of capabilities.knownMcpServers) {
